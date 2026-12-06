@@ -1,0 +1,565 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #416: Partition Equal Subset Sum (1-D Dynamic Programming #12).
+# Covers 0/1 Knapsack reduction, backward 1D capacity loop invariant, forward-loop item-reuse bug, and Python integer bitset DP.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0416
+  name: "12. Partition Equal Subset Sum"
+  summary: Determine if an array can be partitioned into two equal-sum subsets in O(n * T) time and O(T) space using 1D 0/1 Knapsack DP (backward loop) or O(n * T / w) bitset shifting.
+  problem:
+    number: 416
+    title: Partition Equal Subset Sum
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/partition-equal-subset-sum/
+    statement: >-
+      Given an integer array nums, return true if you can partition the array into two subsets
+      such that the sum of the elements in both subsets is equal or false otherwise.
+      Constraints: 1 <= len(nums) <= 200, 1 <= nums[i] <= 100.
+    io_examples:
+      - input: "nums = [1, 5, 11, 5]"
+        output: "True"
+        explanation: The array can be partitioned as [1, 5, 5] and [11], both summing to 11.
+      - input: "nums = [1, 2, 3, 5]"
+        output: "False"
+        explanation: Total sum is 11 (odd), so no equal-sum partition is possible.
+      - input: "nums = [1, 2, 5]"
+        output: "False"
+        explanation: Total sum is 8 (target 4), but no subset of [1, 2, 5] sums to 4 (2 cannot be reused!).
+  tags:
+    - dynamic-programming
+    - 1d-dp
+    - knapsack
+    - bitmask
+  sources:
+    - https://leetcode.com/problems/partition-equal-subset-sum/
+  related:
+    - lc.1d-dp.overview
+    - lc.0494
+    - lc.0322
+    - lc.0518
+    - lc.0139
+    - lc.0300
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - dynamic-programming
+      - 1d-dp
+      - knapsack
+      - bitmask
+    hint: 'If `total = sum(nums)` is odd, return `False`; otherwise solve 0/1 Subset Sum for `target = total // 2` using a **backward** 1D loop `for s in range(target, num - 1, -1): dp[s] |= dp[s - num]` (or bitset `bits |= bits << num`).'
+    intuition: |
+      Partitioning `nums` into two equal-sum subsets is mathematically equivalent to: (1) `sum(nums)` must be **even**, and (2) some subset of `nums` (using each element **at most once**) sums to `target = sum(nums) // 2`—classic **0/1 Knapsack Subset Sum**.
+
+      **Constraints:** $1 \le n \le 200$, $1 \le \text{nums}[i] \le 100$. Thus $\text{total} \le 20{,}000$ and $T = \text{target} \le 10{,}000$, making pseudo-polynomial $O(n \cdot T) \le 2 \times 10^6$ fast!
+
+      **Core invariant:** In 1D 0/1 Knapsack, `dp[s]` is `True` iff sum `s` is reachable using elements processed *before* the current `num`. Iterating `s` **backward** from `target` down to `num` guarantees `dp[s - num]` still reflects the *previous* row (so `num` is used at most once). A Python integer bitset `bits |= bits << num` performs the entire backward row update in one word-parallel shift!
+    approaches:
+      - name: Top-Down Memoized 0/1 Subset Sum DFS
+        time: O(n * T)
+        space: O(n * T)
+        notes: Caches (index, remaining_sum) states via @lru_cache; clean recursive formulation, though uses O(n * T) memory instead of O(T).
+        implementations:
+          - lang: python
+            title: Memoized 0/1 Knapsack DFS
+            code: |
+              from functools import lru_cache
+
+
+              def can_partition(nums: list[int]) -> bool:
+                  total = sum(nums)
+                  if total % 2 == 1:
+                      return False
+                  target = total // 2
+                  n = len(nums)
+
+                  @lru_cache(maxsize=None)
+                  def dfs(i: int, rem: int) -> bool:
+                      if rem == 0:
+                          return True
+                      if i == n or rem < 0:
+                          return False
+                      return dfs(i + 1, rem - nums[i]) or dfs(i + 1, rem)
+
+                  return dfs(0, target)
+            notes: Explores only reachable (i, rem) pairs; O(n * T) worst-case states.
+      - name: Bottom-Up 1D 0/1 Knapsack DP (Backward Loop, Optimal Standard)
+        time: O(n * T)
+        space: O(T)
+        notes: Compresses 2D dp[i][s] to 1D dp[s] by iterating capacity s BACKWARD from target down to num; O(n * T) time and O(T) space.
+        implementations:
+          - lang: python
+            title: 1D Backward-Loop 0/1 Knapsack
+            code: |
+              def can_partition(nums: list[int]) -> bool:
+                  total = sum(nums)
+                  if total % 2 == 1:
+                      return False
+                  target = total // 2
+                  dp = [False] * (target + 1)
+                  dp[0] = True
+
+                  for num in nums:
+                      for s in range(target, num - 1, -1):
+                          if dp[s - num]:
+                              dp[s] = True
+                      if dp[target]:
+                          return True
+                  return dp[target]
+            notes: Early-exits as soon as dp[target] becomes True; backward loop prevents reusing num twice.
+      - name: Python Integer Bitset DP (Ultra-Fast Optimal)
+        time: O(n * T / w)
+        space: O(T / 8)
+        notes: Bit s of integer bits is 1 iff sum s is reachable; bits |= bits << num updates all sums in parallel in C-level machine-word ops (w = 64 bits).
+        implementations:
+          - lang: python
+            title: Bitset Shift-OR Subset Sum
+            code: |
+              def can_partition(nums: list[int]) -> bool:
+                  total = sum(nums)
+                  if total % 2 == 1:
+                      return False
+                  target = total // 2
+                  bits = 1  # bit 0 = sum 0 is reachable
+                  for num in nums:
+                      bits |= bits << num
+                      if (bits >> target) & 1:
+                          return True
+                  return bool((bits >> target) & 1)
+            notes: Effectively O(n * T / 64) in CPython; implicitly avoids item reuse because bits << num reads the entire pre-update bitset atomically!
+    edge_cases:
+      - 'Odd total sum (e.g., [1, 2, 3, 5] or [1, 2, 2]): immediately return False before dividing by 2.'
+      - 'Single element ([100] or [2]): odd or even, cannot split 1 positive element into two non-empty equal-sum subsets (max(nums) > target -> False).'
+      - 'Forward-loop trap ([1, 2, 5], target = 4): returns False; a forward loop wrongly reuses 2 + 2 = 4.'
+      - 'One element > target (e.g., [1, 2, 7], target = 5): can early-return False if max(nums) > target.'
+      - 'All identical elements ([2, 2, 2, 2] -> True; [2, 2, 2] -> False).'
+    pitfalls:
+      - Iterating the 1D capacity loop FORWARD (range(num, target + 1)) reuses the same element multiple times, turning 0/1 Knapsack into Unbounded Knapsack and wrongly returning True on [1, 2, 5]!
+      - 'Forgetting if total % 2 == 1: return False causes total // 2 on [1, 2, 2] (total = 5, target = 2) to match [2] and wrongly return True.'
+      - Initializing bitset bits = 0 instead of bits = 1 leaves bits == 0 forever because 0 << num == 0.
+      - Claiming O(n * T) is "polynomial in input size" — it is pseudo-polynomial because T depends on the numeric value of elements, not just n!
+    follow_ups:
+      - "Target Sum (LeetCode #494): count ways to assign +/- signs -> reduces to 0/1 Subset Sum count for target = (total + S) // 2 using += instead of |= (still backward loop!)."
+      - "Partition to K Equal Sum Subsets (LeetCode #698): with k > 2 and n <= 16, use backtracking or bitmask DP dp[mask] in O(n * 2^n)."
+      - "Minimize abs(sum(S1) - sum(S2)) (Last Stone Weight II, #1049): run the exact same 1D 0/1 Knapsack DP and pick the largest reachable s <= total // 2; answer is total - 2 * s."
+    extra: |
+      **Bonus pruning:** If `max(nums) > target`, return `False` immediately—no subset containing the maximum element can sum to `<= target`!
+
+  - id: constraints-and-signals
+    type: basic
+    front: |
+      For **Partition Equal Subset Sum** (LeetCode #416), why do the constraints ($n \le 200$, $\text{nums}[i] \le 100$) make pseudo-polynomial **0/1 Knapsack DP** feasible while ruling out $O(2^n)$?
+    back: |
+      **Constraints:** $1 \le n \le 200$, $1 \le \text{nums}[i] \le 100$.
+
+      - **$n \le 200$ rules out $O(2^n)$ subset enumeration** ($2^{200}$ is astronomical).
+      - **Small element values ($\text{nums}[i] \le 100$):** Caps `total <= 20,000` and `target = total // 2 <= 10,000`.
+      - **Feasible DP:** $n \cdot T \le 200 \times 10{,}000 = 2 \times 10^6$ operations in 1D 0/1 Knapsack DP (and $\approx 3 \times 10^4$ word ops with a bitset!).
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does **Top-Down Memoized 0/1 Subset Sum** solve **Partition Equal Subset Sum** (#416), and how does it improve over $O(2^n)$ recursion?
+    back: |
+      **Reduction:** If `sum(nums)` is odd, return `False`. Otherwise ask whether any subset of `nums[i:]` sums to `rem` (starting at `dfs(0, total // 2)`):
+      - `rem == 0` -> `True`; `i == n` or `rem < 0` -> `False`.
+      - Branch: include `nums[i]` (`dfs(i + 1, rem - nums[i])`) OR exclude (`dfs(i + 1, rem)`).
+
+      **Memoization speedup:** Many distinct subset prefixes reach the exact same `(i, rem)` state. Caching `(i, rem)` bounds total states to $n \cdot T$ instead of $2^n$.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Unmemoized subset inclusion/exclusion takes {{c1::$O(2^n)$}} time. Memoizing `(i, rem)` reduces time and space to {{c2::$O(n \cdot T)$}} where $T = \text{sum}(\text{nums}) / 2$. Rolling to a 1D backward-loop table keeps $O(n \cdot T)$ time while slashing space to {{c3::$O(T)$}}.
+    extra: |
+      Because $T$ depends on the magnitude of the numbers ($\le 100 \cdot n / 2$), $O(n \cdot T)$ is called **pseudo-polynomial** time.
+
+  - id: approach-bitset-intuition
+    type: basic
+    front: |
+      How does the 5-line **Python Integer Bitset DP** (`bits |= bits << num`) solve **Partition Equal Subset Sum** (#416), and why does it automatically prevent item reuse?
+    back: |
+      **Representation:** Let bit `s` of a single Python arbitrary-precision integer `bits` be `1` iff sum `s` is reachable. Start with `bits = 1` (only sum `0` is reachable).
+
+      **Transition:** For each `num in nums`, `bits << num` shifts every currently reachable sum `s` up to `s + num`, and `bits |= bits << num` unions the new sums with the old sums!
+      - **Why no item reuse:** `bits << num` reads the **entire** pre-update bitset atomically before OR-ing it back into `bits`, equivalent to a simultaneous 2D row transition (or backward 1D loop).
+      - **Result:** Return `bool((bits >> target) & 1)`. Runs in **$O(n \cdot T / w)$** word-level bit operations ($w = 64$).
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Apply the **5-step DP framework** to **1D 0/1 Knapsack DP** for **Partition Equal Subset Sum** (#416), highlighting the backward-loop invariant.
+    back: |
+      1. **State:** `dp[s]` (`0 <= s <= target`) = `True` iff sum `s` can be formed using a subset of items processed so far.
+      2. **Recurrence:** `dp[s] = dp[s] or dp[s - num]` (exclude `num` vs include `num`).
+      3. **Base case:** `dp[0] = True`, all other `dp[s] = False` (after checking `total % 2 == 0`).
+      4. **Evaluation order:** Outer loop over `num in nums`; inner loop **`s` descending from `target` down to `num`**.
+      5. **Why backward:** Because `s - num < s`, iterating descending ensures `dp[s - num]` has **not** yet been updated by the current `num`—preventing the same element from being counted more than once!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why the **backward capacity loop** is exact for 1D 0/1 Knapsack (#416) and derive its **time and space** complexity.
+    back: |
+      **Correctness:** In the 2D table, `dp_new[s] = dp_old[s] or dp_old[s - num]`. When overwriting a single 1D array in place, computing `s` from `target` down to `num` reads `dp[s - num]` strictly **before** index `s - num` is visited in the current iteration, so `dp[s - num]` is guaranteed to hold `dp_old[s - num]`.
+
+      **Complexity:**
+      - **Time:** $n$ items $\times$ up to $T$ capacities -> **$O(n \cdot T)$** worst case (with early exit as soon as `dp[target]` becomes `True`).
+      - **Space:** One boolean array of length $T + 1$ -> **$O(T)$** auxiliary space (or $O(T / 8)$ bytes with an integer bitset).
+
+  - id: invariant-01-backward-loop
+    type: cloze
+    text: |
+      In 1D **0/1 Knapsack** (`#416` Partition Equal Subset Sum), the inner capacity loop MUST run {{c1::backward (`range(target, num - 1, -1)`)}} so each item is used **at most once**. Running it {{c2::forward (`range(num, target + 1)`)}} reads already-updated `dp[s - num]` from the current item, silently turning 0/1 Knapsack into {{c3::Unbounded Knapsack}} (failing on `[1, 2, 5]`).
+    extra: |
+      Rule of thumb: **0/1 Knapsack = backward 1D loop**; **Unbounded Knapsack (`#322`, `#518`) = forward 1D loop**.
+
+  - id: formula-bitset-subset-sum
+    type: cloze
+    text: |
+      In **Bitset Subset Sum** (#416):
+      - Initialize `bits = {{c1::1}}` (bit `0` set = sum `0` is reachable).
+      - For each `num in nums`, update reachable sums in parallel via {{c2::`bits |= bits << num`}}.
+      - Test whether `target` is reachable via {{c3::`(bits >> target) & 1`}}.
+    extra: |
+      Optionally mask with `bits &= (1 << (target + 1)) - 1` if you want to cap bitset width strictly at `target + 1` bits.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity summary for **Partition Equal Subset Sum** (LeetCode #416, $T = \text{sum}(\text{nums}) / 2$):
+      - **Top-Down Memoized DFS:** {{c1::$O(n \cdot T)$ time, $O(n \cdot T)$ space}}
+      - **Bottom-Up 1D 0/1 Knapsack (Backward Loop):** {{c2::$O(n \cdot T)$ time, $O(T)$ space}}
+      - **Python Integer Bitset DP:** {{c3::$O(n \cdot T / w)$ word ops, $O(T)$ bits space}}
+    extra: |
+      Notice that $O(n \cdot T)$ is **pseudo-polynomial** because $T \le 50 \cdot n$ depends on the numeric bound `nums[i] <= 100`.
+
+  - id: code-optimal-core
+    type: cloze
+    text: |
+      Complete the 1D backward-loop 0/1 Knapsack solution for **Partition Equal Subset Sum** (#416):
+
+      ```python
+      def can_partition(nums: list[int]) -> bool:
+          total = sum(nums)
+          if {{c1::total % 2 == 1}}:
+              return False
+          target = total // 2
+          dp = [False] * (target + 1)
+          {{c2::dp[0] = True}}
+          for num in nums:
+              for s in range({{c3::target, num - 1, -1}}):
+                  dp[s] = dp[s] or {{c4::dp[s - num]}}
+          return dp[target]
+      ```
+    extra: |
+      Adding `if dp[target]: return True` after the inner loop lets you exit early as soon as `target` becomes reachable.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace 1D backward-loop `can_partition` on `nums = [1, 5, 11, 5]` (`target = 11`), logging the sorted reachable sums after each `num`. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_partition(nums: list[int]) -> bool:
+            total = sum(nums)
+            if total % 2 == 1:
+                return False
+            target = total // 2
+            dp = [False] * (target + 1)
+            dp[0] = True
+            log: list[list[int]] = []
+            for num in nums:
+                for s in range(target, num - 1, -1):
+                    if dp[s - num]:
+                        dp[s] = True
+                log.append([s for s, ok in enumerate(dp) if ok])
+            print("REACHABLE:", log, "ANS:", dp[target])
+            return dp[target]
+
+
+        trace_partition([1, 5, 11, 5])
+    output: "REACHABLE: [[0, 1], [0, 1, 5, 6], [0, 1, 5, 6, 11], [0, 1, 5, 6, 10, 11]] ANS: True"
+    explanation: |
+      - Start: `{0}`
+      - `num = 1`: `{0, 1}`
+      - `num = 5`: `{0, 1, 5, 6}`
+      - `num = 11`: `{0, 1, 5, 6, 11}` (`dp[11]` is already `True`!)
+      - `num = 5`: `{0, 1, 5, 6, 10, 11}` -> returns `True`.
+    gotcha: |
+      With `if dp[target]: return True`, we could exit immediately after `num = 11` without even processing the second `5`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `can_partition` on three classic edge cases: `[1, 2, 5]` (forward-loop trap), `[1, 2, 2]` (odd total sum), and `[2, 2, 2, 2]` (all equal). What does it print?
+    code:
+      lang: python
+      code: |
+        def can_partition(nums: list[int]) -> bool:
+            total = sum(nums)
+            if total % 2 == 1:
+                return False
+            target = total // 2
+            bits = 1
+            for num in nums:
+                bits |= bits << num
+                if (bits >> target) & 1:
+                    return True
+            return bool((bits >> target) & 1)
+
+
+        print(can_partition([1, 2, 5]), can_partition([1, 2, 2]), can_partition([2, 2, 2, 2]))
+    output: "False False True"
+    explanation: |
+      - `[1, 2, 5]` (`target = 4`): reachable sums are `{0, 1, 2, 3, 5, 6, 7, 8}` — `4` is NOT reachable -> `False`.
+      - `[1, 2, 2]` (`total = 5`, odd): early exit -> `False`.
+      - `[2, 2, 2, 2]` (`target = 4`): `[2, 2]` sums to `4` -> `True`.
+    gotcha: |
+      `[1, 2, 5]` is the cleanest 3-element counterexample that immediately breaks a forward 1D loop!
+
+  - id: bug-01-knapsack-forward-loop
+    type: bug-hunt
+    prompt: |
+      This 1D `can_partition` iterates `s` **forward** instead of backward, passing `[1, 5, 11, 5]` and `[1, 2, 3, 5]`, but wrongly returning `True` on `[1, 2, 5]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def can_partition(nums: list[int]) -> bool:
+            total = sum(nums)
+            if total % 2 == 1:
+                return False
+            target = total // 2
+            dp = [False] * (target + 1)
+            dp[0] = True
+            for num in nums:
+                for s in range(num, target + 1):
+                    if dp[s - num]:
+                        dp[s] = True
+            return dp[target]
+    good_code:
+      lang: python
+      code: |
+        def can_partition(nums: list[int]) -> bool:
+            total = sum(nums)
+            if total % 2 == 1:
+                return False
+            target = total // 2
+            dp = [False] * (target + 1)
+            dp[0] = True
+            for num in nums:
+                for s in range(target, num - 1, -1):
+                    if dp[s - num]:
+                        dp[s] = True
+            return dp[target]
+    bug: |
+      Iterating `s` forward from `num` to `target` sets `dp[2] = True` on `num = 2`, then at `s = 4` reads `dp[4 - 2] == dp[2] == True` and sets `dp[4] = True`—illegally using `2` **twice** (`2 + 2 = 4`) on `[1, 2, 5]`.
+    explanation: |
+      In 1D 0/1 Knapsack, the capacity loop must run **backward** (`range(target, num - 1, -1)`) so `dp[s - num]` reflects only earlier items.
+
+  - id: bug-missing-odd-sum-guard
+    type: bug-hunt
+    prompt: |
+      This `can_partition` omits the `total % 2 == 1` guard and relies on `target = total // 2`, wrongly returning `True` on `[1, 2, 2]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def can_partition(nums: list[int]) -> bool:
+            target = sum(nums) // 2
+            dp = [False] * (target + 1)
+            dp[0] = True
+            for num in nums:
+                for s in range(target, num - 1, -1):
+                    if dp[s - num]:
+                        dp[s] = True
+            return dp[target]
+    good_code:
+      lang: python
+      code: |
+        def can_partition(nums: list[int]) -> bool:
+            total = sum(nums)
+            if total % 2 == 1:
+                return False
+            target = total // 2
+            dp = [False] * (target + 1)
+            dp[0] = True
+            for num in nums:
+                for s in range(target, num - 1, -1):
+                    if dp[s - num]:
+                        dp[s] = True
+            return dp[target]
+    bug: |
+      On `[1, 2, 2]`, `sum(nums) == 5` (odd), so `target = 5 // 2 = 2`. Subset `[2]` sums to `2`, returning `True` even though the complementary subset `[1, 2]` sums to `3 != 2`.
+    explanation: |
+      Two equal integer subsets must sum to an even total—always guard `if total % 2 == 1: return False` before setting `target = total // 2`.
+
+  - id: bug-bitset-missing-base-1
+    type: bug-hunt
+    prompt: |
+      This bitset `can_partition` initializes `bits = 0` instead of `bits = 1`, returning `False` on `[1, 5, 11, 5]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def can_partition(nums: list[int]) -> bool:
+            total = sum(nums)
+            if total % 2 == 1:
+                return False
+            target = total // 2
+            bits = 0
+            for num in nums:
+                bits |= bits << num
+            return bool((bits >> target) & 1)
+    good_code:
+      lang: python
+      code: |
+        def can_partition(nums: list[int]) -> bool:
+            total = sum(nums)
+            if total % 2 == 1:
+                return False
+            target = total // 2
+            bits = 1
+            for num in nums:
+                bits |= bits << num
+            return bool((bits >> target) & 1)
+    bug: |
+      `bits = 0` leaves bit `0` unset (`dp[0] = False`), so `0 << num == 0` and `bits` stays `0` for every input!
+    explanation: |
+      `bits = 1` (`1 << 0`) encodes the base case *"sum `0` is reachable with the empty subset"*, seeding all subsequent `bits << num` shifts.
+
+  - id: api-python-bitset
+    type: api
+    symbol: "Python arbitrary-precision int bitset (bits |= bits << num)"
+    signature: "bits = 1; bits |= bits << num; bool((bits >> target) & 1)"
+    summary: Uses Python's unbounded `int` as a compact bitset where bit `s` marks whether sum `s` is reachable, executing 64-bit word-parallel subset-sum transitions in C.
+    when_to_use:
+      - Boolean 0/1 Subset Sum (`#416`) or reachability DP where capacities are up to $\sim 10^5$.
+    code_examples:
+      - lang: python
+        title: Bitset Reachable Sums
+        code: |
+          bits = 1
+          for x in [2, 3]:
+              bits |= bits << x
+          reachable = [s for s in range(6) if (bits >> s) & 1]
+          print(reachable)
+    alternatives:
+      - name: "list[bool] backward 1D DP"
+        difference: Slightly more explicit for interviews and extends trivially to counts (`+=`) or min/max values, where bitsets only handle boolean reachability.
+    bidirectional: true
+    extra: |
+      Bitsets work specifically for **boolean** (`or`) transitions—for counting subsets (`#494`) or minimizing coin count (`#322`), stick to `list[int]`.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Partition Equal Subset Sum (LeetCode #416).'
+    items:
+      - Top-Down Memoized DFS
+      - 1D Backward-Loop DP
+      - Python Integer Bitset DP
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n \cdot T)$'
+          - '$O(n \cdot T)$'
+          - '$O(n \cdot T / w)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n \cdot T)$'
+          - '$O(T)$'
+          - '$O(T / 8)$ bytes'
+      - aspect: Generalizes to Counts / Min?
+        values:
+          - "Yes"
+          - "Yes"
+          - "No (boolean reachability only)"
+      - aspect: When to Pick
+        values:
+          - Quick recursive derivation
+          - Default optimal interview standard
+          - Ultra-fast Python optimization for boolean Subset Sum
+    explanation: |
+      Present **1D Backward-Loop 0/1 Knapsack DP** ($O(n \cdot T)$ time, $O(T)$ space) as the core interview solution, and mention **Bitset DP** (`bits |= bits << num`) as a $64\times$ constant-factor follow-up.
+
+  - id: trap-01-vs-unbounded-loop
+    type: mcq
+    prompt: |
+      In 1D space-optimized **Partition Equal Subset Sum** (#416), what happens if the inner capacity loop runs **forward** (`for s in range(num, target + 1): dp[s] |= dp[s - num]`)?
+    options:
+      - text: It silently allows the current element `num` to be used **multiple times**, turning 0/1 Knapsack into Unbounded Knapsack and wrongly returning `True` on `[1, 2, 5]`.
+        correct: true
+        why: Setting `dp[2] = True` and then reading `dp[4 - 2]` in the same pass lets `2` combine with itself (`2 + 2 = 4`).
+      - text: It raises `IndexError` when `s - num < 0`.
+        correct: false
+        why: Starting at `s = num` guarantees `s - num >= 0`; the bug is **reusing `num`**, not indexing out of bounds.
+      - text: It produces the exact same result because `or` is commutative.
+        correct: false
+        why: Reading overwritten `dp[s - num]` from the *same* item changes the recurrence from `dp_old[s - num]` to `dp_new[s - num]`.
+      - text: It degrades time complexity from $O(n \cdot T)$ to $O(2^n)$.
+        correct: false
+        why: Runtime is still $O(n \cdot T)$; the failure is a **correctness** bug.
+    explanation: |
+      Always verify 1D knapsack loop direction: **backward** = each item at most once (0/1 Knapsack); **forward** = unlimited copies (Unbounded Knapsack).
+
+  - id: trap-pseudo-polynomial
+    type: mcq
+    prompt: |
+      Why is the $O(n \cdot T)$ runtime of **Partition Equal Subset Sum** (#416) classified as **pseudo-polynomial** rather than truly polynomial in input size?
+    options:
+      - text: Because $T = \text{sum}(\text{nums}) / 2$ scales exponentially with the number of bits needed to encode each number (if `nums[i]` could reach $10^9$, $O(n \cdot T)$ would blow up even for small $n$).
+        correct: true
+        why: 'Partition is NP-complete in general; $O(n \cdot T)$ is fast here specifically because LeetCode #416 bounds `nums[i] <= 100`.'
+      - text: Because `sum(nums)` takes $O(n^2)$ time in Python.
+        correct: false
+        why: '`sum(nums)` takes $O(n)$ time.'
+      - text: Because `dp` is a 1D boolean array instead of a 2D array.
+        correct: false
+        why: Pseudo-polynomial refers to dependence on numeric *values* ($T$), regardless of 1D vs 2D storage.
+      - text: Because the algorithm only works when $n$ is even.
+        correct: false
+        why: Odd-length arrays like `[1, 2, 3]` (`[1, 2]` and `[3]`) can partition equally; only `sum(nums)` must be even.
+    explanation: |
+      Recognizing Partition (#416) as NP-complete with a pseudo-polynomial $O(n \cdot T)$ DP (feasible because `nums[i] <= 100`) is a standout senior-level insight.
+
+  - id: cue-partition-subset-sum
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #416):** Can an array of small positive ints ($n \le 200$, $\text{nums}[i] \le 100$) be split into two equal-sum subsets? What is the optimal pattern and loop invariant?
+    back: |
+      **Pattern:** **0/1 Knapsack Subset Sum** for `target = sum(nums) // 2` (after guarding `total % 2 == 1 -> False`).
+
+      **Invariant:** 1D DP `dp[0] = True` with **backward** loop `for s in range(target, num - 1, -1): dp[s] |= dp[s - num]` ($O(n \cdot T)$ time, $O(T)$ space), or bitset `bits = 1; bits |= bits << num` ($O(n \cdot T / w)$).
+    hint: Split into two equal-sum subsets -> even sum check + 0/1 Knapsack backward 1D loop (or bitset).
+
+  - id: edge-cases-partition
+    type: basic
+    front: |
+      List the 5 critical **edge cases** to verify before finishing **Partition Equal Subset Sum** (LeetCode #416).
+    back: |
+      1. **Odd sum (`[1, 2, 3, 5]` or `[1, 2, 2]`):** Immediate `False` via `if total % 2 == 1: return False`.
+      2. **Single element (`[2]` or `[100]`):** Cannot form two equal subsets (`max(nums) > target` -> `False`).
+      3. **Forward-loop killer (`[1, 2, 5]`, `target = 4`):** Must return `False` (never reuse `2`).
+      4. **Single dominant element (`[1, 2, 7]`, `target = 5`):** `max(nums) > target` -> immediate `False`.
+      5. **All equal (`[2, 2, 2, 2]` -> `True`; `[2, 2, 2]` -> `False`).**
+
+  - id: followup-partition
+    type: basic
+    front: |
+      How does **Partition Equal Subset Sum** (#416) generalize to: (1) **Target Sum (#494)**, (2) **Last Stone Weight II (#1049 — min subset diff)**, and (3) **Partition to K Equal Subsets (#698)**?
+    back: |
+      1. **Target Sum (`#494`):** Assigning `+`/`-` signs to hit `S` reduces to counting 0/1 subsets summing to `(total + S) // 2`—replace `|=` with `+=` in the exact same **backward** 1D loop!
+      2. **Minimize `|sum(S1) - sum(S2)|` (`#1049`):** Run the exact same 0/1 Subset Sum DP up to `total // 2`, find the largest reachable `s`, and return `total - 2 * s`.
+      3. **K Equal Subsets (`#698`, $k > 2, n \le 16$):** 1D Subset Sum doesn't track *which* elements were used across $k$ buckets—switch to backtracking with bucket pruning or bitmask DP `dp[mask]` in $O(n \cdot 2^n)$.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Partition Equal Subset Sum** (LeetCode #416): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Are all elements positive integers, and what are the bounds on $n$ and `nums[i]`?"* (Positive, $n \le 200$, `nums[i] <= 100`, so `target <= 10,000`.)
+      2. **Baseline:** *"First, if `sum(nums)` is odd, return `False`. Otherwise we need a subset summing to `target = total // 2`. Unmemoized recursion is $O(2^n)$, and memoizing `(i, rem)` gives $O(n \cdot T)$ time and space."*
+      3. **Optimize:** *"I'll compress to a 1D boolean `dp` of size `target + 1` (`dp[0] = True`) and iterate capacity `s` **backward** from `target` down to `num` so each element is used at most once -> $O(n \cdot T)$ time, $O(T)$ space. In Python, we can even pack `dp` into an integer bitset (`bits = 1; bits |= bits << num`) for $O(n \cdot T / w)$ speed."*
+      4. **Verify:** *"I'll dry-run `[1, 2, 5]` (confirming backward loop rejects `2 + 2 = 4`) and `[1, 2, 2]` (confirming odd-sum guard)."*

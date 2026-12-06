@@ -1,0 +1,552 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #287: Find the Duplicate Number (Linked List #08).
+# Covers functional-graph reduction, Floyd's tortoise-and-hare cycle entry proof, and binary search on value range.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0287
+  name: "08. Find the Duplicate Number"
+  summary: Find the single repeated integer in [1, n] inside an immutable (n + 1)-element array in O(n) time and O(1) space using Floyd's cycle detection on the functional graph i -> nums[i].
+  problem:
+    number: 287
+    title: Find the Duplicate Number
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/find-the-duplicate-number/
+    statement: >-
+      Given an array of integers nums containing n + 1 integers where each integer is in the
+      range [1, n] inclusive. There is only one repeated number in nums, return this repeated
+      number. You must solve the problem without modifying the array nums and using only
+      constant extra space.
+      Constraints: 1 <= n <= 10^5, len(nums) == n + 1, 1 <= nums[i] <= n, all integers in nums
+      appear only once except for precisely one integer which appears two or more times.
+    io_examples:
+      - input: "nums = [1, 3, 4, 2, 2]"
+        output: "2"
+        explanation: Value 2 appears twice while every other number in [1, 4] appears once.
+      - input: "nums = [3, 1, 3, 4, 2]"
+        output: "3"
+        explanation: Value 3 is the unique repeated integer.
+      - input: "nums = [3, 3, 3, 3, 3]"
+        output: "3"
+        explanation: The repeated number may appear more than twice (replacing other values in [1, n]).
+  tags:
+    - floyds-cycle-detection
+    - fast-slow-pointers
+    - functional-graph
+  sources:
+    - https://leetcode.com/problems/find-the-duplicate-number/
+  related:
+    - lc.linked-list.overview
+    - lc.0141
+    - lc.0217
+    - lc.0875
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - fast-slow-pointers
+      - floyds-cycle-detection
+    hint: Treat `nums` as a linked list where node `i` points to `nums[i]`; starting from index `0`, the duplicate value is the **cycle entry** found by Floyd's two-phase tortoise and hare.
+    intuition: |
+      Because `nums` has $n + 1$ indices `0..n` and every value lies in `[1..n]`, interpreting `i -> nums[i]` defines a **functional graph** (every node has out-degree $1$). By the pigeonhole principle, the duplicate value $d$ has **in-degree $\ge 2$**, making $d$ the **entry point of a cycle** reachable from index `0`.
+
+      **Constraints:** $1 \le n \le 10^5$, `len(nums) == n + 1`, values in `[1, n]`, **cannot modify `nums`**, **$O(1)$ auxiliary space**, and the duplicate may appear **two or more times**.
+
+      **Core invariant:** Index `0` has in-degree `0` (no `nums[i] == 0`), so starting at `0` guarantees entering the cycle from strictly outside it. Phase 1 advances `slow = nums[slow]` and `fast = nums[nums[fast]]` until they meet inside the cycle. Phase 2 resets `slow = 0` and advances both one step at a time until they meet again—provably at the cycle entry $d$.
+    approaches:
+      - name: Hash Set Seen Tracker
+        time: O(n)
+        space: O(n)
+        notes: Inserts each element into a set until a duplicate is found; clean and non-mutating, but violates the O(1) space constraint.
+        implementations:
+          - lang: python
+            title: Hash Set Lookup
+            code: |
+              def find_duplicate(nums: list[int]) -> int:
+                  seen: set[int] = set()
+                  for num in nums:
+                      if num in seen:
+                          return num
+                      seen.add(num)
+                  return -1
+            notes: Baseline solution that does not mutate nums but uses O(n) auxiliary space.
+      - name: Binary Search on Value Range [1, n] (Pigeonhole Count)
+        time: O(n log n)
+        space: O(1)
+        notes: Binary searches the value domain [1, n] by counting elements <= mid; satisfies both immutability and O(1) space, at O(n log n) time.
+        implementations:
+          - lang: python
+            title: Pigeonhole Binary Search
+            code: |
+              def find_duplicate(nums: list[int]) -> int:
+                  left, right = 1, len(nums) - 1
+                  while left < right:
+                      mid = left + (right - left) // 2
+                      count = sum(1 for num in nums if num <= mid)
+                      if count > mid:
+                          right = mid
+                      else:
+                          left = mid + 1
+                  return left
+            notes: Monotonic predicate count(x <= mid) > mid turns False..False, True..True at the duplicate value.
+      - name: Floyd's Tortoise and Hare Cycle Detection (Optimal)
+        time: O(n)
+        space: O(1)
+        notes: Finds the cycle entry of functional graph i -> nums[i] starting from index 0 in O(n) time and O(1) space without mutating nums.
+        implementations:
+          - lang: python
+            title: Two-Phase Floyd's Cycle Entry
+            code: |
+              def find_duplicate(nums: list[int]) -> int:
+                  slow = fast = 0
+                  while True:
+                      slow = nums[slow]
+                      fast = nums[nums[fast]]
+                      if slow == fast:
+                          break
+
+                  slow = 0
+                  while slow != fast:
+                      slow = nums[slow]
+                      fast = nums[fast]
+                  return slow
+            notes: Phase 1 finds the meeting point inside the cycle; Phase 2 walks both pointers 1 step at a time to meet at the cycle entry.
+    edge_cases:
+      - Minimum length n = 1, e.g., nums = [1, 1] returns 1 cleanly.
+      - Duplicate appears more than twice, e.g., nums = [3, 3, 3, 3, 3] or [2, 2, 2, 2, 2] (breaks sum/XOR tricks, works in Floyd's and binary search).
+      - Duplicate equals n (maximum value), e.g., [1, 2, 3, 4, 4] -> 4.
+      - Duplicate equals 1 (minimum value), e.g., [1, 1, 2, 3, 4] -> 1.
+      - Self-loop at a non-zero index (e.g., nums[2] == 2) works seamlessly as a cycle of length 1.
+    pitfalls:
+      - Writing `while slow != fast:` with `slow = fast = 0` skips Phase 1 completely and returns `0`.
+      - Advancing `fast = nums[nums[fast]]` (2 steps) instead of `fast = nums[fast]` (1 step) in Phase 2 breaks the meeting-at-entry guarantee.
+      - Using `sum(nums) - n * (n + 1) // 2` or XOR fails whenever the duplicate appears more than twice (e.g., `[3, 3, 3, 3, 3]`).
+      - Sorting `nums` or negating `nums[abs(x)]` violates the explicit constraint against modifying `nums`.
+    follow_ups:
+      - "Linked List Cycle II (LeetCode #142): identical two-phase Floyd's algorithm on explicit `ListNode.next` pointers."
+      - 'If mutating `nums` were allowed: negative marking (`nums[abs(x)] *= -1`) finds the duplicate (or all duplicates in LeetCode #442) in $O(n)$ time and $O(1)$ space.'
+      - 'Bit-counting approach: for each bit position $b$, compare bit counts in `nums` vs `1..n` in $O(n \log n)$ time and $O(1)$ space without mutating `nums`.'
+    extra: |
+      **Why index `0` is guaranteed to be outside the cycle:** Every element in `nums` is in `[1, n]`, so no pointer `i -> nums[i]` can ever jump back to `0`. Thus `0` is strictly on the stem leading into the cycle.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Find the Duplicate Number** (LeetCode #287), how do the constraints (`1 <= nums[i] <= n`, `len == n + 1`, read-only array, $O(1)$ space, duplicate may appear $\ge 2$ times) narrow down the valid algorithms?
+    back: |
+      - **Read-only array (`nums` immutable):** Rules out in-place sorting ($O(n \log n)$), cyclic sort, and negative marking (`nums[abs(x)] *= -1`).
+      - **$O(1)$ auxiliary space:** Rules out a hash set or frequency array ($O(n)$ space).
+      - **Duplicate may appear $\ge 2$ times (e.g., `[3, 3, 3, 3, 3]`):** Rules out `sum(nums) - n*(n+1)//2` and XOR cancellation, which only work when every number in `1..n` appears once plus one extra copy.
+      - **Values in `[1, n]` over indices `0..n`:** Makes every `nums[i]` a valid next index! That unlocks **Binary Search on `[1, n]`** ($O(n \log n)$, $O(1)$) and **Floyd's Cycle Detection** ($O(n)$, $O(1)$).
+
+  - id: approach-hashset-intuition
+    type: basic
+    front: |
+      What is the hash-set baseline for **Find the Duplicate Number** (LeetCode #287), and why does it fail the problem's follow-up constraint?
+    back: |
+      **Approach:** Iterate through `nums`, checking `if num in seen: return num` and adding `seen.add(num)`.
+
+      - **Strengths:** Simple $O(n)$ average time, works even when the duplicate repeats $> 2$ times, and does not modify `nums`.
+      - **Constraint violation:** Stores up to $n$ distinct integers in `seen`, using **$O(n)$ auxiliary space** instead of the required **$O(1)$ space**.
+
+  - id: approach-hashset-complexity
+    type: cloze
+    text: |
+      For **Find the Duplicate Number** (LeetCode #287), tracking visited values in a hash set runs in {{c1::$O(n)$}} average time and {{c2::$O(n)$}} auxiliary space, violating the {{c3::$O(1)$ auxiliary space}} constraint.
+    extra: |
+      Sorting a copy of `nums` also violates $O(1)$ space, while sorting `nums` in place violates the read-only constraint.
+
+  - id: approach-binary-search-intuition
+    type: basic
+    front: |
+      How does **Binary Search on Value Range `[1, n]`** solve **Find the Duplicate Number** (LeetCode #287) without mutating `nums` and in $O(1)$ space?
+    back: |
+      **Pigeonhole monotonicity:** For any threshold `mid` in `[1, n]`, count how many elements of `nums` satisfy `x <= mid`:
+      - If there were no duplicate in `[1, mid]`, at most `mid` elements could be `<= mid`.
+      - Therefore, if `count(x <= mid) > mid`, by the pigeonhole principle the duplicate **must** lie in `[1, mid]` -> `right = mid`.
+      - Otherwise (`count <= mid`), the duplicate lies in `[mid + 1, n]` -> `left = mid + 1`.
+
+      Even if the duplicate appears 3+ times (e.g., `[3, 3, 3, 3, 3]`), `count(x <= 2) = 0 <= 2` and `count(x <= 3) = 5 > 3`, so the predicate remains strictly monotonic!
+
+  - id: approach-binary-search-complexity
+    type: cloze
+    text: |
+      Binary searching the value domain `[1, n]` for **Find the Duplicate Number** performs {{c1::$\lceil \log_2 n \rceil$}} passes of an $O(n)$ count scan, yielding {{c2::$O(n \log n)$}} time and {{c3::$O(1)$}} auxiliary space without modifying `nums`.
+    extra: |
+      A strong backup if you ever blank on Floyd's proof, though Floyd's improves time from $O(n \log n)$ to $O(n)$.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      How do you transform **Find the Duplicate Number** (LeetCode #287) into a **linked list cycle entry** problem, and why does starting at index `0` always work?
+    back: |
+      **Functional-graph mapping:** Treat each array index `i` (`0..n`) as a node whose single outgoing pointer is `next(i) = nums[i]`.
+
+      - **Why a cycle must exist:** Following `0 -> nums[0] -> nums[nums[0]] -> ...` stays inside the finite set `{1..n}`, so it must eventually repeat a node.
+      - **Why the cycle entry is the duplicate:** The first repeated node $d$ on the path from `0` is entered by two distinct indices $i \ne j$ with `nums[i] == nums[j] == d`—which is literally the unique duplicate value!
+      - **Why start at `0`:** Because every value is in `[1, n]`, no index points to `0` (in-degree `0`), guaranteeing `0` is strictly outside the cycle.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove **mathematically** why Phase 2 of Floyd's Tortoise and Hare (resetting `slow = 0` and advancing both pointers 1 step at a time) is guaranteed to meet at the **cycle entry** in **Find the Duplicate Number** (LeetCode #287), and state its time/space complexity.
+    back: |
+      **Notation:** Let $P$ be the distance from start `0` to the cycle entry $E$, $C$ be the cycle length, and $X$ ($0 \le X < C$) be the distance from $E$ to the Phase 1 meeting point $M$.
+
+      1. **Phase 1 distances:** When `slow` and `fast` first meet at $M$:
+         - `slow` traveled $d_{\text{slow}} = P + X$ (or $P + aC + X$ in general).
+         - `fast` traveled twice as far: $d_{\text{fast}} = 2 d_{\text{slow}} = d_{\text{slow}} + kC$ for some integer $k \ge 1$.
+         - Subtracting gives $P + X = kC \implies P = (k - 1)C + (C - X)$.
+      2. **Phase 2 consequence:** Moving `slow` from `0` by $P$ steps lands at entry $E$. Moving `fast` from $M$ by $P = (k - 1)C + (C - X)$ steps completes $k - 1$ full loops plus the remaining $C - X$ steps around the cycle—landing at the **exact same entry $E$**!
+      3. **Complexity:** Phase 1 takes $\le P + C \le n + 1$ steps; Phase 2 takes $P \le n$ steps -> **$O(n)$ time** and **$O(1)$ auxiliary space**.
+
+  - id: invariant-floyd-phases
+    type: cloze
+    text: |
+      In Floyd's algorithm for **Find the Duplicate Number** (LeetCode #287):
+      - **Phase 1 (find meeting point):** Start at `slow = fast = 0`; advance `slow = nums[slow]` and {{c1::`fast = nums[nums[fast]]`}} until `slow == fast`.
+      - **Phase 2 (find cycle entry):** Reset {{c2::`slow = 0`}} and advance **both** pointers {{c3::1 step at a time (`slow = nums[slow]`, `fast = nums[fast]`)}} until `slow == fast`.
+    extra: |
+      In Phase 2, keeping `fast` at the meeting point and advancing both at speed 1 ensures they collide at the exact duplicate value.
+
+  - id: formula-floyd-distance
+    type: cloze
+    text: |
+      In Floyd's cycle-entry proof, let $P$ be the stem length from `0` to cycle entry, $C$ the cycle length, and $X$ the distance from entry to the meeting point. Since `fast` travels twice as far as `slow`, $2(P + X) = P + X + kC$, which simplifies to {{c1::$P + X = kC$}}, so {{c2::$P \equiv C - X \pmod C$}}.
+    extra: |
+      That congruence means walking $P$ steps from `0` reaches the entry at the exact same moment walking $P$ steps from the meeting point completes the cycle back to the entry.
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete Floyd's $O(n)$-time, $O(1)$-space **Find the Duplicate Number** implementation:
+
+      ```python
+      def find_duplicate(nums: list[int]) -> int:
+          slow = fast = 0
+          while True:
+              slow = {{c1::nums[slow]}}
+              fast = {{c2::nums[nums[fast]]}}
+              if slow == fast:
+                  break
+          slow = {{c3::0}}
+          while slow != fast:
+              slow = nums[slow]
+              fast = {{c4::nums[fast]}}
+          return slow
+      ```
+    extra: |
+      Using `while True: ... if slow == fast: break` emulates a `do...while` loop so `slow = fast = 0` executes at least one step.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace Floyd's two phases on `nums = [1, 3, 4, 2, 2]`, logging Phase 1 `(slow, fast)` pairs and Phase 2 `(slow, fast)` pairs before returning. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_duplicate(nums: list[int]) -> int:
+            slow = fast = 0
+            p1: list[tuple[int, int]] = []
+            while True:
+                slow = nums[slow]
+                fast = nums[nums[fast]]
+                p1.append((slow, fast))
+                if slow == fast:
+                    break
+            slow = 0
+            p2: list[tuple[int, int]] = [(slow, fast)]
+            while slow != fast:
+                slow = nums[slow]
+                fast = nums[fast]
+                p2.append((slow, fast))
+            print("P1:", p1, "P2:", p2, "ANS:", slow)
+            return slow
+
+        trace_duplicate([1, 3, 4, 2, 2])
+    output: "P1: [(1, 3), (3, 4), (2, 4), (4, 4)] P2: [(0, 4), (1, 2), (3, 4), (2, 2)] ANS: 2"
+    explanation: |
+      Path from `0`: `0 -> 1 -> 3 -> 2 -> 4 -> 2 -> 4 ...` (stem `0->1->3->2` has $P = 3$, cycle `2->4->2` has $C = 2$).
+      - **Phase 1:** `(0,0) -> (1,3) -> (3,4) -> (2,4) -> (4,4)` (meet at `4`, $X = 1$ past entry `2`).
+      - **Phase 2:** Reset `slow = 0`, keep `fast = 4`: `(0,4) -> (1,2) -> (3,4) -> (2,2)` -> collide at entry `2`!
+    gotcha: |
+      Notice the Phase 1 meeting point is `4`, NOT the answer `2`! Returning immediately after Phase 1 fails whenever the meeting point is not the cycle entry.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run Floyd's `find_duplicate` on `[3, 1, 3, 4, 2]`, `[3, 3, 3, 3, 3]`, and `[1, 1]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def find_duplicate(nums: list[int]) -> int:
+            slow = fast = 0
+            while True:
+                slow = nums[slow]
+                fast = nums[nums[fast]]
+                if slow == fast:
+                    break
+            slow = 0
+            while slow != fast:
+                slow = nums[slow]
+                fast = nums[fast]
+            return slow
+
+        print(
+            find_duplicate([3, 1, 3, 4, 2]),
+            find_duplicate([3, 3, 3, 3, 3]),
+            find_duplicate([1, 1]),
+        )
+    output: "3 3 1"
+    explanation: |
+      1. `[3, 1, 3, 4, 2]`: path `0 -> 3 -> 4 -> 2 -> 3` (entry `3`, $P = 1, C = 3$) -> returns `3`.
+      2. `[3, 3, 3, 3, 3]`: path `0 -> 3 -> 3` (self-loop at `3`, $P = 1, C = 1$) -> Phase 1 meets at `3`, Phase 2 steps `(0,3) -> (3,3)` -> returns `3`.
+      3. `[1, 1]`: path `0 -> 1 -> 1` (self-loop at `1`) -> returns `1`.
+    gotcha: |
+      Self-loops (`nums[d] == d`) are simply cycles of length $C = 1$ and require zero special-case code.
+
+  - id: bug-while-before-step
+    type: bug-hunt
+    prompt: |
+      This Floyd's implementation returns `0` instead of `2` on `nums = [1, 3, 4, 2, 2]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def find_duplicate(nums: list[int]) -> int:
+            slow = fast = 0
+            while slow != fast:
+                slow = nums[slow]
+                fast = nums[nums[fast]]
+            slow = 0
+            while slow != fast:
+                slow = nums[slow]
+                fast = nums[fast]
+            return slow
+    good_code:
+      lang: python
+      code: |
+        def find_duplicate(nums: list[int]) -> int:
+            slow = fast = 0
+            while True:
+                slow = nums[slow]
+                fast = nums[nums[fast]]
+                if slow == fast:
+                    break
+            slow = 0
+            while slow != fast:
+                slow = nums[slow]
+                fast = nums[fast]
+            return slow
+    bug: |
+      Because both `slow` and `fast` start at `0`, `while slow != fast:` is immediately `False` on entry—skipping both loops completely and returning `0`.
+    explanation: |
+      Phase 1 must advance `slow` and `fast` at least once before testing `slow == fast`. Use `while True: ... if slow == fast: break` (or initialize `slow = nums[0]; fast = nums[nums[0]]`).
+
+  - id: bug-phase2-fast-two-steps
+    type: bug-hunt
+    prompt: |
+      This Floyd's implementation returns `4` instead of `2` on `nums = [1, 3, 4, 2, 2]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def find_duplicate(nums: list[int]) -> int:
+            slow = fast = 0
+            while True:
+                slow = nums[slow]
+                fast = nums[nums[fast]]
+                if slow == fast:
+                    break
+            slow = 0
+            while slow != fast:
+                slow = nums[slow]
+                fast = nums[nums[fast]]
+            return slow
+    good_code:
+      lang: python
+      code: |
+        def find_duplicate(nums: list[int]) -> int:
+            slow = fast = 0
+            while True:
+                slow = nums[slow]
+                fast = nums[nums[fast]]
+                if slow == fast:
+                    break
+            slow = 0
+            while slow != fast:
+                slow = nums[slow]
+                fast = nums[fast]
+            return slow
+    bug: |
+      In Phase 2, moving `fast = nums[nums[fast]]` (2 steps per iteration) breaks the equal-speed $P$-step congruence; on `[1, 3, 4, 2, 2]`, `fast` stays stuck at `4` on the 2-cycle `4 -> 2 -> 4` until `slow` reaches `4`, wrongly returning `4` instead of `2`.
+    explanation: |
+      Phase 2 requires **both** pointers to move 1 step at a time (`slow = nums[slow]`, `fast = nums[fast]`) so they cover the exact distance $P$ in lockstep and meet at the cycle entry.
+
+  - id: bug-sum-formula-repeats
+    type: bug-hunt
+    prompt: |
+      This $O(n)$-time, $O(1)$-space sum-difference solution passes `[1, 3, 4, 2, 2]`, but returns `5` instead of `3` on `nums = [3, 3, 3, 3, 3]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def find_duplicate(nums: list[int]) -> int:
+            n = len(nums) - 1
+            return sum(nums) - n * (n + 1) // 2
+    good_code:
+      lang: python
+      code: |
+        def find_duplicate(nums: list[int]) -> int:
+            slow = fast = 0
+            while True:
+                slow = nums[slow]
+                fast = nums[nums[fast]]
+                if slow == fast:
+                    break
+            slow = 0
+            while slow != fast:
+                slow = nums[slow]
+                fast = nums[fast]
+            return slow
+    bug: |
+      `sum(nums) - n * (n + 1) // 2` assumes every integer `1..n` appears once and the duplicate appears **exactly twice**. On `[3, 3, 3, 3, 3]` ($n = 4$), `15 - 10 = 5`, which isn't even in `nums`.
+    explanation: |
+      LeetCode #287 explicitly allows the single repeated number to appear **two or more times**, displacing other numbers in `[1, n]`. Use Floyd's cycle detection instead of arithmetic sum or XOR.
+
+  - id: api-do-while-idiom
+    type: api
+    symbol: "while True: ... if cond: break"
+    signature: "while True: <step>; if <stop_cond>: break"
+    summary: Canonical Python `do...while` loop idiom ensuring the loop body executes at least once before checking termination.
+    when_to_use:
+      - Floyd's Phase 1 where `slow` and `fast` initialize to the same starting node (`0` or `head`) and must step before testing `slow == fast`.
+      - Any state machine or convergence loop whose initial state trivially satisfies the exit predicate.
+    code_examples:
+      - lang: python
+        title: Floyd's Phase 1 with Post-Condition Loop
+        code: |
+          nums = [1, 3, 4, 2, 2]
+          slow = fast = 0
+          while True:
+              slow = nums[slow]
+              fast = nums[nums[fast]]
+              if slow == fast:
+                  break
+          print(slow)
+    alternatives:
+      - name: "Pre-stepping before while slow != fast"
+        difference: Duplicates the step lines (`slow = nums[0]; fast = nums[nums[0]]`) before the loop; works identically if both Phase 1 and Phase 2 anchor at `0`, but `while True` avoids code duplication.
+    bidirectional: true
+    extra: |
+      Never initialize `slow = nums[0]; fast = nums[0]` (only 1 step!) and then reset `slow = 0` in Phase 2—that shifts Phase 1's starting offset by 1 relative to Phase 2!
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the four main approaches for Find the Duplicate Number (LeetCode #287).'
+    items:
+      - Hash Set
+      - Negative Marking
+      - Binary Search on `[1, n]`
+      - Floyd's Cycle Detection
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n)$'
+          - '$O(n)$'
+          - '$O(n \log n)$'
+          - '$O(n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n)$'
+          - '$O(1)$'
+          - '$O(1)$'
+          - '$O(1)$'
+      - aspect: Preserves Input Array?
+        values:
+          - "Yes"
+          - "No (mutates signs)"
+          - "Yes"
+          - "Yes"
+      - aspect: 'Meets All LC #287 Constraints?'
+        values:
+          - "No"
+          - "No"
+          - "Yes (slower)"
+          - "Yes (Optimal)"
+    explanation: |
+      **Floyd's Tortoise and Hare** is the only approach that simultaneously achieves **$O(n)$ time**, **$O(1)$ space**, and **zero input mutation**.
+
+  - id: trap-why-start-at-zero
+    type: mcq
+    prompt: |
+      In Floyd's cycle-detection solution to **Find the Duplicate Number** (LeetCode #287), why must traversal begin at **index `0`** rather than an arbitrary index like `1`?
+    options:
+      - text: Because all values lie in `[1, n]`, so index `0` has in-degree `0` and is guaranteed to lie strictly outside any cycle—whereas index `1` could sit inside a disjoint cycle that never reaches the duplicate.
+        correct: true
+        why: For example, in `nums = [2, 1, 2]` (`1 -> 1` is a self-loop of length 1, while `0 -> 2 -> 2` reaches duplicate `2`), starting at index `1` gets trapped at `1` and returns the wrong answer!
+      - text: Because `nums[0]` is always guaranteed to be the duplicate number.
+        correct: false
+        why: '`nums[0]` can be any value in `[1, n]`, not necessarily the duplicate (e.g., `[1, 3, 4, 2, 2]`).'
+      - text: Because Python lists do not allow indexing starting from `1`.
+        correct: false
+        why: Index `1` is completely valid in Python; the constraint is graph-theoretic (in-degree `0`), not syntactic.
+      - text: Because starting at `0` guarantees the cycle has length `1`.
+        correct: false
+        why: The cycle can have any length from `1` up to `n` (e.g., length `2` in `[1, 3, 4, 2, 2]`).
+    explanation: |
+      Because `nums[i] >= 1` for all `i`, index `0` can never be pointed to by any element, guaranteeing a non-empty stem entering the unique cycle whose entry has in-degree $\ge 2$.
+
+  - id: trap-sum-xor-failure
+    type: mcq
+    prompt: |
+      Why do the classic Missing/Duplicate tricks—**arithmetic sum** (`sum(nums) - n*(n+1)//2`) and **XOR** (`xor(nums) ^ xor(1..n)`)—fail on **Find the Duplicate Number** (LeetCode #287)?
+    options:
+      - text: Because the single repeated integer can appear **more than twice** (e.g., `[2, 2, 2, 2, 2]`), displacing other values in `[1, n]` so the sum/XOR difference no longer isolates the duplicate.
+        correct: true
+        why: Both sum and XOR assume every integer in `1..n` appears once plus one extra copy of the duplicate; when a number appears 3+ times, missing values corrupt the cancellation.
+      - text: Because `sum(nums)` causes 32-bit integer overflow in Python for $n = 10^5$.
+        correct: false
+        why: Python integers have arbitrary precision, and even in 64-bit C++/Java `n*(n+1)/2` for $n = 10^5$ is only $\approx 5 \times 10^9$.
+      - text: Because `nums` can contain negative numbers and zeros.
+        correct: false
+        why: Constraints guarantee `1 <= nums[i] <= n` (all positive integers).
+      - text: Because arithmetic sum requires $O(n)$ auxiliary space.
+        correct: false
+        why: Summing an array uses $O(1)$ auxiliary space; it fails on correctness, not space.
+    explanation: |
+      Always check the multiplicity clause in constraints: *"appears two **or more** times"* immediately rules out sum and XOR formulas.
+
+  - id: cue-pigeonhole-cycle
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #287):** Read-only array of length `n + 1` with values in `[1, n]` and one number repeated $\ge 2$ times; find the duplicate in **$O(n)$ time and $O(1)$ space**. What is the optimal pattern?
+    back: |
+      **Pattern:** **Functional Graph (`i -> nums[i]`) + Floyd's Tortoise and Hare Cycle Entry** starting from index `0`.
+
+      **Complexity:** $O(n)$ time, $O(1)$ auxiliary space, non-mutating.
+    hint: Values in [1, n] + read-only + O(1) space -> index-to-value linked list + Floyd's cycle entry.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **Find the Duplicate Number** (LeetCode #287)?
+    back: |
+      **Edge Cases:**
+      - `nums = [1, 1]` ($n = 1$): self-loop at `1` -> returns `1`.
+      - All elements identical (`[3, 3, 3, 3, 3]`): duplicate repeats $> 2$ times -> Floyd's returns `3` cleanly.
+      - Disjoint cycles not reachable from `0` (e.g., `[2, 1, 2]` where `1 -> 1` is isolated): starting at `0` avoids the disjoint cycle and finds `2`.
+
+      **Follow-Ups:**
+      1. **Linked List Cycle II (LeetCode #142):** Same two-phase Floyd's algorithm on explicit `ListNode` pointers (with `while fast and fast.next:` null guard).
+      2. **Find All Duplicates in an Array (LeetCode #442, mutation allowed):** Negate `nums[abs(x) - 1]` as a visited marker in $O(n)$ time and $O(1)$ space.
+      3. **No-pointer-chasing alternative:** Binary search on `[1, n]` ($O(n \log n)$ time, $O(1)$ space) or bit-by-bit counting ($O(n \log n)$ time, $O(1)$ space).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Find the Duplicate Number** (LeetCode #287).
+    back: |
+      1. **Clarify:** *"Is the array strictly read-only with $O(1)$ extra space, and can the duplicate appear more than twice?"* (Yes—rules out sorting, negative marking, hash set, and sum/XOR.)
+      2. **Baseline:** *"A hash set takes $O(n)$ time and $O(n)$ space; binary searching the value range `[1, n]` by counting `x <= mid` hits $O(1)$ space and immutability in $O(n \log n)$ time."*
+      3. **Optimize:** *"Since every value is in `[1, n]`, treat `i -> nums[i]` as a linked list starting at index `0` (in-degree `0`). The duplicate has in-degree $\ge 2$, making it the cycle entry. Run Floyd's Phase 1 (`1x` vs `2x`) to find a meeting point, then Phase 2 (reset `slow = 0`, both move `1x`) to meet at the entry in $O(n)$ time and $O(1)$ space."*
+      4. **Verify:** *"I'll dry-run `[1, 3, 4, 2, 2]` (Phase 1 meets at `4`, Phase 2 converges at `2`) and `[3, 3, 3, 3, 3]` (self-loop at `3`)."*

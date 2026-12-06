@@ -1,0 +1,642 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #73: Set Matrix Zeroes (Math & Geometry #03).
+# Covers matrix copy O(mn), row/col marker sets O(m+n), and in-place row 0 / col 0 markers + row0_zero flag in O(1) space.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0073
+  name: "03. Set Matrix Zeroes"
+  summary: Zero out every row and column containing a 0 in place in O(m * n) time and O(1) space by reusing row 0 and col 0 as marker arrays with a separate row0_zero flag.
+  problem:
+    number: 73
+    title: Set Matrix Zeroes
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/set-matrix-zeroes/
+    statement: >-
+      Given an m x n integer matrix, if an element is 0, set its entire row and column to 0's.
+      You must do it in place.
+      Constraints: m == len(matrix), n == len(matrix[0]), 1 <= m, n <= 200, and
+      -2^31 <= matrix[i][j] <= 2^31 - 1. Follow up: a straightforward solution uses O(m * n) space,
+      a simple improvement uses O(m + n) space, and the optimal solution uses O(1) extra space.
+    io_examples:
+      - input: "matrix = [[1, 1, 1], [1, 0, 1], [1, 1, 1]]"
+        output: "[[1, 0, 1], [0, 0, 0], [1, 0, 1]]"
+        explanation: "The 0 at (1, 1) zeroes row 1 and column 1."
+      - input: "matrix = [[0, 1, 2, 0], [3, 4, 5, 2], [1, 3, 1, 5]]"
+        output: "[[0, 0, 0, 0], [0, 4, 5, 0], [0, 3, 1, 0]]"
+        explanation: "Zeros at (0, 0) and (0, 3) zero row 0, column 0, and column 3."
+      - input: "matrix = [[1, 0, 3], [4, 5, 6]]"
+        output: "[[0, 0, 0], [4, 0, 6]]"
+        explanation: "Zero in row 0 (not col 0) tests that matrix[0][0] is not falsely treated as a col-0 marker."
+  tags:
+    - matrix
+    - in-place
+    - math-and-geometry
+  sources:
+    - https://leetcode.com/problems/set-matrix-zeroes/
+  related:
+    - lc.math-and-geometry.overview
+    - lc.0048
+    - lc.0054
+    - lc.0036
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - in-place-matrix
+      - constant-space-markers
+    hint: 'Reuse `matrix[0][c]` for column `c` markers and `matrix[r][0]` for row `r >= 1` markers, plus one scalar `row0_zero` boolean for row `0` so `(0, 0)` never collides between row 0 and col 0. Zero interior cells BEFORE zeroing col 0 and row 0!'
+    intuition: |
+      Zeroing rows/columns on the fly corrupts unread cells and cascades zeros across the whole matrix. You must separate **marking** (pass 1) from **zeroing** (pass 2).
+
+      **Constraints:** $1 \le m, n \le 200$, $-2^{31} \le \text{matrix}[i][j] \le 2^{31} - 1$ (every 32-bit signed integer can appear, so **no magic sentinel integer** is safe!).
+
+      **Core invariant:** Repurpose row `0` (`matrix[0][c] == 0`) to mark column `c` (`0..n-1`) and column `0` (`matrix[r][0] == 0`) to mark row `r` (`1..m-1`), storing row `0`'s flag in a separate boolean `row0_zero`. Zero interior cells `(1..m-1, 1..n-1)` first, then column `0` (`matrix[0][0] == 0`), and finally row `0` (`row0_zero`) in **$O(m \cdot n)$ time and $O(1)$ space**.
+    approaches:
+      - name: Full Matrix Copy Baseline
+        time: O(m * n * (m + n))
+        space: O(m * n)
+        notes: Reads original zeros from a full copy while mutating matrix; prevents cascading zeros but wastes O(m * n) memory.
+        implementations:
+          - lang: python
+            title: Copy-and-Zero Baseline
+            code: |
+              def set_zeroes(matrix: list[list[int]]) -> None:
+                  rows, cols = len(matrix), len(matrix[0])
+                  snap = [row[:] for row in matrix]
+                  for r in range(rows):
+                      for c in range(cols):
+                          if snap[r][c] == 0:
+                              for cc in range(cols):
+                                  matrix[r][cc] = 0
+                              for rr in range(rows):
+                                  matrix[rr][c] = 0
+            notes: Note that zeroing full row+col per 0 cell can even degrade time to O(m * n * (m + n)) if many zeros exist.
+      - name: Row and Column Marker Sets
+        time: O(m * n)
+        space: O(m + n)
+        notes: Records zero_rows and zero_cols in pass 1, then zeroes any cell (r, c) with r in zero_rows or c in zero_cols in pass 2.
+        implementations:
+          - lang: python
+            title: O(m + n) Marker Sets
+            code: |
+              def set_zeroes(matrix: list[list[int]]) -> None:
+                  rows, cols = len(matrix), len(matrix[0])
+                  zero_rows: set[int] = set()
+                  zero_cols: set[int] = set()
+                  for r in range(rows):
+                      for c in range(cols):
+                          if matrix[r][c] == 0:
+                              zero_rows.add(r)
+                              zero_cols.add(c)
+                  for r in range(rows):
+                      for c in range(cols):
+                          if r in zero_rows or c in zero_cols:
+                              matrix[r][c] = 0
+            notes: Very clean O(m * n) time / O(m + n) space stepping stone before eliminating both sets.
+      - name: In-Place Row 0 / Col 0 Markers + row0_zero Flag (Optimal)
+        time: O(m * n)
+        space: O(1)
+        notes: Uses row 0 and col 0 inside matrix itself as marker arrays, with one boolean row0_zero resolving the (0, 0) overlap.
+        implementations:
+          - lang: python
+            title: O(1)-Space In-Place Markers
+            code: |
+              def set_zeroes(matrix: list[list[int]]) -> None:
+                  rows, cols = len(matrix), len(matrix[0])
+                  row0_zero = False
+
+                  for r in range(rows):
+                      for c in range(cols):
+                          if matrix[r][c] == 0:
+                              matrix[0][c] = 0
+                              if r == 0:
+                                  row0_zero = True
+                              else:
+                                  matrix[r][0] = 0
+
+                  for r in range(1, rows):
+                      for c in range(1, cols):
+                          if matrix[0][c] == 0 or matrix[r][0] == 0:
+                              matrix[r][c] = 0
+
+                  if matrix[0][0] == 0:
+                      for r in range(rows):
+                          matrix[r][0] = 0
+
+                  if row0_zero:
+                      for c in range(cols):
+                          matrix[0][c] = 0
+            notes: Strict O(m * n) time and O(1) auxiliary space; works for all 32-bit integers including negatives and extremes.
+    edge_cases:
+      - "Zero in row 0 only ([[1, 0, 3], [4, 5, 6]]): must zero row 0 and col 1, NOT col 0!"
+      - "Zero in col 0 only ([[1, 2], [0, 4]]): must zero row 1 and col 0, NOT row 0!"
+      - "Zero at (0, 0) ([[0, 1], [2, 3]]): sets both matrix[0][0] = 0 and row0_zero = True -> zeroes both row 0 and col 0."
+      - "1 x n single row or m x 1 single column matrix."
+      - "Extreme 32-bit integers (-2^31, 2^31 - 1) present alongside 0s."
+    pitfalls:
+      - "Using matrix[0][0] to represent BOTH row 0 and col 0 falsely zeroes col 0 whenever row 0 has a zero (e.g., [[1, 0, 3], [4, 5, 6]])."
+      - "Zeroing row 0 or col 0 BEFORE zeroing interior cells (1..m-1, 1..n-1) destroys the marker arrays and wipes the entire matrix!"
+      - "Zeroing cells immediately during pass 1 causes newly written 0s to trigger cascading zeroing of unrelated rows/cols."
+      - "Marking cells with a magic sentinel like -1 fails because -2^31 <= matrix[i][j] <= 2^31 - 1 allows every integer value."
+    follow_ups:
+      - "Verify why checking col 0 BEFORE row 0 works at the end: `matrix[0][0]` is the col-0 flag, so zeroing row 0 first would overwrite `matrix[0][0] = 0` and falsely trigger col-0 zeroing!"
+      - "Game of Life (LeetCode #289): another in-place matrix marker technique using bit-packing (2 bits per cell)."
+    extra: |
+      **Final-step order matters!**
+      1. Zero interior `(1..rows-1, 1..cols-1)` using `matrix[0][c]` and `matrix[r][0]`.
+      2. Zero **col 0** if `matrix[0][0] == 0` (reads `matrix[0][0]` before row 0 can overwrite it!).
+      3. Zero **row 0** if `row0_zero` is `True`.
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Set Matrix Zeroes** (LeetCode #73), what does the value constraint $-2^{31} \le \text{matrix}[i][j] \le 2^{31} - 1$ rule out, and what is the optimal space complexity?
+    back: |
+      - **Rules out sentinel markers:** Because every valid 32-bit signed integer can legitimately appear in `matrix`, replacing cells with a dummy sentinel like `-1` or `-999999` is **incorrect** in 32-bit languages (and poor practice even in Python).
+      - **Optimal complexity:** **$O(m \cdot n)$ time** and **$O(1)$ auxiliary space** by storing row/column flags directly in `matrix[r][0]` and `matrix[0][c]` (plus one scalar `row0_zero` boolean).
+
+  - id: approach-copy-intuition
+    type: basic
+    front: |
+      Why can't you zero out row `r` and column `c` immediately upon seeing `matrix[r][c] == 0`, and how do **Marker Sets** fix it in $O(m + n)$ space?
+    back: |
+      **Why immediate zeroing fails:** Writing `0`s ahead of the scan creates **artificial zeros** that later iterations mistake for original zeros, cascading until the entire matrix turns to `0`.
+
+      **Marker Sets ($O(m + n)$ space):** Pass 1 collects `zero_rows` and `zero_cols` without mutating `matrix`. Pass 2 sets `matrix[r][c] = 0` whenever `r in zero_rows or c in zero_cols` -> **$O(m \cdot n)$ time, $O(m + n)$ space**.
+
+  - id: approach-copy-complexity
+    type: cloze
+    text: |
+      Storing row and column zero flags in two sets (`zero_rows`, `zero_cols`) solves **Set Matrix Zeroes** in {{c1::$O(m \cdot n)$}} time and {{c2::$O(m + n)$}} auxiliary space. Moving those flags directly into row `0`, column `0`, and one boolean `row0_zero` drops auxiliary space to {{c3::$O(1)$}}.
+    extra: |
+      A naive copy-and-zero loop that re-zeroes an entire row and column per `0` cell can degrade to $O(m \cdot n \cdot (m + n))$ time on all-zero matrices!
+
+  - id: approach-sets-intuition
+    type: basic
+    front: |
+      Why is overwriting `matrix[0][c] = 0` and `matrix[r][0] = 0` during Pass 1 guaranteed **never to lose information** in the $O(1)$-space solution to **Set Matrix Zeroes** (LeetCode #73)?
+    back: |
+      Because we scan row-by-row, top-to-bottom, left-to-right:
+      - By the time we visit `(r, c)` (`r >= 1, c >= 1`), both `(0, c)` and `(r, 0)` have **already been read**!
+      - Furthermore, if `matrix[r][c] == 0`, then **both** `(0, c)` and `(r, 0)` are *destined to become `0` in the final output anyway*—so setting them to `0` early loses zero information.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain how the **$O(1)$-space** solution to **Set Matrix Zeroes** (LeetCode #73) resolves the overlap at cell **`(0, 0)`** and why the final 3 zeroing steps must run in a strict order.
+    back: |
+      **Resolving `(0, 0)` overlap:** Cell `matrix[0][0]` sits in **both** row `0` and column `0`. Assign:
+      - `matrix[0][0]` -> marks **column `0`** (uniform with `matrix[0][c]` for all `c`).
+      - `row0_zero: bool` -> marks **row `0`**.
+
+      **Strict 3-step zeroing order:**
+      1. Zero interior `(1..rows - 1, 1..cols - 1)` using `matrix[0][c] == 0 or matrix[r][0] == 0`.
+      2. Zero **column `0`** if `matrix[0][0] == 0` (must run *before* step 3 so row-0 zeroing doesn't overwrite `matrix[0][0]`!).
+      3. Zero **row `0`** if `row0_zero` is `True`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove that the 4-pass $O(1)$-space algorithm for **Set Matrix Zeroes** (LeetCode #73) produces the exact same output as `zero_rows` / `zero_cols` sets.
+    back: |
+      - **Pass 1 equivalence:** After scanning all `(r, c)`:
+        - `matrix[0][c] == 0` iff column `c` originally contained a `0` (`c = 0..n-1`).
+        - `matrix[r][0] == 0` iff row `r` originally contained a `0` (`r = 1..m-1`).
+        - `row0_zero == True` iff row `0` originally contained a `0`.
+      - **Pass 2 (interior):** Only writes to `r >= 1, c >= 1`, leaving row `0` and col `0` markers completely intact.
+      - **Pass 3 (col `0`) & Pass 4 (row `0`):** Reads `matrix[0][0]` before row `0` can touch `matrix[0][0]`, then zeroes row `0` using `row0_zero`.
+      - **Complexity:** Every cell is read/written $O(1)$ times -> **$O(m \cdot n)$ time, $O(1)$ auxiliary space**.
+
+  - id: invariant-overlap-cell
+    type: cloze
+    text: |
+      In $O(1)$-space **Set Matrix Zeroes**, `matrix[0][c]` marks column `c` (`0..n - 1`), `matrix[r][0]` marks row `r` (`1..m - 1`), and a separate boolean {{c1::`row0_zero`}} marks row `0` so `(0, 0)` never collides. After zeroing interior cells `(1..m-1, 1..n-1)`, you must zero {{c2::column `0` (`if matrix[0][0] == 0`)}} **before** zeroing {{c3::row `0` (`if row0_zero`)}}.
+    extra: |
+      If you zeroed row `0` before checking `matrix[0][0]`, a zero in row `0` (like `[[1, 0], [2, 3]]`) would set `matrix[0][0] = 0` and then wrongly wipe column `0` too!
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Space progression for **Set Matrix Zeroes** (LeetCode #73, $m \times n$ matrix):
+      - **Full Matrix Copy:** {{c1::$O(m \cdot n)$ space}}
+      - **Row & Column Marker Sets:** {{c2::$O(m + n)$ space}}
+      - **In-Place Row 0 / Col 0 Markers + `row0_zero`:** {{c3::$O(m \cdot n)$ time, $O(1)$ auxiliary space}}
+    extra: |
+      The LeetCode #73 prompt explicitly asks for this exact three-tier progression ($O(mn) \to O(m+n) \to O(1)$).
+
+  - id: code-optimal-core
+    type: cloze
+    text: |
+      Complete the $O(1)$-space **Set Matrix Zeroes** marking & zeroing steps:
+
+      ```python
+      row0_zero = False
+      for r in range(rows):
+          for c in range(cols):
+              if matrix[r][c] == 0:
+                  matrix[0][c] = 0
+                  if r == 0:
+                      {{c1::row0_zero = True}}
+                  else:
+                      {{c2::matrix[r][0] = 0}}
+
+      for r in range(1, rows):
+          for c in range(1, cols):
+              if {{c3::matrix[0][c] == 0 or matrix[r][0] == 0}}:
+                  matrix[r][c] = 0
+
+      if matrix[0][0] == 0:
+          for r in range(rows):
+              matrix[r][0] = 0
+      if row0_zero:
+          for c in range(cols):
+              matrix[0][c] = 0
+      ```
+    extra: |
+      Notice how symmetric and bug-resistant this is when `matrix[0][0]` unambiguously owns column `0` and `row0_zero` owns row `0`.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Run $O(1)$-space `set_zeroes` on `[[0, 1, 2, 0], [3, 4, 5, 2], [1, 3, 1, 5]]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def set_zeroes(matrix: list[list[int]]) -> None:
+            rows, cols = len(matrix), len(matrix[0])
+            row0_zero = False
+            for r in range(rows):
+                for c in range(cols):
+                    if matrix[r][c] == 0:
+                        matrix[0][c] = 0
+                        if r == 0:
+                            row0_zero = True
+                        else:
+                            matrix[r][0] = 0
+            for r in range(1, rows):
+                for c in range(1, cols):
+                    if matrix[0][c] == 0 or matrix[r][0] == 0:
+                        matrix[r][c] = 0
+            if matrix[0][0] == 0:
+                for r in range(rows):
+                    matrix[r][0] = 0
+            if row0_zero:
+                for c in range(cols):
+                    matrix[0][c] = 0
+
+
+        m = [[0, 1, 2, 0], [3, 4, 5, 2], [1, 3, 1, 5]]
+        set_zeroes(m)
+        print(m)
+    output: "[[0, 0, 0, 0], [0, 4, 5, 0], [0, 3, 1, 0]]"
+    explanation: |
+      - Pass 1: `(0, 0)` sets `matrix[0][0]=0, row0_zero=True`; `(0, 3)` sets `matrix[0][3]=0`.
+      - Pass 2 (interior): col `3` becomes `0` (`(1, 3)` and `(2, 3)`).
+      - Pass 3 (col 0): `matrix[0][0] == 0` -> zeroes `(1, 0)` and `(2, 0)`.
+      - Pass 4 (row 0): `row0_zero == True` -> zeroes `(0, 1)` and `(0, 2)`.
+    gotcha: |
+      Only cols `0` and `3` and row `0` are zeroed; interior `[4, 5]` and `[3, 1]` stay untouched.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `set_zeroes` on the `(0, 0)`-overlap traps `[[1, 0, 3], [4, 5, 6]]` (row-0 zero only) and `[[1, 2], [0, 4]]` (col-0 zero only). What does it print?
+    code:
+      lang: python
+      code: |
+        def set_zeroes(matrix: list[list[int]]) -> None:
+            rows, cols = len(matrix), len(matrix[0])
+            row0_zero = False
+            for r in range(rows):
+                for c in range(cols):
+                    if matrix[r][c] == 0:
+                        matrix[0][c] = 0
+                        if r == 0:
+                            row0_zero = True
+                        else:
+                            matrix[r][0] = 0
+            for r in range(1, rows):
+                for c in range(1, cols):
+                    if matrix[0][c] == 0 or matrix[r][0] == 0:
+                        matrix[r][c] = 0
+            if matrix[0][0] == 0:
+                for r in range(rows):
+                    matrix[r][0] = 0
+            if row0_zero:
+                for c in range(cols):
+                    matrix[0][c] = 0
+
+
+        m1 = [[1, 0, 3], [4, 5, 6]]
+        m2 = [[1, 2], [0, 4]]
+        set_zeroes(m1)
+        set_zeroes(m2)
+        print(m1, m2)
+    output: "[[0, 0, 0], [4, 0, 6]] [[0, 2], [0, 0]]"
+    explanation: |
+      - `m1`: `row0_zero = True, matrix[0][1] = 0, matrix[0][0] = 1` -> row 0 and col 1 zeroed, `4` in col 0 survives!
+      - `m2`: `matrix[0][0] = 0, matrix[1][0] = 0, row0_zero = False` -> col 0 and row 1 zeroed, `2` in row 0 survives!
+    gotcha: |
+      Testing both `m1` and `m2` immediately verifies there is no `(0, 0)` flag collision in either direction.
+
+  - id: bug-overlap-00-collision
+    type: bug-hunt
+    prompt: |
+      This $O(1)$-space `set_zeroes` uses `matrix[0][0]` for BOTH row `0` and col `0` (no `row0_zero` flag). It fails on `[[1, 0, 3], [4, 5, 6]]`, wrongly zeroing `4` as well! Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def set_zeroes(matrix: list[list[int]]) -> None:
+            rows, cols = len(matrix), len(matrix[0])
+            for r in range(rows):
+                for c in range(cols):
+                    if matrix[r][c] == 0:
+                        matrix[0][c] = 0
+                        matrix[r][0] = 0
+            for r in range(1, rows):
+                for c in range(1, cols):
+                    if matrix[0][c] == 0 or matrix[r][0] == 0:
+                        matrix[r][c] = 0
+            if matrix[0][0] == 0:
+                for r in range(rows):
+                    matrix[r][0] = 0
+                for c in range(cols):
+                    matrix[0][c] = 0
+    good_code:
+      lang: python
+      code: |
+        def set_zeroes(matrix: list[list[int]]) -> None:
+            rows, cols = len(matrix), len(matrix[0])
+            row0_zero = False
+            for r in range(rows):
+                for c in range(cols):
+                    if matrix[r][c] == 0:
+                        matrix[0][c] = 0
+                        if r == 0:
+                            row0_zero = True
+                        else:
+                            matrix[r][0] = 0
+            for r in range(1, rows):
+                for c in range(1, cols):
+                    if matrix[0][c] == 0 or matrix[r][0] == 0:
+                        matrix[r][c] = 0
+            if matrix[0][0] == 0:
+                for r in range(rows):
+                    matrix[r][0] = 0
+            if row0_zero:
+                for c in range(cols):
+                    matrix[0][c] = 0
+    bug: |
+      On `[[1, 0, 3], [4, 5, 6]]`, the `0` at `(0, 1)` sets `matrix[0][0] = 0`, which then triggers **both** row-0 AND col-0 zeroing, wrongly turning `4` into `0` (`[[0, 0, 0], [0, 0, 6]]`)!
+    explanation: |
+      Because `(0, 0)` belongs to both row `0` and column `0`, you must split one of them into a dedicated boolean (`row0_zero`).
+
+  - id: bug-row0-before-col0
+    type: bug-hunt
+    prompt: |
+      This `set_zeroes` uses `row0_zero`, yet zeroes **row 0 before col 0**. It fails on `[[1, 0, 3], [4, 5, 6]]`! Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def set_zeroes(matrix: list[list[int]]) -> None:
+            rows, cols = len(matrix), len(matrix[0])
+            row0_zero = False
+            for r in range(rows):
+                for c in range(cols):
+                    if matrix[r][c] == 0:
+                        matrix[0][c] = 0
+                        if r == 0:
+                            row0_zero = True
+                        else:
+                            matrix[r][0] = 0
+            for r in range(1, rows):
+                for c in range(1, cols):
+                    if matrix[0][c] == 0 or matrix[r][0] == 0:
+                        matrix[r][c] = 0
+            if row0_zero:
+                for c in range(cols):
+                    matrix[0][c] = 0
+            if matrix[0][0] == 0:
+                for r in range(rows):
+                    matrix[r][0] = 0
+    good_code:
+      lang: python
+      code: |
+        def set_zeroes(matrix: list[list[int]]) -> None:
+            rows, cols = len(matrix), len(matrix[0])
+            row0_zero = False
+            for r in range(rows):
+                for c in range(cols):
+                    if matrix[r][c] == 0:
+                        matrix[0][c] = 0
+                        if r == 0:
+                            row0_zero = True
+                        else:
+                            matrix[r][0] = 0
+            for r in range(1, rows):
+                for c in range(1, cols):
+                    if matrix[0][c] == 0 or matrix[r][0] == 0:
+                        matrix[r][c] = 0
+            if matrix[0][0] == 0:
+                for r in range(rows):
+                    matrix[r][0] = 0
+            if row0_zero:
+                for c in range(cols):
+                    matrix[0][c] = 0
+    bug: |
+      Zeroing row `0` **first** overwrites `matrix[0][0] = 0`, which then falsely triggers `if matrix[0][0] == 0:` and zeroes column `0` (`[[0, 0, 0], [0, 0, 6]]`)!
+    explanation: |
+      Always check `matrix[0][0] == 0` (col `0`) **before** zeroing row `0` via `row0_zero`.
+
+  - id: bug-zero-row0-before-interior
+    type: bug-hunt
+    prompt: |
+      This `set_zeroes` zeroes row `0` and col `0` *before* zeroing interior cells, wrongly wiping every interior cell of `[[1, 0, 3], [4, 5, 6]]` to `[[0, 0, 0], [4, 0, 0]]` (destroying `6`)! Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def set_zeroes(matrix: list[list[int]]) -> None:
+            rows, cols = len(matrix), len(matrix[0])
+            row0_zero = False
+            for r in range(rows):
+                for c in range(cols):
+                    if matrix[r][c] == 0:
+                        matrix[0][c] = 0
+                        if r == 0:
+                            row0_zero = True
+                        else:
+                            matrix[r][0] = 0
+            if matrix[0][0] == 0:
+                for r in range(rows):
+                    matrix[r][0] = 0
+            if row0_zero:
+                for c in range(cols):
+                    matrix[0][c] = 0
+            for r in range(1, rows):
+                for c in range(1, cols):
+                    if matrix[0][c] == 0 or matrix[r][0] == 0:
+                        matrix[r][c] = 0
+    good_code:
+      lang: python
+      code: |
+        def set_zeroes(matrix: list[list[int]]) -> None:
+            rows, cols = len(matrix), len(matrix[0])
+            row0_zero = False
+            for r in range(rows):
+                for c in range(cols):
+                    if matrix[r][c] == 0:
+                        matrix[0][c] = 0
+                        if r == 0:
+                            row0_zero = True
+                        else:
+                            matrix[r][0] = 0
+            for r in range(1, rows):
+                for c in range(1, cols):
+                    if matrix[0][c] == 0 or matrix[r][0] == 0:
+                        matrix[r][c] = 0
+            if matrix[0][0] == 0:
+                for r in range(rows):
+                    matrix[r][0] = 0
+            if row0_zero:
+                for c in range(cols):
+                    matrix[0][c] = 0
+    bug: |
+      Zeroing row `0` before the interior loop sets `matrix[0][c] = 0` for **every** column `c`, so the interior loop then zeroes every interior cell (`[[0, 0, 0], [4, 0, 0]]` instead of `[[0, 0, 0], [4, 0, 6]]`)!
+    explanation: |
+      Row `0` and column `0` are the **read-only marker arrays** during interior zeroing—never overwrite them until the interior `(1..rows-1, 1..cols-1)` pass completes.
+
+  - id: api-any-generator-border
+    type: api
+    symbol: "any(x == 0 for x in matrix[0])"
+    signature: "any(iterable) -> bool"
+    summary: Short-circuiting $O(n)$ generator check for detecting whether row `0` or column `0` initially contains a zero before using them as in-place markers.
+    when_to_use:
+      - Pre-checking `row0_zero = any(v == 0 for v in matrix[0])` and `col0_zero = any(matrix[r][0] == 0 for r in range(rows))` cleanly in $O(m + n)$ time and $O(1)$ space.
+    code_examples:
+      - lang: python
+        title: Short-Circuit Border Checks
+        code: |
+          matrix = [[1, 0, 3], [4, 5, 6]]
+          row0 = any(v == 0 for v in matrix[0])
+          col0 = any(matrix[r][0] == 0 for r in range(len(matrix)))
+          print(row0, col0)
+    alternatives:
+      - name: "`0 in matrix[0]`"
+        difference: Even faster C-level scan for checking row `0` specifically; `any(...)` generalizes cleanly to column `0`.
+    bidirectional: true
+    extra: |
+      Using **two** booleans (`row0_zero` and `col0_zero`) is an equally clean $O(1)$-space variant that lets you zero row `0` and col `0` in *either* order at the end!
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Set Matrix Zeroes (LeetCode #73).'
+    items:
+      - Full Matrix Copy
+      - Row & Col Marker Sets
+      - Row 0 / Col 0 + row0_zero
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(m \cdot n \cdot (m + n))$'
+          - '$O(m \cdot n)$'
+          - '$O(m \cdot n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(m \cdot n)$'
+          - '$O(m + n)$'
+          - '$O(1)$'
+      - aspect: Safe for All 32-Bit Ints?
+        values:
+          - "Yes"
+          - "Yes"
+          - "Yes"
+      - aspect: When to Pick
+        values:
+          - Baseline only
+          - Clean intermediate step
+          - Optimal follow-up interview solution
+    explanation: |
+      **Row 0 / Col 0 markers + `row0_zero`** meets the $O(1)$-space follow-up in $O(m \cdot n)$ time without relying on any unsafe magic sentinel value.
+
+  - id: trap-why-no-sentinel-value
+    type: mcq
+    prompt: |
+      Why is marking doomed cells with a magic sentinel like `matrix[r][c] = -1` (or `-10**9`) **invalid** for **Set Matrix Zeroes** (LeetCode #73)?
+    options:
+      - text: 'Constraints allow `-2^31 <= matrix[i][j] <= 2^31 - 1`—every 32-bit signed integer can legitimately appear in the input, so any integer sentinel collides with real data.'
+        correct: true
+        why: 'If `-1` legitimately appears in the matrix, converting all `-1`s to `0` at the end corrupts non-zero cells that should have remained `-1`.'
+      - text: 'Because Python lists cannot store negative numbers.'
+        correct: false
+        why: 'Python lists store arbitrary integers; the flaw is data collision with valid inputs.'
+      - text: 'Because sentinel marking uses $O(m \cdot n)$ extra space.'
+        correct: false
+        why: 'In-place sentinel marking uses $O(1)$ space—the problem is correctness (and $O(mn(m+n))$ time), not space.'
+      - text: 'Because `0` cannot be stored in `matrix[0][0]`.'
+        correct: false
+        why: '`0` is a normal matrix value; storing `0` in row 0 / col 0 is precisely how the valid $O(1)$-space solution works.'
+    explanation: |
+      Reusing `0` itself inside row `0` and column `0` works for **any** integer range because those cells are becoming `0` anyway!
+
+  - id: trap-order-of-zeroing-passes
+    type: mcq
+    prompt: |
+      In $O(1)$-space **Set Matrix Zeroes** (where `matrix[0][0]` marks column `0` and `row0_zero` marks row `0`), what is the **only** safe zeroing order after Pass 1 finishes marking?
+    options:
+      - text: '**(1)** Interior `(1..m-1, 1..n-1)`, **(2)** Column `0` (`matrix[0][0] == 0`), **(3)** Row `0` (`row0_zero`).'
+        correct: true
+        why: 'Interior must read row 0 / col 0 before either is modified; column 0 must read `matrix[0][0]` before row 0 overwrites `matrix[0][0]`.'
+      - text: '**(1)** Row `0`, **(2)** Column `0`, **(3)** Interior `(1..m-1, 1..n-1)`.'
+        correct: false
+        why: 'Zeroing row 0 first destroys all column markers and overwrites `matrix[0][0]`, wiping the entire matrix to `0`.'
+      - text: '**(1)** Interior `(1..m-1, 1..n-1)`, **(2)** Row `0` (`row0_zero`), **(3)** Column `0` (`matrix[0][0] == 0`).'
+        correct: false
+        why: 'If `row0_zero` is `True` while `matrix[0][0]` was `1`, zeroing row 0 first sets `matrix[0][0] = 0` and then wrongly zeroes column 0!'
+      - text: 'Order does not matter as long as Pass 1 finished.'
+        correct: false
+        why: 'Any other order corrupts either the interior markers or the `matrix[0][0]` column-0 flag.'
+    explanation: |
+      Remember: **Interior -> Col 0 -> Row 0** (or store two booleans `row0_zero` and `col0_zero` upfront so the last two steps become order-independent!).
+
+  - id: cue-in-place-matrix-markers
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #73):** Propagate zeros across entire rows and columns of an $m \times n$ matrix **in place** using **$O(1)$ extra space** (full 32-bit int range). What is the optimal pattern?
+    back: |
+      **Pattern:** **In-Place Border Markers** (`matrix[0][c]` for col `c`, `matrix[r][0]` for row `r >= 1`, and scalar `row0_zero` for row `0`).
+
+      **Order & Complexity:** Mark in Pass 1, then zero **Interior -> Col 0 -> Row 0** -> **$O(m \cdot n)$ time, $O(1)$ space**.
+    hint: O(1)-space in-place matrix row/col propagation -> reuse row 0 & col 0 + row0_zero flag.
+
+  - id: edge-cases-73
+    type: basic
+    front: |
+      List the **4 must-test edge cases** for $O(1)$-space **Set Matrix Zeroes** (LeetCode #73).
+    back: |
+      1. **`[[1, 0, 3], [4, 5, 6]]` (zero in row 0, NOT col 0):** Catches `(0, 0)` collision and row-0-before-col-0 bugs -> `[[0, 0, 0], [4, 0, 6]]`.
+      2. **`[[1, 2], [0, 4]]` (zero in col 0, NOT row 0):** Verifies `row0_zero` stays `False` -> `[[0, 2], [0, 0]]`.
+      3. **`[[0, 1], [2, 3]]` (zero at `(0, 0)`):** Sets both `matrix[0][0] = 0` and `row0_zero = True` -> `[[0, 0], [0, 3]]`.
+      4. **`[[1, 0, 1]]` (`1 x n`) and `[[1], [0], [1]]` (`m x 1`):** Verifies interior `range(1, rows)` / `range(1, cols)` handles empty ranges cleanly.
+
+  - id: followup-two-flags-variant
+    type: basic
+    front: |
+      How does the **two-boolean (`row0_zero` + `col0_zero`)** variant simplify the $O(1)$-space solution to **Set Matrix Zeroes** (LeetCode #73)?
+    back: |
+      1. Pre-compute `row0_zero = any(v == 0 for v in matrix[0])` and `col0_zero = any(matrix[r][0] == 0 for r in range(rows))`.
+      2. Mark only interior zeros (`r = 1..rows-1, c = 1..cols-1`) into `matrix[0][c] = 0` and `matrix[r][0] = 0`.
+      3. Zero interior `(1..rows-1, 1..cols-1)` using those markers.
+      4. Zero row `0` if `row0_zero` and col `0` if `col0_zero` — in **either order**, with zero `(0, 0)` overlap hazard!
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Set Matrix Zeroes** (LeetCode #73).
+    back: |
+      1. **Clarify:** *"Can the matrix contain any 32-bit integer (including negatives), so no sentinel value is safe, and should I modify `matrix` in place with $O(1)$ extra space?"* (Yes.)
+      2. **Baseline:** *"Zeroing on the fly cascades falsely. Using `zero_rows` and `zero_cols` sets takes $O(m \cdot n)$ time and $O(m + n)$ space."*
+      3. **Optimize:** *"Eliminate both sets by storing column flags in `matrix[0][c]`, row `1..m-1` flags in `matrix[r][0]`, and row `0`'s flag in a single boolean `row0_zero` (resolving the `(0, 0)` overlap). After marking in Pass 1, zero in strict order: **Interior `(1..m-1, 1..n-1)` -> Col 0 (`matrix[0][0] == 0`) -> Row 0 (`row0_zero`)**. That runs in **$O(m \cdot n)$ time and $O(1)$ space**."*
+      4. **Verify:** *"I'll dry-run `[[1, 0, 3], [4, 5, 6]]` (row-0 zero only -> `4` survives) and `[[1, 2], [0, 4]]` (col-0 zero only -> `2` survives)."*

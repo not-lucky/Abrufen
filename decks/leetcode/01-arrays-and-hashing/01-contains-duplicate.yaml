@@ -1,0 +1,539 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #217: Contains Duplicate (Arrays & Hashing #01).
+# Covers hash-set membership tracking, sorting vs hashing trade-offs, and early-exit invariants.
+schema_version: 1
+defaults:
+  difficulty: easy
+topic:
+  id: lc.0217
+  name: "01. Contains Duplicate"
+  summary: Determine whether an integer array contains any value at least twice using O(n) hash-set membership checks.
+  problem:
+    number: 217
+    title: Contains Duplicate
+    difficulty: easy
+    platform: leetcode
+    url: https://leetcode.com/problems/contains-duplicate/
+    statement: >-
+      Given an integer array nums, return true if any value appears at least twice in the array,
+      and return false if every element is distinct. Constraints: 1 <= len(nums) <= 10^5,
+      -10^9 <= nums[i] <= 10^9.
+    io_examples:
+      - input: "nums = [1, 2, 3, 1]"
+        output: "true"
+        explanation: The element 1 appears at indices 0 and 3, so the array contains a duplicate.
+      - input: "nums = [1, 2, 3, 4]"
+        output: "false"
+        explanation: All four elements are distinct; the full array must be scanned before returning false.
+      - input: "nums = [1, 1, 1, 3, 3, 4, 3, 2, 4, 2]"
+        output: "true"
+        explanation: Multiple values repeat; an early-exit hash set returns true immediately at index 1.
+  tags:
+    - hash-set
+    - duplicate-detection
+  sources:
+    - https://leetcode.com/problems/contains-duplicate/
+  related:
+    - lc.arrays-hashing.overview
+    - lc.0242
+    - lc.0001
+    - lc.0128
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - hash-set
+      - sorting
+    hint: Track elements seen so far in a hash set so each membership test runs in amortized $O(1)$ time with immediate early exit.
+    intuition: |
+      Given $1 \le n \le 10^5$ and values in $[-10^9, 10^9]$, an $O(n^2)$ pairwise scan times out ($\approx 5 \times 10^9$ comparisons) and a direct-indexed boolean array is infeasible because the signed value range spans $2 \times 10^9 + 1$ integers.
+
+      **Core invariant:** Maintain a `seen` hash set containing all elements processed strictly before index `i` (all distinct). For each `num`, check `if num in seen` in amortized $O(1)$ time—if true, return `True` immediately (early exit); otherwise insert `num`. If the loop completes without collision, every element is distinct.
+    approaches:
+      - name: Brute Force Pairwise Scan
+        time: O(n^2)
+        space: O(1)
+        notes: Compares every pair (i, j) with i < j; exceeds time limit when n approaches 10^5.
+        implementations:
+          - lang: python
+            title: Nested Loop Scan
+            code: |
+              def contains_duplicate(nums: list[int]) -> bool:
+                  n = len(nums)
+                  for i in range(n):
+                      for j in range(i + 1, n):
+                          if nums[i] == nums[j]:
+                              return True
+                  return False
+            notes: Only useful as a baseline to motivate trading O(n) space for O(n) time.
+      - name: Sort and Check Neighbors
+        time: O(n log n)
+        space: O(1) to O(n)
+        notes: Sorting places identical values adjacent to one another. In-place heapsort uses O(1) extra space; Python Timsort uses O(n) worst-case auxiliary space.
+        implementations:
+          - lang: python
+            title: Non-Mutating Sort Then Adjacent Compare
+            code: |
+              def contains_duplicate(nums: list[int]) -> bool:
+                  nums_sorted = sorted(nums)
+                  for i in range(1, len(nums_sorted)):
+                      if nums_sorted[i] == nums_sorted[i - 1]:
+                          return True
+                  return False
+            notes: Use in-place sorting only when memory is severely constrained and mutating input is acceptable.
+      - name: One-Liner Set Cardinality
+        time: O(n)
+        space: O(n)
+        notes: Builds the entire set and compares len(set(nums)) < len(nums); concise, but sacrifices early exit on early duplicates.
+        implementations:
+          - lang: python
+            title: Set Length Comparison
+            code: |
+              def contains_duplicate(nums: list[int]) -> bool:
+                  return len(set(nums)) < len(nums)
+            notes: Always hashes and stores every element even when nums[0] == nums[1].
+      - name: Hash Set with Early Exit (Optimal)
+        time: O(n)
+        space: O(n)
+        notes: Amortized O(1) lookup and insertion per element; terminates immediately on the first duplicate without mutating nums.
+        implementations:
+          - lang: python
+            title: Iterative Hash Set (Early Exit)
+            code: |
+              def contains_duplicate(nums: list[int]) -> bool:
+                  seen: set[int] = set()
+                  for num in nums:
+                      if num in seen:
+                          return True
+                      seen.add(num)
+                  return False
+            notes: Preferred over len(set(nums)) < len(nums) because it exits in O(1) time/space when a duplicate appears near the front.
+    edge_cases:
+      - Single-element array such as [42] has no pairs and must return False.
+      - Empty array [] returns False if input constraints are relaxed.
+      - Negative numbers and boundary values (-10^9 and 10^9) must not assume non-negative array indexing.
+      - All elements identical such as [7, 7, 7, 7] exits immediately at index 1.
+      - Duplicate appears only at the very last index, forcing full O(n) traversal and O(n) set size.
+      - Two zeros [0, 0] or mixed signs [-5, 5] must distinguish sign properly ([-5, 5] -> False).
+    pitfalls:
+      - Using len(set(nums)) < len(nums) always consumes O(n) time and space even when index 0 and index 1 are duplicates.
+      - Checking num in list instead of a set silently degrades runtime to O(n^2).
+      - Calling nums.sort() mutates the caller's list when read-only input is expected.
+      - Starting an adjacent-comparison loop at i = 0 in Python compares nums[0] with nums[-1] via negative indexing, falsely returning True on single-element lists.
+    follow_ups:
+      - "Contains Duplicate II (LeetCode 219): duplicates within index distance k -> maintain a sliding-window hash set of size at most k."
+      - "Contains Duplicate III (LeetCode 220): value difference <= t and index difference <= k -> use bucket sort with bucket width t + 1 or a balanced BST."
+      - "Stream of integers that does not fit in RAM -> external merge sort (exact) or Bloom filter (approximate: false positives possible, zero false negatives)."
+    extra: |
+      **Constraints to remember:** $1 \le n \le 10^5$, $-10^9 \le \text{nums}[i] \le 10^9$.
+
+      **Recognition cue:** Whenever a problem asks *"have I seen this element before?"* without needing relative order, reach for a hash set first.
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #217):** Unsorted integer array ($n \le 10^5$, signed values up to $\pm 10^9$); detect whether *any* value repeats—no indices or frequencies needed. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** Single-pass **Hash Set** (`seen: set[int]`) with **early exit** (`if num in seen: return True; seen.add(num)`).
+
+      **Complexity:** $O(n)$ average time ($O(1)$ best case when an early duplicate exists), $O(n)$ worst-case auxiliary space ($O(k)$ if first repeat is at index $k$).
+    hint: Membership existence without order or counts -> hash set.
+
+  - id: constraints-and-signals
+    type: basic
+    front: |
+      For **Contains Duplicate** (LeetCode #217), what are the exact constraints, what time complexity do they imply, and why is a direct-indexed boolean array infeasible?
+    back: |
+      **Constraints:** $1 \le n \le 10^5$ and $-10^9 \le \text{nums}[i] \le 10^9$.
+
+      - **Target complexity:** $O(n)$ (or $O(n \log n)$). At $n = 10^5$, an $O(n^2)$ scan performs $\frac{n(n-1)}{2} \approx 5 \times 10^9$ comparisons, which triggers Time Limit Exceeded.
+      - **Why direct indexing fails:** Values span $[-10^9, 10^9]$ ($2 \times 10^9 + 1$ distinct integers, including negatives), so a boolean array would require gigabytes of RAM.
+      - **Recognition signals:** Asking for *existence of any repeat* without needing relative order or indices points directly to a **hash set**.
+
+  - id: brute-force
+    type: basic
+    front: |
+      What is the brute-force approach for **Contains Duplicate** (LeetCode #217), its exact comparison count and complexity, and why does it bottleneck?
+    back: |
+      **Approach:** For every index `i` from `0` to `n - 1`, scan every later index `j` from `i + 1` to `n - 1` and return `True` if `nums[i] == nums[j]`.
+
+      - **Exact comparisons (worst case, all distinct):** $\sum_{i=0}^{n-1} (n - 1 - i) = \frac{n(n - 1)}{2} = \Theta(n^2)$.
+      - **Space complexity:** $O(1)$ auxiliary space.
+      - **Bottleneck:** Each element is re-compared linearly against all previously visited elements instead of querying an indexed lookup structure in $O(1)$ time.
+
+  - id: intermediate-approach
+    type: basic
+    front: |
+      How does the **sorting** approach solve **Contains Duplicate** (LeetCode #217), what are its exact time and space complexities, and when would you choose it over a hash set?
+    back: |
+      **Approach:** Sort `nums` so any duplicate values become adjacent, then scan indices `i = 1..n - 1` checking `nums[i] == nums[i - 1]`.
+
+      - **Time complexity:** $O(n \log n)$ to sort + $O(n)$ single adjacent pass = $O(n \log n)$.
+      - **Space complexity:** $O(1)$ auxiliary space with in-place heapsort, $O(\log n)$ with in-place quicksort, or $O(n)$ with Python's `sorted()` / Timsort worst case.
+      - **Trade-off vs. hash set:** Slower than $O(n)$ hashing and mutates input if using `nums.sort()`. Prefer it only under strict memory limits where an $O(1)$-space in-place sort is allowed and input mutation is acceptable.
+
+  - id: optimal-intuition
+    type: basic
+    front: |
+      Explain the mental model, loop invariant, and amortized vs. worst-case complexity of the optimal **hash set** solution for **Contains Duplicate** (LeetCode #217).
+    back: |
+      **Mental model:** Convert repeated $O(n)$ membership searches into amortized $O(1)$ hash-table lookups by recording every visited value in `seen: set[int]`.
+
+      **Loop invariant:** At the start of iteration `i`, `seen` contains the exact set of elements `{nums[0], ..., nums[i - 1]}` and all `i` of those elements are pairwise distinct (otherwise the function would have already returned `True`).
+
+      **Complexity proof:**
+      - **Average / amortized time:** $O(n)$ — each `in` and `.add()` is amortized $O(1)$ across dynamic table resizes.
+      - **Worst-case time:** $O(n^2)$ theoretically if adversarial hash collisions put all keys in one bucket, though practically $O(n)$ under good hash functions.
+      - **Space:** $O(n)$ worst case (all elements distinct), and $O(k)$ with early exit when the first duplicate occurs at index `k`.
+
+  - id: time-complexity-proof
+    type: basic
+    front: |
+      Derive the **best, average/amortized, and worst-case time complexity** across all three main approaches for **Contains Duplicate** (LeetCode #217).
+    back: |
+      1. **Brute Force Pairwise Scan:**
+         - **Best case:** $O(1)$ when `nums[0] == nums[1]`.
+         - **Worst case (all distinct):** $\sum_{i=0}^{n-1} (n - 1 - i) = \frac{n(n-1)}{2} = \Theta(n^2)$.
+      2. **Sort + Adjacent Scan:**
+         - **Best case:** $O(n)$ with Timsort on an already-sorted array (natural run detection) + $O(n)$ scan; $\Omega(n \log n)$ for general comparison sorts like heapsort.
+         - **Average / worst case:** $O(n \log n)$ to sort + $O(n)$ adjacent pass = $\Theta(n \log n)$.
+      3. **Iterative Hash Set (Early Exit):**
+         - **Best case:** $O(1)$ when `nums[0] == nums[1]`.
+         - **Average / amortized:** Each of at most $n$ elements performs 1 lookup + 1 insert. CPython's open-addressing `set` resizes geometrically ($\times 2$ or $\times 4$), so total resize work across $n$ inserts is $\sum_{j=0}^{\log n} 2^j = O(n)$ -> **$O(1)$ amortized per op, $O(n)$ total**.
+         - **Theoretical worst case:** $O(n^2)$ under adversarial hash collisions (all keys probing one chain), though integers hash to themselves in CPython (`hash(x) == x` for small/medium ints).
+
+  - id: space-complexity-analysis
+    type: basic
+    front: |
+      Break down the exact **auxiliary vs. total space** complexity of sorting vs. hash-set approaches for **Contains Duplicate** (LeetCode #217), including Python Timsort and hash-table load-factor nuances.
+    back: |
+      Total space always includes the $O(n)$ input array `nums`; interview analysis focuses on **auxiliary (extra) space**:
+
+      - **Brute Force:** $O(1)$ auxiliary (two loop indices `i, j`).
+      - **Sorting (`sorted(nums)` vs. `nums.sort()`):**
+        - `sorted(nums)` allocates a brand-new $n$-element list **plus** Timsort's temporary merge buffer (up to $\lceil n/2 \rceil$ pointers) -> **$O(n)$ auxiliary**.
+        - `nums.sort()` mutates in place, yet CPython's Timsort still allocates up to $O(n)$ temporary merge buffer (unlike true $O(1)$-space heapsort or $O(\log n)$-stack quicksort).
+      - **Iterative Hash Set (`seen`):**
+        - Holds $k$ distinct elements before the first duplicate ($k \le n$) -> **$O(k)$ early-exit**, **$O(n)$ worst-case** auxiliary space.
+        - **Load-factor constant:** CPython `set` keeps load factor $\le 2/3$ (typically allocating $1.5\times$–$3\times$ as many slots as entries), so constant memory overhead is larger than a raw list even though asymptotic space is $O(n)$.
+
+  - id: cloze-invariant
+    type: cloze
+    text: |
+      In the optimal **Contains Duplicate** solution, the loop invariant guarantees that before processing `nums[i]`, the hash set `seen` contains {{c1::all elements from indices 0 through i - 1 (all pairwise distinct)}}, so testing `num in seen` runs in {{c2::amortized O(1)}} time and triggers an immediate early exit on the first repeat.
+    extra: |
+      Maintaining this invariant eliminates the need to hash remaining elements once any duplicate is found.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      For **Contains Duplicate** (LeetCode #217):
+      - **Brute Force:** {{c1::$O(n^2)$ time, $O(1)$ auxiliary space}}
+      - **Sort + Adjacent Scan:** {{c2::$O(n \log n)$ time, $O(1)$ (heapsort) to $O(n)$ (Timsort / `sorted()`) space}}
+      - **Iterative Hash Set (Optimal):** {{c3::$O(n)$ average time ($O(1)$ best case), $O(n)$ worst-case space ($O(k)$ with early exit)}}
+    extra: |
+      Always distinguish theoretical $O(1)$ in-place sorting (heapsort) from Python's Timsort, which uses up to $O(n)$ auxiliary buffer space.
+
+  - id: cloze-code
+    type: cloze
+    text: |
+      Complete the optimal **Contains Duplicate** implementation with early exit:
+
+      ```python
+      def contains_duplicate(nums: list[int]) -> bool:
+          seen: set[int] = set()
+          for num in nums:
+              if {{c1::num in seen}}:
+                  return True
+              {{c2::seen.add(num)}}
+          return False
+      ```
+    extra: |
+      Checking `num in seen` before `seen.add(num)` ensures the current element is compared only against strictly earlier elements.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace this instrumented `contains_duplicate` on the canonical input `[1, 2, 3, 1]` and predict the exact printed progression of `(index, num, seen_size_after)`.
+    code:
+      lang: python
+      code: |
+        def trace_standard(nums: list[int]) -> bool:
+            seen: set[int] = set()
+            log: list[tuple[int, int, int]] = []
+            for i, num in enumerate(nums):
+                if num in seen:
+                    print("LOG:", log, "DUP_AT:", i, num)
+                    return True
+                seen.add(num)
+                log.append((i, num, len(seen)))
+            print("LOG:", log, "DUP_AT:", None)
+            return False
+
+        trace_standard([1, 2, 3, 1])
+    output: "LOG: [(0, 1, 1), (1, 2, 2), (2, 3, 3)] DUP_AT: 3 1"
+    explanation: |
+      - `i = 0, num = 1`: `1 not in set()` -> add `1`, `seen` size = 1 -> log `(0, 1, 1)`.
+      - `i = 1, num = 2`: `2 not in {1}` -> add `2`, `seen` size = 2 -> log `(1, 2, 2)`.
+      - `i = 2, num = 3`: `3 not in {1, 2}` -> add `3`, `seen` size = 3 -> log `(2, 3, 3)`.
+      - `i = 3, num = 1`: `1 in {1, 2, 3}` is `True` -> prints `LOG: [(0, 1, 1), (1, 2, 2), (2, 3, 3)] DUP_AT: 3 1` and returns `True`.
+    gotcha: |
+      Notice that `log` has only 3 tuples because the duplicate at index `3` returns before `seen.add(num)` or `log.append(...)` executes.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace this early-exit hash-set implementation on an input containing negative extremes and multiple duplicates. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_contains_duplicate(nums: list[int]) -> tuple[bool, int]:
+            seen: set[int] = set()
+            for num in nums:
+                if num in seen:
+                    return True, len(seen)
+                seen.add(num)
+            return False, len(seen)
+
+        print(trace_contains_duplicate([-10**9, 0, 10**9, -10**9, 42, 42]))
+    output: "(True, 3)"
+    explanation: |
+      Step-by-step execution:
+      1. `num = -10**9`: not in `seen` -> `seen = {-10**9}` (size 1).
+      2. `num = 0`: not in `seen` -> `seen = {-10**9, 0}` (size 2).
+      3. `num = 10**9`: not in `seen` -> `seen = {-10**9, 0, 10**9}` (size 3).
+      4. `num = -10**9`: found in `seen` -> immediately returns `(True, 3)` without ever visiting indices 4 or 5 (`42, 42`).
+    gotcha: |
+      Had we used `len(set(nums)) < len(nums)`, Python would have hashed all 6 elements and built a 4-element set `{-10**9, 0, 10**9, 42}` before returning `True`.
+
+  - id: bug-hunt-1
+    type: bug-hunt
+    prompt: |
+      This `contains_duplicate` implementation passes small tests but triggers Time Limit Exceeded on large inputs ($n = 10^5$). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def contains_duplicate(nums: list[int]) -> bool:
+            seen = []
+            for num in nums:
+                if num in seen:
+                    return True
+                seen.append(num)
+            return False
+    good_code:
+      lang: python
+      code: |
+        def contains_duplicate(nums: list[int]) -> bool:
+            seen: set[int] = set()
+            for num in nums:
+                if num in seen:
+                    return True
+                seen.add(num)
+            return False
+    bug: |
+      `seen` is a `list` instead of a `set`, making `num in seen` an $O(n)$ linear scan on every iteration and turning the whole function into $O(n^2)$.
+    explanation: |
+      Python `list` membership (`in`) scans elements sequentially in $O(k)$ time, yielding $\sum_{k=0}^{n-1} k = O(n^2)$ worst-case comparisons when all elements are distinct. Switching `seen` to a `set` makes membership checks and insertions amortized $O(1)$, reducing total runtime to $O(n)$.
+
+  - id: bug-hunt-2
+    type: bug-hunt
+    prompt: |
+      This sorting-based `contains_duplicate` implementation mutates the caller's list and fails on a basic boundary test case (`[42]`). Find and fix both bugs.
+    bad_code:
+      lang: python
+      code: |
+        def contains_duplicate(nums: list[int]) -> bool:
+            nums.sort()
+            for i in range(len(nums)):
+                if nums[i] == nums[i - 1]:
+                    return True
+            return False
+    good_code:
+      lang: python
+      code: |
+        def contains_duplicate(nums: list[int]) -> bool:
+            nums_sorted = sorted(nums)
+            for i in range(1, len(nums_sorted)):
+                if nums_sorted[i] == nums_sorted[i - 1]:
+                    return True
+            return False
+    bug: |
+      `range(len(nums))` starts at `i = 0`, so Python evaluates `nums[0] == nums[-1]` via negative indexing—falsely returning `True` on any single-element array such as `[42]`. Additionally, `nums.sort()` mutates the caller's list in place.
+    explanation: |
+      In Python, `nums[0 - 1]` is `nums[-1]`, not an `IndexError`. For any single-element list `[x]`, `nums[0] == nums[-1]` compares `x` with itself and wrongly returns `True`. Starting the loop at `range(1, len(nums_sorted))` fixes the wraparound bug, and `sorted(nums)` preserves the caller's input.
+
+  - id: bug-hunt-3
+    type: bug-hunt
+    prompt: |
+      This forward-looking sorting implementation avoids Python negative indexing, yet crashes with `IndexError` on `[1, 2, 3, 4]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def contains_duplicate(nums: list[int]) -> bool:
+            nums_sorted = sorted(nums)
+            for i in range(len(nums_sorted)):
+                if nums_sorted[i] == nums_sorted[i + 1]:
+                    return True
+            return False
+    good_code:
+      lang: python
+      code: |
+        def contains_duplicate(nums: list[int]) -> bool:
+            nums_sorted = sorted(nums)
+            for i in range(len(nums_sorted) - 1):
+                if nums_sorted[i] == nums_sorted[i + 1]:
+                    return True
+            return False
+    bug: |
+      Off-by-one upper bound: `range(len(nums_sorted))` lets `i` reach `n - 1`, so `nums_sorted[i + 1]` accesses out-of-bounds index `n` and raises `IndexError` whenever no earlier duplicate triggered an early return.
+    explanation: |
+      Comparing `nums_sorted[i]` with `nums_sorted[i + 1]` requires `i + 1 < len(nums_sorted)`, i.e., `range(len(nums_sorted) - 1)`. On a single-element list `[42]`, `range(0)` executes zero iterations and cleanly returns `False`.
+
+  - id: stdlib-api
+    type: api
+    symbol: "set.add / in (Python set)"
+    signature: "elem in s -> bool; s.add(elem) -> None"
+    summary: Open-addressed hash set supporting amortized $O(1)$ membership testing (`in`) and insertion (`add`) for any hashable element.
+    when_to_use:
+      - Checking whether an element has been seen before without needing counts or ordering.
+      - Deduplicating items or tracking visited nodes/states with early exit.
+      - Replacing $O(n)$ `elem in list` scans inside loops to drop $O(n^2)$ algorithms to $O(n)$.
+    code_examples:
+      - lang: python
+        title: Early-Exit Duplicate Detection
+        code: |
+          seen: set[int] = set()
+          for x in [4, 7, 2, 7]:
+              if x in seen:
+                  print("duplicate:", x)
+                  break
+              seen.add(x)
+    alternatives:
+      - name: "set(iterable)"
+        difference: Builds the entire set eagerly in C; concise (`len(set(nums)) < len(nums)`), but cannot short-circuit on early duplicates.
+      - name: "dict / collections.Counter"
+        difference: Stores associated values or frequencies; use when you need indices or counts rather than pure membership.
+      - name: "list + in"
+        difference: Preserves order with lower per-element memory, but membership checks are $O(n)$ linear scans instead of $O(1)$.
+    bidirectional: true
+    extra: |
+      Only **hashable** (immutable) objects such as `int`, `str`, and `tuple` can be inserted into a `set`; mutable `list` or `dict` elements raise `TypeError: unhashable type`.
+
+  - id: tradeoff
+    type: comparison
+    prompt: 'Compare the four main approaches for Contains Duplicate (LeetCode #217).'
+    items:
+      - Brute Force
+      - Sort + Adjacent Scan
+      - len(set(nums)) < len(nums)
+      - Iterative Hash Set (Early Exit)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^2)$'
+          - '$O(n \log n)$'
+          - '$O(n)$ average'
+          - '$O(n)$ average'
+      - aspect: Extra Space
+        values:
+          - '$O(1)$'
+          - '$O(1)$ (heapsort) / $O(n)$ (Timsort)'
+          - '$O(n)$'
+          - '$O(n)$ worst ($O(k)$ early exit)'
+      - aspect: Early Exit on Duplicate
+        values:
+          - Yes (on first duplicate pair)
+          - Only after full sort completes
+          - No (builds entire set first)
+          - Yes (stops at first repeat)
+      - aspect: Mutates Input
+        values:
+          - "No"
+          - Yes if `.sort()` is used
+          - "No"
+          - "No"
+    explanation: |
+      Use the **iterative hash set** by default for optimal $O(n)$ time, immediate early exit, and non-mutating behavior. Use **in-place sorting** only when memory is strictly constrained and mutating the array is permitted.
+
+  - id: complexity-trap
+    type: mcq
+    prompt: |
+      Why is the one-liner `return len(set(nums)) < len(nums)` generally inferior to an explicit loop with a `seen` set in an interview?
+    options:
+      - text: It always hashes and stores every element in `nums`, forfeiting early exit when a duplicate appears near the start.
+        correct: true
+        why: If `nums[0] == nums[1]` in a 100,000-element array, an explicit loop exits in $O(1)$ time and space, whereas `set(nums)` still processes all 100,000 elements.
+      - text: It has $O(n \log n)$ time complexity because `set()` sorts elements internally.
+        correct: false
+        why: Python `set` is a hash table, not a sorted tree; building it is $O(n)$ average time.
+      - text: It fails when `nums` contains negative integers or zero.
+        correct: false
+        why: Python integers of any sign are hashable and work identically in `set`.
+      - text: It mutates the input list `nums` in place.
+        correct: false
+        why: '`set(nums)` iterates over `nums` without modifying it.'
+    explanation: |
+      Both approaches have the same $O(n)$ worst-case complexity, but early exit improves best-case and average-case latency and memory dramatically when duplicates are common.
+
+  - id: edge-cases-drill
+    type: mcq
+    prompt: |
+      A candidate proposes checking for duplicates using a direct-indexed boolean array `seen = [False] * (max(nums) + 1)` in LeetCode #217. Which edge case breaks this approach immediately?
+    options:
+      - text: Negative numbers or extreme values like `[-10**9, 10**9]`, which cause negative wraparound indexing or gigabyte-scale memory allocation.
+        correct: true
+        why: Constraints allow $-10^9 \le \text{nums}[i] \le 10^9$; negative indices wrap around in Python and a $10^9$-element list triggers Memory Limit Exceeded.
+      - text: A single-element array like `[0]`, which causes `max(nums)` to raise `ValueError`.
+        correct: false
+        why: '`max([0])` returns `0` cleanly; `ValueError` only occurs on an empty list `[]`, which is excluded by $n \ge 1$.'
+      - text: An array with all distinct small positive integers like `[1, 2, 3, 4]`.
+        correct: false
+        why: Small non-negative integers map cleanly to indices `1..4` without collision or excessive memory.
+      - text: An array where every element is equal to `1`, like `[1, 1, 1]`.
+        correct: false
+        why: Index `1` is marked `True` on the first element and detected as a duplicate on the second.
+    explanation: |
+      Always check value-range constraints before choosing direct array indexing over a hash set. Direct indexing only works when the universe of values is small and non-negative (or offsettable into a small range).
+
+  - id: follow-up-deep-dive
+    type: mcq
+    prompt: |
+      **Follow-Up (Contains Duplicate II, LeetCode #219):** You must return `True` if there exist distinct indices `i != j` with `nums[i] == nums[j]` and `abs(i - j) <= k`. Which design achieves optimal $O(n)$ time and $O(\min(n, k))$ space?
+    options:
+      - text: Maintain a sliding-window hash set of at most `k` elements; check `nums[i] in window`, add `nums[i]`, and if `len(window) > k`, remove `nums[i - k]`.
+        correct: true
+        why: At index `i`, `window` holds the exact previous `k` elements (`nums[i-k..i-1]`), so membership tests run in $O(1)$ amortized time and space never exceeds $\min(n, k)$.
+      - text: Sort `nums` first and compare adjacent elements `nums[i] == nums[i - 1]` in $O(n \log n)$ time.
+        correct: false
+        why: Sorting destroys original indices, so you lose the `abs(i - j) <= k` distance constraint unless you also store and compare indices—and even then, sorting costs $O(n \log n)$ instead of $O(n)$.
+      - text: Keep an unbounded `seen` set of every element visited so far without evicting old entries.
+        correct: false
+        why: Without evicting elements older than distance `k`, a match at distance `> k` produces a false positive, and space grows to $O(n)$ even when `k` is tiny.
+      - text: For each index `i`, linearly scan the previous `k` elements `nums[max(0, i - k):i]`.
+        correct: false
+        why: Linearly scanning the window takes $O(nk)$ worst-case time, which degrades to $O(n^2)$ when $k = \Theta(n)$.
+    explanation: |
+      Bounding the hash set to the active sliding window of width `k` preserves $O(1)$ lookup while capping memory at $O(\min(n, k))$. (Alternatively, a `last_index: dict[int, int]` map checks `i - last_index[num] <= k` in $O(n)$ time and $O(n)$ space.)
+
+  - id: follow-ups-drill
+    type: basic
+    front: |
+      How do you adapt **Contains Duplicate** (LeetCode #217) for its three classic interview follow-ups: **Contains Duplicate II**, **Contains Duplicate III**, and **streams too large for RAM**?
+    back: |
+      1. **Contains Duplicate II (LeetCode #219 — duplicate within index distance $k$):** Maintain a **sliding-window hash set** of at most $k$ elements. Before inserting `nums[i]`, check `nums[i] in window`; after inserting, if `len(window) > k`, remove `nums[i - k]`. Runs in $O(n)$ time and $O(\min(n, k))$ space.
+      2. **Contains Duplicate III (LeetCode #220 — $|i - j| \le k$ and $|\text{nums}[i] - \text{nums}[j]| \le t$):** Partition values into **buckets of width $w = t + 1$** (`bucket_id = num // w`). Two numbers within $t$ either land in the same bucket or in adjacent buckets `bucket_id - 1` / `bucket_id + 1`. Maintain at most $k$ buckets for $O(n)$ time and $O(\min(n, k))$ space (or use a balanced BST in $O(n \log k)$).
+      3. **Stream larger than RAM:**
+         - **Exact:** External merge sort on disk chunks, then scan adjacent elements in $O(n \log n)$ I/O.
+         - **Approximate (fixed memory):** **Bloom filter** — $O(1)$ space per bit array with **zero false negatives**, though **false positives** are possible as the filter fills up.
+
+  - id: interview-progression
+    type: basic
+    front: |
+      Give a concise 60-second **interview narration script** for **Contains Duplicate** (LeetCode #217): clarifying questions -> brute force -> bottleneck -> optimal -> complexity -> edge-case walkthrough.
+    back: |
+      1. **Clarify:** *"Can `nums` be empty, can it contain negative numbers, and am I allowed to mutate the input or is memory tightly bounded?"* (Constraints: $1 \le n \le 10^5$, values in $[-10^9, 10^9]$.)
+      2. **Brute force:** *"Comparing every pair `(i, j)` with `j > i` uses $O(1)$ extra space, but takes $O(n^2)$ time—roughly $5 \times 10^9$ checks at $n = 10^5$, which is too slow."*
+      3. **Bottleneck & pivot:** *"The bottleneck is re-scanning all previous elements linearly for each `num`. Sorting brings duplicates adjacent in $O(n \log n)$, but if we trade $O(n)$ space we can get $O(n)$ time using a hash set."*
+      4. **Optimal design:** *"Maintain `seen = set()`. For each `num`, if `num in seen` return `True` immediately for early exit; otherwise `seen.add(num)`. Return `False` if the loop finishes."*
+      5. **Complexity:** *"$O(n)$ average time ($O(1)$ best case on early duplicate) and $O(n)$ worst-case auxiliary space ($O(k)$ with early exit), without mutating `nums`."*
+      6. **Edge cases:** *"Single element `[42]` returns `False`; negative extremes `[-10**9, 10**9]` hash cleanly; all-identical `[7, 7, 7]` exits at index 1."*

@@ -1,0 +1,523 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #70: Climbing Stairs (1-D DP #01).
+# Covers naive recursion, top-down memoization, bottom-up tabulation, and optimal O(1)-space rolling DP (shifted Fibonacci).
+schema_version: 1
+defaults:
+  difficulty: easy
+topic:
+  id: lc.0070
+  name: "01. Climbing Stairs"
+  summary: Count distinct ways to climb n stairs taking 1 or 2 steps at a time in O(n) time and O(1) space via rolled linear DP (shifted Fibonacci).
+  problem:
+    number: 70
+    title: Climbing Stairs
+    difficulty: easy
+    platform: leetcode
+    url: https://leetcode.com/problems/climbing-stairs/
+    statement: >-
+      You are climbing a staircase. It takes n steps to reach the top. Each time you can either
+      climb 1 or 2 steps. In how many distinct ways can you climb to the top?
+      Constraints: 1 <= n <= 45.
+    io_examples:
+      - input: "n = 2"
+        output: "2"
+        explanation: "Two ways to climb to the top: (1 + 1) or (2)."
+      - input: "n = 3"
+        output: "3"
+        explanation: "Three ways to climb to the top: (1 + 1 + 1), (1 + 2), or (2 + 1)."
+      - input: "n = 1"
+        output: "1"
+        explanation: "Only one way to climb 1 step: (1)."
+  tags:
+    - dynamic-programming
+    - 1d-dp
+    - fibonacci
+    - memoization
+  sources:
+    - https://leetcode.com/problems/climbing-stairs/
+  related:
+    - lc.1d-dp.overview
+    - lc.0746
+    - lc.0198
+    - lc.0091
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - 1d-dp
+      - rolling-variables
+      - memoization
+    hint: Every path to step `i` ends with either a 1-step jump from `i - 1` or a 2-step jump from `i - 2` -> `dp[i] = dp[i - 1] + dp[i - 2]`, rolled to `prev2, prev1 = prev1, prev2 + prev1`.
+    intuition: |
+      Partition all distinct paths ending at step `i` by their **final move**: either you arrived from step `i - 1` (1-step jump) or from step `i - 2` (2-step jump). Those two sets of paths are disjoint and cover every valid path, giving `ways(i) = ways(i - 1) + ways(i - 2)`.
+
+      **Constraints:** $1 \le n \le 45$. Even though $n \le 45$ looks small, naive recursion takes $O(2^n)$ ($\approx 3.5 \times 10^{13}$ calls -> TLE!). Note also that `ways(45) = 1,836,311,903` fits in a 32-bit signed int (`2^31 - 1 = 2,147,483,647`).
+
+      **5-Step DP Invariant:**
+      - **State:** `dp[i]` = number of distinct ways to reach step `i`.
+      - **Recurrence:** `dp[i] = dp[i - 1] + dp[i - 2]` for `i >= 2`.
+      - **Base cases:** `dp[0] = 1` (1 empty way to stand at the bottom), `dp[1] = 1`.
+      - **Order:** `i = 2 .. n`.
+      - **Space optimization:** Since `dp[i]` only reads `dp[i - 1]` and `dp[i - 2]`, roll into two scalars `prev2, prev1 = 1, 1` for **$O(n)$ time and $O(1)$ space**.
+    approaches:
+      - name: Brute Force Naive Recursion
+        time: O(2^n)
+        space: O(n)
+        notes: Directly encodes ways(n) = ways(n - 1) + ways(n - 2) without caching; recomputes overlapping subproblems exponentially (TLEs around n = 35).
+        implementations:
+          - lang: python
+            title: Exponential Recursion
+            code: |
+              def climb_stairs(n: int) -> int:
+                  if n <= 2:
+                      return n
+                  return climb_stairs(n - 1) + climb_stairs(n - 2)
+            notes: Establishes optimal substructure and exposes massive overlapping subproblems; never submit without caching.
+      - name: Top-Down Memoization
+        time: O(n)
+        space: O(n)
+        notes: Caches each subproblem 1..n once via @functools.cache (or memo dict); O(n) time, O(n) space for cache + call stack.
+        implementations:
+          - lang: python
+            title: Top-Down Memoized DFS
+            code: |
+              from functools import cache
+
+
+              def climb_stairs(n: int) -> int:
+                  @cache
+                  def dfs(step: int) -> int:
+                      if step <= 2:
+                          return step
+                      return dfs(step - 1) + dfs(step - 2)
+
+                  return dfs(n)
+            notes: Computes each state at most once; still uses O(n) stack + cache memory.
+      - name: Bottom-Up Tabulation
+        time: O(n)
+        space: O(n)
+        notes: Iterative DP table dp[0..n] avoiding recursion overhead; makes the 2-step dependency explicit.
+        implementations:
+          - lang: python
+            title: Bottom-Up 1-D Table
+            code: |
+              def climb_stairs(n: int) -> int:
+                  dp = [0] * (n + 1)
+                  dp[0] = 1
+                  dp[1] = 1
+                  for i in range(2, n + 1):
+                      dp[i] = dp[i - 1] + dp[i - 2]
+                  return dp[n]
+            notes: Setting dp[0] = 1, dp[1] = 1 handles n = 1 cleanly without an extra if-guard (unlike setting dp[2] = 2).
+      - name: Rolling Two-Variable DP (Optimal)
+        time: O(n)
+        space: O(1)
+        notes: Collapses dp[0..n] into two scalars prev2 and prev1 updated via simultaneous tuple assignment; O(n) time and strict O(1) space.
+        implementations:
+          - lang: python
+            title: O(1)-Space Rolling Variables
+            code: |
+              def climb_stairs(n: int) -> int:
+                  prev2, prev1 = 1, 1  # dp[0], dp[1]
+                  for _ in range(2, n + 1):
+                      prev2, prev1 = prev1, prev2 + prev1
+                  return prev1
+            notes: Handles n = 1 (loop runs 0 times -> returns 1) and scales to any n in O(1) auxiliary space.
+    edge_cases:
+      - Minimum input n = 1 must return 1 (watch out for IndexError if setting dp[2] = 2 without guarding n == 1!).
+      - Base transition n = 2 returns 2; n = 3 returns 3.
+      - Maximum constraint n = 45 returns 1,836,311,903 (largest Climbing Stairs answer that fits in a 32-bit signed integer).
+    pitfalls:
+      - 'Initializing standard Fibonacci base cases `prev2, prev1 = 0, 1` computes $F_n$ instead of $F_{n+1}$ (off by one step: returns 2 instead of 3 on n = 3).'
+      - Updating `prev2 = prev1` before `prev1 = prev2 + prev1` without a temp variable or tuple swap doubles `prev1` each step (`2^(n-1)`).
+      - Indexing `dp[2] = 2` on a table of size `n + 1` crashes with `IndexError` when `n == 1`.
+      - Submitting unmemoized recursion TLEs because $O(\phi^n) \approx O(1.618^n)$ explodes past $n = 35$.
+    follow_ups:
+      - "Min Cost Climbing Stairs (LeetCode #746): attach a cost to each step and switch from sum (+) to min()."
+      - "Up to k steps at a time (1, 2, ..., k): O(nk) DP `dp[i] = sum(dp[i-k..i-1])`, or O(n) time using a sliding-window running sum!"
+      - "Huge n (e.g., n = 10^18 modulo 10^9 + 7): 2x2 matrix exponentiation `[[1, 1], [1, 0]]^n` solves it in O(log n) time and O(1) space."
+    extra: |
+      **Shifted Fibonacci identity:** `climb_stairs(n)` $= F_{n+1}$ (where $F_1 = 1, F_2 = 1, F_3 = 2, F_4 = 3, F_5 = 5, \dots$).
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #70):** Count the number of distinct ways to reach step $n$ ($1 \le n \le 45$) taking 1 or 2 steps at a time. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Rolling Two-Variable Linear 1-D DP** (`dp[i] = dp[i - 1] + dp[i - 2]` with `dp[0] = 1, dp[1] = 1`, rolled to `prev2, prev1 = prev1, prev2 + prev1`).
+
+      **Complexity:** $O(n)$ time, $O(1)$ auxiliary space (or $O(\log n)$ via $2 \times 2$ matrix exponentiation for huge $n$).
+    hint: Ways to reach step n using 1 or 2 steps -> shifted Fibonacci rolled to two variables.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Climbing Stairs** (LeetCode #70), what does the deceptively small constraint `1 <= n <= 45` tell you about recursion, DP, and integer overflow?
+    back: |
+      **Constraints:** $1 \le n \le 45$.
+
+      - **Rules out $O(2^n)$:** Even at $n = 45$, naive recursion performs $\Theta(\phi^{45}) \approx 2.5 \times 10^9$ calls -> TLE.
+      - **Why `45` specifically:** `climb_stairs(45) = 1,836,311,903 <= 2^31 - 1` (max 32-bit signed int), whereas `climb_stairs(46) = 2,971,215,073` overflows 32-bit signed `int` in C++/Java!
+      - **Target complexity:** $O(n)$ time and $O(1)$ space via rolled DP (45 loop iterations -> instant).
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      Why does naive recursion `climb_stairs(n - 1) + climb_stairs(n - 2)` blow up exponentially, and how does its recursion tree reveal DP?
+    back: |
+      Every call to `f(n)` branches into `f(n - 1)` and `f(n - 2)`. For `n = 5`, `f(3)` is computed twice, `f(2)` three times, and in general `f(k)` is recomputed $F_{n - k + 1}$ times!
+
+      - **Two DP signals:**
+        1. **Optimal substructure:** `f(n)` is uniquely determined by `f(n - 1)` and `f(n - 2)`.
+        2. **Overlapping subproblems:** Only $n$ distinct subproblems (`1..n`) exist, yet the recursion tree has $\Theta(\phi^n)$ nodes ($\phi = \frac{1 + \sqrt{5}}{2} \approx 1.618$).
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Naive recursive **Climbing Stairs** (#70) has tight time complexity {{c1::$\Theta(\phi^n)$ (commonly bounded as $O(2^n)$)::time}} where $\phi \approx 1.618$, and auxiliary call-stack space {{c2::$O(n)$::space}} (maximum tree depth is $n$).
+    extra: |
+      Memoizing the $n$ distinct subproblems immediately collapses $\Theta(\phi^n)$ time down to $O(n)$.
+
+  - id: approach-memo-intuition
+    type: basic
+    front: |
+      How does **Top-Down Memoization** solve **Climbing Stairs** (#70), and what space cost remains compared to rolled bottom-up DP?
+    back: |
+      Wrap the recursive function `dfs(step)` with `@functools.cache` (or a `memo` dict/array) so each integer `step` in `1..n` is computed **once** and cached.
+
+      - **Complexity:** $O(n)$ time (at most $n$ unique calls, each $O(1)$ work) and **$O(n)$ space** (both the cache of size $n$ and the recursion call stack of depth $n$).
+      - **Why go further:** Because `dp[i]` only depends on the previous two values, bottom-up rolling drops space from $O(n)$ to **$O(1)$** with zero recursion stack.
+
+  - id: approach-tabulation-intuition
+    type: basic
+    front: |
+      In bottom-up **Tabulation** for **Climbing Stairs** (#70), why is setting `dp[0] = 1, dp[1] = 1` cleaner than setting `dp[1] = 1, dp[2] = 2`?
+    back: |
+      - With `dp = [0] * (n + 1)` and `dp[0] = 1, dp[1] = 1`, `n = 1` allocates length `2` (`dp[0], dp[1]`), skips `range(2, 2)`, and returns `dp[1] = 1` with **zero** special-case `if n == 1:` guard!
+      - Setting `dp[2] = 2` directly without guarding `if n <= 2: return n` raises `IndexError` when `n == 1`.
+      - Combinatorially, `dp[0] = 1` represents the **1 empty sequence** of moves to stay at step `0`.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Write out all **5 steps of the DP formulation** for **Climbing Stairs** (LeetCode #70).
+    back: |
+      1. **State:** `dp[i]` = number of distinct ways to reach step `i`.
+      2. **Recurrence:** `dp[i] = dp[i - 1] + dp[i - 2]` (arrive via 1-step from `i - 1` or 2-step from `i - 2`).
+      3. **Base Cases:** `dp[0] = 1`, `dp[1] = 1`.
+      4. **Evaluation Order:** Increasing `i = 2, 3, ..., n` (each `dp[i]` reads only already-computed `i - 1` and `i - 2`).
+      5. **Space Optimization:** Replace the array with two scalars `prev2, prev1 = 1, 1` and loop `for _ in range(2, n + 1): prev2, prev1 = prev1, prev2 + prev1`, returning `prev1` in **$O(n)$ time and $O(1)$ space**.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why `dp[i] = dp[i - 1] + dp[i - 2]` counts every valid climb to step `i` **exactly once** (no overcounting, no missed paths).
+    back: |
+      For any $i \ge 2$, every valid sequence of 1s and 2s summing to $i$ has a unique **last element** (either `1` or `2`):
+      - **Set A (ends with `1`):** Removing the final `1` yields a unique valid climb to step `i - 1` -> $|A| = \text{dp}[i - 1]$.
+      - **Set B (ends with `2`):** Removing the final `2` yields a unique valid climb to step `i - 2` -> $|B| = \text{dp}[i - 2]$.
+      - Because a sequence cannot end in both `1` and `2`, $A \cap B = \emptyset$, and $A \cup B$ is the set of all valid climbs to $i$. Hence $\text{dp}[i] = |A| + |B| = \text{dp}[i - 1] + \text{dp}[i - 2]$.
+
+      **Complexity:** Loop runs $n - 1$ times doing $O(1)$ addition -> **$O(n)$ time**, **$O(1)$ auxiliary space**.
+
+  - id: invariant-five-step-dp
+    type: cloze
+    text: |
+      In **Climbing Stairs** (#70):
+      - **Recurrence:** `dp[i] = {{c1::dp[i - 1] + dp[i - 2]::recurrence}}` (partitioning paths by whether the last move was 1 or 2 steps).
+      - **Base cases:** `dp[0] = {{c2::1::base 0}}`, `dp[1] = {{c3::1::base 1}}` (giving the **shifted** Fibonacci sequence $F_{n + 1}$).
+      - **Rolling update:** `prev2, prev1 = {{c4::prev1, prev2 + prev1::tuple update}}`.
+    extra: |
+      Distinguish `dp[0] = 1` (1 way to take 0 steps) from standard Fibonacci $F_0 = 0$!
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexities across the four approaches to **Climbing Stairs** (#70):
+
+      - **Naive Recursion:** {{c1::$\Theta(\phi^n)$ / $O(2^n)$ time, $O(n)$ stack space}}
+      - **Top-Down Memoization:** {{c2::$O(n)$ time, $O(n)$ space}}
+      - **Bottom-Up Tabulation:** {{c3::$O(n)$ time, $O(n)$ space}}
+      - **Rolling Two-Variable DP (Optimal):** {{c4::$O(n)$ time, $O(1)$ space}}
+    extra: |
+      For massive $n$ (e.g., $n = 10^{18}$), $2 \times 2$ matrix exponentiation achieves $O(\log n)$ time and $O(1)$ space.
+
+  - id: cloze-code-tabulation
+    type: cloze
+    text: |
+      Complete the bottom-up tabulation for **Climbing Stairs**:
+
+      ```python
+      def climb_stairs(n: int) -> int:
+          dp = [0] * (n + 1)
+          dp[0], dp[1] = {{c1::1, 1}}
+          for i in range(2, n + 1):
+              dp[i] = {{c2::dp[i - 1] + dp[i - 2]}}
+          return {{c3::dp[n]}}
+      ```
+    extra: |
+      Allocating `n + 1` slots ensures `dp[1]` always exists for the minimum constraint `n = 1`.
+
+  - id: cloze-code-rolling
+    type: cloze
+    text: |
+      Complete the optimal $O(1)$-space rolling DP for **Climbing Stairs**:
+
+      ```python
+      def climb_stairs(n: int) -> int:
+          prev2, prev1 = {{c1::1, 1}}
+          for _ in range({{c2::2, n + 1}}):
+              prev2, prev1 = {{c3::prev1, prev2 + prev1}}
+          return prev1
+      ```
+    extra: |
+      For `n = 1`, `range(2, 2)` is empty and `prev1 = 1` is returned immediately.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace rolling DP `climb_stairs(5)`, logging `(step, prev2, prev1)` after each iteration and the final result. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_climb(n: int) -> int:
+            prev2, prev1 = 1, 1
+            log = []
+            for step in range(2, n + 1):
+                prev2, prev1 = prev1, prev2 + prev1
+                log.append((step, prev2, prev1))
+            print(log, prev1)
+            return prev1
+
+        trace_climb(5)
+    output: "[(2, 1, 2), (3, 2, 3), (4, 3, 5), (5, 5, 8)] 8"
+    explanation: |
+      - Init: `prev2 = dp[0] = 1`, `prev1 = dp[1] = 1`.
+      - `step = 2`: `dp[2] = 1 + 1 = 2` -> `(prev2=1, prev1=2)`.
+      - `step = 3`: `dp[3] = 1 + 2 = 3` -> `(prev2=2, prev1=3)`.
+      - `step = 4`: `dp[4] = 2 + 3 = 5` -> `(prev2=3, prev1=5)`.
+      - `step = 5`: `dp[5] = 3 + 5 = 8` -> `(prev2=5, prev1=8)`. Returns `8`.
+    gotcha: |
+      Notice `climb_stairs(5) == 8 == F_6` (not `F_5 = 5`).
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run optimal rolling `climb_stairs` on `n = 1`, `n = 2`, `n = 3`, and maximum constraint `n = 45`. What does it print?
+    code:
+      lang: python
+      code: |
+        def climb_stairs(n: int) -> int:
+            prev2, prev1 = 1, 1
+            for _ in range(2, n + 1):
+                prev2, prev1 = prev1, prev2 + prev1
+            return prev1
+
+        print(climb_stairs(1), climb_stairs(2), climb_stairs(3), climb_stairs(45))
+    output: "1 2 3 1836311903"
+    explanation: |
+      - `n = 1`: loop skipped -> `1`.
+      - `n = 2`: `2`; `n = 3`: `3`.
+      - `n = 45`: `1,836,311,903` (fits inside 32-bit signed `int` max `2,147,483,647`).
+    gotcha: |
+      `n = 45` is why LeetCode chose `45` as the upper bound—`climb_stairs(46) = 2,971,215,073` overflows 32-bit signed integers!
+
+  - id: bug-off-by-one-base-case
+    type: bug-hunt
+    prompt: |
+      This rolling `climb_stairs` initializes standard Fibonacci `prev2, prev1 = 0, 1`, returning `2` instead of `3` on `n = 3`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def climb_stairs(n: int) -> int:
+            prev2, prev1 = 0, 1
+            for _ in range(2, n + 1):
+                prev2, prev1 = prev1, prev2 + prev1
+            return prev1
+    good_code:
+      lang: python
+      code: |
+        def climb_stairs(n: int) -> int:
+            prev2, prev1 = 1, 1
+            for _ in range(2, n + 1):
+                prev2, prev1 = prev1, prev2 + prev1
+            return prev1
+    bug: |
+      Setting `prev2 = 0` (`dp[0] = 0`) computes standard Fibonacci $F_n$ (`1, 1, 2, 3, 5...`) instead of shifted Fibonacci $F_{n+1}$ (`1, 2, 3, 5, 8...`), returning `2` instead of `3` on `n = 3`.
+    explanation: |
+      There is `1` way to reach step `0` (take 0 steps), so `dp[0] = 1` and `dp[1] = 1` gives `dp[2] = 2`, `dp[3] = 3`.
+
+  - id: bug-sequential-overwrite-rolling
+    type: bug-hunt
+    prompt: |
+      This rolling `climb_stairs` updates `prev2 = prev1` before computing `prev1 = prev2 + prev1`, returning `4` instead of `3` on `n = 3`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def climb_stairs(n: int) -> int:
+            prev2, prev1 = 1, 1
+            for _ in range(2, n + 1):
+                prev2 = prev1
+                prev1 = prev2 + prev1
+            return prev1
+    good_code:
+      lang: python
+      code: |
+        def climb_stairs(n: int) -> int:
+            prev2, prev1 = 1, 1
+            for _ in range(2, n + 1):
+                prev2, prev1 = prev1, prev2 + prev1
+            return prev1
+    bug: |
+      Overwriting `prev2 = prev1` first makes the next line `prev1 = prev1 + prev1 = 2 * prev1`, computing $2^{n-1}$ (`4` on `n = 3`, `16` on `n = 5`) instead of Fibonacci (`3`, `8`).
+    explanation: |
+      Use simultaneous tuple unpacking `prev2, prev1 = prev1, prev2 + prev1` (or save `curr = prev2 + prev1` first) so the old `prev2` is read before being overwritten.
+
+  - id: bug-missing-n1-guard-tabulation
+    type: bug-hunt
+    prompt: |
+      This tabulation `climb_stairs` sets `dp[1] = 1; dp[2] = 2` without guarding `n == 1`, crashing with `IndexError` on `n = 1`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def climb_stairs(n: int) -> int:
+            dp = [0] * (n + 1)
+            dp[1] = 1
+            dp[2] = 2
+            for i in range(3, n + 1):
+                dp[i] = dp[i - 1] + dp[i - 2]
+            return dp[n]
+    good_code:
+      lang: python
+      code: |
+        def climb_stairs(n: int) -> int:
+            dp = [0] * (n + 1)
+            dp[0] = 1
+            dp[1] = 1
+            for i in range(2, n + 1):
+                dp[i] = dp[i - 1] + dp[i - 2]
+            return dp[n]
+    bug: |
+      When `n = 1`, `dp` has length `2` (valid indices `0` and `1`), so `dp[2] = 2` raises `IndexError: list assignment index out of range`.
+    explanation: |
+      Initializing `dp[0] = 1, dp[1] = 1` (or adding `if n <= 2: return n` at the top) handles `n = 1` safely.
+
+  - id: api-tuple-swap-rolling
+    type: api
+    symbol: "Simultaneous Tuple Assignment for Rolling DP"
+    signature: "prev2, prev1 = prev1, prev2 + prev1"
+    summary: Evaluates the entire right-hand side `(prev1, prev2 + prev1)` before binding the left-hand targets, eliminating temporary variables and overwrite bugs in $O(1)$-space linear DP.
+    when_to_use:
+      - Rolling any constant-lookback 1-D DP (`#70` Climbing Stairs, `#746` Min Cost Climbing Stairs, `#198` House Robber, `#91` Decode Ways, `#152` Max Product Subarray).
+    code_examples:
+      - lang: python
+        title: Zero-Temp Rolling State Transition
+        code: |
+          prev2, prev1 = 1, 1
+          for _ in range(2, 7):
+              prev2, prev1 = prev1, prev2 + prev1
+          print(prev2, prev1)
+    alternatives:
+      - name: Explicit `curr = prev2 + prev1; prev2 = prev1; prev1 = curr`
+        difference: Equally clear and translates 1-to-1 to C++/Java/Go.
+    bidirectional: true
+    extra: |
+      In Python, `a, b = b, a + b` is both idiomatic and immune to sequential-overwrite bugs.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the four approaches to Climbing Stairs (LeetCode #70).'
+    items:
+      - Naive Recursion
+      - Top-Down Memoization
+      - Bottom-Up Table
+      - Rolling Variables
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$\Theta(\phi^n)$ / $O(2^n)$'
+          - '$O(n)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n)$ (stack)'
+          - '$O(n)$ (cache + stack)'
+          - '$O(n)$ (array)'
+          - '$O(1)$'
+      - aspect: Passes $n = 45$?
+        values:
+          - "No (TLE)"
+          - "Yes"
+          - "Yes"
+          - "Yes"
+      - aspect: When to Pick
+        values:
+          - Baseline intuition only
+          - Quick recursive prototype
+          - Explicit DP table teaching
+          - Optimal interview solution
+    explanation: |
+      **Rolling Two-Variable DP** achieves optimal $O(n)$ time and $O(1)$ space in 4 lines of code.
+
+  - id: trap-shifted-fibonacci-indexing
+    type: mcq
+    prompt: |
+      Why does `climb_stairs(n)` equal $F_{n + 1}$ (shifted Fibonacci) rather than $F_n$, and what does `dp[0] = 1` mean combinatorially?
+    options:
+      - text: 'Because there is `1` empty way to stand at step `0` (`dp[0] = 1`) and `1` way to reach step `1` (`dp[1] = 1`), producing `1, 1, 2, 3, 5, 8...` where `dp[n] == F_{n+1}`.'
+        correct: true
+        why: 'Starting from `(1, 1)` gives `dp[2] = 2` (`1+1`, `2`) and `dp[3] = 3` (`1+1+1`, `1+2`, `2+1`), matching the problem examples.'
+      - text: 'Because `dp[0] = 0` means there are 0 ways to reach step 0, shifting the index by 1.'
+        correct: false
+        why: 'Setting `dp[0] = 0, dp[1] = 1` yields `dp[2] = 1, dp[3] = 2`—off by one from the right answer!'
+      - text: 'Because you are allowed to take 0, 1, or 2 steps at a time.'
+        correct: false
+        why: 'Taking 0 steps would create infinitely many ways to stay at any step.'
+      - text: 'Because `climb_stairs(n)` counts combinations where order does not matter (`1 + 2` == `2 + 1`).'
+        correct: false
+        why: 'Order **does** matter: `1 + 2` and `2 + 1` are two distinct ways (`climb_stairs(3) == 3`).'
+    explanation: |
+      Always verify `n = 1 -> 1`, `n = 2 -> 2`, `n = 3 -> 3` right after writing base cases to catch any Fibonacci shift bug!
+
+  - id: trap-overflow-and-logn-followup
+    type: mcq
+    prompt: |
+      If an interviewer removes the `n <= 45` cap and asks for `climb_stairs(n) % (10^9 + 7)` for **$n = 10^{18}$**, which algorithm solves it in **$O(\log n)$ time**?
+    options:
+      - text: 'Fast $2 \times 2$ **matrix exponentiation** (binary exponentiation of `[[1, 1], [1, 0]]^n` modulo $10^9 + 7$) in $O(\log n)$ time and $O(1)$ space.'
+        correct: true
+        why: 'Repeated squaring computes the $n$-th power of the transition matrix in $\lceil \log_2 n \rceil \approx 60$ multiplications, handling $n = 10^{18}$ instantaneously.'
+      - text: 'Rolling two-variable DP (`for _ in range(2, n + 1)`).'
+        correct: false
+        why: '$O(n)$ takes $10^{18}$ iterations—thousands of years on a modern CPU.'
+      - text: 'Binet''s closed-form floating-point formula $\frac{\phi^{n+1} - \psi^{n+1}}{\sqrt{5}}$ using IEEE-754 `float`.'
+        correct: false
+        why: '64-bit `float` has only 53 bits of precision and loses exact integer accuracy around $n \approx 71$ (and cannot take modulo $10^9 + 7$).'
+      - text: 'Top-down `@cache` recursion.'
+        correct: false
+        why: 'Top-down recursion is $O(n)$ time and immediately overflows memory and stack.'
+    explanation: |
+      Any linear recurrence with constant coefficients can be accelerated from $O(n)$ to $O(\log n)$ via matrix exponentiation!
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **interview follow-ups** for **Climbing Stairs** (LeetCode #70)?
+    back: |
+      **Edge cases:** `n = 1 -> 1` (catches `dp[2]` `IndexError`), `n = 2 -> 2`, `n = 3 -> 3` (catches Fibonacci shift bug), `n = 45 -> 1,836,311,903` (32-bit int ceiling).
+
+      **Follow-ups:**
+      1. **Min Cost Climbing Stairs (`#746`):** Add step costs and minimize instead of counting.
+      2. **$k$ possible step sizes (`1, 2, ..., k`):** Maintain a sliding window sum of the last `k` DP values (`window_sum += dp[i - 1] - dp[i - k - 1]`) for **$O(n)$ time** instead of $O(nk)$!
+      3. **Huge $n = 10^{18}$ (mod $10^9 + 7$):** $2 \times 2$ matrix exponentiation in $O(\log n)$ time, $O(1)$ space.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Climbing Stairs** (LeetCode #70): clarify -> baseline -> optimize -> verify.
+    back: |
+      1. **Clarify:** *"Does step order matter (`1+2` vs `2+1` distinct)? What is the range of `n`?"* (Order matters; $1 \le n \le 45$.)
+      2. **Baseline:** *"Naive recursion `ways(n - 1) + ways(n - 2)` takes $O(2^n)$ because subproblems overlap exponentially; memoizing or tabulating `dp[0..n]` drops it to $O(n)$ time and $O(n)$ space."*
+      3. **Optimize:** *"Since `dp[i]` only reads `dp[i - 1]` and `dp[i - 2]`, roll it into two scalars `prev2, prev1 = 1, 1` (`dp[0], dp[1]`) and loop `for _ in range(2, n + 1): prev2, prev1 = prev1, prev2 + prev1`. Total: $O(n)$ time, $O(1)$ space (and $O(\log n)$ via matrix exponentiation if $n$ is huge)."*
+      4. **Verify:** *"Dry-run `n = 1 -> 1`, `n = 2 -> 2`, `n = 3 -> 3` (confirming shifted Fibonacci, not `0, 1`), and `n = 5 -> 8`."*

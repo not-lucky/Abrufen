@@ -1,0 +1,620 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #40: Combination Sum II (Backtracking #03).
+# Covers sort + same-level duplicate skipping (i > start), single-use recursion (i + 1), and early-break pruning.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0040
+  name: "03. Combination Sum II"
+  summary: Find all unique combinations summing to target when candidates may contain duplicates and each element is used at most once, via sorting, same-level duplicate skipping (i > start), and early-break pruning.
+  problem:
+    number: 40
+    title: Combination Sum II
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/combination-sum-ii/
+    statement: >-
+      Given a collection of candidate numbers (candidates) and a target number (target), find all
+      unique combinations in candidates where the candidate numbers sum to target. Each number in
+      candidates may only be used once in the combination. Note: The solution set must not contain
+      duplicate combinations.
+      Constraints: 1 <= len(candidates) <= 100, 1 <= candidates[i] <= 50, 1 <= target <= 30.
+    io_examples:
+      - input: "candidates = [10, 1, 2, 7, 6, 1, 5], target = 8"
+        output: "[[1, 1, 6], [1, 2, 5], [1, 7], [2, 6]]"
+        explanation: Both 1s may appear together in [1, 1, 6], while duplicate [1, 7] from the second 1 is pruned.
+      - input: "candidates = [2, 5, 2, 1, 2], target = 5"
+        output: "[[1, 2, 2], [5]]"
+        explanation: Two of the three 2s form [1, 2, 2] once without duplicate combinations.
+      - input: "candidates = [2, 2], target = 1"
+        output: "[]"
+        explanation: All candidates exceed target = 1, so early break immediately returns [].
+  tags:
+    - backtracking
+    - combinations
+    - deduplication
+  sources:
+    - https://leetcode.com/problems/combination-sum-ii/
+  related:
+    - lc.backtracking.overview
+    - lc.0039
+    - lc.0078
+    - lc.0090
+    - lc.0046
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - backtracking
+      - combinations
+      - duplicate-skipping
+    hint: 'Sort `candidates`, skip same-level duplicates with `if i > start and candidates[i] == candidates[i - 1]: continue`, `break` when `candidates[i] > remaining`, and recurse with **`i + 1`**.'
+    intuition: |
+      Unlike Combination Sum (`#39`), `candidates` can contain **duplicate values** and each **index** can be used **at most once**. A value `v` that appears $c$ times in `candidates` may appear up to $c$ times in one combination (e.g., `[1, 1, 6]`), yet we must never emit the same combination twice.
+
+      **Constraints:** $1 \le n \le 100$, $1 \le \text{candidates}[i] \le 50$, $1 \le \text{target} \le 30$. Because $n$ can be up to `100` (e.g., `[1] * 100, target = 30`), deduplicating only at the leaves via a `set` will **TLE**—we must prune duplicate subtrees **during** recursion.
+
+      **Core invariant:** Sort `candidates` so equal values are adjacent. At recursion level `start`, picking the *first* occurrence of value `v` (`i == start`) explores all valid combinations starting with `v` (including using further copies of `v` at deeper levels via `dfs(i + 1)`). Any subsequent sibling with the same value (`i > start and candidates[i] == candidates[i - 1]`) would explore a strict subset of already-explored combinations, so skipping it guarantees unique combinations with zero wasted duplicate subtrees.
+    approaches:
+      - name: Brute Force Subsets + Set Deduplication
+        time: O(2^n * n)
+        space: O(2^n * n)
+        notes: Generates all valid index subsets and deduplicates tuples at the end; TLEs catastrophically on inputs like [1]*100, target=30.
+        implementations:
+          - lang: python
+            title: Leaf-Level Tuple Set Dedup
+            code: |
+              def combination_sum2(candidates: list[int], target: int) -> list[list[int]]:
+                  candidates.sort()
+                  seen: set[tuple[int, ...]] = set()
+                  path: list[int] = []
+
+                  def dfs(start: int, remaining: int) -> None:
+                      if remaining == 0:
+                          seen.add(tuple(path))
+                          return
+                      for i in range(start, len(candidates)):
+                          if candidates[i] > remaining:
+                              break
+                          path.append(candidates[i])
+                          dfs(i + 1, remaining - candidates[i])
+                          path.pop()
+
+                  dfs(0, target)
+                  return [list(comb) for comb in sorted(seen)]
+            notes: Fails on heavy-duplicate inputs because it re-explores identical subtrees exponentially many times before deduplicating.
+      - name: Frequency-Map (Counter) Backtracking
+        time: O(2^n * n)
+        space: O(n)
+        notes: Groups identical values into (val, freq) pairs and chooses k in 0..min(freq, remaining // val) copies at once; naturally avoids duplicate branches.
+        implementations:
+          - lang: python
+            title: Counter Frequency Branching
+            code: |
+              from collections import Counter
+
+
+              def combination_sum2(candidates: list[int], target: int) -> list[list[int]]:
+                  counts = sorted(Counter(candidates).items())
+                  res: list[list[int]] = []
+                  path: list[int] = []
+
+                  def dfs(idx: int, remaining: int) -> None:
+                      if remaining == 0:
+                          res.append(path.copy())
+                          return
+                      if idx == len(counts):
+                          return
+                      val, freq = counts[idx]
+                      if val > remaining:
+                          return
+                      max_take = min(freq, remaining // val)
+                      for take in range(max_take + 1):
+                          path.extend([val] * take)
+                          dfs(idx + 1, remaining - take * val)
+                          for _ in range(take):
+                              path.pop()
+
+                  dfs(0, target)
+                  return res
+            notes: Very fast on inputs with many repeated values (e.g., [1]*100 -> single entry (1, 100)).
+      - name: Sort + Same-Level Duplicate Skipping + Early Break (Optimal)
+        time: O(2^n * n)
+        space: O(n)
+        notes: Canonical O(n)-aux-space backtracking; prunes both duplicate siblings (i > start) and oversized elements (candidates[i] > remaining) in O(1).
+        implementations:
+          - lang: python
+            title: Sorted Same-Level Dedup Backtracking
+            code: |
+              def combination_sum2(candidates: list[int], target: int) -> list[list[int]]:
+                  candidates.sort()
+                  res: list[list[int]] = []
+                  path: list[int] = []
+
+                  def dfs(start: int, remaining: int) -> None:
+                      if remaining == 0:
+                          res.append(path.copy())
+                          return
+                      for i in range(start, len(candidates)):
+                          if i > start and candidates[i] == candidates[i - 1]:
+                              continue
+                          if candidates[i] > remaining:
+                              break
+                          path.append(candidates[i])
+                          dfs(i + 1, remaining - candidates[i])
+                          path.pop()
+
+                  dfs(0, target)
+                  return res
+            notes: Cleanest optimal template; handles [1]*100, target=30 in ~30 steps instead of C(100, 30) ~ 3*10^25!
+    edge_cases:
+      - Heavy duplicates such as [1] * 100, target = 30 must finish instantly (tests subtree-level dedup vs. leaf-level set dedup).
+      - Multiple copies of the same value needed in one valid answer (e.g., [1, 1, 6] in [10, 1, 2, 7, 6, 1, 5], target = 8).
+      - Impossible target such as [2, 2], target = 1 returns [].
+      - Single-element match [5], target = 5 returns [[5]].
+    pitfalls:
+      - 'Writing `if i > 0 and candidates[i] == candidates[i - 1]: continue` instead of `i > start` blocks using multiple copies of a duplicated value in one combination (misses [1, 1, 6]).'
+      - Recursing with `i` instead of `i + 1` allows reusing the same index infinitely (wrongly producing [1, 1, 1, 1, 1] on [2, 5, 2, 1, 2], target = 5).
+      - 'Forgetting `candidates.sort()` breaks both adjacent duplicate detection and `candidates[i] > remaining: break`.'
+      - Deduplicating only at leaves via a `set` TLEs on [1] * 100, target = 30.
+    follow_ups:
+      - "Subsets II (LeetCode #90): uses the exact same sort + `i > start and nums[i] == nums[i - 1]` template without the target sum constraint."
+      - "Combination Sum (LeetCode #39): remove the duplicate-skipping guard and change `i + 1` back to `i`."
+      - "Permutations II (LeetCode #47): sort + `used` array + skip `if i > 0 and nums[i] == nums[i - 1] and not used[i - 1]: continue`."
+    extra: |
+      **Why `[1] * 100, target = 30` proves subtree pruning is essential:** There are $\binom{100}{30} \approx 2.9 \times 10^{25}$ index subsets summing to `30`, all equal to `[1] * 30`. Leaf-level set deduplication tries to visit all $2.9 \times 10^{25}$ leaves, whereas `i > start` visits only **30** recursive calls!
+
+  - id: cue-combination-sum-ii
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #40):** Array of $n \le 100$ positive integers **with duplicates**; return all unique combinations summing to `target <= 30` using each index **at most once**. What is the optimal pattern and dedup guard?
+    back: |
+      **Pattern:** **Sort + Same-Level Duplicate Skipping + Early Break** (`if i > start and candidates[i] == candidates[i - 1]: continue`, `if candidates[i] > remaining: break`, recurse with **`i + 1`**).
+
+      **Complexity:** $O(2^n \cdot n)$ worst-case time (heavily pruned), **$O(n)$ auxiliary space** (depth $\le \min(n, T)$).
+    hint: 'Duplicates + single-use combinations -> sort + `i > start` skip + `i + 1` recurse + `break` prune.'
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Combination Sum II** (LeetCode #40), why does `len(candidates) <= 100` with `target <= 30` immediately disqualify leaf-level `set` deduplication?
+    back: |
+      - **Adversarial duplicate case:** Consider `candidates = [1] * 100, target = 30`. There is only **1** unique answer (`[1] * 30`), but $\binom{100}{30} \approx 2.9 \times 10^{25}$ distinct index subsets!
+      - **Subtree pruning (`i > start`):** Prunes duplicate siblings immediately at every level, solving `[1] * 100, target = 30` in just **30** calls instead of $2.9 \times 10^{25}$.
+      - **Depth bound:** Since `candidates[i] >= 1`, recursion depth is bounded by $\min(n, \text{target}) \le 30$.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      Why does leaf-level tuple-set deduplication fail on **Combination Sum II** (LeetCode #40) even though it returns mathematically correct answers on small inputs?
+    back: |
+      Leaf-level deduplication waits until `remaining == 0` to discard duplicate combinations via `seen.add(tuple(path))`. When `candidates` has repeated elements, identical sibling subtrees are explored in full exponentially many times before reaching the leaves—causing instant TLE on `[1] * 100, target = 30`.
+
+  - id: approach-counter-intuition
+    type: basic
+    front: |
+      How does **Frequency-Map (`Counter`) Backtracking** solve **Combination Sum II** (LeetCode #40) without the `i > start` index guard?
+    back: |
+      Count frequencies into sorted `(val, freq)` pairs. At index `idx`, decide **how many copies** `take` $\in [0, \min(\text{freq}, \text{remaining} // \text{val})]$ of `val` to include, then recurse to `idx + 1`. Because each distinct value appears in only one `(val, freq)` bucket, duplicate combinations can never be generated.
+
+  - id: approach-counter-complexity
+    type: cloze
+    text: |
+      Frequency-map backtracking on `Counter(candidates)` branches `take` from `0` to {{c1::`min(freq, remaining // val)`}} copies per distinct value, running in {{c2::$O(2^n \cdot n)$ worst-case time}} and {{c3::$O(n)$ auxiliary space}} (and collapsing `[1] * 100` into a single bucket).
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the **horizontal vs. vertical** intuition behind `if i > start and candidates[i] == candidates[i - 1]: continue` in **Combination Sum II** (LeetCode #40).
+    back: |
+      Suppose sorted `candidates = [1, 1, 6]` and `target = 8`:
+      - **Vertical (deeper level, `i == start`):** At `start = 0`, we pick `candidates[0] = 1` and recurse to `dfs(start = 1, rem = 7)`. Now `i = 1 == start`, so `i > start` is **False** -> we **allow** picking the second `1` to form `[1, 1, 6]`.
+      - **Horizontal (same level, `i > start`):** Back at `start = 0`, we advance to `i = 1` (`candidates[1] = 1`). Now `i > start` and `candidates[1] == candidates[0]` is **True** -> we **skip** it because every combination starting with `1` from the suffix `[1, 6]` was already explored by `i = 0`!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove that **Sort + `i > start` skipping** generates **every** valid unique combination **at most once** (and never misses a valid combination) in **Combination Sum II** (LeetCode #40).
+    back: |
+      **Canonical representation:** Suppose a valid multiset combination contains $c$ copies of value `v`, where `v` occupies sorted indices `[p, p + 1, ..., p + m - 1]` ($c \le m$).
+      - **Existence:** Choosing the **leftmost** $c$ copies (`p, p + 1, ..., p + c - 1`) is never skipped because `p` is the first occurrence of `v` at its level (not equal to `p - 1`), and each subsequent copy `p + k` is chosen when `start == p + k` (`i == start`), so `i > start` is False.
+      - **Uniqueness:** Any non-leftmost choice skips an earlier copy of `v` at the same level `start` and then picks a later copy `i > start` with `candidates[i] == candidates[i - 1]`, which is immediately pruned!
+      - **Complexity:** $O(2^n \cdot n)$ worst-case time (when all elements are distinct); **$O(\min(n, T))$** recursion depth and **$O(n)$ auxiliary space** (including sort buffer).
+
+  - id: invariant-dedup-and-single-use
+    type: cloze
+    text: |
+      In **Combination Sum II** (LeetCode #40), three lines enforce all rules after `candidates.sort()`:
+      1. Skip same-level duplicates: `if {{c1::i > start and candidates[i] == candidates[i - 1]}}: continue`
+      2. Early prune: `if {{c2::candidates[i] > remaining}}: break`
+      3. Single-use recursion: `dfs({{c3::i + 1}}, remaining - candidates[i])`
+
+  - id: code-optimal-dfs
+    type: cloze
+    text: |
+      Complete the optimal sorted backtracking solution for **Combination Sum II** (LeetCode #40):
+
+      ```python
+      def combination_sum2(candidates: list[int], target: int) -> list[list[int]]:
+          candidates.sort()
+          res: list[list[int]] = []
+          path: list[int] = []
+
+          def dfs(start: int, remaining: int) -> None:
+              if remaining == 0:
+                  res.append(path.copy())
+                  return
+              for i in range(start, len(candidates)):
+                  if {{c1::i > start and candidates[i] == candidates[i - 1]}}:
+                      continue
+                  if {{c2::candidates[i] > remaining}}:
+                      break
+                  path.append(candidates[i])
+                  dfs({{c3::i + 1}}, remaining - candidates[i])
+                  path.pop()
+
+          dfs(0, target)
+          return res
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Run optimal `combination_sum2([10, 1, 2, 7, 6, 1, 5], 8)` and print the exact sorted list of combinations returned. What does it print?
+    code:
+      lang: python
+      code: |
+        def combination_sum2(candidates: list[int], target: int) -> list[list[int]]:
+            candidates.sort()
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int, remaining: int) -> None:
+                if remaining == 0:
+                    res.append(path.copy())
+                    return
+                for i in range(start, len(candidates)):
+                    if i > start and candidates[i] == candidates[i - 1]:
+                        continue
+                    if candidates[i] > remaining:
+                        break
+                    path.append(candidates[i])
+                    dfs(i + 1, remaining - candidates[i])
+                    path.pop()
+
+            dfs(0, target)
+            return res
+
+
+        print(combination_sum2([10, 1, 2, 7, 6, 1, 5], 8))
+    output: "[[1, 1, 6], [1, 2, 5], [1, 7], [2, 6]]"
+    explanation: |
+      Sorted `candidates = [1, 1, 2, 5, 6, 7, 10]`:
+      - `start = 0, i = 0 (1)` explores `[1, 1, 6]`, `[1, 2, 5]`, `[1, 7]`.
+      - `start = 0, i = 1 (1)` has `i > 0` and `1 == 1` -> **skipped** (prevents duplicate `[1, 2, 5]` and `[1, 7]`).
+      - `start = 0, i = 2 (2)` explores `[2, 6]`.
+      - `i = 3 (5)`, `i = 4 (6)`, `i = 5 (7)` find no match; `i = 6 (10 > 8)` breaks.
+    gotcha: |
+      The second `1` IS used inside `[1, 1, 6]` (at `start = 1, i = 1`), and skipped at `start = 0, i = 1`!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run optimal `combination_sum2` on `[2, 5, 2, 1, 2], target = 5` and the adversarial duplicate input `[1] * 100, target = 30` (printing `len(ans)` and `len(ans[0])`). What does it print?
+    code:
+      lang: python
+      code: |
+        def combination_sum2(candidates: list[int], target: int) -> list[list[int]]:
+            candidates.sort()
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int, remaining: int) -> None:
+                if remaining == 0:
+                    res.append(path.copy())
+                    return
+                for i in range(start, len(candidates)):
+                    if i > start and candidates[i] == candidates[i - 1]:
+                        continue
+                    if candidates[i] > remaining:
+                        break
+                    path.append(candidates[i])
+                    dfs(i + 1, remaining - candidates[i])
+                    path.pop()
+
+            dfs(0, target)
+            return res
+
+
+        ans_big = combination_sum2([1] * 100, 30)
+        print(combination_sum2([2, 5, 2, 1, 2], 5), len(ans_big), len(ans_big[0]))
+    output: "[[1, 2, 2], [5]] 1 30"
+    explanation: |
+      - `[2, 5, 2, 1, 2]` sorts to `[1, 2, 2, 2, 5]` -> finds `[1, 2, 2]` once and `[5]`.
+      - `[1] * 100, target = 30` finishes instantaneously with `1` combination of length `30`.
+    gotcha: |
+      Leaf-level set deduplication would hang forever on `[1] * 100, target = 30`!
+
+  - id: bug-dedup-i-gt-0
+    type: bug-hunt
+    prompt: |
+      This `combination_sum2` writes `i > 0` instead of `i > start`, missing `[1, 1, 6]` on `[10, 1, 2, 7, 6, 1, 5], target = 8`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def combination_sum2(candidates: list[int], target: int) -> list[list[int]]:
+            candidates.sort()
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int, remaining: int) -> None:
+                if remaining == 0:
+                    res.append(path.copy())
+                    return
+                for i in range(start, len(candidates)):
+                    if i > 0 and candidates[i] == candidates[i - 1]:
+                        continue
+                    if candidates[i] > remaining:
+                        break
+                    path.append(candidates[i])
+                    dfs(i + 1, remaining - candidates[i])
+                    path.pop()
+
+            dfs(0, target)
+            return res
+    good_code:
+      lang: python
+      code: |
+        def combination_sum2(candidates: list[int], target: int) -> list[list[int]]:
+            candidates.sort()
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int, remaining: int) -> None:
+                if remaining == 0:
+                    res.append(path.copy())
+                    return
+                for i in range(start, len(candidates)):
+                    if i > start and candidates[i] == candidates[i - 1]:
+                        continue
+                    if candidates[i] > remaining:
+                        break
+                    path.append(candidates[i])
+                    dfs(i + 1, remaining - candidates[i])
+                    path.pop()
+
+            dfs(0, target)
+            return res
+    bug: |
+      `i > 0` skips the second `1` (index `1`) even when `start == 1` inside the branch that already picked index `0`, dropping `[1, 1, 6]` and returning only `[[1, 2, 5], [1, 7], [2, 6]]`.
+    explanation: |
+      Change `i > 0` to `i > start` so duplicates are skipped only among siblings at the same depth, not along a parent-to-child path.
+
+  - id: bug-reuse-same-index
+    type: bug-hunt
+    prompt: |
+      This `combination_sum2` accidentally recurses with `i` instead of `i + 1`, wrongly returning `[1, 1, 1, 1, 1]` and `[1, 1, 1, 2]` on `[2, 5, 2, 1, 2], target = 5`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def combination_sum2(candidates: list[int], target: int) -> list[list[int]]:
+            candidates.sort()
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int, remaining: int) -> None:
+                if remaining == 0:
+                    res.append(path.copy())
+                    return
+                for i in range(start, len(candidates)):
+                    if i > start and candidates[i] == candidates[i - 1]:
+                        continue
+                    if candidates[i] > remaining:
+                        break
+                    path.append(candidates[i])
+                    dfs(i, remaining - candidates[i])
+                    path.pop()
+
+            dfs(0, target)
+            return res
+    good_code:
+      lang: python
+      code: |
+        def combination_sum2(candidates: list[int], target: int) -> list[list[int]]:
+            candidates.sort()
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int, remaining: int) -> None:
+                if remaining == 0:
+                    res.append(path.copy())
+                    return
+                for i in range(start, len(candidates)):
+                    if i > start and candidates[i] == candidates[i - 1]:
+                        continue
+                    if candidates[i] > remaining:
+                        break
+                    path.append(candidates[i])
+                    dfs(i + 1, remaining - candidates[i])
+                    path.pop()
+
+            dfs(0, target)
+            return res
+    bug: |
+      Passing `i` instead of `i + 1` allows reusing the single `1` in `[2, 5, 2, 1, 2]` five times to form invalid `[1, 1, 1, 1, 1]` and `[1, 1, 1, 2]`.
+    explanation: |
+      Each index in `candidates` may be used **at most once** in LeetCode #40—always recurse with `i + 1`.
+
+  - id: bug-missing-sort
+    type: bug-hunt
+    prompt: |
+      This `combination_sum2` forgets `candidates.sort()`, returning `[]` on `[10, 1, 2, 7, 6, 1, 5], target = 8` (and emitting duplicates like `[1, 2]` / `[2, 1]` on `[1, 2, 1], target = 3`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def combination_sum2(candidates: list[int], target: int) -> list[list[int]]:
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int, remaining: int) -> None:
+                if remaining == 0:
+                    res.append(path.copy())
+                    return
+                for i in range(start, len(candidates)):
+                    if i > start and candidates[i] == candidates[i - 1]:
+                        continue
+                    if candidates[i] > remaining:
+                        break
+                    path.append(candidates[i])
+                    dfs(i + 1, remaining - candidates[i])
+                    path.pop()
+
+            dfs(0, target)
+            return res
+    good_code:
+      lang: python
+      code: |
+        def combination_sum2(candidates: list[int], target: int) -> list[list[int]]:
+            candidates.sort()
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int, remaining: int) -> None:
+                if remaining == 0:
+                    res.append(path.copy())
+                    return
+                for i in range(start, len(candidates)):
+                    if i > start and candidates[i] == candidates[i - 1]:
+                        continue
+                    if candidates[i] > remaining:
+                        break
+                    path.append(candidates[i])
+                    dfs(i + 1, remaining - candidates[i])
+                    path.pop()
+
+            dfs(0, target)
+            return res
+    bug: |
+      Without `candidates.sort()`, hitting `10 > 8` at index `0` on `[10, 1, 2, 7, 6, 1, 5], target = 8` triggers `break` immediately and returns `[]`; moreover, non-adjacent duplicates like `[1, 2, 1]` bypass `candidates[i] == candidates[i - 1]` and emit both `[1, 2]` and `[2, 1]`!
+    explanation: |
+      Sorting `candidates` upfront is a prerequisite for **both** adjacent duplicate skipping and early-break pruning.
+
+  - id: api-counter-items-sorted
+    type: api
+    symbol: "collections.Counter(candidates).items()"
+    signature: "sorted(Counter(candidates).items()) -> list[tuple[int, int]]"
+    summary: Collapses repeated candidates into sorted `(value, frequency)` pairs for clean multi-copy branching without index-based duplicate guards.
+    when_to_use:
+      - Backtracking over multisets with heavy duplication (`#40`, `#90`, `#47`).
+      - When you want to bound copies explicitly via `range(min(freq, remaining // val) + 1)`.
+    code_examples:
+      - lang: python
+        title: Group Duplicate Candidates
+        code: |
+          from collections import Counter
+
+          print(sorted(Counter([2, 5, 2, 1, 2]).items()))
+    alternatives:
+      - name: "candidates.sort() + i > start skip"
+        difference: Shorter code, zero dict overhead, and identical worst-case complexity—the standard primary interview template.
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Combination Sum II (LeetCode #40).'
+    items:
+      - Leaf-Level Tuple Set Dedup
+      - Counter Frequency Backtracking
+      - Sort + Same-Level Skip (Optimal)
+    criteria:
+      - aspect: Handles `[1] * 100, target = 30`?
+        values:
+          - "No (TLE — ~3*10^25 leaves)"
+          - "Yes (1 bucket)"
+          - "Yes (30 calls)"
+      - aspect: Auxiliary Space (excl. output)
+        values:
+          - '$O(2^n \cdot n)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Code Simplicity
+        values:
+          - Simple but broken at scale
+          - Moderate (`Counter` + `extend`/`pop`)
+          - Shortest canonical template
+      - aspect: Interview Pick
+        values:
+          - Avoid (TLE)
+          - Strong alternative
+          - Canonical optimal solution
+    explanation: |
+      Both **Sort + Same-Level Skip** and **Counter Frequency Backtracking** prune duplicate subtrees early; **Sort + `i > start`** is the most concise and transfers directly to Subsets II (`#90`).
+
+  - id: trap-leaf-set-tle
+    type: mcq
+    prompt: |
+      Why does collecting all subsets summing to `target` and deduplicating with a `set` at the leaves TLE on **Combination Sum II** (`#40`)?
+    options:
+      - text: Because on inputs with many duplicates like `[1] * 100, target = 30`, it explores $\binom{100}{30} \approx 2.9 \times 10^{25}$ redundant index combinations before deduplicating, whereas `i > start` prunes them in 30 steps.
+        correct: true
+        why: Pruning must happen **at the branch level** (skipping duplicate siblings) rather than after exploring entire identical subtrees.
+      - text: Because Python `tuple(path)` is not hashable and raises a `TypeError`.
+        correct: false
+        why: Tuples of integers are hashable; the failure is exponential time complexity, not a type error.
+      - text: Because `set` lookup takes $O(n^2)$ time per combination.
+        correct: false
+        why: Hashing a tuple of length $\le 30$ takes $O(30) = O(1)$ time—the bottleneck is the astronomical number of duplicate leaves visited.
+      - text: Because `set` drops valid combinations that contain repeated elements like `[1, 1, 6]`.
+        correct: false
+        why: '`tuple([1, 1, 6])` is stored intact inside a `set`; it does not deduplicate elements *within* a tuple.'
+    explanation: |
+      Always prune duplicate choices **during** backtracking rather than filtering at the end.
+
+  - id: trap-39-vs-40-diff
+    type: mcq
+    prompt: |
+      Starting from the optimal sorted backtracking solution for **Combination Sum (`#39`)**, what are the **exact two changes** needed to solve **Combination Sum II (`#40`)**?
+    options:
+      - text: 'Add `if i > start and candidates[i] == candidates[i - 1]: continue` inside the loop, and change `dfs(i, ...)` to `dfs(i + 1, ...)`.'
+        correct: true
+        why: '`i > start` prevents duplicate sibling branches from repeated values, and `i + 1` ensures each index is used at most once.'
+      - text: 'Remove `candidates.sort()`, and change `dfs(i, ...)` to `dfs(0, ...)`.'
+        correct: false
+        why: Removing sort breaks both dedup and `break` pruning, and `dfs(0, ...)` generates permutations and infinite reuse.
+      - text: 'Add `if i > 0 and candidates[i] == candidates[i - 1]: continue`, and keep `dfs(i, ...)`.'
+        correct: false
+        why: '`i > 0` drops valid multi-copy combinations like `[1, 1, 6]`, and `dfs(i, ...)` still allows unlimited reuse.'
+      - text: 'Replace `candidates` with `list(set(candidates))` before running `#39`.'
+        correct: false
+        why: Removing duplicates upfront prevents forming valid combinations like `[1, 1, 6]` that legitimately use two copies of `1` from the input!
+    explanation: |
+      Never deduplicate `candidates` with `set(candidates)`—duplicate input entries represent genuine available copies (e.g., two `1`s in `[1, 1, 6]`).
+
+  - id: edge-cases-checklist
+    type: basic
+    front: |
+      List the 4 must-test edge cases for **Combination Sum II** (LeetCode #40).
+    back: |
+      1. **Multi-copy answer (`[10, 1, 2, 7, 6, 1, 5], target = 8`):** Must include `[1, 1, 6]` (catches `i > 0` bug) and only one `[1, 7]`.
+      2. **Adversarial duplicates (`[1] * 100, target = 30`):** Must return `[[1] * 30]` instantaneously (catches leaf-level set dedup TLE).
+      3. **Impossible target (`[2, 2], target = 1`):** Returns `[]`.
+      4. **Single-element match (`[5], target = 5`):** Returns `[[5]]`.
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How does **Combination Sum II** (`#40`) compare to **Subsets II (`#90`)** and **Permutations II (`#47`)** in how duplicates are skipped?
+    back: |
+      1. **Subsets II (`#90`):** Exact same sort + `if i > start and nums[i] == nums[i - 1]: continue` + `dfs(i + 1)` (just record `path.copy()` at every node instead of when `remaining == 0`).
+      2. **Permutations II (`#47`):** Because order matters (`for i in range(n)` with `used[i]`), there is no `start` index; instead sort `nums` and skip with `if i > 0 and nums[i] == nums[i - 1] and not used[i - 1]: continue` (forces identical elements to be placed in left-to-right index order).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a 45-second **interview narration script** for **Combination Sum II** (LeetCode #40): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Candidates can contain duplicates, each index can be used at most once, and output combinations must be unique—is `candidates[i] >= 1` guaranteed?"* (Yes, `1 <= n <= 100`, `1 <= val <= 50`, `1 <= target <= 30`.)
+      2. **Baseline:** *"Generating all valid subsets and deduplicating with a `set` at the leaves TLEs on `[1] * 100, target = 30` ($\binom{100}{30}$ leaves)."*
+      3. **Optimize:** *"I'll sort `candidates`, then run backtracking from `start`: skip duplicate siblings with `if i > start and candidates[i] == candidates[i - 1]: continue`, `break` early when `candidates[i] > remaining`, and recurse with `i + 1`. That prunes duplicate subtrees immediately in $O(n)$ auxiliary space."*
+      4. **Verify:** *"I'll dry-run `[1, 1, 6], target = 8` (confirming `i > start` allows `[1, 1, 6]` vertically while skipping duplicate `1` horizontally) and `[1] * 100, target = 30`."*

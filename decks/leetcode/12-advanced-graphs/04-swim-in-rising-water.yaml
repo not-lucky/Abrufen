@@ -1,0 +1,673 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #778: Swim in Rising Water (Advanced Graphs #04).
+# Covers Binary Search + BFS/DFS, Bucket-Sorted Union-Find, and Modified Dijkstra minimax path.
+schema_version: 1
+defaults:
+  difficulty: hard
+topic:
+  id: lc.0778
+  name: "04. Swim in Rising Water"
+  summary: Find the minimum time to swim from (0, 0) to (n - 1, n - 1) in O(n^2 log n) time using Modified Dijkstra minimax path or Binary Search + BFS.
+  problem:
+    number: 778
+    title: Swim in Rising Water
+    difficulty: hard
+    platform: leetcode
+    url: https://leetcode.com/problems/swim-in-rising-water/
+    statement: >-
+      You are given an n x n integer matrix grid where each value grid[i][j] represents the
+      elevation at that point (i, j). The rain starts to fall. At time t, the depth of the water
+      everywhere is t. You can swim from a square to another 4-directionally adjacent square if and
+      only if the elevation of both squares individually are at most t. You can swim infinite
+      distances in zero time. Of course, you must stay within the boundaries of the grid during
+      your swim. Return the least time until you can reach the bottom right square (n - 1, n - 1)
+      if you start at the top left square (0, 0).
+      Constraints: n == len(grid) == len(grid[0]), 1 <= n <= 50, 0 <= grid[i][j] < n^2, and each
+      value grid[i][j] is unique.
+    io_examples:
+      - input: "grid = [[0, 2], [1, 3]]"
+        output: "3"
+        explanation: "At t = 3, all cells are <= 3 and (0, 0) -> (1, 0) -> (1, 1) reaches the bottom right."
+      - input: "grid = [[0,1,2,3,4],[24,23,22,21,5],[12,13,14,15,16],[11,17,18,19,20],[10,9,8,7,6]]"
+        output: "16"
+        explanation: "The path snakes around the 24..21 barrier via cell 16, minimizing the maximum elevation along the path to 16."
+      - input: "grid = [[3, 2], [0, 1]]"
+        output: "3"
+        explanation: "Even though (1, 0) and (1, 1) are <= 1, starting at grid[0][0] = 3 requires waiting until t = 3."
+  tags:
+    - graphs
+    - dijkstra
+    - binary-search
+    - union-find
+    - minimax-path
+  sources:
+    - https://leetcode.com/problems/swim-in-rising-water/
+  related:
+    - lc.advanced-graphs.overview
+    - lc.0743
+    - lc.1584
+    - lc.0787
+    - lc.0200
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - dijkstra
+      - binary-search-on-answer
+      - union-find
+    hint: 'Reframe as a **minimax path**: minimize `max(grid[r][c])` along any path from `(0, 0)` to `(n - 1, n - 1)`. Run Modified Dijkstra with a min-heap of `(max_elev_so_far, r, c)` starting at `(grid[0][0], 0, 0)`.'
+    intuition: |
+      Because you can swim infinitely fast once both endpoints are $\le t$, reaching `(n - 1, n - 1)` by time `t` is equivalent to finding a 4-directional path from `(0, 0)` to `(n - 1, n - 1)` whose **maximum cell elevation** is minimized (**minimax path**).
+
+      **Constraints:** $1 \le n \le 50$ ($n^2 \le 2500$ cells), `grid[r][c]` is a permutation of `0..n^2 - 1`.
+
+      **Core invariant:** Replacing Dijkstra's additive relaxation `d + w` with **`max(t, grid[nr][nc])`** preserves monotonicity (`max(t, x) >= t`), so the **first** time `(n - 1, n - 1)` is popped from the min-heap, its priority `t` is guaranteed to be the exact global minimum time!
+    approaches:
+      - name: Binary Search on Answer + BFS Feasibility
+        time: O(n^2 log n)
+        space: O(n^2)
+        notes: Binary searches t in [max(grid[0][0], grid[-1][-1]), n^2 - 1] (at most 2 log2(n) iterations) and checks reachability via O(n^2) BFS.
+        implementations:
+          - lang: python
+            title: Binary Search on Time + BFS
+            code: |
+              from collections import deque
+
+
+              def swim_in_water(grid: list[list[int]]) -> int:
+                  n = len(grid)
+
+                  def can_reach(limit: int) -> bool:
+                      if grid[0][0] > limit:
+                          return False
+                      seen = {(0, 0)}
+                      q = deque([(0, 0)])
+                      while q:
+                          r, c = q.popleft()
+                          if r == n - 1 and c == n - 1:
+                              return True
+                          for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                              nr, nc = r + dr, c + dc
+                              if (
+                                  0 <= nr < n
+                                  and 0 <= nc < n
+                                  and (nr, nc) not in seen
+                                  and grid[nr][nc] <= limit
+                              ):
+                                  seen.add((nr, nc))
+                                  q.append((nr, nc))
+                      return False
+
+                  lo = max(grid[0][0], grid[n - 1][n - 1])
+                  hi = n * n - 1
+                  while lo < hi:
+                      mid = lo + (hi - lo) // 2
+                      if can_reach(mid):
+                          hi = mid
+                      else:
+                          lo = mid + 1
+                  return lo
+            notes: Clean monotonic-predicate template; works even if grid values are not a permutation of 0..n^2 - 1.
+      - name: Bucket-Ordered Union-Find (DSU)
+        time: O(n^2 * alpha(n^2))
+        space: O(n^2)
+        notes: Exploits that grid values are unique in 0..n^2 - 1 to activate cells in exact elevation order without sorting, unioning with submerged neighbors until start and end connect.
+        implementations:
+          - lang: python
+            title: Elevation-Ordered Grid DSU
+            code: |
+              def swim_in_water(grid: list[list[int]]) -> int:
+                  n = len(grid)
+                  if n == 1:
+                      return grid[0][0]
+                  pos = [None] * (n * n)
+                  for r in range(n):
+                      for c in range(n):
+                          pos[grid[r][c]] = (r, c)
+
+                  parent = list(range(n * n))
+                  rank = [0] * (n * n)
+
+                  def find(x: int) -> int:
+                      while parent[x] != x:
+                          parent[x] = parent[parent[x]]
+                          x = parent[x]
+                      return x
+
+                  def union(a: int, b: int) -> None:
+                      ra, rb = find(a), find(b)
+                      if ra == rb:
+                          return
+                      if rank[ra] < rank[rb]:
+                          ra, rb = rb, ra
+                      parent[rb] = ra
+                      if rank[ra] == rank[rb]:
+                          rank[ra] += 1
+
+                  start, target = 0, n * n - 1
+                  for t in range(n * n):
+                      r, c = pos[t]  # type: ignore[misc]
+                      idx = r * n + c
+                      for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                          nr, nc = r + dr, c + dc
+                          if 0 <= nr < n and 0 <= nc < n and grid[nr][nc] <= t:
+                              union(idx, nr * n + nc)
+                      if find(start) == find(target):
+                          return t
+                  return n * n - 1
+            notes: Asymptotically tightest O(n^2 * alpha(n^2)) because unique elevations 0..n^2 - 1 allow O(n^2) bucket ordering instead of O(n^2 log n) sorting.
+      - name: Modified Dijkstra Minimax Path (Canonical Optimal)
+        time: O(n^2 log n)
+        space: O(n^2)
+        notes: Greedily expands the frontier cell with the smallest bottleneck elevation max(t, grid[nr][nc]); exits immediately on popping (n - 1, n - 1).
+        implementations:
+          - lang: python
+            title: Minimax Dijkstra with Min-Heap
+            code: |
+              import heapq
+
+
+              def swim_in_water(grid: list[list[int]]) -> int:
+                  n = len(grid)
+                  heap: list[tuple[int, int, int]] = [(grid[0][0], 0, 0)]
+                  seen = {(0, 0)}
+                  while heap:
+                      t, r, c = heapq.heappop(heap)
+                      if r == n - 1 and c == n - 1:
+                          return t
+                      for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                          nr, nc = r + dr, c + dc
+                          if 0 <= nr < n and 0 <= nc < n and (nr, nc) not in seen:
+                              seen.add((nr, nc))
+                              heapq.heappush(heap, (max(t, grid[nr][nc]), nr, nc))
+                  return -1
+            notes: Because all cell priorities are non-decreasing (max(t, x) >= t) and each cell's push priority is already optimal via its lowest-t neighbor, marking seen on push is valid and prevents duplicates!
+    edge_cases:
+      - "1x1 grid ([[0]]) returns grid[0][0] (0) immediately."
+      - "Start cell is the bottleneck ([[3, 2], [0, 1]]) -> must initialize heap with (grid[0][0], 0, 0), returning 3."
+      - "End cell is the bottleneck ([[0, 2], [1, 3]]) -> returns 3."
+      - "Snake/spiral barrier forcing a long low-elevation detour (Example 2) -> returns 16."
+    pitfalls:
+      - "Using additive Dijkstra (t + grid[nr][nc]) instead of minimax (max(t, grid[nr][nc])) sums elevations instead of taking the bottleneck."
+      - "Initializing the heap with (0, 0, 0) instead of (grid[0][0], 0, 0) fails whenever grid[0][0] > 0 (e.g., [[3, 2], [0, 1]])."
+      - "In Binary Search + BFS, forgetting `if grid[0][0] > limit: return False` allows BFS to start from an unsubmerged cell."
+      - "Confusing O(n^2 log(n^2)) with a higher bound—note log(n^2) = 2 log n = O(log n), so total time is O(n^2 log n)."
+    follow_ups:
+      - "Path With Minimum Effort (LeetCode #1631): identical minimax Dijkstra, replacing max(t, grid[nr][nc]) with max(effort, abs(h[nr][nc] - h[r][c]))."
+      - "Arbitrary (non-permutation) elevations up to 10^9: Modified Dijkstra still runs in O(n^2 log n) without depending on value range; DSU needs O(n^2 log n) sort; Binary Search takes O(n^2 log(max_val))."
+    extra: |
+      **Why marking `seen.add((nr, nc))` ON PUSH works in #778 (unlike general Dijkstra!):** When `(r, c)` is popped with minimum bottleneck `t`, every future popped cell `(r2, c2)` has `t2 >= t`. Therefore `max(t, grid[nr][nc]) <= max(t2, grid[nr][nc])`—so the **very first** time `(nr, nc)` is discovered from a popped cell, its minimax priority is already optimal!
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Swim in Rising Water** (LeetCode #778), what do the constraints ($1 \le n \le 50$, unique `0 <= grid[i][j] < n^2`) imply about complexity and which extra optimization the permutation property unlocks?
+    back: |
+      - **$n \le 50 \implies V = n^2 \le 2500$ cells, $E \le 4n^2$ edges:** Modified Dijkstra and Binary Search + BFS both run in **$O(n^2 \log n)$** ($\le 2500 \times 12 \approx 3 \times 10^4$ ops).
+      - **Simplifying the log factor:** $\log(n^2) = 2 \log n = \Theta(\log n)$, so $O(V \log V) = O(n^2 \log n)$.
+      - **Permutation bonus:** Because elevations are unique integers in `[0, n^2 - 1]`, **Bucket-Ordered DSU** avoids sorting and achieves **$O(n^2 \cdot \alpha(n^2))$**!
+
+  - id: approach-binary-search-intuition
+    type: basic
+    front: |
+      Explain how **Binary Search on Answer + BFS** solves **Swim in Rising Water** (LeetCode #778) and why the feasibility predicate is monotonic.
+    back: |
+      **Monotonic predicate:** Define `can_reach(t)` = *"does a 4-directional path from `(0, 0)` to `(n - 1, n - 1)` exist using only cells with `grid[r][c] <= t`?"*
+      - If `can_reach(t)` is `True`, then raising the water level to any `t' > t` only unlocks *more* cells, so `can_reach(t')` is also `True` (`False, ..., False, True, ..., True`).
+      - Binary search the smallest `t` in `[max(grid[0][0], grid[n - 1][n - 1]), n * n - 1]`: if `can_reach(mid)`, set `hi = mid`; else `lo = mid + 1`.
+
+  - id: approach-binary-search-complexity
+    type: cloze
+    text: |
+      **Binary Search + BFS** on **Swim in Rising Water** runs $\lceil \log_2(n^2) \rceil = O(\log n)$ iterations of $O(n^2)$ BFS, totaling {{c1::$O(n^2 \log n)$}} time and {{c2::$O(n^2)$}} space. The tight search bounds are `lo =` {{c3::`max(grid[0][0], grid[n - 1][n - 1])`}} and `hi = n * n - 1`.
+    extra: |
+      Even with `lo` initialized properly, guarding `if grid[0][0] > limit: return False` inside `can_reach` keeps the helper self-contained and bug-proof.
+
+  - id: approach-dsu-intuition
+    type: basic
+    front: |
+      How does **Elevation-Ordered Union-Find (DSU)** solve **Swim in Rising Water** (LeetCode #778) in $O(n^2 \cdot \alpha(n^2))$ time without sorting?
+    back: |
+      Since `grid` is a permutation of `0..n^2 - 1`, record `pos[grid[r][c]] = (r, c)` in $O(n^2)$. Then simulate rising water `t = 0, 1, ..., n^2 - 1`:
+      1. Activate cell `(r, c) = pos[t]` (now submerged).
+      2. Union `(r, c)` with every 4-directional neighbor `(nr, nc)` already submerged (`grid[nr][nc] <= t`).
+      3. The **first** `t` where `find(0) == find(n * n - 1)` is the exact minimum time!
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain how **Modified Dijkstra (Minimax Path)** solves **Swim in Rising Water** (LeetCode #778) and why it differs from standard shortest-path Dijkstra.
+    back: |
+      - **Standard Dijkstra** minimizes the **sum** of edge weights along a path (`new_dist = d + w`).
+      - **Minimax Dijkstra (#778)** minimizes the **maximum cell elevation** along a path: `new_t = max(t, grid[nr][nc])`.
+      - Push `(grid[0][0], 0, 0)` onto a min-heap. Repeatedly pop the cell with the smallest `t`; when `(n - 1, n - 1)` is popped, return `t` immediately.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why **Modified Dijkstra** is correct for **Swim in Rising Water** (LeetCode #778) AND why marking `seen` **on push** is safe here (unlike general additive Dijkstra).
+    back: |
+      1. **Greedy optimality:** Because `max(t, grid[nr][nc]) >= t` (non-decreasing path cost, analogous to non-negative edge weights in standard Dijkstra), every cell pushed in the future has priority $\ge$ the currently popped `t`. Thus the first time `(r, c)` is popped, no alternative path can yield a smaller bottleneck.
+      2. **Why mark-on-push is valid:** Suppose `(nr, nc)` is first discovered from popped cell `u` (at time `t_u`) and later reachable from another popped cell `v` (at time `t_v >= t_u`). Since `max(t_u, grid[nr][nc]) <= max(t_v, grid[nr][nc])`, `v` can **never** offer a strictly smaller priority for `(nr, nc)` than `u` already did! Hence marking `(nr, nc)` in `seen` on first push is exact and caps heap size at $O(n^2)$.
+
+  - id: invariant-minimax-relaxation
+    type: cloze
+    text: |
+      In **Modified Dijkstra** for **Swim in Rising Water**, initialize the min-heap with {{c1::`(grid[0][0], 0, 0)`}}, relax neighbor `(nr, nc)` using priority {{c2::`max(t, grid[nr][nc])`}}, and return `t` immediately upon popping {{c3::`(n - 1, n - 1)`}}.
+    extra: |
+      Never use `t + grid[nr][nc]`—water depth is a threshold (`max`), not a cumulative sum (`+`).
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Swim in Rising Water** (LeetCode #778, $n \times n$ grid):
+      - **Modified Dijkstra (Minimax):** {{c1::$O(n^2 \log n)$ time, $O(n^2)$ space}}
+      - **Binary Search + BFS:** {{c2::$O(n^2 \log n)$ time, $O(n^2)$ space}}
+      - **Bucket-Ordered DSU (exploiting unique `0..n^2 - 1`):** {{c3::$O(n^2 \cdot \alpha(n^2))$ time, $O(n^2)$ space}}
+    extra: |
+      Remember $\log(n^2) = 2 \log n = O(\log n)$, so Dijkstra's $O(V \log V)$ simplifies cleanly to $O(n^2 \log n)$.
+
+  - id: code-optimal-dijkstra
+    type: cloze
+    text: |
+      Complete the **Modified Dijkstra** solution to **Swim in Rising Water**:
+
+      ```python
+      import heapq
+
+      def swim_in_water(grid: list[list[int]]) -> int:
+          n = len(grid)
+          heap = [({{c1::grid[0][0]}}, 0, 0)]
+          seen = {(0, 0)}
+          while heap:
+              t, r, c = heapq.heappop(heap)
+              if r == n - 1 and c == n - 1:
+                  return t
+              for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                  nr, nc = r + dr, c + dc
+                  if 0 <= nr < n and 0 <= nc < n and (nr, nc) not in seen:
+                      seen.add((nr, nc))
+                      heapq.heappush(heap, ({{c2::max(t, grid[nr][nc])}}, nr, nc))
+          return -1
+      ```
+    extra: |
+      Adding `(nr, nc)` to `seen` before `heappush` guarantees at most $n^2$ heap insertions total.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace Modified Dijkstra on `grid = [[0, 2], [1, 3]]`, logging each popped `(t, r, c)`. What does it print?
+    code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def trace_swim(grid: list[list[int]]) -> int:
+            n = len(grid)
+            heap = [(grid[0][0], 0, 0)]
+            seen = {(0, 0)}
+            popped: list[tuple[int, int, int]] = []
+            while heap:
+                t, r, c = heapq.heappop(heap)
+                popped.append((t, r, c))
+                if r == n - 1 and c == n - 1:
+                    print("POPPED:", popped, "ANS:", t)
+                    return t
+                for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < n and 0 <= nc < n and (nr, nc) not in seen:
+                        seen.add((nr, nc))
+                        heapq.heappush(heap, (max(t, grid[nr][nc]), nr, nc))
+            return -1
+
+
+        trace_swim([[0, 2], [1, 3]])
+    output: "POPPED: [(0, 0, 0), (1, 1, 0), (2, 0, 1), (3, 1, 1)] ANS: 3"
+    explanation: |
+      - Pop `(0, 0, 0)`: pushes `(1, 1, 0)` and `(2, 0, 1)`.
+      - Pop `(1, 1, 0)`: pushes `(max(1, 3), 1, 1) = (3, 1, 1)`.
+      - Pop `(2, 0, 1)`: all neighbors already seen.
+      - Pop `(3, 1, 1)`: target reached -> returns `3`.
+    gotcha: |
+      Notice `(1, 1)` is pushed with `t = 3` from `(1, 0)`, and even before popping `(3, 1, 1)`, the heap pops `(2, 0, 1)` first in strict increasing `t` order.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `swim_in_water` on start-bottleneck `[[3, 2], [0, 1]]` and single-cell `[[0]]`. What does it print?
+    code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def swim_in_water(grid: list[list[int]]) -> int:
+            n = len(grid)
+            heap = [(grid[0][0], 0, 0)]
+            seen = {(0, 0)}
+            while heap:
+                t, r, c = heapq.heappop(heap)
+                if r == n - 1 and c == n - 1:
+                    return t
+                for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < n and 0 <= nc < n and (nr, nc) not in seen:
+                        seen.add((nr, nc))
+                        heapq.heappush(heap, (max(t, grid[nr][nc]), nr, nc))
+            return -1
+
+
+        print(swim_in_water([[3, 2], [0, 1]]), swim_in_water([[0]]))
+    output: "3 0"
+    explanation: |
+      - `[[3, 2], [0, 1]]`: starts with `t = 3`, so `max(3, 0) = 3` and `max(3, 1) = 3` -> returns `3`.
+      - `[[0]]`: pops `(0, 0, 0)` which already equals `(n - 1, n - 1)` -> returns `0`.
+    gotcha: |
+      Starting at `grid[0][0] = 3` proves you cannot leave `(0, 0)` until `t >= grid[0][0]`.
+
+  - id: bug-sum-instead-of-max
+    type: bug-hunt
+    prompt: |
+      This Dijkstra `swim_in_water` adds `t + grid[nr][nc]` instead of taking `max(t, grid[nr][nc])`. It fails on `[[0, 2], [1, 3]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def swim_in_water(grid: list[list[int]]) -> int:
+            n = len(grid)
+            heap = [(grid[0][0], 0, 0)]
+            seen = {(0, 0)}
+            while heap:
+                t, r, c = heapq.heappop(heap)
+                if r == n - 1 and c == n - 1:
+                    return t
+                for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < n and 0 <= nc < n and (nr, nc) not in seen:
+                        seen.add((nr, nc))
+                        heapq.heappush(heap, (t + grid[nr][nc], nr, nc))
+            return -1
+    good_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def swim_in_water(grid: list[list[int]]) -> int:
+            n = len(grid)
+            heap = [(grid[0][0], 0, 0)]
+            seen = {(0, 0)}
+            while heap:
+                t, r, c = heapq.heappop(heap)
+                if r == n - 1 and c == n - 1:
+                    return t
+                for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < n and 0 <= nc < n and (nr, nc) not in seen:
+                        seen.add((nr, nc))
+                        heapq.heappush(heap, (max(t, grid[nr][nc]), nr, nc))
+            return -1
+    bug: |
+      Using `t + grid[nr][nc]` computes the **sum** of elevations along the path (`0 + 1 + 3 = 4`) instead of the **maximum** elevation (`max(0, 1, 3) = 3`), wrongly returning `4` instead of `3` on `[[0, 2], [1, 3]]`.
+    explanation: |
+      Swimming takes zero time once the water reaches `max` elevation along the path—this is a **minimax** shortest-path problem (`max`), not an additive shortest-path problem (`+`).
+
+  - id: bug-init-zero-not-start
+    type: bug-hunt
+    prompt: |
+      This `swim_in_water` initializes the heap at `(0, 0, 0)` instead of `(grid[0][0], 0, 0)`. It passes `[[0, 2], [1, 3]]`, but fails on `[[3, 2], [0, 1]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def swim_in_water(grid: list[list[int]]) -> int:
+            n = len(grid)
+            heap = [(0, 0, 0)]
+            seen = {(0, 0)}
+            while heap:
+                t, r, c = heapq.heappop(heap)
+                if r == n - 1 and c == n - 1:
+                    return t
+                for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < n and 0 <= nc < n and (nr, nc) not in seen:
+                        seen.add((nr, nc))
+                        heapq.heappush(heap, (max(t, grid[nr][nc]), nr, nc))
+            return -1
+    good_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def swim_in_water(grid: list[list[int]]) -> int:
+            n = len(grid)
+            heap = [(grid[0][0], 0, 0)]
+            seen = {(0, 0)}
+            while heap:
+                t, r, c = heapq.heappop(heap)
+                if r == n - 1 and c == n - 1:
+                    return t
+                for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < n and 0 <= nc < n and (nr, nc) not in seen:
+                        seen.add((nr, nc))
+                        heapq.heappush(heap, (max(t, grid[nr][nc]), nr, nc))
+            return -1
+    bug: |
+      Ignoring `grid[0][0]` lets the swimmer leave `(0, 0)` at `t = 0` even when `grid[0][0] = 3` is above water! On `[[3, 2], [0, 1]]`, it takes `(0,0) -> (1,0)=0 -> (1,1)=1` and wrongly returns `1` instead of `3`.
+    explanation: |
+      The rules require **both** endpoints of every move to be $\le t$, so the minimum possible time is at least `grid[0][0]`.
+
+  - id: bug-bfs-missing-start-check
+    type: bug-hunt
+    prompt: |
+      This Binary Search + BFS `swim_in_water` starts `lo = 0` and forgets to check `grid[0][0] <= limit` inside `can_reach`. It fails on `[[3, 2], [0, 1]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def swim_in_water(grid: list[list[int]]) -> int:
+            n = len(grid)
+
+            def can_reach(limit: int) -> bool:
+                seen = {(0, 0)}
+                q = deque([(0, 0)])
+                while q:
+                    r, c = q.popleft()
+                    if r == n - 1 and c == n - 1:
+                        return True
+                    for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        nr, nc = r + dr, c + dc
+                        if 0 <= nr < n and 0 <= nc < n and (nr, nc) not in seen and grid[nr][nc] <= limit:
+                            seen.add((nr, nc))
+                            q.append((nr, nc))
+                return False
+
+            lo, hi = 0, n * n - 1
+            while lo < hi:
+                mid = lo + (hi - lo) // 2
+                if can_reach(mid):
+                    hi = mid
+                else:
+                    lo = mid + 1
+            return lo
+    good_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def swim_in_water(grid: list[list[int]]) -> int:
+            n = len(grid)
+
+            def can_reach(limit: int) -> bool:
+                if grid[0][0] > limit:
+                    return False
+                seen = {(0, 0)}
+                q = deque([(0, 0)])
+                while q:
+                    r, c = q.popleft()
+                    if r == n - 1 and c == n - 1:
+                        return True
+                    for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        nr, nc = r + dr, c + dc
+                        if 0 <= nr < n and 0 <= nc < n and (nr, nc) not in seen and grid[nr][nc] <= limit:
+                            seen.add((nr, nc))
+                            q.append((nr, nc))
+                return False
+
+            lo, hi = max(grid[0][0], grid[n - 1][n - 1]), n * n - 1
+            while lo < hi:
+                mid = lo + (hi - lo) // 2
+                if can_reach(mid):
+                    hi = mid
+                else:
+                    lo = mid + 1
+            return lo
+    bug: |
+      Without `if grid[0][0] > limit: return False` (or `lo = max(grid[0][0], grid[-1][-1])`), `can_reach(1)` on `[[3, 2], [0, 1]]` starts at `(0, 0)` despite `3 > 1`, visits `(1, 0)=0` and `(1, 1)=1`, and wrongly returns `1` instead of `3`!
+    explanation: |
+      Always validate the starting cell against `limit` (and tighten `lo = max(grid[0][0], grid[n - 1][n - 1])`).
+
+  - id: api-heapq-dijkstra-grid
+    type: api
+    symbol: "heapq Min-Heap for Grid Minimax Dijkstra"
+    signature: "heap: list[tuple[int, int, int]] = [(grid[0][0], 0, 0)]"
+    summary: Priority queue of `(bottleneck_time, row, col)` tuples expanding grid cells in non-decreasing bottleneck order in $O(n^2 \log n)$ time.
+    when_to_use:
+      - 'Weighted or minimax grid shortest paths (`#778 Swim in Rising Water`, `#1631 Path With Minimum Effort`).'
+      - Whenever 4-directional movement has non-uniform cell/edge costs where plain BFS fails.
+    code_examples:
+      - lang: python
+        title: Minimax Priority Queue Expansion
+        code: |
+          import heapq
+
+          h = [(0, 0, 0)]
+          t, r, c = heapq.heappop(h)
+          heapq.heappush(h, (max(t, 2), 0, 1))
+          heapq.heappush(h, (max(t, 1), 1, 0))
+          print(heapq.heappop(h))
+    alternatives:
+      - name: "Binary Search + collections.deque BFS"
+        difference: Same $O(n^2 \log n)$ complexity on permutations; slightly slower constant factor when the optimal path only explores a fraction of the grid.
+    bidirectional: true
+    extra: |
+      Because `(t, r, c)` contains only integers, tuple tie-breaking never raises `TypeError`.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Swim in Rising Water (LeetCode #778).'
+    items:
+      - Binary Search + BFS
+      - Modified Dijkstra (Minimax)
+      - Bucket-Ordered DSU
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^2 \log n)$'
+          - '$O(n^2 \log n)$'
+          - '$O(n^2 \cdot \alpha(n^2))$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n^2)$'
+          - '$O(n^2)$'
+          - '$O(n^2)$'
+      - aspect: Needs Permutation 0..n^2-1?
+        values:
+          - 'No ($O(n^2 \log U)$ general)'
+          - 'No ($O(n^2 \log n)$ general)'
+          - 'Yes (else $O(n^2 \log n)$ sort)'
+      - aspect: When to Pick
+        values:
+          - Easy monotonic-predicate template
+          - Best default interview solution
+          - Tightest asymptotic bound for permutation grids
+    explanation: |
+      **Modified Dijkstra** is the cleanest general-purpose optimal answer ($O(n^2 \log n)$ regardless of value range); **Bucket-Ordered DSU** achieves $O(n^2 \alpha(n^2))$ by exploiting the `0..n^2 - 1` permutation constraint.
+
+  - id: trap-mark-on-push-dijkstra
+    type: mcq
+    prompt: |
+      In **Swim in Rising Water** (LeetCode #778), why is marking `(nr, nc)` as `seen` **when pushing** to the min-heap valid, whereas in general additive Dijkstra (like `#743`) you must relax into `dist[]` and check staleness on pop?
+    options:
+      - text: 'Because the edge cost to enter `(nr, nc)` depends only on `grid[nr][nc]` (not on which neighbor entered it), so the first popped neighbor `u` with minimum `t_u` guarantees `max(t_u, grid[nr][nc]) <= max(t_v, grid[nr][nc])` for all later `t_v >= t_u`.'
+        correct: true
+        why: 'In additive Dijkstra, a later-popped node `v` with larger `dist[v]` can still reach `w` cheaper via a tiny edge weight `w(v, w) << w(u, w)`. Here, every incoming edge to `(nr, nc)` has the exact same threshold `grid[nr][nc]`, so the earliest `t_u` is always optimal.'
+      - text: 'Because marking on push is always valid in every Dijkstra problem.'
+        correct: false
+        why: 'In general weighted graphs (e.g., `0->1 (1), 0->2 (10), 1->2 (2)`), marking `2` on push from `0` locks in distance `10` instead of `3`!'
+      - text: 'Because `heapq` automatically updates priorities of duplicate entries in $O(\log n)$.'
+        correct: false
+        why: 'Python `heapq` has no decrease-key operation; duplicate entries stay in the heap unless guarded.'
+      - text: 'Because all grid elevations are strictly negative.'
+        correct: false
+        why: 'All elevations are non-negative integers in `[0, n^2 - 1]`.'
+    explanation: |
+      This is a subtle graph-theory distinction: **node-weighted minimax** allows mark-on-push because all paths entering `(nr, nc)` face the same node elevation; **edge-weighted** Dijkstra (`#743`, `#1631`) requires a `dist[]` array + lazy stale-pop check!
+
+  - id: trap-log-n-squared
+    type: mcq
+    prompt: |
+      In **Swim in Rising Water** on an $n \times n$ grid, why do we simplify Modified Dijkstra's complexity from $O(n^2 \log(n^2))$ to $O(n^2 \log n)$?
+    options:
+      - text: 'Because $\log(n^2) = 2 \log n$, and constant factors like `2` drop out in Big-O notation, leaving $O(n^2 \log n)$.'
+        correct: true
+        why: 'Every $n \times n$ grid has $V = n^2$ vertices and $E \le 4n^2$ edges, so $O((V + E) \log V) = O(n^2 \log(n^2)) = O(n^2 \log n)$.'
+      - text: 'Because the heap never holds more than $n$ cells at a time.'
+        correct: false
+        why: 'Even if the heap holds $O(n^2)$ cells, $\log(n^2) = 2 \log n = O(\log n)$.'
+      - text: 'Because each row is searched independently in $O(n \log n)$.'
+        correct: false
+        why: 'The path moves freely across all 4 directions, not row by row.'
+      - text: 'Because $n \le 50$ makes $\log n$ equal to $O(1)$.'
+        correct: false
+        why: 'Asymptotic Big-O expresses growth as a function of $n$, not a fixed constant.'
+    explanation: |
+      A classic logarithm identity to apply cleanly in grid-Dijkstra interviews: $\log(n^2) = 2 \log n = \Theta(\log n)$.
+
+  - id: cue-minimax-path
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #778):** Find a path in an $n \times n$ grid minimizing the **maximum cell elevation** encountered along the path (minimax path). What are the two primary patterns and their complexities?
+    back: |
+      - **Modified Dijkstra (Minimax):** Min-heap of `(max(t, grid[nr][nc]), nr, nc)` starting from `(grid[0][0], 0, 0)` -> **$O(n^2 \log n)$ time, $O(n^2)$ space**.
+      - **Binary Search + BFS** ($O(n^2 \log n)$) or **Bucket-Ordered DSU** ($O(n^2 \cdot \alpha(n^2))$ when values are `0..n^2 - 1`).
+    hint: Minimize the maximum value along a path -> minimax Dijkstra (max instead of +) or binary search on threshold + BFS.
+
+  - id: edge-cases-778
+    type: basic
+    front: |
+      List the **4 key edge cases** to verify for **Swim in Rising Water** (LeetCode #778).
+    back: |
+      1. **`[[0]]` ($n = 1$):** Start equals destination -> returns `grid[0][0] = 0` immediately.
+      2. **`[[3, 2], [0, 1]]` (start is bottleneck):** Catches `(0, 0, 0)` init bug and missing `grid[0][0] <= limit` check -> returns `3`.
+      3. **`[[0, 2], [1, 3]]` (destination is bottleneck):** Catches additive Dijkstra (`4` instead of `3`) -> returns `3`.
+      4. **Spiral barrier (Example 2):** Long detour through low cells beats short path through high barrier -> returns `16`.
+
+  - id: followup-min-effort
+    type: basic
+    front: |
+      How does **Swim in Rising Water** (LeetCode #778) adapt to **Path With Minimum Effort** (LeetCode #1631)?
+    back: |
+      In **LeetCode #1631**, the path cost is the maximum **absolute height difference** `abs(h[nr][nc] - h[r][c])` between consecutive cells (edge-weighted minimax):
+      - Change heap priority to `new_effort = max(effort, abs(grid[nr][nc] - grid[r][c]))`.
+      - **Crucial difference:** Because edge weights now depend on *which* neighbor `u` enters `v`, you can **no longer** mark `seen` on push—you must maintain a 2D `dist[r][c]` table, push only when `new_effort < dist[nr][nc]`, and skip stale pops via `if effort > dist[r][c]: continue`!
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Swim in Rising Water** (LeetCode #778).
+    back: |
+      1. **Clarify:** *"Is movement strictly 4-directional? Can `grid[0][0]` be non-zero, and are all elevations unique in `0..n^2 - 1`?"* (Yes to all.)
+      2. **Reframe:** *"Since swimming is instantaneous once cells are $\le t$, we're finding the **minimax path** from `(0, 0)` to `(n - 1, n - 1)` minimizing `max(grid[r][c])` along the path."*
+      3. **Optimize:** *"I'll run **Modified Dijkstra** with a min-heap initialized to `(grid[0][0], 0, 0)`, pushing `(max(t, grid[nr][nc]), nr, nc)` for unvisited 4-neighbors and returning `t` as soon as `(n - 1, n - 1)` pops. That runs in **$O(n^2 \log n)$ time** and **$O(n^2)$ space** (and if we exploit the `0..n^2 - 1` permutation, bucket-ordered DSU hits $O(n^2 \alpha(n^2))$)."*
+      4. **Verify:** *"I'll dry-run `[[3, 2], [0, 1]]` (confirming `grid[0][0] = 3` sets the floor) and `[[0, 2], [1, 3]]` (confirming `max` gives `3`, not sum `4`)."*

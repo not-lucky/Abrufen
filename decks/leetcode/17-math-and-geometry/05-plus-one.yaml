@@ -1,0 +1,494 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #66: Plus One (Math & Geometry #05).
+# Covers BigInt conversion trap, explicit carry loop, and optimal early-exit right-to-left schoolbook increment.
+schema_version: 1
+defaults:
+  difficulty: easy
+topic:
+  id: lc.0066
+  name: "05. Plus One"
+  summary: Increment a big integer represented as a digit array in O(n) worst-case (O(1) amortized) time and O(1) extra space via right-to-left early-exit carry propagation.
+  problem:
+    number: 66
+    title: Plus One
+    difficulty: easy
+    platform: leetcode
+    url: https://leetcode.com/problems/plus-one/
+    statement: >-
+      You are given a large integer represented as an integer array digits, where each digits[i] is
+      the i-th digit of the integer. The digits are ordered from most significant to least
+      significant in left-to-right order. The large integer does not contain any leading 0's.
+      Increment the large integer by one and return the resulting array of digits.
+      Constraints: 1 <= len(digits) <= 100, 0 <= digits[i] <= 9, and digits does not contain any
+      leading 0's.
+    io_examples:
+      - input: "digits = [1, 2, 3]"
+        output: "[1, 2, 4]"
+        explanation: "123 + 1 = 124 (immediate early exit at the last digit)."
+      - input: "digits = [4, 3, 2, 1]"
+        output: "[4, 3, 2, 2]"
+        explanation: "4321 + 1 = 4322."
+      - input: "digits = [9]"
+        output: "[1, 0]"
+        explanation: "All digits are 9: carries all the way past index 0, growing length by 1 to [1, 0]."
+  tags:
+    - math-and-geometry
+    - arrays
+    - simulation
+  sources:
+    - https://leetcode.com/problems/plus-one/
+  related:
+    - lc.math-and-geometry.overview
+    - lc.0043
+    - lc.0002
+    - lc.0202
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - schoolbook-carry
+      - right-to-left-scan
+    hint: 'Scan **right to left** (`range(len(digits) - 1, -1, -1)`): if `digits[i] < 9`, increment `digits[i] += 1` and **return immediately**; otherwise set `digits[i] = 0`. If the loop finishes, all digits were `9`—return `[1] + digits`!'
+    intuition: |
+      Adding `1` to a base-10 number only propagates a carry across trailing `9`s. The moment we encounter any digit `< 9` from the right, incrementing it absorbs the carry completely and **no earlier digit changes**.
+
+      **Constraints:** $1 \le n \le 100$ (up to 100 digits — **overflows 64-bit integers** in C++/Java/Rust!), `0 <= digits[i] <= 9`, no leading zeros.
+
+      **Core invariant:** Scan `i` from `n - 1` down to `0`:
+      - If `digits[i] < 9`: set `digits[i] += 1` and return `digits` immediately.
+      - Else (`digits[i] == 9`): set `digits[i] = 0` and keep carrying left.
+      - If the loop terminates without returning, **every** digit was `9` (now all `0`s), so return `[1] + digits` (length `n + 1`).
+    approaches:
+      - name: String / Big-Integer Conversion (Language-Dependent Baseline)
+        time: O(n)
+        space: O(n)
+        notes: Joins digits into an integer, adds 1, and converts back; works only in arbitrary-precision languages (Python) and overflows 64-bit int in C++/Java for n = 100.
+        implementations:
+          - lang: python
+            title: Python BigInt Conversion
+            code: |
+              def plus_one(digits: list[int]) -> list[int]:
+                  num = int("".join(str(d) for d in digits)) + 1
+                  return [int(ch) for ch in str(num)]
+            notes: Avoid in interviews unless paired with the digit-by-digit carry solution, since n = 100 exceeds 64-bit integers (max ~19 digits).
+      - name: Explicit Right-to-Left Carry Loop
+        time: O(n)
+        space: O(1) auxiliary (in-place; O(n) on all-9s)
+        notes: Tracks carry = 1 explicitly with divmod(digits[i] + carry, 10); generalizes directly to adding any arbitrary integer k.
+        implementations:
+          - lang: python
+            title: Explicit Carry Loop
+            code: |
+              def plus_one(digits: list[int]) -> list[int]:
+                  # Mutate digits in-place for O(1) auxiliary space and O(1) amortized time.
+                  carry = 1
+                  for i in range(len(digits) - 1, -1, -1):
+                      carry, digits[i] = divmod(digits[i] + carry, 10)
+                      if carry == 0:
+                          return digits
+                  return [1] + digits
+            notes: Mutates digits in-place for O(1) auxiliary space / O(1) amortized time (copy digits = list(digits) upfront if non-mutating behavior is required, at O(n) time and space); generalizes cleanly to Plus K (#989) or Add Two Numbers (#2).
+      - name: Early-Exit Right-to-Left Schoolbook Increment (Optimal)
+        time: O(n) worst-case (O(1) best / amortized)
+        space: O(1) auxiliary (in-place; O(n) on all-9s)
+        notes: Simplest optimal implementation—zero divmod/carry variable needed because carry is always 1 until the first digit < 9.
+        implementations:
+          - lang: python
+            title: Early-Exit Digit Increment
+            code: |
+              def plus_one(digits: list[int]) -> list[int]:
+                  for i in range(len(digits) - 1, -1, -1):
+                      if digits[i] < 9:
+                          digits[i] += 1
+                          return digits
+                      digits[i] = 0
+                  return [1] + digits
+            notes: Returns in O(1) whenever the last digit != 9 (90% of inputs); only allocates a new list when all digits are 9.
+    edge_cases:
+      - "All 9s ([9] -> [1, 0], [9, 9, 9] -> [1, 0, 0, 0]): carry overflows past index 0, increasing array length by 1."
+      - "Trailing 9s with non-9 prefix ([1, 9, 9] -> [2, 0, 0]): carry stops at index 0."
+      - "Single non-9 digit ([0] -> [1], [8] -> [9])."
+      - "100-digit number (len = 100): overflows 64-bit signed integer (max 9.22 * 10^18, 19 digits) in C++/Java."
+      - "No trailing 9 ([1, 2, 3] -> [1, 2, 4]): exits immediately on the very first iteration (O(1))."
+    pitfalls:
+      - "Forgetting `return digits` right after `digits[i] += 1` keeps looping and increments every earlier digit too ([1, 2, 3] -> [2, 3, 4])!"
+      - "Forgetting `return [1] + digits` after the loop returns `[0, 0]` instead of `[1, 0, 0]` on `[9, 9]`."
+      - "Looping left-to-right (`range(len(digits))`) instead of right-to-left increments the most significant digit instead of the least significant digit."
+      - "Converting to a 64-bit `long` in C++/Java overflows for `len(digits) >= 20` (constraints allow up to 100 digits!)."
+    follow_ups:
+      - "Add to Array-Form of Integer (LeetCode #989 — add arbitrary k): use explicit carry = k with `carry, d = divmod(d + carry, 10)` and continue while `carry > 0`."
+      - "Plus One Linked List (LeetCode #369 — singly linked list, MSD first): find the rightmost non-9 node `not_nine` in one O(n) pass, increment `not_nine.val += 1`, and zero all trailing 9s after it (using a sentinel `0` head for all-9s) in O(n) time and O(1) space!"
+      - "Multiply Strings (LeetCode #43) & Add Two Numbers (LeetCode #2): same schoolbook digit-by-digit carry discipline."
+    extra: |
+      **Amortized $O(1)$ increment fact:** If you call `plus_one` $m$ consecutive times starting from `0`, the $k$-th digit from the right flips only once every $10^k$ increments, so total digit writes across $m$ increments is $m \sum_{k=0}^{\infty} \frac{1}{10^k} = \frac{10}{9} m = O(m)$ — **$O(1)$ amortized per increment**!
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Plus One** (LeetCode #66), why does the constraint $1 \le \text{len}(\text{digits}) \le 100$ rule out converting `digits` to a fixed-width integer in C++/Java/Rust?
+    back: |
+      - A 64-bit signed integer (`long` / `int64`) holds at most $9.22 \times 10^{18}$ (**19 digits**), and even a 128-bit integer holds at most 38 digits.
+      - Because `len(digits)` can reach **100** (up to $10^{100} - 1$), converting to a native fixed-width integer overflows immediately.
+      - Digit-by-digit **right-to-left carry propagation** works for arbitrary length in **$O(n)$ worst-case time** ($O(1)$ best/amortized) and **$O(1)$ auxiliary space** (in-place).
+
+  - id: approach-bigint-intuition
+    type: basic
+    front: |
+      Why is Python's `int("".join(map(str, digits))) + 1` discouraged as a standalone interview answer for **Plus One** (LeetCode #66)?
+    back: |
+      - **Language-specific crutch:** Works in Python only because Python `int` has arbitrary precision; fails with overflow in C++, Java, Go, and Rust for `n >= 20`.
+      - **Worst-case overhead:** Always allocates $O(n)$ strings and a new list even when the last digit is `< 9` (e.g., `[1, 2, 3]`), and in Python 3.11+ huge `int <-> str` conversions take $O(n^2)$ time!
+      - **Optimal alternative:** Right-to-left early-exit carry loop is 6 lines, runs in $O(1)$ on 90% of inputs, and works identically in every language.
+
+  - id: approach-bigint-complexity
+    type: cloze
+    text: |
+      Early-exit right-to-left **Plus One** runs in {{c1::$O(n)$}} worst-case time (all `9`s), {{c2::$O(1)$}} best-case and amortized time (on random or sequential increments), and {{c3::$O(1)$}} auxiliary space in place (allocating $O(n)$ only in the all-`9`s overflow case `[1] + digits`).
+    extra: |
+      If the caller forbids mutating `digits`, copying `res = list(digits)` makes auxiliary space $O(n)$ (matching the output size).
+
+  - id: approach-carry-loop-intuition
+    type: basic
+    front: |
+      How does the **Explicit Carry Loop** (`carry, digits[i] = divmod(digits[i] + carry, 10)`) compare to the **Early-Exit `< 9`** shortcut for **Plus One** (LeetCode #66)?
+    back: |
+      - **Early-exit `< 9`:** Specialized for adding `1`—since the carry can only ever be `1`, `digits[i] < 9` immediately absorbs it (`digits[i] += 1; return digits`), and `digits[i] == 9` always wraps to `0` with carry `1`.
+      - **Explicit `carry` with `divmod`:** Slightly more general—replacing `carry = 1` with `carry = k` directly solves **Add to Array-Form of Integer (`#989`)** without changing the loop structure!
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      State the **loop invariant** of the optimal early-exit **Plus One** algorithm and explain why `[1] + digits` is always exact when the loop exits.
+    back: |
+      **Loop invariant:** At the start of iteration `i` (scanning from `n - 1` down to `0`), every digit strictly to the right (`digits[i + 1 .. n - 1]`) was originally `9`, has been set to `0`, and a carry of `1` is entering position `i`.
+
+      - **Early exit (`digits[i] < 9`):** Adding the carry `1` produces `digits[i] + 1 <= 9` (new carry `0`), so `digits[0 .. i - 1]` are unchanged and `digits` is immediately the exact answer.
+      - **Loop exhaustion (`i` finishes `0`):** Every digit `0 .. n - 1` was originally `9` and is now `0`, with a residual carry of `1` past index `0` -> prepending `1` gives `[1] + digits` (`10^n`)!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why repeated calls to **Plus One** (like a base-10 odometer counting from `0` to $m$) take **$O(1)$ amortized time** per call despite the $O(n)$ worst case on all-`9`s.
+    back: |
+      Consider $m$ consecutive increments starting from `0`:
+      - The units digit (`k = 0`) changes on every increment ($m$ times).
+      - The tens digit (`k = 1`) changes once every $10$ increments ($\lfloor m / 10 \rfloor$ times).
+      - The $k$-th digit from the right changes at most $\lfloor m / 10^k \rfloor$ times.
+
+      Total digit operations across all $m$ increments are bounded by the geometric series:
+      $$\sum_{k=0}^{\infty} \frac{m}{10^k} = \frac{m}{1 - 1/10} = \frac{10}{9} m = O(m)$$
+      Dividing by $m$ yields **$\le \frac{10}{9} = O(1)$ amortized operations per increment**!
+
+  - id: invariant-early-exit-9
+    type: cloze
+    text: |
+      In optimal **Plus One**, iterate `for i in range(len(digits) - 1, -1, -1):`: if {{c1::`digits[i] < 9`}}, increment `digits[i] += 1` and {{c2::`return digits`}} immediately; otherwise set {{c3::`digits[i] = 0`}}. If the loop finishes without returning, all digits were `9`, so return {{c4::`[1] + digits`}}.
+    extra: |
+      Note that `[1] + [0] * len(digits)` is equivalent to `[1] + digits` because every element of `digits` was already set to `0` during the loop!
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Plus One** (LeetCode #66, $n$ digits):
+      - **Early-Exit Right-to-Left Scan (in-place):** {{c1::$O(n)$ worst-case ($O(1)$ best/amortized) time, $O(1)$ auxiliary space ($O(n)$ on all-9s)}}
+      - **BigInt String Conversion (Python-only):** {{c2::$O(n)$ space, overflows 64-bit int in C++/Java for $n \ge 20$}}
+    extra: |
+      Never assume `digits` fits in a 64-bit integer when constraints allow up to 100 digits.
+
+  - id: code-optimal-core
+    type: cloze
+    text: |
+      Complete the optimal **Plus One** implementation:
+
+      ```python
+      def plus_one(digits: list[int]) -> list[int]:
+          for i in range({{c1::len(digits) - 1, -1, -1}}):
+              if digits[i] < 9:
+                  digits[i] += 1
+                  {{c2::return digits}}
+              digits[i] = 0
+          return {{c3::[1] + digits}}
+      ```
+    extra: |
+      Only 6 lines, zero extra imports, and handles every case from `[0]` to `[9] * 100`.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Run `plus_one` on `[1, 2, 3]`, `[1, 9, 9]`, and `[9, 9, 9]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def plus_one(digits: list[int]) -> list[int]:
+            res = list(digits)
+            for i in range(len(res) - 1, -1, -1):
+                if res[i] < 9:
+                    res[i] += 1
+                    return res
+                res[i] = 0
+            return [1] + res
+
+
+        print(plus_one([1, 2, 3]), plus_one([1, 9, 9]), plus_one([9, 9, 9]))
+    output: "[1, 2, 4] [2, 0, 0] [1, 0, 0, 0]"
+    explanation: |
+      - `[1, 2, 3]`: `i = 2 (3 < 9)` -> `4`, returns immediately -> `[1, 2, 4]`.
+      - `[1, 9, 9]`: `i = 2 (9 -> 0)`, `i = 1 (9 -> 0)`, `i = 0 (1 < 9 -> 2)`, returns `[2, 0, 0]`.
+      - `[9, 9, 9]`: all three become `0`, loop exits -> `[1] + [0, 0, 0] = [1, 0, 0, 0]`.
+    gotcha: |
+      These three inputs exercise every branch: immediate exit, partial carry, and full-length overflow.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `plus_one` on single-digit boundaries `[0]`, `[8]`, and `[9]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def plus_one(digits: list[int]) -> list[int]:
+            res = list(digits)
+            for i in range(len(res) - 1, -1, -1):
+                if res[i] < 9:
+                    res[i] += 1
+                    return res
+                res[i] = 0
+            return [1] + res
+
+
+        print(plus_one([0]), plus_one([8]), plus_one([9]))
+    output: "[1] [9] [1, 0]"
+    explanation: |
+      - `[0]`: `0 < 9` -> `[1]`.
+      - `[8]`: `8 < 9` -> `[9]`.
+      - `[9]`: `9 -> 0`, loop exits -> `[1, 0]`.
+    gotcha: |
+      `[0]` is a valid 1-digit input (no *leading* zero when length is 1) and increments cleanly to `[1]`.
+
+  - id: bug-missing-final-carry
+    type: bug-hunt
+    prompt: |
+      This `plus_one` passes `[1, 2, 3]` and `[1, 9, 9]`, but returns `[0, 0]` instead of `[1, 0, 0]` on `[9, 9]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def plus_one(digits: list[int]) -> list[int]:
+            res = list(digits)
+            for i in range(len(res) - 1, -1, -1):
+                if res[i] < 9:
+                    res[i] += 1
+                    return res
+                res[i] = 0
+            return res
+    good_code:
+      lang: python
+      code: |
+        def plus_one(digits: list[int]) -> list[int]:
+            res = list(digits)
+            for i in range(len(res) - 1, -1, -1):
+                if res[i] < 9:
+                    res[i] += 1
+                    return res
+                res[i] = 0
+            return [1] + res
+    bug: |
+      Returning `res` instead of `[1] + res` drops the overflow carry when every digit was `9`, turning `[9, 9]` into `[0, 0]` instead of `[1, 0, 0]`.
+    explanation: |
+      Reaching the line after the `for` loop proves every digit wrapped from `9` to `0`, so a leading `1` must be prepended.
+
+  - id: bug-no-early-return
+    type: bug-hunt
+    prompt: |
+      This `plus_one` forgets `return res` after incrementing a digit `< 9`, returning `[2, 3, 4]` instead of `[1, 2, 4]` on `[1, 2, 3]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def plus_one(digits: list[int]) -> list[int]:
+            res = list(digits)
+            for i in range(len(res) - 1, -1, -1):
+                if res[i] < 9:
+                    res[i] += 1
+                else:
+                    res[i] = 0
+            return res
+    good_code:
+      lang: python
+      code: |
+        def plus_one(digits: list[int]) -> list[int]:
+            res = list(digits)
+            for i in range(len(res) - 1, -1, -1):
+                if res[i] < 9:
+                    res[i] += 1
+                    return res
+                res[i] = 0
+            return [1] + res
+    bug: |
+      Without `return res` (or `break`), the loop keeps marching leftward and increments **every** digit `< 9` (`[1, 2, 3] -> [2, 3, 4]`), and also drops the leading `1` on `[9]`.
+    explanation: |
+      Once a digit `< 9` absorbs the carry, all more-significant digits must remain untouched—return immediately!
+
+  - id: bug-forward-loop-order
+    type: bug-hunt
+    prompt: |
+      This `plus_one` iterates left-to-right (`range(len(res))`) instead of right-to-left, turning `[1, 2, 3]` into `[2, 2, 3]` instead of `[1, 2, 4]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def plus_one(digits: list[int]) -> list[int]:
+            res = list(digits)
+            for i in range(len(res)):
+                if res[i] < 9:
+                    res[i] += 1
+                    return res
+                res[i] = 0
+            return [1] + res
+    good_code:
+      lang: python
+      code: |
+        def plus_one(digits: list[int]) -> list[int]:
+            res = list(digits)
+            for i in range(len(res) - 1, -1, -1):
+                if res[i] < 9:
+                    res[i] += 1
+                    return res
+                res[i] = 0
+            return [1] + res
+    bug: |
+      `digits[0]` is the **most** significant digit (`1` in `123`), so iterating forward adds `100` instead of `1` (`[2, 2, 3]`).
+    explanation: |
+      Carry propagation always starts at the least significant digit (`index len(digits) - 1`) and moves left toward index `0`.
+
+  - id: api-reversed-range
+    type: api
+    symbol: "range(len(arr) - 1, -1, -1) / reversed(range(len(arr)))"
+    signature: "for i in range(len(arr) - 1, -1, -1): ..."
+    summary: Zero-allocation reverse index iteration from `len(arr) - 1` down to `0` inclusive—idiomatic for right-to-left carry propagation and suffix scans.
+    when_to_use:
+      - "Right-to-left digit arithmetic (Plus One #66, Multiply Strings #43)."
+      - "Backward 0/1 Knapsack loops and right-to-left suffix scans."
+    code_examples:
+      - lang: python
+        title: Reverse Index Traversal
+        code: |
+          digits = [1, 9, 9]
+          print(list(range(len(digits) - 1, -1, -1)))
+          print(list(reversed(range(len(digits)))))
+    alternatives:
+      - name: "`digits[::-1]`"
+        difference: Allocates an $O(n)$ reversed copy and requires reversing back at the end; prefer `range(len(digits) - 1, -1, -1)` for $O(1)$ space.
+    bidirectional: true
+    extra: |
+      `reversed(range(len(arr)))` is equally $O(1)$ space and completely avoids the `-1, -1, -1` stop-bound off-by-one mistake!
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Plus One (LeetCode #66).'
+    items:
+      - BigInt String Conversion
+      - Explicit Carry (divmod)
+      - Early-Exit < 9 Scan
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n)$ ($O(n^2)$ for huge Python str)'
+          - '$O(n)$ worst / $O(1)$ amortized'
+          - '$O(n)$ worst / $O(1)$ amortized'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n)$'
+          - '$O(1)$ in-place'
+          - '$O(1)$ in-place'
+      - aspect: Works in 64-Bit C++/Java?
+        values:
+          - 'No (overflows for $n \ge 20$)'
+          - "Yes"
+          - "Yes"
+      - aspect: Generalizes to +k?
+        values:
+          - "Yes (in Python)"
+          - "Yes (set `carry = k`)"
+          - "No (specialized for +1)"
+      - aspect: When to Pick
+        values:
+          - Avoid in interviews
+          - When asked to generalize to `+ k`
+          - Cleanest optimal answer for `#66`
+    explanation: |
+      The **Early-Exit `< 9` Scan** is the cleanest $O(n)$ worst-case / $O(1)$ amortized / $O(1)$ space solution; switch to the **Explicit `carry` loop** if asked to add an arbitrary integer `k`.
+
+  - id: trap-64bit-overflow-100-digits
+    type: mcq
+    prompt: |
+      Why does converting `digits` into a single integer (`num = num * 10 + d`), adding `1`, and splitting back into digits fail in statically typed 64-bit languages (C++/Java/Go) on **Plus One** (LeetCode #66)?
+    options:
+      - text: 'Because `len(digits)` can be up to `100` (a 100-digit integer $\approx 10^{100}$), which massively overflows 64-bit `long` (max $\approx 9.22 \times 10^{18}$, 19 digits).'
+        correct: true
+        why: 'Only arbitrary-precision big integers can hold 100 digits; digit-by-digit carry propagation handles any length in $O(n)$ without overflow.'
+      - text: 'Because `digits` can contain negative numbers.'
+        correct: false
+        why: 'Constraints guarantee `0 <= digits[i] <= 9` (non-negative digits).'
+      - text: 'Because `digits` is stored in reverse order (least significant digit first).'
+        correct: false
+        why: 'In LC #66, `digits` is stored most-significant digit first (unlike Add Two Numbers `#2`).'
+      - text: 'Because multiplying by `10` takes $O(n)$ time per digit.'
+        correct: false
+        why: '64-bit multiplication is $O(1)$—the failure is **integer overflow**, not speed.'
+    explanation: |
+      Always check `len(digits)` before converting digit arrays into integers: anything above 18 digits overflows 64-bit signed integers!
+
+  - id: trap-amortized-time-plus-one
+    type: mcq
+    prompt: |
+      What is the **worst-case** vs. **best-case** time complexity of the in-place early-exit **Plus One** algorithm on an $n$-digit array?
+    options:
+      - text: '**$O(n)$ worst-case** (when all $n$ digits are `9`, e.g., `[9, 9, ..., 9]`) and **$O(1)$ best-case** (whenever `digits[-1] < 9`, which holds for 90% of numbers).'
+        correct: true
+        why: 'If `digits[-1] < 9`, the loop increments index `n - 1` and returns on iteration 1 in $O(1)$; only all-9s touch all $n$ digits and allocate `[1] + digits`.'
+      - text: '$O(1)$ worst-case and $O(1)$ best-case.'
+        correct: false
+        why: 'On `[9] * n`, all $n$ digits must be set to `0` and a length-`n + 1` array created, taking $\Theta(n)$ time.'
+      - text: '$O(n \log n)$ worst-case because digits must be sorted.'
+        correct: false
+        why: 'Digits are positional and must never be sorted.'
+      - text: '$O(n)$ in every single case because all digits are always copied.'
+        correct: false
+        why: 'In-place early-exit returns immediately on `digits[-1] < 9` without touching indices `0..n-2`.'
+    explanation: |
+      Distinguishing $O(n)$ worst-case from $O(1)$ best/amortized time demonstrates crisp complexity analysis even on an Easy problem.
+
+  - id: cue-schoolbook-carry
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #66):** Big integer ($n \le 100$ digits) stored as an MSD-first digit array; add `1` without integer overflow. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Right-to-Left Early-Exit Carry Scan** (`if digits[i] < 9: digits[i] += 1; return digits; digits[i] = 0`, returning `[1] + digits` on full overflow).
+
+      **Complexity:** **$O(n)$ worst-case ($O(1)$ best/amortized) time**, **$O(1)$ auxiliary space** in place ($O(n)$ on all-9s).
+    hint: Add 1 to MSD-first digit array -> scan right-to-left, early return on first < 9, else [1] + digits.
+
+  - id: edge-cases-66
+    type: basic
+    front: |
+      List the **4 key edge cases** to dry-run for **Plus One** (LeetCode #66).
+    back: |
+      1. **`[9]` and `[9, 9, 9]` (all 9s):** Tests carry overflow past index `0` -> `[1, 0]` and `[1, 0, 0, 0]`.
+      2. **`[1, 9, 9]` (trailing 9s with non-9 prefix):** Tests partial carry absorption -> `[2, 0, 0]`.
+      3. **`[1, 2, 3]` (no trailing 9):** Tests immediate early return -> `[1, 2, 4]`.
+      4. **`[0]` (single zero):** Tests minimum-length input -> `[1]`.
+
+  - id: followup-add-k-and-linked-list
+    type: basic
+    front: |
+      How do you adapt **Plus One** (LeetCode #66) for **adding an arbitrary integer `k` (`#989`)** or a **singly linked list (`#369` Plus One Linked List)**?
+    back: |
+      1. **Add arbitrary integer `k` (`#989`):** Set `carry = k`, scan right-to-left updating `carry, digits[i] = divmod(digits[i] + carry, 10)`. While `carry > 0`, extract remaining digits of `carry` and prepend them (or build reversed and reverse once in $O(n + \log k)$).
+      2. **Plus One Linked List (`#369`, MSD first, no reverse pointers):** Attach a `sentinel = ListNode(0, head)` and find the **rightmost node `not_nine`** with `val != 9` in one $O(n)$ pass. Increment `not_nine.val += 1`, set every node *after* `not_nine` to `0`, and return `sentinel` if `sentinel.val == 1` else `head` — **$O(n)$ time, $O(1)$ space** without reversing the list!
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Plus One** (LeetCode #66).
+    back: |
+      1. **Clarify:** *"Is the most significant digit at index `0`? May I mutate `digits` in place, and can `len(digits)` exceed 64-bit integer limits?"* (Yes—MSD first, up to 100 digits, so integer conversion overflows in 64-bit languages.)
+      2. **Baseline:** *"Converting to an integer overflows 64-bit types and always costs $O(n)$ space even when no carry propagates."*
+      3. **Optimize:** *"Scan right-to-left from `len(digits) - 1` down to `0`. If `digits[i] < 9`, increment it and return immediately; otherwise set `digits[i] = 0` to propagate the carry. If the loop exits, every digit was `9`, so return `[1] + digits`. That runs in **$O(n)$ worst-case ($O(1)$ best/amortized) time** and **$O(1)$ auxiliary space** in place."*
+      4. **Verify:** *"I'll dry-run `[1, 2, 3]` (`[1, 2, 4]`, early return), `[1, 9, 9]` (`[2, 0, 0]`, partial carry), and `[9, 9]` (`[1, 0, 0]`, overflow prepend)."*

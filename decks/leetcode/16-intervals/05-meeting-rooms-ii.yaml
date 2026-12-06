@@ -1,0 +1,557 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #253: Meeting Rooms II (Intervals #05).
+# Covers min-heap of active room end times, two-pointer sorted starts/ends sweep line, and room-reuse invariants.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0253
+  name: "05. Meeting Rooms II"
+  summary: Find the minimum number of conference rooms required for all meetings in O(n log n) time and O(n) space using a min-heap of active end times or a two-pointer sorted starts/ends sweep.
+  problem:
+    number: 253
+    title: Meeting Rooms II
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/meeting-rooms-ii/
+    statement: >-
+      Given an array of meeting time intervals intervals where intervals[i] = [start_i, end_i],
+      return the minimum number of conference rooms required.
+      Constraints: 1 <= len(intervals) <= 10^4, 0 <= start_i < end_i <= 10^6.
+    io_examples:
+      - input: "intervals = [[0, 30], [5, 10], [15, 20]]"
+        output: "2"
+        explanation: "[0, 30] needs room 1; [5, 10] needs room 2; [15, 20] reuses room 2 after 10."
+      - input: "intervals = [[7, 10], [2, 4]]"
+        output: "1"
+        explanation: Meetings do not overlap, so 1 room suffices.
+      - input: "intervals = [[0, 8], [8, 10]]"
+        output: "1"
+        explanation: Meeting [8, 10] reuses the room freed at time 8 (8 <= 8).
+  tags:
+    - intervals
+    - min-heap
+    - sweep-line
+    - two-pointers
+  sources:
+    - https://leetcode.com/problems/meeting-rooms-ii/
+  related:
+    - lc.intervals.overview
+    - lc.0252
+    - lc.0056
+    - lc.0435
+    - lc.1851
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - intervals
+      - min-heap
+      - sweep-line
+    hint: 'Sort `intervals` by `start` and maintain a **min-heap of active room end times** (`if heap and heap[0] <= start: heappop(heap)`, then `heappush(heap, end)`), OR sort `starts` and `ends` separately and sweep two pointers.'
+    intuition: |
+      The minimum number of conference rooms needed equals the **maximum number of meetings running simultaneously** at any point in time (interval graph chromatic number = clique number).
+
+      **Constraints:** $1 \le n \le 10^4$, $0 \le \text{start}_i < \text{end}_i \le 10^6$, touching `[0, 8]` and `[8, 10]` share **1** room (`end <= start`).
+
+      **Two canonical $O(n \log n)$ invariants:**
+      1. **Min-Heap of End Times:** Sort meetings by `start`. The earliest-finishing room sits at `heap[0]`. If `heap[0] <= start`, pop it (reuse that room); always push `end`. Because at most 1 room is popped per push, `len(heap)` is monotonically non-decreasing and ends at the exact peak room count!
+      2. **Sorted Starts & Ends Two-Pointer Sweep:** Decouple `starts = sorted(s)` and `ends = sorted(e)`. For each `start`: if `start < ends[e_ptr]`, no room is free (`rooms += 1`); else a meeting finished (`e_ptr += 1`, reusing that room).
+    approaches:
+      - name: Brute Force Room-Ends Linear Scan
+        time: O(n^2)
+        space: O(n)
+        notes: Sorts by start time and scans a list of active room end times linearly to find any room with end <= start; O(n^2) worst case when all meetings overlap.
+        implementations:
+          - lang: python
+            title: Linear Room-End Scan
+            code: |
+              def min_meeting_rooms(intervals: list[list[int]]) -> int:
+                  ordered = sorted(intervals, key=lambda x: x[0])
+                  room_ends: list[int] = []
+                  for start, end in ordered:
+                      reused = False
+                      for i, r_end in enumerate(room_ends):
+                          if r_end <= start:
+                              room_ends[i] = end
+                              reused = True
+                              break
+                      if not reused:
+                          room_ends.append(end)
+                  return len(room_ends)
+            notes: Motivates replacing the O(n) scan for the earliest-ending room with an O(log n) min-heap.
+      - name: Min-Heap of Active End Times
+        time: O(n log n)
+        space: O(n)
+        notes: Sorts by start time and tracks earliest-ending room at heap[0]; uses heapq.heapreplace when heap[0] <= start, keeping len(heap) equal to the peak room count.
+        implementations:
+          - lang: python
+            title: Min-Heap Room Allocator
+            code: |
+              import heapq
+
+
+              def min_meeting_rooms(intervals: list[list[int]]) -> int:
+                  ordered = sorted(intervals, key=lambda x: x[0])
+                  heap: list[int] = []
+                  for start, end in ordered:
+                      if heap and heap[0] <= start:
+                          heapq.heapreplace(heap, end)
+                      else:
+                          heapq.heappush(heap, end)
+                  return len(heap)
+            notes: Naturally tracks actual room assignments if a follow-up asks which room each meeting gets.
+      - name: Two-Pointer Sorted Starts & Ends Sweep Line (Optimal)
+        time: O(n log n)
+        space: O(n)
+        notes: Sorts start times and end times independently and sweeps chronologically in O(n) with zero heap overhead; O(n log n) time and O(n) space.
+        implementations:
+          - lang: python
+            title: Two-Pointer Chronological Sweep
+            code: |
+              def min_meeting_rooms(intervals: list[list[int]]) -> int:
+                  starts = sorted(s for s, _ in intervals)
+                  ends = sorted(e for _, e in intervals)
+                  e_ptr = 0
+                  rooms = 0
+                  for s in starts:
+                      if s < ends[e_ptr]:
+                          rooms += 1
+                      else:
+                          e_ptr += 1
+                  return rooms
+            notes: Each start either allocates a new room (s < ends[e_ptr]) or reuses the room freed at ends[e_ptr] (s >= ends[e_ptr]).
+    edge_cases:
+      - Single meeting [[5, 10]] returns 1.
+      - Back-to-back touching meetings [[0, 8], [8, 10]] return 1 (room freed at 8 is reused at 8).
+      - All meetings mutually overlapping [[1, 10], [2, 9], [3, 8]] returns n = 3.
+      - Identical intervals [[1, 5], [1, 5], [1, 5]] returns 3.
+      - Early peak followed by disjoint late meeting [[0, 30], [5, 10], [15, 20], [35, 40]] must still return peak 2 (not final active count 1!).
+    pitfalls:
+      - Using `heap[0] < start` instead of `heap[0] <= start` fails on back-to-back meetings `[[0, 8], [8, 10]]` (returns `2` instead of `1`).
+      - 'Popping ALL finished meetings with `while heap and heap[0] <= start: heappop(heap)` and returning `len(heap)` at the end returns the *final* active count instead of the *maximum* active count!'
+      - 'In the two-pointer sweep, writing `if s <= ends[e_ptr]: rooms += 1` wrongly allocates a second room on touching endpoints `[[0, 8], [8, 10]]`.'
+      - Confusing why decoupling `starts` and `ends` works (we only care that *some* room became free, not which specific meeting ended).
+    follow_ups:
+      - "Meeting Rooms III (LeetCode #2402 — fixed k rooms, lowest-index room tie-break, delayed meetings): maintain TWO min-heaps: `free_rooms` (room indices) and `busy_rooms` (`(end_time, room_idx)`)."
+      - "Return the actual room ID assigned to every meeting: use the min-heap storing `(end_time, room_id)` instead of the decoupled starts/ends sweep."
+      - "Car Pooling (LeetCode #1094): weighted sweep-line where each interval adds `num_passengers` instead of `1`."
+    extra: |
+      **Why `len(heap)` equals `max_rooms` when using `if` (not `while`):** Each iteration either keeps `len(heap)` unchanged (`heapreplace`, reusing 1 free room) or increases `len(heap)` by `1` (`heappush`). Since `len(heap)` never shrinks, it stays pegged at the historical peak concurrency!
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Meeting Rooms II** (LeetCode #253), what do `1 <= len(intervals) <= 10^4` and `0 <= start_i < end_i <= 10^6` tell you about complexity and design?
+    back: |
+      - **$n \le 10^4$ rules out $O(n^2)$ room scans:** Target **$O(n \log n)$ time and $O(n)$ space** via min-heap or sorted starts/ends sweep.
+      - **Coordinate range up to $10^6$:** A difference array of size $10^6 + 1$ wastes memory and fails if coordinates were $10^9$, whereas sorting + heap/sweep is coordinate-independent ($O(n)$ space).
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does the **Linear Room-End Scan** baseline work for **Meeting Rooms II** (LeetCode #253), and what data structure directly eliminates its bottleneck?
+    back: |
+      **Approach:** Sort `intervals` by `start` and maintain a list `room_ends` of each allocated room's latest end time. For each `[start, end]`, scan `room_ends` linearly for any room with `r_end <= start`; if found, overwrite it with `end`, else append `end`.
+
+      **Bottleneck:** We only need to check the **single earliest-ending room** (`min(room_ends)`): if even the earliest-ending room hasn't finished by `start`, *no* room has! Replacing the $O(n)$ linear scan with a **min-heap** (`heap[0]`) drops per-meeting work from $O(n)$ to $O(\log n)$.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Scanning `room_ends` linearly for every meeting in **Meeting Rooms II** (`#253`) takes {{c1::$O(n^2)$}} worst-case time (when all $n$ meetings overlap) and {{c2::$O(n)$}} space, which a **min-heap** improves to {{c3::$O(n \log n)$}} time.
+    extra: |
+      If `heap[0] > start`, no other room in the heap can satisfy `r_end <= start` because `heap[0]` is the minimum!
+
+  - id: approach-heap-intuition
+    type: basic
+    front: |
+      Explain how the **Min-Heap of End Times** solves **Meeting Rooms II** (LeetCode #253) and why `if` (single pop / `heapreplace`) lets you simply `return len(heap)` at the end.
+    back: |
+      **Mechanism:** Sort `intervals` by `start`. For each `[start, end]`:
+      - If `heap and heap[0] <= start`: the earliest-ending room is free -> reuse it via `heapq.heapreplace(heap, end)`.
+      - Else: all active rooms are busy -> allocate a new room via `heapq.heappush(heap, end)`.
+
+      **Why `return len(heap)` is exact:** Unlike `while heap and heap[0] <= start: heappop(heap)` (which shrinks the heap to *currently* active rooms and requires tracking `max_rooms`), `if` replaces at most 1 ended room per new meeting—so `len(heap)` is monotonically non-decreasing and equals the exact total number of rooms ever needed!
+
+  - id: approach-heap-complexity
+    type: cloze
+    text: |
+      In the **Min-Heap** solution to **Meeting Rooms II** (`#253`), sorting takes $O(n \log n)$ and $n$ heap operations each take $O(\log n)$, yielding {{c1::$O(n \log n)$}} time and {{c2::$O(n)$}} auxiliary space (worst case when all $n$ meetings overlap).
+    extra: |
+      `heapq.heapreplace(heap, end)` pops the min and pushes `end` in a single sift-down, faster than separate `heappop` + `heappush`.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Why is it valid to **decouple `starts` and `ends`** into two separately sorted arrays in the **Two-Pointer Sweep** for **Meeting Rooms II** (LeetCode #253)?
+    back: |
+      We don't care **which** specific meeting just finished—only **whether any** meeting finished at or before `starts[s_ptr]`!
+
+      Sort `starts` and `ends` independently. For each chronological start `s`:
+      - If `s < ends[e_ptr]`: even the earliest-ending meeting hasn't ended yet -> we must open a new room (`rooms += 1`).
+      - Else (`s >= ends[e_ptr]`): at least one meeting has already ended by time `s` -> reuse that freed room (`e_ptr += 1`, `rooms` unchanged!).
+
+      Just like `heapreplace`, `rooms` never decreases and finishes at the exact maximum simultaneous overlap!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why the **Two-Pointer Sorted Starts & Ends Sweep** computes the exact minimum number of rooms in **Meeting Rooms II** (LeetCode #253), and derive its time and space complexity.
+    back: |
+      **Invariant proof:** At every step `k` (processing `starts[k]`), let `e_ptr` be the number of meetings already paired/reused so far, and `rooms = (k + 1) - e_ptr` be the total rooms allocated.
+      - Because `ends` is sorted, `ends[e_ptr] <= starts[k]` holds iff at least `e_ptr + 1` meetings have ended on or before `starts[k]`.
+      - Whenever `starts[k] >= ends[e_ptr]`, incrementing `e_ptr += 1` keeps `rooms` unchanged (reusing a freed room); whenever `starts[k] < ends[e_ptr]`, strictly more than `rooms` meetings are simultaneously active at `starts[k]`, forcing `rooms += 1`.
+      - By the interval-graph Dilworth/clique theorem, min rooms = max simultaneous active meetings = final `rooms`.
+
+      **Complexity:** Sorting `starts` and `ends` takes **$O(n \log n)$**, single linear scan takes $O(n)$ -> **$O(n \log n)$ time** and **$O(n)$ space**.
+
+  - id: invariant-room-reuse
+    type: cloze
+    text: |
+      In **Meeting Rooms II** (`#253`), a room ending at `prev_end` can be reused by a meeting starting at `start` iff {{c1::`prev_end <= start`}} (inclusive `<=`):
+      - **Min-Heap:** reuse when {{c2::`heap and heap[0] <= start`}} via `heapq.heapreplace(heap, end)`.
+      - **Two-Pointer Sweep:** allocate a new room (`rooms += 1`) when {{c3::`s < ends[e_ptr]`}}, otherwise reuse (`e_ptr += 1`).
+    extra: |
+      Notice the exact negation: `ends[e_ptr] <= s` (reuse) vs. `s < ends[e_ptr]` (new room).
+
+  - id: formula-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Meeting Rooms II** (LeetCode #253):
+      - **Linear Room-End Scan:** {{c1::$O(n^2)$ time, $O(n)$ space}}
+      - **Min-Heap of End Times:** {{c2::$O(n \log n)$ time, $O(n)$ space}}
+      - **Sorted Starts & Ends Two-Pointer Sweep:** {{c3::$O(n \log n)$ time, $O(n)$ space}}
+    extra: |
+      Both optimal solutions are $O(n \log n)$ time and $O(n)$ space; the two-pointer sweep avoids heap sift operations, while the min-heap tracks specific room assignments.
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the Two-Pointer Sorted Starts & Ends Sweep for **Meeting Rooms II** (`#253`):
+
+      ```python
+      def min_meeting_rooms(intervals: list[list[int]]) -> int:
+          starts = {{c1::sorted(s for s, _ in intervals)}}
+          ends = {{c2::sorted(e for _, e in intervals)}}
+          e_ptr = rooms = 0
+          for s in starts:
+              if {{c3::s < ends[e_ptr]}}:
+                  rooms += 1
+              else:
+                  {{c4::e_ptr += 1}}
+          return rooms
+      ```
+    extra: |
+      Every start either increments `rooms` or increments `e_ptr`, so `e_ptr` never goes out of bounds (`e_ptr <= n - 1`).
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace the Min-Heap allocator on `[[0, 30], [5, 10], [15, 20]]`, logging `(start, end, heap_snapshot)` at each step and the final room count. What does it print?
+    code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def trace_rooms(intervals: list[list[int]]) -> int:
+            ordered = sorted(intervals, key=lambda x: x[0])
+            heap: list[int] = []
+            log: list[tuple[int, int, list[int]]] = []
+            for start, end in ordered:
+                if heap and heap[0] <= start:
+                    heapq.heapreplace(heap, end)
+                else:
+                    heapq.heappush(heap, end)
+                log.append((start, end, sorted(heap)))
+            print(log, "ANS:", len(heap))
+            return len(heap)
+
+        trace_rooms([[0, 30], [5, 10], [15, 20]])
+    output: "[(0, 30, [30]), (5, 10, [10, 30]), (15, 20, [20, 30])] ANS: 2"
+    explanation: |
+      - `[0, 30]`: heap empty -> push `30` -> `[30]`.
+      - `[5, 10]`: `heap[0] = 30 > 5` -> push `10` -> `[10, 30]`.
+      - `[15, 20]`: `heap[0] = 10 <= 15` -> replace `10` with `20` -> `[20, 30]`.
+      - Returns `len(heap) = 2`.
+    gotcha: |
+      Even though `[0, 30]` started first, `[5, 10]` ends earlier and rises to `heap[0]`, letting `[15, 20]` reuse room 2!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run the Two-Pointer Sweep `min_meeting_rooms` on `[[0, 8], [8, 10]]`, `[[1, 5], [1, 5], [1, 5]]`, and `[[0, 30], [5, 10], [15, 20], [35, 40]]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def min_meeting_rooms(intervals: list[list[int]]) -> int:
+            starts = sorted(s for s, _ in intervals)
+            ends = sorted(e for _, e in intervals)
+            e_ptr = rooms = 0
+            for s in starts:
+                if s < ends[e_ptr]:
+                    rooms += 1
+                else:
+                    e_ptr += 1
+            return rooms
+
+        print(
+            min_meeting_rooms([[0, 8], [8, 10]]),
+            min_meeting_rooms([[1, 5], [1, 5], [1, 5]]),
+            min_meeting_rooms([[0, 30], [5, 10], [15, 20], [35, 40]]),
+        )
+    output: "1 3 2"
+    explanation: |
+      1. `[[0, 8], [8, 10]]`: `starts=[0, 8], ends=[8, 10]`: `0 < 8 -> rooms=1`; `8 < 8` False -> `e_ptr=1` -> returns `1`.
+      2. `[[1, 5], [1, 5], [1, 5]]`: all three `1 < 5` -> `rooms = 3`.
+      3. `[[0, 30], [5, 10], [15, 20], [35, 40]]`: peaks at `2` and stays at `2` even after `[35, 40]` reuses a freed room -> returns `2`.
+    gotcha: |
+      Notice on case 3, `rooms` never decrements when `[35, 40]` arrives, automatically preserving the historical peak `2`.
+
+  - id: bug-heap-strict-lt-end
+    type: bug-hunt
+    prompt: |
+      This min-heap `min_meeting_rooms` checks `heap[0] < start` instead of `heap[0] <= start`, returning `2` instead of `1` on `[[0, 8], [8, 10]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def min_meeting_rooms(intervals: list[list[int]]) -> int:
+            ordered = sorted(intervals, key=lambda x: x[0])
+            heap: list[int] = []
+            for start, end in ordered:
+                if heap and heap[0] < start:
+                    heapq.heapreplace(heap, end)
+                else:
+                    heapq.heappush(heap, end)
+            return len(heap)
+    good_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def min_meeting_rooms(intervals: list[list[int]]) -> int:
+            ordered = sorted(intervals, key=lambda x: x[0])
+            heap: list[int] = []
+            for start, end in ordered:
+                if heap and heap[0] <= start:
+                    heapq.heapreplace(heap, end)
+                else:
+                    heapq.heappush(heap, end)
+            return len(heap)
+    bug: |
+      Using strict `<` (`8 < 8` is `False`) refuses to reuse a room that ended at the exact timestamp `8`, allocating 2 rooms for `[[0, 8], [8, 10]]`.
+    explanation: |
+      A room ending at `t` is immediately available at `t`, so room reuse requires `heap[0] <= start`.
+
+  - id: bug-while-pop-returns-len-heap
+    type: bug-hunt
+    prompt: |
+      This min-heap `min_meeting_rooms` pops **all** ended meetings with `while` and returns `len(heap)` at the end, wrongly returning `1` instead of `2` on `[[0, 30], [5, 10], [15, 20], [35, 40]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def min_meeting_rooms(intervals: list[list[int]]) -> int:
+            ordered = sorted(intervals, key=lambda x: x[0])
+            heap: list[int] = []
+            for start, end in ordered:
+                while heap and heap[0] <= start:
+                    heapq.heappop(heap)
+                heapq.heappush(heap, end)
+            return len(heap)
+    good_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def min_meeting_rooms(intervals: list[list[int]]) -> int:
+            ordered = sorted(intervals, key=lambda x: x[0])
+            heap: list[int] = []
+            max_rooms = 0
+            for start, end in ordered:
+                while heap and heap[0] <= start:
+                    heapq.heappop(heap)
+                heapq.heappush(heap, end)
+                if len(heap) > max_rooms:
+                    max_rooms = len(heap)
+            return max_rooms
+    bug: |
+      Popping all finished rooms with `while` makes `len(heap)` track *currently* occupied rooms (which shrinks to `1` when `[35, 40]` arrives after `20` and `30` both finish), losing the earlier peak of `2`!
+    explanation: |
+      Either track `max_rooms = max(max_rooms, len(heap))` with `while`, OR use a single `if` (`heapreplace`) so `len(heap)` never shrinks below the peak.
+
+  - id: bug-two-pointer-le-overlap
+    type: bug-hunt
+    prompt: |
+      This two-pointer sweep uses `if s <= ends[e_ptr]: rooms += 1`, wrongly returning `2` instead of `1` on `[[0, 8], [8, 10]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def min_meeting_rooms(intervals: list[list[int]]) -> int:
+            starts = sorted(s for s, _ in intervals)
+            ends = sorted(e for _, e in intervals)
+            e_ptr = rooms = 0
+            for s in starts:
+                if s <= ends[e_ptr]:
+                    rooms += 1
+                else:
+                    e_ptr += 1
+            return rooms
+    good_code:
+      lang: python
+      code: |
+        def min_meeting_rooms(intervals: list[list[int]]) -> int:
+            starts = sorted(s for s, _ in intervals)
+            ends = sorted(e for _, e in intervals)
+            e_ptr = rooms = 0
+            for s in starts:
+                if s < ends[e_ptr]:
+                    rooms += 1
+                else:
+                    e_ptr += 1
+            return rooms
+    bug: |
+      When `s == ends[e_ptr]` (`8 == 8`), a meeting just finished and freed its room, yet `s <= ends[e_ptr]` allocates a brand-new room instead of advancing `e_ptr += 1`.
+    explanation: |
+      Allocate a new room only on strict `s < ends[e_ptr]`; whenever `s >= ends[e_ptr]`, advance `e_ptr += 1` to reuse the freed room.
+
+  - id: api-heapq-heapreplace
+    type: api
+    symbol: "heapq.heapreplace(heap, item)"
+    signature: "heapq.heapreplace(heap: list[T], item: T) -> T"
+    summary: Pops and returns the smallest element `heap[0]` and pushes `item` in a single $O(\log n)$ sift-down, faster than calling `heappop` followed by `heappush`.
+    when_to_use:
+      - Reusing the earliest-ending room in Meeting Rooms II (`#253`) when `heap and heap[0] <= start`.
+      - Maintaining a fixed-size top-$k$ heap (`#215`, `#703`) when `new_val > heap[0]`.
+    code_examples:
+      - lang: python
+        title: Single-Sift Room End Replacement
+        code: |
+          import heapq
+
+          heap = [10, 30]
+          old = heapq.heapreplace(heap, 20)
+          print(old, heap)
+    alternatives:
+      - name: "heapq.heappop(heap); heapq.heappush(heap, item)"
+        difference: Performs two separate $O(\log n)$ heap sifts instead of one.
+      - name: "heapq.heappushpop(heap, item)"
+        difference: Pushes *before* popping (returns `item` if `item < heap[0]`), whereas `heapreplace` ALWAYS pops the old `heap[0]` first!
+    bidirectional: true
+    extra: |
+      Precondition: `heap` must be non-empty before calling `heapreplace` (otherwise it raises `IndexError`).
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Meeting Rooms II (LeetCode #253).'
+    items:
+      - Linear Room-End Scan
+      - Min-Heap of End Times
+      - Two-Pointer Starts/Ends Sweep
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^2)$'
+          - '$O(n \log n)$'
+          - '$O(n \log n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Tracks Specific Room IDs?
+        values:
+          - "Yes"
+          - "Yes (`(end, room_id)`)"
+          - "No (count only)"
+      - aspect: When to Pick
+        values:
+          - Baseline only
+          - 'When room assignment or LC #2402 follow-up is asked'
+          - Fastest & cleanest for pure room count
+    explanation: |
+      Both **Min-Heap** and **Two-Pointer Sweep** run in $O(n \log n)$ time and $O(n)$ space; pick the **Min-Heap** if you need to assign specific room IDs, or the **Two-Pointer Sweep** for minimal code and constant factor.
+
+  - id: trap-if-vs-while-heap
+    type: mcq
+    prompt: |
+      In the Min-Heap solution to **Meeting Rooms II** (`#253`), why does replacing `if heap and heap[0] <= start: heappop(heap)` with `while heap and heap[0] <= start: heappop(heap)` break `return len(heap)` at the end?
+    options:
+      - text: 'Because `while` empties all finished rooms when a late quiet period arrives, making `len(heap)` equal the **final** active room count instead of the **peak** room count!'
+        correct: true
+        why: 'On `[[0, 30], [5, 10], [15, 20], [35, 40]]`, `while` pops both `20` and `30` when `[35, 40]` arrives, shrinking `len(heap)` from `2` down to `1`—you must track `max_rooms = max(max_rooms, len(heap))` whenever using `while`.'
+      - text: 'Because `while` causes an infinite loop when `heap[0] == start`.'
+        correct: false
+        why: '`heappop` strictly shrinks `heap`, so `while` always terminates.'
+      - text: 'Because `while` increases time complexity from $O(n \log n)$ to $O(n^2)$.'
+        correct: false
+        why: 'Each meeting is pushed once and popped at most once, so `while` is still amortized $O(n \log n)$.'
+      - text: 'Because `while` allocates extra rooms for back-to-back meetings.'
+        correct: false
+        why: '`while` pops *more* rooms (shrinking the heap), never allocates extra rooms.'
+    explanation: |
+      Know both idioms: **`if` + `heapreplace`** -> `return len(heap)`; **`while` + `heappop`** -> `return max_rooms`.
+
+  - id: trap-decoupled-starts-ends
+    type: mcq
+    prompt: |
+      In the Two-Pointer Sweep (`starts = sorted(...)`, `ends = sorted(...)`), sorting `starts` and `ends` independently breaks the pairing between each meeting's start and end. Why does it still return the exact minimum rooms?
+    options:
+      - text: 'Because minimum rooms equals the maximum number of active meetings at any instant (`started_so_far - ended_so_far`), which depends only on the sorted event timestamps, not which start belongs to which end.'
+        correct: true
+        why: 'At any timestamp `t`, the number of ongoing meetings is simply `#(start <= t) - #(end <= t)`—completely invariant under pairing.'
+      - text: 'Because every meeting has the same duration `end - start`.'
+        correct: false
+        why: 'Meetings have arbitrary durations; decoupling works for all intervals `[s, e)` with `s < e`.'
+      - text: 'Because `starts[i]` and `ends[i]` always belong to the same meeting after sorting.'
+        correct: false
+        why: 'For `[[0, 30], [5, 10]]`, `starts = [0, 5]` and `ends = [10, 30]`, so `starts[0] = 0` pairs with `ends[0] = 10` from the *other* meeting—yet the room count is still exact.'
+      - text: 'It only works when no two meetings share the same start time.'
+        correct: false
+        why: 'Duplicate start times work identically (`starts = [1, 1, 1]`, `ends = [5, 5, 5]` -> `3`).'
+    explanation: |
+      Decoupling `starts` and `ends` is equivalent to a chronological sweep-line over `(s, +1)` and `(e, -1)` events—just faster and cleaner!
+
+  - id: cue-min-meeting-rooms
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #253):** Given $n \le 10^4$ half-open intervals `[start, end)`, find the **minimum number of rooms** (maximum simultaneous overlapping intervals). What are the two optimal patterns?
+    back: |
+      **Patterns:** (1) Sort by `start` + **Min-Heap of active end times** (`heapreplace` when `heap[0] <= start`), or (2) **Two-Pointer Sweep** over separately sorted `starts` and `ends`.
+
+      **Complexity:** $O(n \log n)$ time, $O(n)$ auxiliary space.
+    hint: Minimum rooms / max simultaneous overlaps -> min-heap of end times OR sorted starts/ends sweep.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **Meeting Rooms II** (LeetCode #253)?
+    back: |
+      **Edge Cases:**
+      - Single meeting `[[5, 10]]` -> `1`.
+      - Touching meetings `[[0, 8], [8, 10]]` -> `1` (`<=` reuse).
+      - All identical `[[1, 5], [1, 5], [1, 5]]` -> `3`.
+      - Peak followed by quiet period `[[0, 30], [5, 10], [15, 20], [35, 40]]` -> `2`.
+
+      **Follow-Ups:**
+      1. **Meeting Rooms III (LeetCode #2402):** Fixed `k` rooms, lowest-ID tie-break, delayed meetings -> two min-heaps: `free_rooms` and `busy_rooms`.
+      2. **Return room ID per meeting:** Use min-heap storing `(end_time, room_id)` (cannot use decoupled starts/ends sweep).
+      3. **Weighted concurrency (Car Pooling #1094):** Sweep-line events `(loc, +passengers)` / `(loc, -passengers)`.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Meeting Rooms II** (LeetCode #253).
+    back: |
+      1. **Clarify:** *"Can a meeting starting at `8` reuse a room ending at `8`? Do we only need the minimum count or actual room assignments?"* (Reuse OK, count only; $1 \le n \le 10^4$.)
+      2. **Baseline:** *"Sorting by start and scanning a list of room end times linearly takes $O(n^2)$ worst-case time."*
+      3. **Optimize:** *"Either keep a min-heap of active room end times (`heapreplace` when `heap[0] <= start`, else `heappush`, returning `len(heap)`), or sort `starts` and `ends` separately and sweep two pointers (`s < ends[e_ptr]` allocates a room, else `e_ptr += 1`). Both run in $O(n \log n)$ time and $O(n)$ space."*
+      4. **Verify:** *"I'll dry-run `[[0, 30], [5, 10], [15, 20]]` (`2`) and back-to-back `[[0, 8], [8, 10]]` (`1`)."*

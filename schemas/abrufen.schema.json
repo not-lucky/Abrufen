@@ -1,0 +1,507 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://abrufen.local/schemas/v1/abrufen.schema.json",
+  "title": "Abrufen Subtopic & Directory Schema v1",
+  "description": "High-cohesion, low-coupling schema: one YAML file per subtopic, plus optional _deck.yaml directory configs.",
+  "type": "object",
+  "required": ["schema_version"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["topic", "directory"],
+      "default": "topic",
+      "description": "Use 'directory' in _deck.yaml; 'topic' is the default for single-subtopic card files."
+    },
+    "topic": { "$ref": "#/$defs/Topic" },
+    "directory": { "$ref": "#/$defs/DirectoryMeta" },
+    "defaults": { "$ref": "#/$defs/Defaults" },
+    "build": { "$ref": "#/$defs/BuildConfig" },
+    "cards": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Card" }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "kind": { "const": "directory" } },
+        "required": ["kind"]
+      },
+      "then": {
+        "not": { "anyOf": [{ "required": ["cards"] }, { "required": ["topic"] }] }
+      },
+      "else": {
+        "required": ["topic", "cards"],
+        "not": { "required": ["directory"] }
+      }
+    }
+  ],
+  "$defs": {
+    "LogicalId": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[a-z0-9][a-z0-9._\\-]*$",
+      "description": "Path-independent lowercase identifier (e.g., 'go.goroutines', 'lc.0003', 'react.compiler')."
+    },
+    "LocalCardId": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[a-zA-Z0-9_\\-.]+$",
+      "description": "Unique within this topic file; compiled globally as '<topic.id>::<card.id>'."
+    },
+    "RelatedRef": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[a-z0-9][a-z0-9._\\-]*(::[a-zA-Z0-9_\\-.]+)?$",
+      "description": "Soft reference by logical topic ID ('go.channels') or card key ('go.channels::buffered')."
+    },
+    "Tag": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[a-zA-Z0-9_:\\-.]+$",
+      "description": "Anki-compatible tag (no whitespace; supports hierarchical :: namespaces)."
+    },
+    "CardType": {
+      "type": "string",
+      "enum": [
+        "basic",
+        "basic-reversed",
+        "cloze",
+        "mcq",
+        "leetcode",
+        "code-output",
+        "bug-hunt",
+        "api",
+        "comparison",
+        "custom"
+      ]
+    },
+    "LeetCodeFacet": {
+      "type": "string",
+      "enum": ["intuition", "complexity", "edge-cases", "code"],
+      "description": "Note facet generated for 'leetcode' cards."
+    },
+    "Stack": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "language": { "type": "string", "minLength": 1 },
+        "framework": { "type": "string", "minLength": 1 },
+        "library": { "type": "string", "minLength": 1 },
+        "runtime": { "type": "string", "minLength": 1 },
+        "version": { "type": "string", "minLength": 1 }
+      }
+    },
+    "Topic": {
+      "type": "object",
+      "required": ["id", "name"],
+      "additionalProperties": false,
+      "description": "Cohesive metadata describing the single subtopic owned by this file.",
+      "properties": {
+        "id": { "$ref": "#/$defs/LogicalId" },
+        "name": { "type": "string", "minLength": 1 },
+        "summary": { "type": "string" },
+        "deck_override": {
+          "oneOf": [
+            { "type": "string", "minLength": 1 },
+            { "type": "null" }
+          ],
+          "description": "Explicit Anki deck path replacing the computed directory hierarchy, or null to inherit."
+        },
+        "stack": { "$ref": "#/$defs/Stack" },
+        "problem": { "$ref": "#/$defs/LeetCodeProblem" },
+        "tags": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/Tag" },
+          "uniqueItems": true
+        },
+        "sources": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "related": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/LogicalId" },
+          "uniqueItems": true
+        }
+      }
+    },
+    "DirectoryMeta": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Optional ambient metadata in _deck.yaml for a folder segment.",
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "root": {
+          "type": "boolean",
+          "default": false,
+          "description": "Marks this directory as a deck-tree root boundary, stopping upward _deck.yaml inheritance."
+        },
+        "stack": { "$ref": "#/$defs/Stack" },
+        "tags": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/Tag" },
+          "uniqueItems": true
+        }
+      }
+    },
+    "Defaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": { "$ref": "#/$defs/CardType" },
+        "model": { "type": "string", "minLength": 1 },
+        "content_format": {
+          "type": "string",
+          "enum": ["markdown", "html", "plain"],
+          "default": "markdown"
+        },
+        "code_language": { "type": "string", "minLength": 1 },
+        "difficulty": { "type": "string", "enum": ["easy", "medium", "hard"] },
+        "status": {
+          "type": "string",
+          "enum": ["active", "draft", "suspended"],
+          "default": "active"
+        },
+        "generate": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/LeetCodeFacet" },
+          "uniqueItems": true
+        },
+        "mcq_shuffle": { "type": "boolean", "default": true },
+        "tags": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/Tag" },
+          "uniqueItems": true
+        }
+      }
+    },
+    "BuildConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "anki_options_preset": { "type": "string", "minLength": 1 },
+        "mathjax": { "type": "boolean", "default": true },
+        "mermaid_render": { "type": "string", "enum": ["none", "svg", "png"], "default": "svg" },
+        "highlight_theme": { "type": "string", "minLength": 1, "default": "github-dark" },
+        "custom_css_file": { "type": "string", "minLength": 1 },
+        "auto_tags": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "from_stack": { "type": "boolean", "default": true },
+            "from_patterns": { "type": "boolean", "default": true },
+            "from_difficulty": { "type": "boolean", "default": true },
+            "from_type": { "type": "boolean", "default": false }
+          }
+        }
+      }
+    },
+    "MediaAsset": {
+      "type": "object",
+      "required": ["path"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "alt": { "type": "string" },
+        "occlusion": { "type": "boolean", "default": false }
+      }
+    },
+    "CodeSnippet": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "lang": { "type": "string", "minLength": 1 },
+        "title": { "type": "string" },
+        "code": { "type": "string", "minLength": 1 },
+        "file": { "type": "string", "minLength": 1 },
+        "region": { "type": "string", "minLength": 1 },
+        "lines": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*(-[1-9][0-9]*)?$",
+          "description": "1-indexed inclusive line number ('42') or range ('10-28')."
+        },
+        "notes": { "type": "string" }
+      },
+      "oneOf": [
+        { "required": ["code"] },
+        { "required": ["file"] }
+      ],
+      "dependentRequired": {
+        "region": ["file"],
+        "lines": ["file"]
+      },
+      "not": {
+        "required": ["region", "lines"]
+      }
+    },
+    "MCQOption": {
+      "type": "object",
+      "required": ["text", "correct"],
+      "additionalProperties": false,
+      "properties": {
+        "text": { "type": "string", "minLength": 1 },
+        "correct": { "type": "boolean" },
+        "why": {
+          "type": "string",
+          "description": "Optional rationale shown on the back explaining why this option is right or wrong."
+        }
+      }
+    },
+    "IOExample": {
+      "type": "object",
+      "required": ["input", "output"],
+      "additionalProperties": false,
+      "properties": {
+        "input": { "type": "string" },
+        "output": { "type": "string" },
+        "explanation": { "type": "string" }
+      }
+    },
+    "LeetCodeProblem": {
+      "type": "object",
+      "required": ["title", "difficulty"],
+      "additionalProperties": false,
+      "properties": {
+        "number": {
+          "oneOf": [
+            { "type": "integer", "minimum": 1 },
+            { "type": "string", "minLength": 1 }
+          ]
+        },
+        "title": { "type": "string", "minLength": 1 },
+        "platform": {
+          "type": "string",
+          "enum": ["leetcode", "codeforces", "atcoder", "neetcode", "hackerrank", "custom"],
+          "default": "leetcode"
+        },
+        "url": { "type": "string", "format": "uri" },
+        "difficulty": { "type": "string", "enum": ["easy", "medium", "hard"] },
+        "companies": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "statement": { "type": "string" },
+        "io_examples": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/IOExample" }
+        }
+      }
+    },
+    "Approach": {
+      "type": "object",
+      "required": ["name", "time", "space"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "time": { "type": "string", "minLength": 1 },
+        "space": { "type": "string", "minLength": 1 },
+        "notes": { "type": "string" },
+        "implementations": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/CodeSnippet" }
+        }
+      }
+    },
+    "ComparisonCriterion": {
+      "type": "object",
+      "required": ["aspect", "values"],
+      "additionalProperties": false,
+      "properties": {
+        "aspect": { "type": "string", "minLength": 1 },
+        "values": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "AlternativeRef": {
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "object",
+          "required": ["name", "difference"],
+          "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string", "minLength": 1 },
+            "difference": { "type": "string", "minLength": 1 }
+          }
+        }
+      ]
+    },
+    "Card": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/LocalCardId" },
+        "type": { "$ref": "#/$defs/CardType" },
+        "status": { "type": "string", "enum": ["active", "draft", "suspended"] },
+        "difficulty": { "type": "string", "enum": ["easy", "medium", "hard"] },
+        "content_format": { "type": "string", "enum": ["markdown", "html", "plain"] },
+        "stack": { "$ref": "#/$defs/Stack" },
+        "generate": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/LeetCodeFacet" },
+          "uniqueItems": true
+        },
+        "tags": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/Tag" },
+          "uniqueItems": true
+        },
+        "sources": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "media": { "type": "array", "items": { "$ref": "#/$defs/MediaAsset" } },
+        "related": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/RelatedRef" },
+          "uniqueItems": true,
+          "description": "Soft references by logical topic ID ('go.channels') or card key ('go.channels::buffered')."
+        },
+        "hint": { "type": "string" },
+        "extra": { "type": "string" },
+
+        "front": { "type": "string", "minLength": 1 },
+        "back": { "type": "string", "minLength": 1 },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\{\\{c[1-9][0-9]*::",
+          "description": "Cloze text containing at least one valid 1-indexed Anki cloze deletion ({{c1::...}})."
+        },
+
+        "prompt": { "type": "string", "minLength": 1 },
+        "code": { "$ref": "#/$defs/CodeSnippet" },
+
+        "selection": {
+          "type": "string",
+          "enum": ["single", "multiple"],
+          "default": "single"
+        },
+        "shuffle": { "type": "boolean", "default": true },
+        "options": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "$ref": "#/$defs/MCQOption" },
+          "contains": {
+            "type": "object",
+            "properties": { "correct": { "const": true } },
+            "required": ["correct"]
+          },
+          "minContains": 1
+        },
+
+        "problem": { "$ref": "#/$defs/LeetCodeProblem" },
+        "patterns": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/Tag" },
+          "uniqueItems": true
+        },
+        "intuition": { "type": "string", "minLength": 1 },
+        "approaches": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/Approach" }
+        },
+        "edge_cases": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "pitfalls": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "follow_ups": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+
+        "output": { "type": "string" },
+        "explanation": { "type": "string" },
+        "gotcha": { "type": "string" },
+
+        "bad_code": { "$ref": "#/$defs/CodeSnippet" },
+        "good_code": { "$ref": "#/$defs/CodeSnippet" },
+        "bug": { "type": "string", "minLength": 1 },
+
+        "symbol": { "type": "string", "minLength": 1 },
+        "signature": { "type": "string" },
+        "summary": { "type": "string", "minLength": 1 },
+        "when_to_use": {
+          "oneOf": [
+            { "type": "string", "minLength": 1 },
+            { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+          ]
+        },
+        "code_examples": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/CodeSnippet" }
+        },
+        "alternatives": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/AlternativeRef" }
+        },
+        "bidirectional": { "type": "boolean", "default": false },
+
+        "items": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "criteria": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/ComparisonCriterion" }
+        },
+
+        "model": { "type": "string", "minLength": 1 },
+        "fields": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": { "type": "string" }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "enum": ["basic", "basic-reversed"] } }, "required": ["type"] },
+          "then": { "required": ["front", "back"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "cloze" } }, "required": ["type"] },
+          "then": { "required": ["text"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "mcq" } }, "required": ["type"] },
+          "then": { "required": ["prompt", "options"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "leetcode" } }, "required": ["type"] },
+          "then": { "required": ["intuition", "approaches"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "code-output" } }, "required": ["type"] },
+          "then": { "required": ["code", "output", "explanation"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "bug-hunt" } }, "required": ["type"] },
+          "then": { "required": ["bad_code", "good_code", "bug"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "api" } }, "required": ["type"] },
+          "then": { "required": ["symbol", "summary"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "comparison" } }, "required": ["type"] },
+          "then": { "required": ["items", "criteria"] }
+        },
+        {
+          "if": { "properties": { "type": { "const": "custom" } }, "required": ["type"] },
+          "then": { "required": ["fields"] }
+        }
+      ]
+    }
+  }
+}

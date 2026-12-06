@@ -1,0 +1,536 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #518: Coin Change II (2-D DP #04).
+# Covers unbounded knapsack combinations, outer-coins vs inner-amount loop order, and combinations vs permutations (#377).
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0518
+  name: "04. Coin Change II"
+  summary: Count the number of coin combinations summing to amount in O(n * amount) time and O(amount) space using 1D unbounded knapsack with coins as the outer loop.
+  problem:
+    number: 518
+    title: Coin Change II
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/coin-change-ii/
+    statement: >-
+      You are given an integer array coins representing coins of different denominations and an
+      integer amount representing a total amount of money. Return the number of combinations that
+      make up that amount. If that amount of money cannot be made up by any combination of the
+      coins, return 0. You may assume that you have an infinite number of each kind of coin. The
+      answer is guaranteed to fit into a signed 32-bit integer.
+      Constraints: 1 <= coins.length <= 300, 1 <= coins[i] <= 5000, all values of coins are unique,
+      0 <= amount <= 5000.
+    io_examples:
+      - input: "amount = 5, coins = [1, 2, 5]"
+        output: "4"
+        explanation: "Four combinations: 5, 2+2+1, 2+1+1+1, 1+1+1+1+1 (order does not matter)."
+      - input: "amount = 3, coins = [2]"
+        output: "0"
+        explanation: Cannot make odd amount 3 using only coin 2.
+      - input: "amount = 10, coins = [10]"
+        output: "1"
+        explanation: Single coin 10 forms amount 10 in 1 way.
+  tags:
+    - dynamic-programming
+    - unbounded-knapsack
+    - combinations
+  sources:
+    - https://leetcode.com/problems/coin-change-ii/
+  related:
+    - lc.2d-dp.overview
+    - lc.1d-dp.overview
+    - lc.0322
+    - lc.0494
+    - lc.0416
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - unbounded-knapsack
+      - dynamic-programming
+      - combinations
+    hint: Use 1D unbounded knapsack with `dp[0] = 1`, iterating **outer `for coin in coins:`** (ensures combinations, not permutations!) and **inner `for a in range(coin, amount + 1):`** forward (allows unlimited coin reuse).
+    intuition: |
+      We want to count **unordered combinations** (so `1 + 2` and `2 + 1` are the **same** combination) using **unlimited copies** of each coin.
+
+      **Constraints:** $1 \le n \le 300$, $0 \le A = \text{amount} \le 5000$, all `coins[i]` positive and unique. $n \cdot A \le 1.5 \times 10^6$ fits cleanly in $O(n \cdot A)$ time.
+
+      **Core invariant (loop order = combinations + unlimited reuse):**
+      - Define `dp[a]` = number of combinations summing to `a` using only the coins processed so far.
+      - Base case: `dp[0] = 1` (there is exactly 1 way to make amount `0`: choose zero coins).
+      - **Outer loop `for coin in coins:`** commits coins in a fixed canonical order so `1` is always chosen before `2`, eliminating duplicate permutations.
+      - **Inner loop `for a in range(coin, amount + 1):` (forward)** lets `dp[a]` read the already-updated `dp[a - coin]` from the **same** coin, allowing unlimited copies of `coin`!
+    approaches:
+      - name: Top-Down Memoized DFS `(index, remaining)`
+        time: O(n * A)
+        space: O(n * A)
+        notes: Caches (i, rem) deciding whether to reuse coins[i] (stay at i) or advance to i + 1; O(n * A) space and recursion depth up to n + A.
+        implementations:
+          - lang: python
+            title: Top-Down Memoization
+            code: |
+              from functools import lru_cache
+
+
+              def change(amount: int, coins: list[int]) -> int:
+                  n = len(coins)
+
+                  @lru_cache(maxsize=None)
+                  def dfs(i: int, rem: int) -> int:
+                      if rem == 0:
+                          return 1
+                      if i == n or rem < 0:
+                          return 0
+                      return dfs(i, rem - coins[i]) + dfs(i + 1, rem)
+
+                  return dfs(0, amount)
+            notes: Staying at index i when taking coins[i] enforces both canonical order (combinations) and unlimited reuse.
+      - name: Bottom-Up 2D Unbounded Knapsack Table
+        time: O(n * A)
+        space: O(n * A)
+        notes: dp[i][a] = ways to make amount a using coins[:i]; dp[i][a] = dp[i-1][a] + dp[i][a - coin].
+        implementations:
+          - lang: python
+            title: 2D DP Table
+            code: |
+              def change(amount: int, coins: list[int]) -> int:
+                  n = len(coins)
+                  dp = [[0] * (amount + 1) for _ in range(n + 1)]
+                  for i in range(n + 1):
+                      dp[i][0] = 1
+                  for i in range(1, n + 1):
+                      coin = coins[i - 1]
+                      for a in range(1, amount + 1):
+                          dp[i][a] = dp[i - 1][a]
+                          if a >= coin:
+                              dp[i][a] += dp[i][a - coin]
+                  return dp[n][amount]
+            notes: Notice dp[i][a - coin] reads from the CURRENT row i (unlimited reuse), unlike 0/1 knapsack which reads dp[i - 1][a - coin].
+      - name: 1D Space-Optimized Unbounded Knapsack (Optimal)
+        time: O(n * A)
+        space: O(A)
+        notes: Collapses the 2D table into a single 1D array of size amount + 1 by iterating coins in the outer loop and amount forward in the inner loop.
+        implementations:
+          - lang: python
+            title: 1D Unbounded Knapsack (Combinations)
+            code: |
+              def change(amount: int, coins: list[int]) -> int:
+                  dp = [0] * (amount + 1)
+                  dp[0] = 1
+                  for coin in coins:
+                      for a in range(coin, amount + 1):
+                          dp[a] += dp[a - coin]
+                  return dp[amount]
+            notes: 6 lines of Python, O(n * A) time, O(A) auxiliary space, zero recursion risk.
+    edge_cases:
+      - amount == 0 (e.g., amount = 0, coins = [7]) must return 1 (the empty combination).
+      - Unreachable amount (e.g., amount = 3, coins = [2]) returns 0.
+      - Coin larger than amount (e.g., amount = 2, coins = [5]) -> range(5, 3) is empty, skipped cleanly -> returns 0.
+      - Single coin dividing amount (amount = 10, coins = [10]) -> returns 1.
+      - Maximum constraints (n = 300, amount = 5000) -> 1.5e6 inner additions, easily passes in O(A) space.
+    pitfalls:
+      - 'Putting `amount` in the outer loop and `coins` in the inner loop counts **permutations** (Combination Sum IV #377) instead of combinations (`[1, 2]` and `[2, 1]` counted twice).'
+      - Iterating inner `a` **backward** (`range(amount, coin - 1, -1)`) restricts each coin to at most 1 use (0/1 Knapsack instead of Unbounded Knapsack).
+      - Setting `dp[0] = 0` instead of `dp[0] = 1` keeps every entry at `0` forever.
+      - 'Confusing Coin Change II (#518, count combinations) with Coin Change (#322, minimum number of coins).'
+    follow_ups:
+      - "Combination Sum IV (LeetCode #377 — count ordered permutations): simply swap the two loops (outer `amount`, inner `nums`)!"
+      - "Coin Change (LeetCode #322 — minimum coins to reach amount): change `dp[0] = 0`, sentinel `inf`, and transition `dp[a] = min(dp[a], dp[a - coin] + 1)`."
+      - "0/1 Subset Sum / Target Sum (LeetCode #494 — each item used at most once): keep outer `items`, flip inner `amount` loop **backward**!"
+    extra: |
+      **The 2x2 Knapsack Loop Matrix:**
+      - Outer `coins`, inner `amount` **forward** -> Unbounded **Combinations** (#518).
+      - Outer `amount`, inner `coins` -> Unbounded **Permutations** (#377).
+      - Outer `items`, inner `amount` **backward** -> **0/1** Knapsack (#416, #494).
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #518):** Unlimited copies of unique coin denominations; count the number of **unordered combinations** summing to `amount`. What is the optimal DP pattern and exact loop order?
+    back: |
+      **Pattern:** **1D Unbounded Knapsack (Combinations)** with `dp[0] = 1`, **outer loop `for coin in coins:`** and **inner loop `for a in range(coin, amount + 1):`** (forward), updating `dp[a] += dp[a - coin]`.
+
+      **Complexity:** $O(n \cdot \text{amount})$ time and $O(\text{amount})$ auxiliary space.
+    hint: Unlimited copies + count combinations -> 1D DP with outer `coins`, inner `amount` forward.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Coin Change II** (LeetCode #518), what do the constraints (`1 <= n <= 300`, `0 <= amount <= 5000`, unique positive coins) imply?
+    back: |
+      **Constraints:** $1 \le n \le 300$, $1 \le \text{coins}[i] \le 5000$ (unique), $0 \le A \le 5000$, answer fits in 32-bit signed int.
+
+      - **Target complexity:** $n \cdot A \le 300 \times 5000 = 1.5 \times 10^6$ -> **$O(n \cdot A)$** passes easily, while exponential recursion $O(2^{n + A})$ TLEs.
+      - **`amount == 0` allowed:** Must return `1` (the empty set of coins), which `dp[0] = 1` handles automatically.
+      - **Positive unique coins:** No `0`-value coins exist (so no infinite zero-coin cycles), and unique denominations mean no duplicate-coin deduplication is needed.
+
+  - id: approach-memo-intuition
+    type: basic
+    front: |
+      How does **Top-Down Memoized DFS** `(i, rem)` avoid counting duplicate permutations like `[1, 2]` and `[2, 1]` in **Coin Change II** (LeetCode #518)?
+    back: |
+      At state `(i, rem)`, we are only allowed to use coins from `coins[i:]`:
+      - **Take `coins[i]`:** recurse `dfs(i, rem - coins[i])` (stay at `i` so `coins[i]` can be reused, but never go back to `0..i - 1`).
+      - **Skip `coins[i]`:** recurse `dfs(i + 1, rem)` (permanently move past `coins[i]`).
+
+      Because indices are non-decreasing (`i_1 <= i_2 <= ...`), every combination has a **unique** non-decreasing representation, so `[1, 2]` is counted once and `[2, 1]` is never generated!
+
+  - id: approach-memo-complexity
+    type: cloze
+    text: |
+      Top-Down Memoized DFS `(i, rem)` for **Coin Change II** (#518) visits at most {{c1::$n \cdot A$}} states in {{c2::$O(n \cdot A)$}} time and {{c3::$O(n \cdot A)$}} space, and risks hitting Python's recursion limit when `amount = 5000` and `coins = [1]` (depth {{c4::5000}}).
+    extra: |
+      Bottom-up 1D DP eliminates both the recursion-depth risk and the $O(n)$ factor in space!
+
+  - id: approach-2d-intuition
+    type: basic
+    front: |
+      Write the exact **state definition, base case, and transition** for the 2D table solution to **Coin Change II** (LeetCode #518), and highlight how it differs from 0/1 Knapsack.
+    back: |
+      - **State:** `dp[i][a]` = number of combinations summing to `a` using only the first `i` coins (`coins[0..i - 1]`).
+      - **Base cases:** `dp[i][0] = 1` for all `i` (empty combination makes `0`); `dp[0][a] = 0` for `a > 0`.
+      - **Transition:**
+        `dp[i][a] = dp[i - 1][a] + (dp[i][a - coin] if a >= coin else 0)`
+      - **Key difference from 0/1 Knapsack:** The "take" term reads **`dp[i][a - coin]`** (same row `i`, allowing unlimited reuse of `coin`) rather than `dp[i - 1][a - coin]` (previous row, at most 1 use).
+
+  - id: approach-2d-complexity
+    type: cloze
+    text: |
+      The 2D DP table for **Coin Change II** takes {{c1::$O(n \cdot A)$}} time and {{c2::$O(n \cdot A)$}} space. Because row `i` only reads `dp[i - 1][a]` (same column, prior row) and `dp[i][a - coin]` (earlier column, **current** row), rolling into 1D `dp[a]` with a {{c3::forward}} inner loop drops space to {{c4::$O(A)$}}.
+    extra: |
+      Reading `dp[i][a - coin]` from the current row is precisely why 1D Unbounded Knapsack iterates `a` **forward**!
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain intuitively why **outer `coins`, inner `amount`** counts **combinations**, whereas **outer `amount`, inner `coins`** counts **permutations**.
+    back: |
+      - **Outer `coins`, inner `amount` (Combinations — LC #518):** When processing `coin = 1`, we build all sums using only `1`s. Next, when processing `coin = 2`, we only add `2`s *after* `1`s—we never go back to add a `1` after a `2`. Thus `1 + 2` is counted, while `2 + 1` is never formed.
+      - **Outer `amount`, inner `coins` (Permutations — LC #377):** For every amount `a`, we try appending *every* coin as the last coin. So `dp[3]` adds both `dp[3 - 1]` (ending in `1`: `2 + 1`) and `dp[3 - 2]` (ending in `2`: `1 + 2`), counting both orderings separately!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove **correctness** and **exact complexity** for the 1D space-optimized Unbounded Knapsack in **Coin Change II** (LeetCode #518).
+    back: |
+      **Loop invariant:** After outer iteration `i` (having processed `coins[0..i - 1]`), `dp[a]` equals `dp_2d[i][a]`, the exact number of combinations summing to `a` using only `coins[0..i - 1]`.
+      - **Base case (`i = 0`):** `dp = [1, 0, ..., 0]` matches `dp_2d[0]`.
+      - **Inductive step:** During iteration `i` (`coin = coins[i - 1]`), as `a` increases from `coin` to `amount`:
+        - Before updating `dp[a]`, `dp[a]` still holds `dp_2d[i - 1][a]` (exclude `coin`).
+        - Because `a - coin < a` was **already** updated in this same outer iteration, `dp[a - coin]` already holds `dp_2d[i][a - coin]` (include at least one copy of `coin`).
+        - Thus `dp[a] += dp[a - coin]` sets `dp[a] = dp_2d[i - 1][a] + dp_2d[i][a - coin] = dp_2d[i][a]`.
+      - **Complexity:** $n$ outer iterations $\times$ up to $A$ inner additions -> **$O(n \cdot A)$ time**, **$O(A)$ auxiliary space**.
+
+  - id: invariant-knapsack-loop-order
+    type: cloze
+    text: |
+      In 1D **Coin Change II** (#518):
+      - Base case: {{c1::`dp[0] = 1`}} (1 empty combination makes amount `0`).
+      - Outer loop: {{c2::`for coin in coins:`}} (enforces combinations, not permutations).
+      - Inner loop: {{c3::`for a in range(coin, amount + 1):`}} (iterates **forward** so each coin can be used unlimited times).
+    extra: |
+      Flipping the two loops switches Combinations -> Permutations; reversing the inner loop switches Unbounded -> 0/1 Knapsack!
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      For **Coin Change II** (LeetCode #518) with $n = \text{len}(\text{coins})$ and $A = \text{amount}$:
+      - **Top-Down Memo / 2D Table:** {{c1::$O(n \cdot A)$ time, $O(n \cdot A)$ space}}
+      - **1D Rolled Unbounded Knapsack (Optimal):** {{c2::$O(n \cdot A)$ time, $O(A)$ auxiliary space}}
+    extra: |
+      Because $A \le 5000$, the 1D `dp` array uses only ~5,001 integers!
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the optimal 1D **Coin Change II** implementation:
+
+      ```python
+      def change(amount: int, coins: list[int]) -> int:
+          dp = [0] * (amount + 1)
+          {{c1::dp[0] = 1}}
+          for {{c2::coin in coins}}:
+              for a in {{c3::range(coin, amount + 1)}}:
+                  dp[a] += {{c4::dp[a - coin]}}
+          return dp[amount]
+      ```
+    extra: |
+      Starting `range(coin, amount + 1)` automatically skips `a < coin` (including coins larger than `amount`).
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace 1D `change(5, [1, 2, 5])`, logging the `dp` array after each coin is processed and the final answer. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_change(amount: int, coins: list[int]) -> int:
+            dp = [0] * (amount + 1)
+            dp[0] = 1
+            snaps: list[tuple[int, list[int]]] = []
+            for coin in coins:
+                for a in range(coin, amount + 1):
+                    dp[a] += dp[a - coin]
+                snaps.append((coin, dp[:]))
+            print("SNAPS:", snaps, "ANS:", dp[amount])
+            return dp[amount]
+
+
+        trace_change(5, [1, 2, 5])
+    output: "SNAPS: [(1, [1, 1, 1, 1, 1, 1]), (2, [1, 1, 2, 2, 3, 3]), (5, [1, 1, 2, 2, 3, 4])] ANS: 4"
+    explanation: |
+      - Start: `[1, 0, 0, 0, 0, 0]`.
+      - After `coin = 1`: `[1, 1, 1, 1, 1, 1]` (1 way to make each amount with only `1`s).
+      - After `coin = 2`: `dp[2]+=dp[0] -> 2`, `dp[3]+=dp[1] -> 2`, `dp[4]+=dp[2] -> 3`, `dp[5]+=dp[3] -> 3`.
+      - After `coin = 5`: `dp[5]+=dp[0] -> 4`.
+      - Final answer: `dp[5] = 4`.
+    gotcha: |
+      At `coin = 2, a = 4`, `dp[4]` reads the already-updated `dp[2] = 2` (which includes `2`), thereby counting `2 + 2`!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `change` on four boundary cases: `(0, [7])`, `(3, [2])`, `(2, [5])`, and `(3, [1, 2])`. What does it print?
+    code:
+      lang: python
+      code: |
+        def change(amount: int, coins: list[int]) -> int:
+            dp = [0] * (amount + 1)
+            dp[0] = 1
+            for coin in coins:
+                for a in range(coin, amount + 1):
+                    dp[a] += dp[a - coin]
+            return dp[amount]
+
+
+        print(change(0, [7]), change(3, [2]), change(2, [5]), change(3, [1, 2]))
+    output: "1 0 0 2"
+    explanation: |
+      - `(0, [7])`: `dp[0] = 1`, inner range empty -> `1`.
+      - `(3, [2])`: `dp = [1, 0, 1, 0]` -> `0`.
+      - `(2, [5])`: `coin > amount`, inner range empty -> `0`.
+      - `(3, [1, 2])`: combinations `{1+1+1, 1+2}` -> `2`.
+    gotcha: |
+      Remember `amount = 0` always returns `1` (not `0`), because the empty selection of coins sums to `0`.
+
+  - id: bug-perm-vs-comb-loop-order
+    type: bug-hunt
+    prompt: |
+      This `change` puts `amount` in the outer loop and `coins` in the inner loop, returning `3` instead of `2` on `amount = 3, coins = [1, 2]` (and `9` instead of `4` on `amount = 5, coins = [1, 2, 5]`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def change(amount: int, coins: list[int]) -> int:
+            dp = [0] * (amount + 1)
+            dp[0] = 1
+            for a in range(1, amount + 1):
+                for coin in coins:
+                    if a >= coin:
+                        dp[a] += dp[a - coin]
+            return dp[amount]
+    good_code:
+      lang: python
+      code: |
+        def change(amount: int, coins: list[int]) -> int:
+            dp = [0] * (amount + 1)
+            dp[0] = 1
+            for coin in coins:
+                for a in range(coin, amount + 1):
+                    dp[a] += dp[a - coin]
+            return dp[amount]
+    bug: |
+      Iterating `amount` in the outer loop and `coins` in the inner loop counts **ordered permutations** (Combination Sum IV #377): for `amount = 3, coins = [1, 2]`, it counts `[1, 1, 1]`, `[1, 2]`, AND `[2, 1]` -> `3` instead of `2`.
+    explanation: |
+      Placing `for coin in coins:` on the **outside** fixes a canonical ordering of denominations so each unordered combination is counted once.
+
+  - id: bug-backward-loop-01-knapsack
+    type: bug-hunt
+    prompt: |
+      This `change` iterates the inner `amount` loop **backward**, returning `1` instead of `4` on `amount = 5, coins = [1, 2, 5]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def change(amount: int, coins: list[int]) -> int:
+            dp = [0] * (amount + 1)
+            dp[0] = 1
+            for coin in coins:
+                for a in range(amount, coin - 1, -1):
+                    dp[a] += dp[a - coin]
+            return dp[amount]
+    good_code:
+      lang: python
+      code: |
+        def change(amount: int, coins: list[int]) -> int:
+            dp = [0] * (amount + 1)
+            dp[0] = 1
+            for coin in coins:
+                for a in range(coin, amount + 1):
+                    dp[a] += dp[a - coin]
+            return dp[amount]
+    bug: |
+      Iterating `a` backward prevents reusing the current `coin` more than once (0/1 Knapsack!), so on `amount = 5, coins = [1, 2, 5]` it only finds `{5}` (`1`) and misses `2+2+1`, `2+1+1+1`, `1+1+1+1+1`.
+    explanation: |
+      Coin Change II allows **unlimited** copies of every coin—so the inner capacity loop must iterate **forward** (`range(coin, amount + 1)`).
+
+  - id: bug-wrong-base-case-dp0
+    type: bug-hunt
+    prompt: |
+      This `change` forgets to set `dp[0] = 1`, returning `0` on `amount = 5, coins = [1, 2, 5]` and `0` on `amount = 0`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def change(amount: int, coins: list[int]) -> int:
+            dp = [0] * (amount + 1)
+            for coin in coins:
+                for a in range(coin, amount + 1):
+                    dp[a] += dp[a - coin]
+            return dp[amount]
+    good_code:
+      lang: python
+      code: |
+        def change(amount: int, coins: list[int]) -> int:
+            dp = [0] * (amount + 1)
+            dp[0] = 1
+            for coin in coins:
+                for a in range(coin, amount + 1):
+                    dp[a] += dp[a - coin]
+            return dp[amount]
+    bug: |
+      Leaving `dp[0] = 0` means `dp[a - coin]` is always `0` for every `a`, so `dp` stays all zeros and returns `0` for every input.
+    explanation: |
+      In counting DP, `dp[0] = 1` is the multiplicative/additive identity seed representing the 1 empty combination that sums to `0`.
+
+  - id: api-1d-knapsack-template
+    type: api
+    symbol: "1D Knapsack Loop Pattern (Forward vs Backward)"
+    signature: "for item in items: for w in range(item, W + 1): ...  # unbounded"
+    summary: Compact $O(W)$-space DP template whose inner loop direction selects **Unbounded** (forward) vs. **0/1** (backward) knapsack, and whose loop nesting selects **Combinations** (outer items) vs. **Permutations** (outer capacity).
+    when_to_use:
+      - 'Unbounded Combinations (Coin Change II #518): outer `coins`, inner `range(coin, amount + 1)`.'
+      - 'Unbounded Permutations (Combination Sum IV #377): outer `range(1, target + 1)`, inner `nums`.'
+      - '0/1 Knapsack (Target Sum #494, Partition Equal Subset Sum #416): outer `nums`, inner `range(target, num - 1, -1)`.'
+    code_examples:
+      - lang: python
+        title: Combinations vs Permutations Comparison
+        code: |
+          coins, amount = [1, 2], 3
+          comb = [1] + [0] * amount
+          for c in coins:
+              for a in range(c, amount + 1):
+                  comb[a] += comb[a - c]
+
+          perm = [1] + [0] * amount
+          for a in range(1, amount + 1):
+              for c in coins:
+                  if a >= c:
+                      perm[a] += perm[a - c]
+          print("comb:", comb[amount], "perm:", perm[amount])
+    alternatives:
+      - name: "2D DP table dp[n + 1][W + 1]"
+        difference: Easier to visualize initially, but uses $O(nW)$ space instead of $O(W)$.
+    bidirectional: true
+    extra: |
+      Keep this 3-way mental table memorized—it solves half of all Knapsack interview questions in 6 lines!
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare Coin Change II (#518), Combination Sum IV (#377), and 0/1 Subset Sum (#494) in 1D DP.'
+    items:
+      - 'Coin Change II (#518)'
+      - 'Combination Sum IV (#377)'
+      - '0/1 Subset Sum (#494)'
+    criteria:
+      - aspect: Item Reuse
+        values:
+          - Unlimited (Unbounded)
+          - Unlimited (Unbounded)
+          - At most once (0/1)
+      - aspect: Order Matters?
+        values:
+          - "No (Combinations)"
+          - "Yes (Permutations)"
+          - "No (Subsets)"
+      - aspect: Outer Loop
+        values:
+          - '`for coin in coins:`'
+          - '`for a in range(1, target + 1):`'
+          - '`for num in nums:`'
+      - aspect: Inner Loop Direction
+        values:
+          - Forward (`coin..amount`)
+          - All `coins` (`a >= coin`)
+          - Backward (`target..num`)
+    explanation: |
+      Just two design choices—**outer loop variable** (items vs. capacity) and **inner capacity direction** (forward vs. backward)—cleanly distinguish all three classic counting DP problems.
+
+  - id: trap-comb-vs-perm
+    type: mcq
+    prompt: |
+      On `amount = 3, coins = [1, 2]`, what does `dp[3]` equal under **outer `coins`, inner `amount`** (Coin Change II) vs. **outer `amount`, inner `coins`** (Combination Sum IV)?
+    options:
+      - text: '`2` (combinations: `{1+1+1, 1+2}`) vs. `3` (permutations: `{1+1+1, 1+2, 2+1}`).'
+        correct: true
+        why: 'Outer `coins` enforces canonical coin order (`1` before `2`), while outer `amount` allows appending `1` after `2` or `2` after `1`.'
+      - text: '`3` vs. `2`.'
+        correct: false
+        why: 'Reversed! Outer `coins` counts fewer (unordered combinations), and outer `amount` counts more (ordered permutations).'
+      - text: '`2` vs. `2` (both loop orders produce identical results).'
+        correct: false
+        why: 'Loop order is the exact difference between combinations and permutations in counting DP (whereas for Coin Change #322 min-coins, both orders give the same minimum!).'
+      - text: '`1` vs. `3`.'
+        correct: false
+        why: 'There are 2 valid combinations for `3`: `1+1+1` and `1+2`.'
+    explanation: |
+      Note the subtle contrast with **Coin Change (#322, min coins)**: for `min`, both loop orders work because `min` is idempotent and order-insensitive; for **counting ways (#518)**, loop order is critical!
+
+  - id: trap-why-forward-not-backward
+    type: mcq
+    prompt: |
+      In 1D **Coin Change II** (#518), why MUST the inner loop `for a in range(coin, amount + 1):` iterate **forward** rather than backward?
+    options:
+      - text: 'Iterating forward lets `dp[a - coin]` already reflect using `coin` one or more times in the current pass, enabling **unlimited** copies of `coin`.'
+        correct: true
+        why: 'Forward iteration corresponds to `dp[i][a] = dp[i - 1][a] + dp[i][a - coin]` (reading from the current row `i`).'
+      - text: 'Iterating backward causes an `IndexError` on `dp[a - coin]`.'
+        correct: false
+        why: 'Backward `range(amount, coin - 1, -1)` stays in bounds; it simply enforces 0/1 Knapsack (at most 1 copy per coin).'
+      - text: 'Iterating forward makes the time complexity $O(n \log A)$.'
+        correct: false
+        why: 'Both directions take $O(n \cdot A)$ time; direction controls **item reuse** (unbounded vs. 0/1).'
+      - text: 'Iterating backward counts permutations instead of combinations.'
+        correct: false
+        why: 'Permutations vs. combinations is controlled by which loop is outer (`coins` vs. `amount`), not by forward vs. backward.'
+    explanation: |
+      Remember: **outer loop** = combinations vs. permutations; **inner direction** = unbounded (forward) vs. 0/1 (backward).
+
+  - id: edge-cases-coin-change-ii
+    type: basic
+    front: |
+      List the **5 key edge cases** for **Coin Change II** (LeetCode #518).
+    back: |
+      1. **`amount == 0`:** Returns `1` (the empty combination; requires `dp[0] = 1`).
+      2. **Unreachable amount (`amount = 3, coins = [2]`):** Returns `0`.
+      3. **All coins `> amount` (`amount = 2, coins = [5, 10]`):** `range(coin, amount + 1)` is empty -> returns `0`.
+      4. **Single coin (`amount = 10, coins = [10]`):** Returns `1`.
+      5. **Large `amount = 5000, coins = [1]`:** Bottom-up 1D DP finishes cleanly in $O(A)$ space without hitting Python's recursion limit.
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How does **Coin Change II (#518)** adapt to **Combination Sum IV (#377)**, **Coin Change (#322)**, and **limited coin counts (bounded knapsack)**?
+    back: |
+      1. **Combination Sum IV (LeetCode #377 — permutations):** Swap loop nesting to outer `for a in range(1, target + 1):`, inner `for num in nums:`.
+      2. **Coin Change (LeetCode #322 — minimum coins):** Initialize `dp = [0] + [inf] * amount` and update `dp[a] = min(dp[a], dp[a - coin] + 1)`.
+      3. **Bounded coin counts (at most `count[i]` copies of `coins[i]`):** Either iterate `a` **backward** trying `k = 1..count[i]` copies (`dp[a] += dp[a - k * coin]`), or use a sliding-window prefix sum modulo `coin` in $O(n \cdot A)$ time.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Coin Change II** (LeetCode #518): clarify -> baseline -> optimize -> verify.
+    back: |
+      1. **Clarify:** *"Are coin denominations unique and strictly positive? Does order not matter (combinations), and should `amount = 0` return `1`?"* (Yes to all; $n \le 300, A \le 5000$.)
+      2. **Baseline:** *"Top-down memoized DFS on `(i, rem)` or a 2D table `dp[i][a] = dp[i-1][a] + dp[i][a - coin]` runs in $O(n \cdot A)$ time and $O(n \cdot A)$ space."*
+      3. **Optimize:** *"Roll the 2D table into a 1D array `dp` of size `amount + 1` with `dp[0] = 1`. Put `coins` in the **outer** loop (canonical order -> combinations, not permutations) and `a` from `coin` to `amount` **forward** in the inner loop (allows unlimited reuse): `dp[a] += dp[a - coin]`. That gives $O(n \cdot A)$ time and $O(A)$ space."*
+      4. **Verify:** *"I'll dry-run `amount = 5, coins = [1, 2, 5]` (`4`), `amount = 3, coins = [1, 2]` (confirming `2` combinations, not `3` permutations), and `amount = 0` (`1`)."*

@@ -1,0 +1,655 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #2013: Detect Squares (Math & Geometry #08).
+# Covers diagonal-point lookup, count multiplication for duplicate points, positive-area guard, and avoiding defaultdict mutation during iteration.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.2013
+  name: "08. Detect Squares"
+  summary: Count axis-aligned positive-area squares for a query point in O(1) add and O(U) count by enumerating diagonal candidates and multiplying the counts of the other three corners.
+  problem:
+    number: 2013
+    title: Detect Squares
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/detect-squares/
+    statement: >-
+      You are given a stream of points on the X-Y plane. Design an algorithm that: adds new
+      points from the stream into a data structure (duplicate points are allowed and should be
+      treated as different points); given a query point, counts the number of ways to choose three
+      points from the data structure such that the three points and the query point form an
+      axis-aligned square with positive area.
+      Constraints: point.length == 2, 0 <= x, y <= 1000, at most 3000 calls in total will be made
+      to add and count.
+    io_examples:
+      - input: "add([3,10]), add([11,2]), add([3,2]), count([11,10]), count([14,8]), add([11,2]), count([11,10])"
+        output: "1, 0, 2"
+        explanation: First count([11,10]) finds 1 square with corners (3,10), (11,2), (3,2); adding a second (11,2) doubles the count to 2.
+      - input: "add([3,10]), count([3,10])"
+        output: "0"
+        explanation: A square must have strictly positive area (side > 0), so 4 copies of the same point form 0 squares.
+  tags:
+    - hash-map
+    - geometry
+    - design
+    - counting
+  sources:
+    - https://leetcode.com/problems/detect-squares/
+  related:
+    - lc.math-and-geometry.overview
+    - lc.0048
+    - lc.0054
+    - lc.0001
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - hash-map
+      - geometry
+      - design
+    hint: For query `(qx, qy)`, iterate over each stored point `(px, py)` as the **opposite diagonal corner** (`abs(px - qx) == abs(py - qy) and px != qx`), then multiply `pts_count[(px, py)] * pts_count.get((px, qy), 0) * pts_count.get((qx, py), 0)`.
+    intuition: |
+      An axis-aligned square is **uniquely determined by any two diagonally opposite corners** `(qx, qy)` and `(px, py)`: once you pick `(px, py)` with `abs(px - qx) == abs(py - qy)` and `px != qx` (positive area!), the remaining two corners **must** be `(px, qy)` and `(qx, py)`!
+
+      **Constraints:** $0 \le x, y \le 1000$, at most $3000$ total calls to `add` and `count`, **duplicate points count as distinct**, and squares must have **strictly positive area**.
+
+      **Core invariant:** Store `self.counts: dict[tuple[int, int], int] = defaultdict(int)` mapping `(x, y) -> frequency`.
+      - `add([x, y])`: `self.counts[(x, y)] += 1` in $O(1)$.
+      - `count([qx, qy])`: iterate over `(px, py), cnt in self.counts.items()`. Whenever `abs(px - qx) == abs(py - qy) and px != qx`, add `cnt * self.counts.get((px, qy), 0) * self.counts.get((qx, py), 0)` (using `.get(..., 0)` so we NEVER mutate `defaultdict` during iteration!).
+    approaches:
+      - name: Brute Force Triple Enumeration
+        time: O(1) add; O(N^3) count
+        space: O(N)
+        notes: Checks every ordered/unordered triple of stored points against the query point; far too slow for N = 3000 (2.7e10 ops).
+        implementations:
+          - lang: python
+            title: Pairwise Side + Hash Lookup Baseline
+            code: |
+              class DetectSquares:
+                  def __init__(self) -> None:
+                      self.pts: list[tuple[int, int]] = []
+
+                  def add(self, point: list[int]) -> None:
+                      self.pts.append((point[0], point[1]))
+
+                  def count(self, point: list[int]) -> int:
+                      qx, qy = point
+                      n = len(self.pts)
+                      total = 0
+                      for i in range(n):
+                          x1, y1 = self.pts[i]
+                          if x1 != qx or y1 == qy:
+                              continue
+                          side = abs(y1 - qy)
+                          for j in range(n):
+                              x2, y2 = self.pts[j]
+                              if y2 != qy or abs(x2 - qx) != side:
+                                  continue
+                              for k in range(n):
+                                  if self.pts[k] == (x2, y1):
+                                      total += 1
+                      return total
+            notes: Demonstrates how fixing even 1 opposite corner eliminates two inner loops via O(1) hash lookups.
+      - name: Same-X Row-Indexed Lookup
+        time: O(1) add; O(N_x) count (O(N) worst case)
+        space: O(N)
+        notes: Indexes points by x-coordinate; for each point (qx, py) sharing x == qx (py != qy), probes both left (qx - side) and right (qx + side) squares in O(1).
+        implementations:
+          - lang: python
+            title: X-Bucketed Side Lookup
+            code: |
+              from collections import defaultdict
+
+
+              class DetectSquares:
+                  def __init__(self) -> None:
+                      self.counts: dict[tuple[int, int], int] = defaultdict(int)
+                      self.by_x: dict[int, dict[int, int]] = defaultdict(lambda: defaultdict(int))
+
+                  def add(self, point: list[int]) -> None:
+                      x, y = point
+                      self.counts[(x, y)] += 1
+                      self.by_x[x][y] += 1
+
+                  def count(self, point: list[int]) -> int:
+                      qx, qy = point
+                      total = 0
+                      for py, cnt in self.by_x[qx].items():
+                          if py == qy:
+                              continue
+                          side = abs(py - qy)
+                          for nx in (qx - side, qx + side):
+                              total += cnt * self.counts.get((nx, qy), 0) * self.counts.get((nx, py), 0)
+                      return total
+            notes: Faster in practice when points are spread across many distinct x-coordinates (O(N_x) instead of O(U)); still O(N) worst case if all points share qx.
+      - name: Diagonal-Point Hash Map Lookup (Optimal / Cleanest)
+        time: O(1) add; O(U) count (U <= N <= 3000)
+        space: O(U)
+        notes: Iterates over unique stored points as candidate diagonal corners and multiplies the counts of all 3 other corners in O(1) each.
+        implementations:
+          - lang: python
+            title: Diagonal Corner Count Multiplication
+            code: |
+              from collections import defaultdict
+
+
+              class DetectSquares:
+                  def __init__(self) -> None:
+                      self.counts: dict[tuple[int, int], int] = defaultdict(int)
+
+                  def add(self, point: list[int]) -> None:
+                      self.counts[(point[0], point[1])] += 1
+
+                  def count(self, point: list[int]) -> int:
+                      qx, qy = point
+                      total = 0
+                      for (px, py), cnt in self.counts.items():
+                          if abs(px - qx) != abs(py - qy) or px == qx:
+                              continue
+                          total += cnt * self.counts.get((px, qy), 0) * self.counts.get((qx, py), 0)
+                      return total
+            notes: 12 lines total; uses .get(..., 0) to avoid mutating defaultdict while iterating over self.counts.items().
+    edge_cases:
+      - Query point matches an existing point (px == qx and py == qy) -> must be skipped (`px == qx`) so 0-area squares are never counted.
+      - Duplicate points at any corner (e.g., two copies of [11, 2]) multiply the square count via `cnt1 * cnt2 * cnt3`.
+      - Query on empty data structure returns 0.
+      - Multiple squares of different sizes or quadrants sharing the same query point (e.g., left and right of `(qx, qy)`).
+      - Query point itself does NOT need to have been added via `add()` beforehand.
+    pitfalls:
+      - Omitting `px != qx` allows `(px, py) == (qx, qy)` to form a degenerate 0-area square!
+      - "Indexing `self.counts[(px, qy)]` on a `defaultdict(int)` while iterating `for (px, py), cnt in self.counts.items():` inserts missing keys and raises `RuntimeError: dictionary changed size during iteration`!"
+      - Storing points in a `set` instead of a frequency map fails on duplicate points (returning 1 instead of 2 in Example 1).
+      - Adding `cnt + c2 + c3` instead of multiplying `cnt * c2 * c3` miscounts combinations of duplicate corners.
+    follow_ups:
+      - "Optimize when points are dense across x-coordinates: index `by_x[qx]` so `count([qx, qy])` scans only points sharing `x == qx` instead of all $U$ unique points."
+      - "Detect Rectangles (axis-aligned, not necessarily square): any `(px, py)` with `px != qx and py != qy` is a valid diagonal corner—same `cnt * get((px, qy)) * get((qx, py))`!"
+      - "Non-axis-aligned (rotated) squares: for every pair of points as a diagonal, check if the 90-degree-rotated midpoint offsets exist in the hash map."
+    extra: |
+      **Rule of Product for duplicate corners:** If corner A has $c_A$ copies, corner B has $c_B$ copies, and corner C has $c_C$ copies, there are **$c_A \times c_B \times c_C$** distinct ways to pick one point from each corner!
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #2013):** Dynamic stream of 2D points (duplicates allowed as distinct); for a query `(qx, qy)`, count all **axis-aligned positive-area squares** formed with 3 stored points. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Diagonal-Corner Lookup + Frequency Multiplication** — store `counts[(x, y)]`; for each `(px, py), cnt` where `abs(px - qx) == abs(py - qy) and px != qx`, add `cnt * counts.get((px, qy), 0) * counts.get((qx, py), 0)`.
+
+      **Complexity:** $O(1)$ `add`, $O(U)$ `count` ($U \le N \le 3000$), $O(U)$ space.
+    hint: Axis-aligned square from query point -> pick opposite diagonal corner `(px, py)`, look up `(px, qy)` and `(qx, py)` in O(1), multiply counts.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Detect Squares** (LeetCode #2013), what do `<= 3000` calls, `0 <= x, y <= 1000`, and "duplicate points treated as different" imply?
+    back: |
+      **Constraints:** $0 \le x, y \le 1000$, $\le 3000$ total `add`/`count` calls, **duplicates distinct**, **positive area**.
+
+      - **Target complexity:** $O(N^3)$ per `count` TLEs ($3000^3$), whereas $O(1)$ `add` and $O(U)$ `count` ($3000 \times 3000 = 9 \times 10^6$ worst case) runs in milliseconds!
+      - **Duplicate points:** Cannot use a `set`—must store a frequency map `(x, y) -> count` and **multiply** the three corner frequencies (`c1 * c2 * c3`).
+      - **Positive area:** Must explicitly reject `px == qx` (which also rejects `py == qy` once `abs(px - qx) == abs(py - qy)` holds).
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      Why is enumerating 3 stored points per `count` query $O(N^3)$ in **Detect Squares** (#2013), and what geometric fact collapses 3 nested loops into 1?
+    back: |
+      - **Brute force:** Choosing 3 points from $N$ stored points checks up to $O(N^3)$ triples per `count` call.
+      - **Geometric collapse:** Given the query corner `(qx, qy)` and just **one** opposite diagonal corner `(px, py)` satisfying `|px - qx| == |py - qy| > 0`, the other two corners `(px, qy)` and `(qx, py)` are **uniquely determined**—so we look them up in $O(1)$ via a hash map instead of looping!
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Enumerating triples of stored points in **Detect Squares** (#2013) takes {{c1::$O(N^3)$}} per `count` call, whereas fixing the opposite diagonal corner and looking up `(px, qy)` and `(qx, py)` in a hash map drops `count` to {{c2::$O(U)$}} (where $U \le N$ is the number of unique points) and keeps `add` at {{c3::$O(1)$}}.
+    extra: |
+      Using `by_x[qx]` narrows the scan even further to $O(N_x)$ points sharing the same x-coordinate as the query!
+
+  - id: approach-row-indexed-intuition
+    type: basic
+    front: |
+      How does the **Same-X Row-Indexed (`by_x[qx]`)** approach optimize `count([qx, qy])` in **Detect Squares** (#2013), and how does it handle both left and right squares?
+    back: |
+      Store `counts[(x, y)]` AND `by_x[x][y] += 1`. On `count([qx, qy])`:
+      - Every valid square must have a vertical-edge neighbor `(qx, py)` sharing `x == qx` with `py != qy`.
+      - For each `(py, cnt)` in `by_x[qx].items()`, compute `side = abs(py - qy)`.
+      - There are only **two** possible horizontal positions for the opposite edge: **`nx = qx - side`** (left square) and **`nx = qx + side`** (right square).
+      - Add `cnt * counts.get((nx, qy), 0) * counts.get((nx, py), 0)` for both `nx`.
+
+  - id: approach-row-indexed-complexity
+    type: cloze
+    text: |
+      The `by_x[qx]` approach runs `add` in {{c1::$O(1)$}} and `count` in {{c2::$O(N_x)$}} (where $N_x$ is the number of unique y-values at `x == qx`, worst-case $O(N)$), probing only {{c3::2}} candidate x-coordinates (`qx - side` and `qx + side`) per neighbor.
+    extra: |
+      Because `0 <= y <= 1000`, `by_x[qx]` has at most 1001 unique keys even if $10^6$ points were added!
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the **Diagonal-Corner Lookup** approach to **Detect Squares** (LeetCode #2013) and why checking `px != qx` alone guarantees positive area once `abs(px - qx) == abs(py - qy)` holds.
+    back: |
+      - For a point `(px, py)` to be the diagonally opposite corner of an axis-aligned square with `(qx, qy)`:
+        1. Horizontal side must equal vertical side: `abs(px - qx) == abs(py - qy)`.
+        2. Area must be strictly positive (`side > 0`): since `abs(px - qx) == abs(py - qy)`, checking **`px != qx`** automatically implies `py != qy` and `side > 0`!
+      - The other two corners are uniquely `(px, qy)` and `(qx, py)`.
+      - By the Rule of Product, multiplying `cnt * counts.get((px, qy), 0) * counts.get((qx, py), 0)` counts every distinct choice of duplicate points across all 3 corners.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove **no overcounting / no undercounting** and **$O(U)$ complexity** for Diagonal-Corner Lookup in **Detect Squares** (#2013).
+    back: |
+      **Bijection proof:**
+      - Every axis-aligned positive-area square containing `(qx, qy)` has a **unique** vertex diagonally opposite `(qx, qy)`, namely `(px, py)` with `|px - qx| == |py - qy| > 0`, and its other two vertices are uniquely `(px, qy)` and `(qx, py)`.
+      - Iterating over each **unique** key `(px, py)` in `self.counts.items()` visits each geometric square position **exactly once** (no double-counting).
+      - Multiplying `self.counts[(px, py)] * self.counts.get((px, qy), 0) * self.counts.get((qx, py), 0)` counts every distinct triple of point instances at those three corners.
+
+      **Complexity:** `add` is $O(1)$ hash update; `count` iterates over $U \le 3000$ unique keys doing $O(1)$ lookups -> **$O(U)$ time**, **$O(U)$ space**.
+
+  - id: invariant-diagonal-and-product
+    type: cloze
+    text: |
+      In **Detect Squares** (#2013):
+      - Point `(px, py)` is a valid opposite diagonal corner of `(qx, qy)` iff {{c1::`abs(px - qx) == abs(py - qy) and px != qx`}}.
+      - The other two corners of that axis-aligned square are {{c2::`(px, qy)` and `(qx, py)`}}.
+      - Contribution to total squares: {{c3::`cnt * self.counts.get((px, qy), 0) * self.counts.get((qx, py), 0)`}}.
+    extra: |
+      Using `.get(..., 0)` instead of `self.counts[...]` prevents `defaultdict` from inserting new keys during iteration!
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      For **Detect Squares** (#2013) with $N$ total points added and $U \le N$ unique coordinates:
+      - **Diagonal-Corner Hash Map:** `add` in {{c1::$O(1)$}}, `count` in {{c2::$O(U)$}}, space {{c3::$O(U)$}}.
+      - **Same-X Bucketed Lookup:** `add` in $O(1)$, `count` in {{c4::$O(N_x)$}} (at most $\min(U, 1001)$ unique y-values at `x == qx`).
+    extra: |
+      Notice that iterating over unique keys `self.counts.items()` is even faster than iterating over a raw `self.pts` list when many duplicate points exist!
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the optimal **Detect Squares** implementation:
+
+      ```python
+      from collections import defaultdict
+
+      class DetectSquares:
+          def __init__(self) -> None:
+              self.counts: dict[tuple[int, int], int] = defaultdict(int)
+
+          def add(self, point: list[int]) -> None:
+              self.counts[(point[0], point[1])] += 1
+
+          def count(self, point: list[int]) -> int:
+              qx, qy = point
+              total = 0
+              for (px, py), cnt in self.counts.items():
+                  if {{c1::abs(px - qx) != abs(py - qy) or px == qx}}:
+                      continue
+                  total += cnt * {{c2::self.counts.get((px, qy), 0)}} * {{c3::self.counts.get((qx, py), 0)}}
+              return total
+      ```
+    extra: |
+      Never replace `.get((px, qy), 0)` with `[(px, qy)]` on a `defaultdict` inside `for ... in self.counts.items():`!
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Execute LeetCode Example 1 on `DetectSquares`: `add([3,10])`, `add([11,2])`, `add([3,2])`, `count([11,10])`, `count([14,8])`, `add([11,2])`, `count([11,10])`. What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import defaultdict
+
+
+        class DetectSquares:
+            def __init__(self) -> None:
+                self.counts: dict[tuple[int, int], int] = defaultdict(int)
+
+            def add(self, point: list[int]) -> None:
+                self.counts[(point[0], point[1])] += 1
+
+            def count(self, point: list[int]) -> int:
+                qx, qy = point
+                total = 0
+                for (px, py), cnt in self.counts.items():
+                    if abs(px - qx) != abs(py - qy) or px == qx:
+                        continue
+                    total += cnt * self.counts.get((px, qy), 0) * self.counts.get((qx, py), 0)
+                return total
+
+
+        ds = DetectSquares()
+        ds.add([3, 10])
+        ds.add([11, 2])
+        ds.add([3, 2])
+        c1 = ds.count([11, 10])
+        c2 = ds.count([14, 8])
+        ds.add([11, 2])
+        c3 = ds.count([11, 10])
+        print(c1, c2, c3)
+    output: "1 0 2"
+    explanation: |
+      - `c1 = count([11, 10])`: diagonal `(3, 2)` has `|3-11| == |2-10| == 8 > 0`, corners `(3, 10)` (cnt 1) and `(11, 2)` (cnt 1) -> `1 * 1 * 1 = 1`.
+      - `c2 = count([14, 8])`: no matching diagonal square -> `0`.
+      - After second `add([11, 2])`, `counts[(11, 2)] == 2` -> `c3 = 1 * 1 * 2 = 2`.
+    gotcha: |
+      Notice that `(11, 10)` itself was NEVER added via `add()`—only the other three corners need to exist in `self.counts`!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Test two edge cases on `DetectSquares`: (1) zero-area degenerate query `add([3,10]); count([3,10])`, and (2) two squares sharing `(1, 0)` on left and right (`(2, 1), (2, 0), (1, 1)` and `(0, 1), (0, 0)`). What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import defaultdict
+
+
+        class DetectSquares:
+            def __init__(self) -> None:
+                self.counts: dict[tuple[int, int], int] = defaultdict(int)
+
+            def add(self, point: list[int]) -> None:
+                self.counts[(point[0], point[1])] += 1
+
+            def count(self, point: list[int]) -> int:
+                qx, qy = point
+                total = 0
+                for (px, py), cnt in self.counts.items():
+                    if abs(px - qx) != abs(py - qy) or px == qx:
+                        continue
+                    total += cnt * self.counts.get((px, qy), 0) * self.counts.get((qx, py), 0)
+                return total
+
+
+        ds1 = DetectSquares()
+        ds1.add([3, 10])
+        c1 = ds1.count([3, 10])
+
+        ds2 = DetectSquares()
+        for pt in ([2, 1], [2, 0], [1, 1], [0, 1], [0, 0]):
+            ds2.add(pt)
+        c2 = ds2.count([1, 0])
+        print(c1, c2)
+    output: "0 2"
+    explanation: |
+      1. `ds1.count([3, 10])`: `px == qx` skips `(3, 10)` -> `0` (positive area enforced).
+      2. `ds2.count([1, 0])`: finds both `(2, 1)` (right square) and `(0, 1)` (left square), each sharing `(1, 1)` -> `1 + 1 = 2`.
+    gotcha: |
+      Two distinct squares can legitimately share the same vertical side `(1, 0)-(1, 1)` while staying inside the `0 <= x, y <= 1000` domain.
+
+  - id: bug-zero-area-square-allowed
+    type: bug-hunt
+    prompt: |
+      This `DetectSquares.count` forgets `or px == qx`, returning `1` instead of `0` on `add([3, 10]); count([3, 10])`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import defaultdict
+
+
+        class DetectSquares:
+            def __init__(self) -> None:
+                self.counts: dict[tuple[int, int], int] = defaultdict(int)
+
+            def add(self, point: list[int]) -> None:
+                self.counts[(point[0], point[1])] += 1
+
+            def count(self, point: list[int]) -> int:
+                qx, qy = point
+                total = 0
+                for (px, py), cnt in self.counts.items():
+                    if abs(px - qx) != abs(py - qy):
+                        continue
+                    total += cnt * self.counts.get((px, qy), 0) * self.counts.get((qx, py), 0)
+                return total
+    good_code:
+      lang: python
+      code: |
+        from collections import defaultdict
+
+
+        class DetectSquares:
+            def __init__(self) -> None:
+                self.counts: dict[tuple[int, int], int] = defaultdict(int)
+
+            def add(self, point: list[int]) -> None:
+                self.counts[(point[0], point[1])] += 1
+
+            def count(self, point: list[int]) -> int:
+                qx, qy = point
+                total = 0
+                for (px, py), cnt in self.counts.items():
+                    if abs(px - qx) != abs(py - qy) or px == qx:
+                        continue
+                    total += cnt * self.counts.get((px, qy), 0) * self.counts.get((qx, py), 0)
+                return total
+    bug: |
+      When `(px, py) == (qx, qy)`, `abs(px - qx) == abs(py - qy) == 0` passes the diagonal check and counts a degenerate 0-area square (`1 * 1 * 1 = 1` instead of `0`).
+    explanation: |
+      Squares must have strictly positive area (`side > 0`), so always skip `px == qx`.
+
+  - id: bug-ignoring-duplicate-multiplicity
+    type: bug-hunt
+    prompt: |
+      This `DetectSquares` stores points in a `set`, ignoring duplicate points and returning `1` instead of `2` after adding `[11, 2]` twice in Example 1. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        class DetectSquares:
+            def __init__(self) -> None:
+                self.pts: set[tuple[int, int]] = set()
+
+            def add(self, point: list[int]) -> None:
+                self.pts.add((point[0], point[1]))
+
+            def count(self, point: list[int]) -> int:
+                qx, qy = point
+                total = 0
+                for px, py in self.pts:
+                    if abs(px - qx) == abs(py - qy) and px != qx:
+                        if (px, qy) in self.pts and (qx, py) in self.pts:
+                            total += 1
+                return total
+    good_code:
+      lang: python
+      code: |
+        from collections import defaultdict
+
+
+        class DetectSquares:
+            def __init__(self) -> None:
+                self.counts: dict[tuple[int, int], int] = defaultdict(int)
+
+            def add(self, point: list[int]) -> None:
+                self.counts[(point[0], point[1])] += 1
+
+            def count(self, point: list[int]) -> int:
+                qx, qy = point
+                total = 0
+                for (px, py), cnt in self.counts.items():
+                    if abs(px - qx) != abs(py - qy) or px == qx:
+                        continue
+                    total += cnt * self.counts.get((px, qy), 0) * self.counts.get((qx, py), 0)
+                return total
+    bug: |
+      A `set` collapses duplicate points into a single entry, violating the problem rule that duplicate points are distinct—returning `1` instead of `2` after adding `[11, 2]` twice.
+    explanation: |
+      Store frequencies in a dict/Counter and multiply `cnt * counts.get((px, qy), 0) * counts.get((qx, py), 0)` to account for all combinations of duplicate corners.
+
+  - id: bug-mutating-defaultdict-during-iteration
+    type: bug-hunt
+    prompt: |
+      This `DetectSquares.count` accesses `self.counts[(px, qy)]` on a `defaultdict(int)` while iterating over `self.counts.items()`, crashing with `RuntimeError: dictionary changed size during iteration` on `add([3, 2]); count([11, 10])`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import defaultdict
+
+
+        class DetectSquares:
+            def __init__(self) -> None:
+                self.counts: dict[tuple[int, int], int] = defaultdict(int)
+
+            def add(self, point: list[int]) -> None:
+                self.counts[(point[0], point[1])] += 1
+
+            def count(self, point: list[int]) -> int:
+                qx, qy = point
+                total = 0
+                for (px, py), cnt in self.counts.items():
+                    if abs(px - qx) != abs(py - qy) or px == qx:
+                        continue
+                    total += cnt * self.counts[(px, qy)] * self.counts[(qx, py)]
+                return total
+    good_code:
+      lang: python
+      code: |
+        from collections import defaultdict
+
+
+        class DetectSquares:
+            def __init__(self) -> None:
+                self.counts: dict[tuple[int, int], int] = defaultdict(int)
+
+            def add(self, point: list[int]) -> None:
+                self.counts[(point[0], point[1])] += 1
+
+            def count(self, point: list[int]) -> int:
+                qx, qy = point
+                total = 0
+                for (px, py), cnt in self.counts.items():
+                    if abs(px - qx) != abs(py - qy) or px == qx:
+                        continue
+                    total += cnt * self.counts.get((px, qy), 0) * self.counts.get((qx, py), 0)
+                return total
+    bug: |
+      Reading `self.counts[(px, qy)]` on a `defaultdict(int)` when `(px, qy)` is absent **inserts** `(px, qy): 0` into `self.counts`, raising `RuntimeError: dictionary changed size during iteration` on `add([3, 2]); count([11, 10])`!
+    explanation: |
+      Always use `.get(key, 0)` (or `collections.Counter`, whose `counter[missing]` returns `0` without inserting!) when reading from a frequency map inside an iteration over that same map.
+
+  - id: api-counter-vs-defaultdict-iteration
+    type: api
+    symbol: "Counter[key] vs defaultdict(int)[key]"
+    signature: "Counter()[missing] -> 0 (no insert); defaultdict(int)[missing] -> 0 (INSERTS key!)"
+    summary: Unlike `defaultdict(int)`, reading a missing key from `collections.Counter` returns `0` **without mutating** the dictionary—making `Counter` safe to read while iterating over `.items()`.
+    when_to_use:
+      - "Frequency maps read inside a loop over the same map (`DetectSquares.count` #2013)."
+      - Alternatively, use `defaultdict(int)` with `.get(key, 0)` for read-only lookups.
+    code_examples:
+      - lang: python
+        title: Non-Mutating Lookup with Counter
+        code: |
+          from collections import Counter
+
+          c = Counter({(3, 2): 1})
+          for (px, py), cnt in c.items():
+              _ = c[(px, 10)]  # returns 0 without inserting!
+          print(len(c), c[(3, 10)])
+    alternatives:
+      - name: "defaultdict(int) + .get(key, 0)"
+        difference: Equally safe and slightly faster per lookup than `Counter`, provided you never accidentally use `[]` on reads during iteration.
+    bidirectional: true
+    extra: |
+      Using `defaultdict(int)[missing]` during iteration is one of the most common Python `RuntimeError` traps in coding interviews!
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Detect Squares (LeetCode #2013), where $N$ = total points, $U$ = unique points, $N_x$ = unique y-values at `x == qx`.'
+    items:
+      - Triple Enumeration
+      - Diagonal-Corner Hash Map
+      - Same-X Bucketed Lookup (`by_x`)
+    criteria:
+      - aspect: '`add` Time'
+        values:
+          - '$O(1)$'
+          - '$O(1)$'
+          - '$O(1)$'
+      - aspect: '`count` Time'
+        values:
+          - '$O(N^3)$'
+          - '$O(U)$'
+          - '$O(N_x)$ ($\le \min(U, 1001)$)'
+      - aspect: Space Complexity
+        values:
+          - '$O(N)$'
+          - '$O(U)$'
+          - '$O(U)$'
+      - aspect: When to Pick
+        values:
+          - Baseline only
+          - Cleanest 12-line interview solution
+          - Optimal when points span many distinct x-coordinates
+    explanation: |
+      Both **Diagonal-Corner Hash Map** and **Same-X Bucketed Lookup** pass easily; diagonal-corner lookup is ultra-concise, while `by_x` is faster when points are spread across many columns.
+
+  - id: trap-defaultdict-mutation
+    type: mcq
+    prompt: |
+      Why does reading `self.counts[(px, qy)]` inside `for (px, py), cnt in self.counts.items():` crash when `self.counts` is a `defaultdict(int)`?
+    options:
+      - text: 'Because `defaultdict.__missing__` inserts `(px, qy): 0` into `self.counts` on any missing key lookup, raising `RuntimeError: dictionary changed size during iteration`.'
+        correct: true
+        why: 'Read-only lookups during iteration must use `self.counts.get((px, qy), 0)` or `collections.Counter` (which returns `0` without inserting).'
+      - text: 'Because tuples `(px, qy)` are unhashable in Python.'
+        correct: false
+        why: 'Tuples of integers are immutable and hashable; lists `[px, qy]` are unhashable.'
+      - text: 'Because `defaultdict(int)` cannot store counts greater than `1`.'
+        correct: false
+        why: '`defaultdict(int)` stores arbitrary integers; the crash is purely from mutating the dict during `.items()` iteration.'
+      - text: 'Because `.items()` returns a copy of all keys in Python 3.'
+        correct: false
+        why: 'In Python 3, `.items()` returns a live dictionary view—mutating the dictionary while iterating over a view raises `RuntimeError`.'
+    explanation: |
+      Always use `.get(key, 0)` (or `Counter`) for read-only lookups on a frequency map during iteration!
+
+  - id: trap-duplicate-multiplication
+    type: mcq
+    prompt: |
+      For query `(11, 10)`, suppose the stored counts of the other three corners are `counts[(3, 2)] = 2`, `counts[(3, 10)] = 3`, and `counts[(11, 2)] = 4`. How many distinct squares does this diagonal contribute?
+    options:
+      - text: '`2 * 3 * 4 = 24`'
+        correct: true
+        why: 'By the Rule of Product, any of the 2 copies of `(3, 2)` can pair with any of the 3 copies of `(3, 10)` and any of the 4 copies of `(11, 2)`, giving `2 * 3 * 4 = 24` distinct squares.'
+      - text: '`2 + 3 + 4 = 9`'
+        correct: false
+        why: 'Adding counts instead of multiplying ignores that corners are chosen independently.'
+      - text: '`min(2, 3, 4) = 2`'
+        correct: false
+        why: 'Points can be reused across different squares (we are counting ways to choose 3 points, not partitioning into disjoint squares).'
+      - text: '`1`'
+        correct: false
+        why: 'Duplicate points are explicitly treated as distinct points in LeetCode #2013.'
+    explanation: |
+      Because duplicate points are distinct and reusable across squares, the Rule of Product (`c1 * c2 * c3`) gives the exact count.
+
+  - id: edge-cases-detect-squares
+    type: basic
+    front: |
+      List the **5 key edge cases** for **Detect Squares** (LeetCode #2013).
+    back: |
+      1. **Zero-area degenerate square (`add([3, 10]); count([3, 10])`):** Must return `0` (`px != qx`).
+      2. **Duplicate points (`add([11, 2])` twice):** Must multiply corner counts (`c1 * c2 * c3`), never deduplicate.
+      3. **Missing corner lookup during iteration:** Must use `.get(key, 0)` or `Counter` to avoid `defaultdict` `RuntimeError`.
+      4. **Query point never added:** Valid! Only the other 3 corners need to be in `self.counts`.
+      5. **Multiple squares sharing an edge or different sizes:** Enumerating all diagonal candidates naturally sums every size and quadrant.
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How does **Detect Squares (#2013)** adapt to **Detect Axis-Aligned Rectangles**, **Dense-X Optimization**, and **Rotated Squares**?
+    back: |
+      1. **Axis-Aligned Rectangles:** Relax `abs(px - qx) == abs(py - qy)` to simply **`px != qx and py != qy`**—same `cnt * get((px, qy)) * get((qx, py))` lookup!
+      2. **Dense-X Optimization:** Maintain `by_x[x][y] += 1` so `count([qx, qy])` scans only points sharing `x == qx` ($\le 1001$ unique y-values) and probes `qx - side` and `qx + side`.
+      3. **Rotated (arbitrary-orientation) squares:** Given diagonal `(qx, qy)` and `(px, py)` with midpoint `(mx, my)` and half-vector `(dx, dy) = ((px - qx)/2, (py - qy)/2)`, the other two corners are `(mx - dy, my + dx)` and `(mx + dy, my - dx)` (check integer parity before lookup!).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Detect Squares** (LeetCode #2013): clarify -> baseline -> optimize -> verify.
+    back: |
+      1. **Clarify:** *"Are squares strictly axis-aligned with positive area? Are duplicate points counted as distinct, and does the query point need to be stored?"* (Axis-aligned, positive area, duplicates distinct, query not stored.)
+      2. **Baseline:** *"Checking all triples of stored points takes $O(N^3)$ per `count` call and TLEs for 3000 calls."*
+      3. **Optimize:** *"Store a frequency map `counts[(x, y)]` (or `Counter`) for $O(1)$ `add`. On `count([qx, qy])`, iterate over each unique `(px, py), cnt` as the **opposite diagonal corner**: if `abs(px - qx) == abs(py - qy) and px != qx`, the other two corners are fixed at `(px, qy)` and `(qx, py)`, contributing `cnt * counts.get((px, qy), 0) * counts.get((qx, py), 0)`. That gives $O(1)$ `add`, $O(U)$ `count`, and $O(U)$ space."*
+      4. **Verify:** *"Dry-run Example 1 (`1, 0, 2` after duplicating `[11, 2]`), degenerate `add([3, 10]); count([3, 10]) -> 0`, and confirm `.get(..., 0)` avoids `defaultdict` mutation during iteration."*

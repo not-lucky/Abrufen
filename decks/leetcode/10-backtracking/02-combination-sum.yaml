@@ -1,0 +1,591 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #39: Combination Sum (Backtracking #02).
+# Covers unlimited-reuse backtracking (recurse with i), sorted early-break pruning, and preventing permutation duplicates.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0039
+  name: "02. Combination Sum"
+  summary: Find all unique combinations of distinct positive candidates summing to target with unlimited reuse using sorted backtracking (recursing at i) and early-break pruning.
+  problem:
+    number: 39
+    title: Combination Sum
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/combination-sum/
+    statement: >-
+      Given an array of distinct positive integers candidates and a target integer target,
+      return a list of all unique combinations of candidates where the chosen numbers sum to
+      target. The same number may be chosen from candidates an unlimited number of times. Two
+      combinations are unique if the frequency of at least one of the chosen numbers is
+      different. Return the combinations in any order.
+      Constraints: 1 <= len(candidates) <= 30, 2 <= candidates[i] <= 40, all elements of
+      candidates are distinct, 1 <= target <= 40. The number of unique combinations summing
+      to target is guaranteed to be less than 150.
+    io_examples:
+      - input: "candidates = [2, 3, 6, 7], target = 7"
+        output: "[[2, 2, 3], [7]]"
+        explanation: "2 + 2 + 3 = 7 (2 reused twice) and 7 = 7."
+      - input: "candidates = [2, 3, 5], target = 8"
+        output: "[[2, 2, 2, 2], [2, 3, 3], [3, 5]]"
+        explanation: Three unique combinations sum to 8.
+      - input: "candidates = [2], target = 1"
+        output: "[]"
+        explanation: No combination can sum to 1 since min candidate is 2 > 1.
+  tags:
+    - backtracking
+    - combinations
+    - pruning
+  sources:
+    - https://leetcode.com/problems/combination-sum/
+  related:
+    - lc.backtracking.overview
+    - lc.0078
+    - lc.0040
+    - lc.0090
+    - lc.0046
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - backtracking
+      - combinations
+      - early-pruning
+    hint: 'Sort `candidates`, loop `i` from `start`, `break` immediately when `candidates[i] > remaining`, and recurse with index **`i`** (not `i + 1`) to allow unlimited reuse without permutation duplicates.'
+    intuition: |
+      We want all **unordered** multisets of `candidates` summing to `target`, where each candidate can be picked **any number of times**.
+
+      **Constraints:** $1 \le N \le 30$, $2 \le \text{candidates}[i] \le 40$ (**distinct and strictly positive**), $1 \le T \le 40$, and $< 150$ valid combinations. Because all values are $\ge 2$, recursion depth is strictly bounded by $\lfloor T / M \rfloor \le 20$ (zero infinite loops!).
+
+      **Core invariant:** Maintain a lower-bound index `start` so chosen indices are always **non-decreasing** (`i_0 <= i_1 <= ...`). Recursing with **`i`** (rather than `i + 1`) permits unlimited reuse of `candidates[i]` while forbidding earlier indices `< i`—eliminating permutation duplicates like `[2, 3, 2]` automatically. Sorting `candidates` lets `if candidates[i] > remaining: break` prune every remaining larger candidate in $O(1)$.
+    approaches:
+      - name: Unpruned Binary Include / Skip Backtracking
+        time: O(2^(N + T/M))
+        space: O(N + T/M)
+        notes: At index i, either pick candidates[i] (staying at i) or skip to i + 1; simple but explores branches even after remaining < candidates[i] unless pruned.
+        implementations:
+          - lang: python
+            title: Binary Include / Skip DFS
+            code: |
+              def combination_sum(candidates: list[int], target: int) -> list[list[int]]:
+                  res: list[list[int]] = []
+                  path: list[int] = []
+
+                  def dfs(i: int, remaining: int) -> None:
+                      if remaining == 0:
+                          res.append(path.copy())
+                          return
+                      if i == len(candidates) or remaining < 0:
+                          return
+                      # Include candidates[i] (stay at i for unlimited reuse)
+                      path.append(candidates[i])
+                      dfs(i, remaining - candidates[i])
+                      path.pop()
+                      # Skip candidates[i] permanently
+                      dfs(i + 1, remaining)
+
+                  dfs(0, target)
+                  return res
+            notes: Clear binary decision tree; does not sort or break early on oversized candidates.
+      - name: Bottom-Up Unbounded Knapsack DP
+        time: O(N * T + K * (T / M))
+        space: O(T + K * (T / M))
+        notes: Iterates candidate-outer, sum-inner to build unique combinations for every sum 0..target (where K = sum(|dp[t]|) is total intermediate combinations stored across 0..T and M = min(candidates)); uses extra memory storing intermediate combinations for unreachable sub-sums.
+        implementations:
+          - lang: python
+            title: Candidate-Outer DP Table
+            code: |
+              def combination_sum(candidates: list[int], target: int) -> list[list[int]]:
+                  dp: list[list[list[int]]] = [[] for _ in range(target + 1)]
+                  dp[0] = [[]]
+                  for cand in candidates:
+                      for total in range(cand, target + 1):
+                          for comb in dp[total - cand]:
+                              dp[total].append(comb + [cand])
+                  return dp[target]
+            notes: Outer loop over candidates guarantees combinations (not permutations), but materializes intermediate lists for all sums < target.
+      - name: Sorted For-Loop Backtracking with Early Break (Optimal)
+        time: O(N^(T/M + 1))
+        space: O(T/M)
+        notes: Sorting enables immediate break when candidates[i] > remaining; O(T/M) auxiliary space (stack + path), excluding output.
+        implementations:
+          - lang: python
+            title: Sorted Backtracking with Pruning
+            code: |
+              def combination_sum(candidates: list[int], target: int) -> list[list[int]]:
+                  candidates.sort()
+                  res: list[list[int]] = []
+                  path: list[int] = []
+
+                  def dfs(start: int, remaining: int) -> None:
+                      if remaining == 0:
+                          res.append(path.copy())
+                          return
+                      for i in range(start, len(candidates)):
+                          if candidates[i] > remaining:
+                              break
+                          path.append(candidates[i])
+                          dfs(i, remaining - candidates[i])
+                          path.pop()
+
+                  dfs(0, target)
+                  return res
+            notes: Canonical interview solution; recurses with i (unlimited reuse) and breaks as soon as candidates[i] > remaining.
+    edge_cases:
+      - No valid combination (candidates = [2], target = 1 -> []).
+      - Exact single-element match (candidates = [7], target = 7 -> [[7]]).
+      - Unsorted input (candidates = [7, 2, 3], target = 6 -> [[2, 2, 2], [3, 3]]); requires sorting before using `break`.
+      - Heavy reuse of smallest candidate (candidates = [2], target = 8 -> [[2, 2, 2, 2]]).
+    pitfalls:
+      - Looping `for i in range(len(candidates)):` instead of `range(start, len(candidates))` produces duplicate permutations like [2, 2, 3], [2, 3, 2], and [3, 2, 2].
+      - Recursing with `i + 1` instead of `i` forbids reusing candidates and misses combinations like [2, 2, 3].
+      - 'Using `if candidates[i] > remaining: break` without sorting candidates first aborts prematurely on unsorted inputs like [7, 2, 3].'
+      - Appending `path` instead of `path.copy()` aliases every answer to the emptied buffer.
+    follow_ups:
+      - "Combination Sum II (LeetCode #40): candidates may have duplicates and each element can be used at most once -> add `if i > start and candidates[i] == candidates[i - 1]: continue` and recurse with `i + 1`."
+      - "Combination Sum IV (LeetCode #377): order DOES matter and only the COUNT is asked -> 1D DP (`sum`-outer, `cand`-inner) in O(N * T) time."
+      - "What if candidates could contain 0 or negative numbers? Infinite reuse of 0 or (-x, +x) pairs produces infinitely many combinations, so the problem requires positive candidates."
+    extra: |
+      **Recursion depth bound:** Let $M = \min(\text{candidates}) \ge 2$ and $T = \text{target}$. Every recursive step reduces `remaining` by at least $M$, so the maximum tree height is $\lfloor T / M \rfloor \le 20$, giving $O(T / M)$ auxiliary space.
+
+  - id: cue-combination-sum
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #39):** Distinct positive integers ($N \le 30, T \le 40$); return all unique **unordered combinations** summing to `target` with **unlimited reuse** of each element. What is the optimal pattern and recursion index?
+    back: |
+      **Pattern:** **Sorted Backtracking with Early-Break Pruning** (`if candidates[i] > remaining: break`) recursing with **`dfs(i, remaining - candidates[i])`**.
+
+      **Complexity:** $O(N^{T/M + 1})$ worst-case time (heavily pruned), **$O(T / M)$ auxiliary space** (where $M = \min(\text{candidates})$).
+    hint: 'Unordered combinations + unlimited reuse -> sort + loop from start + recurse with i (not i + 1).'
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Combination Sum** (LeetCode #39), what role do `2 <= candidates[i] <= 40`, *"all elements distinct"*, and *"< 150 combinations"* play?
+    back: |
+      - **Strictly positive (`>= 2`):** Guarantees `remaining` strictly decreases by at least $M = \min(\text{candidates}) \ge 2$ on every pick, bounding recursion depth to $\lfloor T / M \rfloor \le 20$ and preventing infinite zero-sum loops.
+      - **All distinct:** No duplicate-skipping guard (`i > start and candidates[i] == candidates[i - 1]`) is required (unlike LC #40).
+      - **Small target (`<= 40`) & `< 150` outputs:** Signals backtracking with early pruning rather than polynomial DP.
+
+  - id: approach-binary-intuition
+    type: basic
+    front: |
+      How does the **Binary Include / Skip** backtracking approach solve **Combination Sum** (LeetCode #39) without generating permutation duplicates?
+    back: |
+      At index `i`, make a binary choice:
+      1. **Include `candidates[i]`:** Append it and recurse on `(i, remaining - candidates[i])` (staying at `i` so it can be picked again).
+      2. **Exclude `candidates[i]` permanently:** Recurse on `(i + 1, remaining)`.
+
+      Because once you move past index `i` you can never return to `i`, every combination is formed in strictly non-decreasing index order.
+
+  - id: approach-dp-intuition
+    type: basic
+    front: |
+      In the **Bottom-Up DP** approach for **Combination Sum** (LeetCode #39), why must the outer loop iterate over **`candidates`** and the inner loop over **`total`** (not vice versa)?
+    back: |
+      - **Candidate-outer, sum-inner:** Every combination appends candidates in their fixed array order (`c_0, c_1, ...`), generating **combinations** (`[2, 2, 3]` once).
+      - **Sum-outer, candidate-inner:** Allows picking any candidate at any sum step, generating **permutations** (`[2, 2, 3]`, `[2, 3, 2]`, `[3, 2, 2]`) — which is the exact loop order for **Combination Sum IV (#377)**, NOT `#39`!
+
+  - id: approach-dp-complexity
+    type: cloze
+    text: |
+      In bottom-up DP for **Combination Sum**, putting {{c1::`candidates` in the outer loop}} generates unique **combinations**, whereas putting {{c2::`total` in the outer loop}} generates **permutations** (as in LeetCode #377).
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain how **Sorted For-Loop Backtracking** in **Combination Sum** (LeetCode #39) simultaneously (1) allows unlimited reuse, (2) prevents permutation duplicates, and (3) prunes dead branches early.
+    back: |
+      1. **Unlimited reuse:** Passing **`i`** (instead of `i + 1`) to `dfs(i, remaining - candidates[i])` lets the next level pick `candidates[i]` again.
+      2. **No permutation duplicates:** Looping `for i in range(start, len(candidates)):` forbids picking any index `< start`, enforcing non-decreasing index order.
+      3. **Early-break pruning:** Because `candidates` is sorted ascending, the first `candidates[i] > remaining` guarantees every subsequent `candidates[j]` ($j > i$) is also `> remaining`, so **`break`** prunes the entire remainder of the loop immediately!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Derive the worst-case recursion depth, time complexity, and auxiliary space of **Sorted Backtracking** for **Combination Sum** (LeetCode #39).
+    back: |
+      Let $N = \text{len}(\text{candidates})$, $T = \text{target}$, and $M = \min(\text{candidates}) \ge 2$:
+      - **Max recursion depth:** Picking $M$ repeatedly reaches `0` in at most $D = \lfloor T / M \rfloor$ steps.
+      - **Auxiliary space:** Call stack depth $\le D$ + `path` length $\le D$ $\implies$ **$O(T / M)$ auxiliary space** (excluding output).
+      - **Time complexity:** The $N$-ary recursion tree of depth $D$ has at most $O(N^{T/M + 1})$ nodes (plus $O(N \log N)$ upfront sort), though sorted `break` pruning makes practical runtime tiny (bounded by `< 150` outputs per constraints).
+
+  - id: invariant-reuse-and-prune
+    type: cloze
+    text: |
+      In sorted **Combination Sum** (LeetCode #39), once `candidates[i] > remaining`, we immediately execute {{c1::`break`}} (valid only because `candidates` is sorted); otherwise we recurse with {{c2::`dfs(i, remaining - candidates[i])`}}, passing `i` to allow {{c3::unlimited reuse without permutation duplicates}}.
+
+  - id: code-optimal-dfs
+    type: cloze
+    text: |
+      Complete the optimal sorted backtracking solution for **Combination Sum** (LeetCode #39):
+
+      ```python
+      def combination_sum(candidates: list[int], target: int) -> list[list[int]]:
+          candidates.sort()
+          res: list[list[int]] = []
+          path: list[int] = []
+
+          def dfs(start: int, remaining: int) -> None:
+              if remaining == 0:
+                  res.append(path.copy())
+                  return
+              for i in range(start, len(candidates)):
+                  if {{c1::candidates[i] > remaining}}:
+                      {{c2::break}}
+                  path.append(candidates[i])
+                  dfs({{c3::i}}, remaining - candidates[i])
+                  path.pop()
+
+          dfs(0, target)
+          return res
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Run sorted backtracking `combination_sum([2, 3, 6, 7], 7)` and print the exact list of combinations found. What does it print?
+    code:
+      lang: python
+      code: |
+        def combination_sum(candidates: list[int], target: int) -> list[list[int]]:
+            candidates.sort()
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int, remaining: int) -> None:
+                if remaining == 0:
+                    res.append(path.copy())
+                    return
+                for i in range(start, len(candidates)):
+                    if candidates[i] > remaining:
+                        break
+                    path.append(candidates[i])
+                    dfs(i, remaining - candidates[i])
+                    path.pop()
+
+            dfs(0, target)
+            return res
+
+
+        print(combination_sum([2, 3, 6, 7], 7))
+    output: "[[2, 2, 3], [7]]"
+    explanation: |
+      - `start=0, rem=7`: pick `2` -> `rem=5` -> pick `2` -> `rem=3` -> pick `2` -> `rem=1` (`2 > 1` breaks!) -> backtrack, pick `3` -> `rem=0` -> records `[2, 2, 3]`.
+      - Backtrack to `path=[2], rem=5`: pick `3` -> `rem=2` (`3 > 2` breaks!). `6 > 5` breaks!
+      - Backtrack to `path=[], rem=7`: `3` -> `rem=4` -> `3` -> `rem=1` (breaks); `6` -> `rem=1` (breaks); `7` -> `rem=0` -> records `[7]`.
+    gotcha: |
+      Notice `[2, 3, 2]` and `[3, 2, 2]` are never even explored because `start` only moves forward.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run optimal `combination_sum` on an unsorted input `[7, 2, 3], target = 6` and an impossible target `[2], target = 1`. What does it print?
+    code:
+      lang: python
+      code: |
+        def combination_sum(candidates: list[int], target: int) -> list[list[int]]:
+            candidates.sort()
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int, remaining: int) -> None:
+                if remaining == 0:
+                    res.append(path.copy())
+                    return
+                for i in range(start, len(candidates)):
+                    if candidates[i] > remaining:
+                        break
+                    path.append(candidates[i])
+                    dfs(i, remaining - candidates[i])
+                    path.pop()
+
+            dfs(0, target)
+            return res
+
+
+        print(combination_sum([7, 2, 3], 6), combination_sum([2], 1))
+    output: "[[2, 2, 2], [3, 3]] []"
+    explanation: |
+      - `[7, 2, 3]` sorts to `[2, 3, 7]`, finding `[2, 2, 2]` and `[3, 3]`, then breaks immediately on `7 > 6`.
+      - `[2], target = 1`: `2 > 1` breaks on the first check -> returns `[]`.
+    gotcha: |
+      Without `candidates.sort()`, `7 > 6` would break on index 0 and wrongly return `[]`!
+
+  - id: bug-start-zero-permutations
+    type: bug-hunt
+    prompt: |
+      This `combination_sum` loops from `0` instead of `start`, returning duplicate permutations `[[2, 2, 3], [2, 3, 2], [3, 2, 2], [7]]` on `[2, 3, 6, 7], target = 7`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def combination_sum(candidates: list[int], target: int) -> list[list[int]]:
+            candidates.sort()
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(remaining: int) -> None:
+                if remaining == 0:
+                    res.append(path.copy())
+                    return
+                for i in range(len(candidates)):
+                    if candidates[i] > remaining:
+                        break
+                    path.append(candidates[i])
+                    dfs(remaining - candidates[i])
+                    path.pop()
+
+            dfs(target)
+            return res
+    good_code:
+      lang: python
+      code: |
+        def combination_sum(candidates: list[int], target: int) -> list[list[int]]:
+            candidates.sort()
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int, remaining: int) -> None:
+                if remaining == 0:
+                    res.append(path.copy())
+                    return
+                for i in range(start, len(candidates)):
+                    if candidates[i] > remaining:
+                        break
+                    path.append(candidates[i])
+                    dfs(i, remaining - candidates[i])
+                    path.pop()
+
+            dfs(0, target)
+            return res
+    bug: |
+      Looping `for i in range(len(candidates)):` lets a branch pick `2` *after* picking `3`, generating every ordering (`[2, 2, 3]`, `[2, 3, 2]`, `[3, 2, 2]`) instead of unique combinations.
+    explanation: |
+      Pass `start` and loop `range(start, len(candidates))` with `dfs(i, ...)` so indices stay non-decreasing.
+
+  - id: bug-advance-i-plus-1
+    type: bug-hunt
+    prompt: |
+      This `combination_sum` passes `i + 1` instead of `i`, missing `[2, 2, 3]` and returning only `[[7]]` on `[2, 3, 6, 7], target = 7`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def combination_sum(candidates: list[int], target: int) -> list[list[int]]:
+            candidates.sort()
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int, remaining: int) -> None:
+                if remaining == 0:
+                    res.append(path.copy())
+                    return
+                for i in range(start, len(candidates)):
+                    if candidates[i] > remaining:
+                        break
+                    path.append(candidates[i])
+                    dfs(i + 1, remaining - candidates[i])
+                    path.pop()
+
+            dfs(0, target)
+            return res
+    good_code:
+      lang: python
+      code: |
+        def combination_sum(candidates: list[int], target: int) -> list[list[int]]:
+            candidates.sort()
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int, remaining: int) -> None:
+                if remaining == 0:
+                    res.append(path.copy())
+                    return
+                for i in range(start, len(candidates)):
+                    if candidates[i] > remaining:
+                        break
+                    path.append(candidates[i])
+                    dfs(i, remaining - candidates[i])
+                    path.pop()
+
+            dfs(0, target)
+            return res
+    bug: |
+      Recursing with `i + 1` restricts every candidate to at most one use, missing `[2, 2, 3]` (which reuses `2` twice).
+    explanation: |
+      LeetCode #39 allows unlimited reuse of the same candidate—pass `i`, not `i + 1`.
+
+  - id: bug-break-without-sorting
+    type: bug-hunt
+    prompt: |
+      This `combination_sum` uses `break` for early pruning but forgets to sort `candidates`, wrongly returning `[]` on `[7, 2, 3], target = 6`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def combination_sum(candidates: list[int], target: int) -> list[list[int]]:
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int, remaining: int) -> None:
+                if remaining == 0:
+                    res.append(path.copy())
+                    return
+                for i in range(start, len(candidates)):
+                    if candidates[i] > remaining:
+                        break
+                    path.append(candidates[i])
+                    dfs(i, remaining - candidates[i])
+                    path.pop()
+
+            dfs(0, target)
+            return res
+    good_code:
+      lang: python
+      code: |
+        def combination_sum(candidates: list[int], target: int) -> list[list[int]]:
+            candidates.sort()
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int, remaining: int) -> None:
+                if remaining == 0:
+                    res.append(path.copy())
+                    return
+                for i in range(start, len(candidates)):
+                    if candidates[i] > remaining:
+                        break
+                    path.append(candidates[i])
+                    dfs(i, remaining - candidates[i])
+                    path.pop()
+
+            dfs(0, target)
+            return res
+    bug: |
+      Without sorting `candidates`, hitting `7 > 6` at `i = 0` executes `break` and skips the smaller candidates `2` and `3` later in the array, wrongly returning `[]`.
+    explanation: |
+      `break` relies on ascending order (`candidates[j] >= candidates[i] > remaining` for all `j > i`). Always call `candidates.sort()` (or use `continue` if unsorted).
+
+  - id: api-sort-for-pruning
+    type: api
+    symbol: "list.sort() + early break pruning"
+    signature: "candidates.sort(); ... if candidates[i] > remaining: break"
+    summary: Sorting a small positive candidate list ($O(N \log N)$) upfront turns an $O(N)$ `continue` scan into an immediate $O(1)$ loop `break` at every recursive node.
+    when_to_use:
+      - Sum-constrained backtracking over positive numbers (`#39`, `#40`, `#216`).
+      - Combining early-break pruning with same-level duplicate skipping (`#40`).
+    code_examples:
+      - lang: python
+        title: Sorted Early-Break Guard
+        code: |
+          cands = sorted([7, 2, 3])
+          rem = 5
+          picked = []
+          for c in cands:
+              if c > rem:
+                  break
+              picked.append(c)
+          print(picked)
+    alternatives:
+      - name: "sorted(candidates)"
+        difference: Creates a sorted copy in $O(N)$ space instead of mutating the caller's input list in-place.
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Combination Sum (LeetCode #39).'
+    items:
+      - Unpruned Include / Skip DFS
+      - Candidate-Outer Bottom-Up DP
+      - Sorted Backtracking + Early Break
+    criteria:
+      - aspect: Auxiliary Space (excl. output)
+        values:
+          - '$O(N + T / M)$'
+          - '$O(T + K \cdot (T / M))$ ($K$ = total stored intermediate combinations)'
+          - '$O(T / M)$'
+      - aspect: Prunes Oversized Candidates?
+        values:
+          - "No"
+          - "Yes (loop starts at `cand`)"
+          - "Yes (`break` immediately)"
+      - aspect: Mutates Input?
+        values:
+          - "No"
+          - "No"
+          - "Yes if `.sort()` (use `sorted()` to avoid)"
+      - aspect: Interview Pick
+        values:
+          - Acceptable baseline
+          - Useful if only count is needed
+          - Canonical optimal solution
+    explanation: |
+      **Sorted Backtracking with Early Break** uses minimal $O(T / M)$ auxiliary space, avoids building unused intermediate DP lists, and extends directly to Combination Sum II (`#40`).
+
+  - id: trap-zero-or-negatives
+    type: mcq
+    prompt: |
+      Why does **Combination Sum** (LeetCode #39) require `candidates[i] >= 2` (strictly positive) for unlimited reuse?
+    options:
+      - text: Because if `0` (or both `+x` and `-x`) were allowed with unlimited reuse, you could pad any valid combination infinitely many times, producing infinitely many solutions and infinite recursion.
+        correct: true
+        why: Every pick must strictly decrease `remaining` so recursion terminates in at most $\lfloor T / M \rfloor$ steps and the solution set is finite.
+      - text: Because Python `list.sort()` cannot sort negative integers or zero.
+        correct: false
+        why: Python sorts negative integers and zero natively.
+      - text: Because `candidates[i] == 1` would cause a division-by-zero error.
+        correct: false
+        why: '`candidates[i] == 1` is mathematically fine (just deeper recursion depth `T`); the constraint `>= 2` keeps max depth $\le 20$ and output count `< 150`.'
+      - text: Because `remaining - candidates[i]` cannot handle subtracting `0`.
+        correct: false
+        why: Subtracting `0` is valid arithmetic, but it leaves `remaining` unchanged and causes infinite recursion!
+    explanation: |
+      Always check whether candidates are strictly positive when unlimited reuse is allowed—it guarantees finite tree depth $\lfloor T / M \rfloor$.
+
+  - id: trap-combination-vs-permutation
+    type: mcq
+    prompt: |
+      Which two-problem pair differs **only** in whether order matters (`[2, 2, 3]` vs. `[2, 3, 2]`), and how does that change the algorithm?
+    options:
+      - text: '**Combination Sum (`#39`)** ignores order (pass `start` index `i` to keep indices non-decreasing), whereas **Combination Sum IV (`#377`)** counts ordered sequences (1D DP with `total` outer and `cand` inner).'
+        correct: true
+        why: '`#39` enumerates unique unordered combinations via backtracking with `start`, while `#377` counts ordered permutations summing to `target` in $O(N \cdot T)$ DP.'
+      - text: '**Combination Sum (`#39`)** counts ordered permutations, while **Combination Sum II (`#40`)** ignores order.'
+        correct: false
+        why: Both `#39` and `#40` ask for **unordered** unique combinations.
+      - text: '**Combination Sum (`#39`)** requires `i + 1` and **Combination Sum II (`#40`)** requires `i`.'
+        correct: false
+        why: Reversed—`#39` allows reuse (`i`), while `#40` allows at most one use (`i + 1`).
+      - text: 'Neither `#39` nor `#377` allows reusing the same element.'
+        correct: false
+        why: Both `#39` and `#377` allow unlimited reuse of candidates.
+    explanation: |
+      Distinguishing **combinations** (`start` index / candidate-outer DP) from **permutations** (`0..n-1` / sum-outer DP) is one of the highest-yield pattern distinctions in DSA.
+
+  - id: edge-cases-checklist
+    type: basic
+    front: |
+      List the 4 must-test edge cases for **Combination Sum** (LeetCode #39).
+    back: |
+      1. **Impossible target (`[2], target = 1`):** Returns `[]`.
+      2. **Unsorted input (`[7, 2, 3], target = 6`):** Returns `[[2, 2, 2], [3, 3]]` (catches `break` without sorting).
+      3. **Exact single-element match (`[7], target = 7`):** Returns `[[7]]`.
+      4. **Heavy single-element reuse (`[2], target = 8`):** Returns `[[2, 2, 2, 2]]` (catches accidental `i + 1`).
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How does **Combination Sum** (LeetCode #39) adapt to **Combination Sum II (#40)**, **Combination Sum III (#216)**, and **Combination Sum IV (#377)**?
+    back: |
+      1. **#40 (duplicates + single use):** Sort, add `if i > start and c[i] == c[i - 1]: continue`, and recurse with `i + 1`.
+      2. **#216 (exactly `k` digits from `1..9`):** Recurse with `i + 1`, record only when `remaining == 0 and len(path) == k`, and prune when `len(path) == k`.
+      3. **#377 (count ordered permutations):** Switch from backtracking to 1D DP (`dp[t] = sum(dp[t - c] for c in nums if c <= t)`) in $O(N \cdot T)$ time.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a 45-second **interview narration script** for **Combination Sum** (LeetCode #39): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Are all candidates distinct and strictly positive? Can each candidate be reused unlimited times, and are `[2, 2, 3]` and `[2, 3, 2]` considered the same combination?"* (Distinct, `>= 2`, unlimited reuse, order doesn't matter.)
+      2. **Baseline:** *"Unpruned include/skip backtracking has recursion depth up to $N + T/M$ and explores oversized candidates needlessly."*
+      3. **Optimize:** *"I'll sort `candidates` first, then run for-loop backtracking from `start`: `break` immediately when `candidates[i] > remaining`, append `candidates[i]`, recurse with **`i`** (allowing reuse while preventing permutation duplicates), and `pop()`. Auxiliary space is $O(T / M)$."*
+      4. **Verify:** *"I'll dry-run `[2, 3, 6, 7], target = 7` -> `[[2, 2, 3], [7]]`, unsorted `[7, 2, 3], target = 6`, and impossible `[2], target = 1` -> `[]`."*

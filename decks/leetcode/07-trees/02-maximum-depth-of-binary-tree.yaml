@@ -1,0 +1,605 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #104: Maximum Depth of Binary Tree (Trees #02).
+# Covers bottom-up recursive DFS, iterative (node, depth) stack DFS, level-order BFS snapshot, and node-count vs edge-count height.
+schema_version: 1
+defaults:
+  difficulty: easy
+topic:
+  id: lc.0104
+  name: "02. Maximum Depth of Binary Tree"
+  summary: Compute the maximum number of nodes along any root-to-leaf path in O(n) time via bottom-up post-order DFS, iterative stack DFS, or level-order BFS.
+  problem:
+    number: 104
+    title: Maximum Depth of Binary Tree
+    difficulty: easy
+    platform: leetcode
+    url: https://leetcode.com/problems/maximum-depth-of-binary-tree/
+    statement: >-
+      Given the root of a binary tree, return its maximum depth. A binary tree's maximum depth
+      is the number of nodes along the longest path from the root node down to the farthest
+      leaf node.
+      Constraints: the number of nodes in the tree is in the range [0, 10^4],
+      -100 <= Node.val <= 100.
+    io_examples:
+      - input: "root = [3, 9, 20, null, null, 15, 7]"
+        output: "3"
+        explanation: Longest root-to-leaf path is 3 -> 20 -> 15 (or 7), which has 3 nodes.
+      - input: "root = [1, null, 2]"
+        output: "2"
+        explanation: Path 1 -> 2 has 2 nodes.
+      - input: "root = []"
+        output: "0"
+        explanation: An empty tree has 0 nodes, so its maximum depth is 0.
+  tags:
+    - binary-tree
+    - dfs
+    - bfs
+    - recursion
+  sources:
+    - https://leetcode.com/problems/maximum-depth-of-binary-tree/
+  related:
+    - lc.trees.overview
+    - lc.0226
+    - lc.0543
+    - lc.0110
+    - lc.0102
+    - lc.1448
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - binary-tree
+      - dfs
+      - bfs
+    hint: Use the bottom-up recurrence `1 + max(max_depth(root.left), max_depth(root.right))` with base case `None -> 0`, or count BFS levels via `for _ in range(len(q)):`.
+    intuition: |
+      Maximum depth counts **nodes** (not edges) on the longest root-to-leaf path: an empty subtree has depth `0`, a leaf has depth `1`, and every internal node's depth is `1` plus the deeper of its two subtrees.
+
+      **Constraints:** $0 \le n \le 10^4$, $-100 \le \text{Node.val} \le 100$. Note that a skewed tree of $n = 10^4$ nodes exceeds CPython's default 1000-frame recursion limit, making iterative stack DFS or BFS essential to know alongside recursion.
+
+      **Core invariant:** Every node must be visited ($\Omega(n)$ lower bound) because a deeper leaf could hide in any branch. Bottom-up DFS aggregates `1 + max(left, right)` in $O(h)$ space, while level-order BFS increments `depth` once per `len(q)` level snapshot in $O(w)$ space.
+    approaches:
+      - name: Iterative Level-Order BFS
+        time: O(n)
+        space: O(w)
+        notes: Processes the tree one full level at a time using len(q) snapshot; O(w) auxiliary space (O(1) on skewed chains, O(n) on complete trees) with zero recursion-limit risk.
+        implementations:
+          - lang: python
+            title: Level-Order BFS Depth Counter
+            code: |
+              from collections import deque
+
+
+              class TreeNode:
+                  def __init__(self, val: int = 0, left=None, right=None):
+                      self.val, self.left, self.right = val, left, right
+
+
+              def max_depth(root: TreeNode | None) -> int:
+                  if not root:
+                      return 0
+                  q: deque[TreeNode] = deque([root])
+                  depth = 0
+                  while q:
+                      depth += 1
+                      for _ in range(len(q)):
+                          node = q.popleft()
+                          if node.left:
+                              q.append(node.left)
+                          if node.right:
+                              q.append(node.right)
+                  return depth
+            notes: Snapshotting len(q) ensures depth increments once per tree level rather than once per node.
+      - name: Iterative Pre-Order DFS (Explicit Stack)
+        time: O(n)
+        space: O(h)
+        notes: Tracks (node, depth) pairs on a heap-allocated Python list; O(h) space without hitting Python's recursion limit on skewed trees of size 10^4.
+        implementations:
+          - lang: python
+            title: Explicit Stack DFS with Depth Tuples
+            code: |
+              class TreeNode:
+                  def __init__(self, val: int = 0, left=None, right=None):
+                      self.val, self.left, self.right = val, left, right
+
+
+              def max_depth(root: TreeNode | None) -> int:
+                  if not root:
+                      return 0
+                  stack: list[tuple[TreeNode, int]] = [(root, 1)]
+                  best = 0
+                  while stack:
+                      node, depth = stack.pop()
+                      if depth > best:
+                          best = depth
+                      if node.left:
+                          stack.append((node.left, depth + 1))
+                      if node.right:
+                          stack.append((node.right, depth + 1))
+                  return best
+            notes: Only pushes non-null children so every popped tuple represents a real node at its exact 1-indexed depth.
+      - name: Recursive Bottom-Up Post-Order DFS (Optimal & Idiomatic)
+        time: O(n)
+        space: O(h)
+        notes: Cleanest 3-line recurrence; O(n) time and O(h) call-stack space (O(log n) balanced, O(n) skewed).
+        implementations:
+          - lang: python
+            title: Bottom-Up Recursive Max Depth
+            code: |
+              class TreeNode:
+                  def __init__(self, val: int = 0, left=None, right=None):
+                      self.val, self.left, self.right = val, left, right
+
+
+              def max_depth(root: TreeNode | None) -> int:
+                  if not root:
+                      return 0
+                  return 1 + max(max_depth(root.left), max_depth(root.right))
+            notes: Base case None -> 0 ensures a single leaf evaluates to 1 + max(0, 0) = 1.
+    edge_cases:
+      - 'Empty tree (root is None): returns 0.'
+      - 'Single-node tree ([1]): returns 1 (counts nodes, not edges).'
+      - 'One-child nodes ([1, None, 2]): returns 2 (max(0, 1) + 1 = 2; unlike Min Depth #111, empty child does not cause a trap).'
+      - 'Skewed chain of n = 10^4 nodes: depth equals n; recursive DFS can hit Python RecursionError unless iterative DFS/BFS is used.'
+      - 'Negative or duplicate node values: depth depends purely on tree structure, ignoring Node.val.'
+    pitfalls:
+      - "Incrementing depth on every q.popleft() in BFS instead of once per for _ in range(len(q)): level snapshot (counts nodes instead of levels!)."
+      - "Returning -1 for None (edge-count height convention) instead of 0 (node-count depth convention required by LeetCode #104)."
+      - Pushing None children onto an iterative (node, depth) stack and updating best = max(best, depth) before checking if node is not None.
+      - Assuming recursive DFS space is always O(log n) — worst-case space on a skewed tree is O(n).
+    follow_ups:
+      - "Minimum Depth of Binary Tree (LeetCode #111): cannot blindly replace max with min because a one-child node [1, 2] would return 1 instead of 2; BFS exits early at the very first leaf!"
+      - "N-ary Tree Maximum Depth (LeetCode #559): return 1 + max((max_depth(c) for c in root.children), default=0)."
+      - "Balanced Binary Tree (LeetCode #110): reuse bottom-up max_depth and return -1 early whenever abs(left - right) > 1."
+      - "Diameter of Binary Tree (LeetCode #543): reuse bottom-up max_depth while updating global best = max(best, left + right)."
+    extra: |
+      **Building block:** LeetCode #104's bottom-up height recurrence (`1 + max(l, r)`) is the exact foundation for **Diameter (#543)** and **Balanced Binary Tree (#110)**.
+
+  - id: constraints-and-signals
+    type: basic
+    front: |
+      For **Maximum Depth of Binary Tree** (LeetCode #104), what do the constraints ($0 \le n \le 10^4$, $-100 \le \text{val} \le 100$) imply about complexity and Python recursion safety?
+    back: |
+      **Constraints:** $0 \le n \le 10^4$ (empty tree allowed), node values irrelevant to depth.
+
+      - **Lower bound & target:** $\Theta(n)$ time (every node must be visited since the deepest leaf can be anywhere), $O(h)$ auxiliary space for DFS or $O(w)$ for BFS.
+      - **Python recursion-limit alert:** Because $n$ can reach $10^4$ and the tree need not be balanced, a skewed tree has height $10^4 > 1000$ (CPython's default `sys.getrecursionlimit()`). Always be ready to write the iterative `(node, depth)` stack or BFS version if asked about stack overflow.
+
+  - id: approach-recursive-intuition
+    type: basic
+    front: |
+      Explain the bottom-up recurrence and base case for recursive **Maximum Depth of Binary Tree** (#104).
+    back: |
+      **Recurrence:**
+      $$\text{depth}(\text{None}) = 0, \qquad \text{depth}(u) = 1 + \max\bigl(\text{depth}(u.\text{left}),\ \text{depth}(u.\text{right})\bigr)$$
+
+      **Why it works:** Any longest root-to-leaf path starting at `u` begins with `u` itself (`+1`) followed by the longest root-to-leaf path inside either `u.left` or `u.right`. Setting `depth(None) = 0` makes every leaf return `1 + max(0, 0) = 1`, matching the node-count definition.
+
+  - id: approach-iterative-dfs-intuition
+    type: basic
+    front: |
+      How does **Iterative Pre-Order DFS** with a `(node, depth)` stack compute **Maximum Depth** (#104), and what guard prevents an off-by-one bug?
+    back: |
+      **Mechanism:** If `not root`, return `0`. Initialize `stack = [(root, 1)]` and `best = 0`. Pop `(node, depth)`, update `best = max(best, depth)`, and push `(child, depth + 1)` **only** for non-null `node.left` and `node.right`.
+
+      **Key guard:** Only push non-null children (or skip `if not node: continue` *before* updating `best`). If you push `(None, depth + 1)` and update `best` before checking `node`, every leaf falsely increments `best` by `+1`.
+
+  - id: approach-bfs-intuition
+    type: basic
+    front: |
+      How does **Iterative Level-Order BFS** compute **Maximum Depth** (#104), and why is the `for _ in range(len(q)):` loop mandatory?
+    back: |
+      **Mechanism:** Initialize `q = deque([root])`, `depth = 0`. In each outer `while q:` iteration, increment `depth += 1`, then run `for _ in range(len(q)):` to pop every node on the current level and enqueue all non-null children of the next level.
+
+      **Why `len(q)` snapshot matters:** Python evaluates `range(len(q))` once before the `for` loop begins, cleanly separating level `d` from level `d + 1`. Without it, incrementing `depth` per `popleft()` counts total **nodes** instead of **levels**.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove the **correctness**, **$\Theta(n)$ time**, and **auxiliary space** bounds of **Maximum Depth of Binary Tree** (#104).
+    back: |
+      **Correctness (structural induction):**
+      - *Base case:* Empty tree has 0 nodes -> `max_depth(None) == 0`.
+      - *Inductive step:* Assuming `max_depth(u.left)` and `max_depth(u.right)` return exact node counts of the longest paths in each subtree, the longest path from `u` has `1 + max(left, right)` nodes.
+
+      **Complexity proof:**
+      - **Time:** Every node is visited once with $O(1)$ work -> $\Theta(n)$ time (optimal, since skipping any unvisited node could miss a deeper branch).
+      - **Space:** Recursive/iterative DFS stores at most one active root-to-leaf path -> **$O(h)$** ($O(\log n)$ balanced, $O(n)$ skewed); BFS stores at most one level -> **$O(w)$** ($O(n)$ complete, $O(1)$ skewed).
+
+  - id: invariant-depth-recurrence
+    type: cloze
+    text: |
+      In **Maximum Depth of Binary Tree** (#104), depth is measured in {{c1::nodes}} (not edges): the base case for `None` is {{c2::`0`}}, a single leaf has depth {{c3::`1`}}, and every node satisfies `depth(u) = {{c4::1 + max(depth(u.left), depth(u.right))}}`.
+    extra: |
+      By contrast, textbooks that define **height in edges** use `height(None) = -1` and `height(leaf) = 0`. Always confirm node-count vs. edge-count at the start of a tree interview.
+
+  - id: formula-depth-bounds
+    type: cloze
+    text: |
+      For a non-empty binary tree with $n \ge 1$ nodes:
+      - The **minimum possible** maximum depth (complete binary tree) is {{c1::$\lfloor \log_2 n \rfloor + 1$}}.
+      - The **maximum possible** maximum depth (skewed chain) is {{c2::$n$}}.
+      - Therefore, recursive DFS call-stack space $O(h)$ ranges from {{c3::$O(\log n)$}} best case to {{c4::$O(n)$}} worst case.
+    extra: |
+      Sanity check: $n = 1 \implies \lfloor 0 \rfloor + 1 = 1$; $n = 3$ complete $\implies \lfloor 1.58 \rfloor + 1 = 2$; $n = 3$ skewed $\implies 3$.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      For **Maximum Depth of Binary Tree** (LeetCode #104):
+      - **Recursive Bottom-Up DFS:** {{c1::$O(n)$ time, $O(h)$ call-stack space}}
+      - **Iterative `(node, depth)` Stack DFS:** {{c2::$O(n)$ time, $O(h)$ heap-stack space}}
+      - **Iterative Level-Order BFS:** {{c3::$O(n)$ time, $O(w) \le O(n)$ queue space}}
+    extra: |
+      All three are $\Theta(n)$ time; iterative DFS/BFS avoid `RecursionError` when $n = 10^4$ is skewed.
+
+  - id: code-optimal-core
+    type: cloze
+    text: |
+      Complete both the recursive DFS and level-order BFS cores for **Maximum Depth** (#104):
+
+      ```python
+      # Recursive DFS
+      def max_depth(root: TreeNode | None) -> int:
+          if not root:
+              return {{c1::0}}
+          return {{c2::1 + max(max_depth(root.left), max_depth(root.right))}}
+
+      # Level-Order BFS
+      while q:
+          depth += 1
+          for _ in range({{c3::len(q)}}):
+              node = q.{{c4::popleft()}}
+      ```
+    extra: |
+      Keep both idioms memorized: recursive DFS for brevity, BFS level snapshot when level-by-level info or `RecursionError` safety is needed.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace bottom-up `max_depth` on `[3, 9, 20, None, None, 15, 7]`, logging `(node.val, left, right, depth)` in post-order. What does it print?
+    code:
+      lang: python
+      code: |
+        class TreeNode:
+            def __init__(self, val: int = 0, left=None, right=None):
+                self.val, self.left, self.right = val, left, right
+
+
+        def trace_max_depth(root: TreeNode | None) -> int:
+            log: list[tuple[int, int, int, int]] = []
+
+            def dfs(node: TreeNode | None) -> int:
+                if not node:
+                    return 0
+                l = dfs(node.left)
+                r = dfs(node.right)
+                d = 1 + max(l, r)
+                log.append((node.val, l, r, d))
+                return d
+
+            ans = dfs(root)
+            print("POST:", log, "ANS:", ans)
+            return ans
+
+
+        root = TreeNode(3, TreeNode(9), TreeNode(20, TreeNode(15), TreeNode(7)))
+        trace_max_depth(root)
+    output: "POST: [(9, 0, 0, 1), (15, 0, 0, 1), (7, 0, 0, 1), (20, 1, 1, 2), (3, 1, 2, 3)] ANS: 3"
+    explanation: |
+      - Leaves `9`, `15`, `7` each have `(l=0, r=0)` -> depth `1`.
+      - Node `20` combines `l=1` (`15`) and `r=1` (`7`) -> `1 + max(1, 1) = 2`.
+      - Root `3` combines `l=1` (`9`) and `r=2` (`20`) -> `1 + max(1, 2) = 3`.
+    gotcha: |
+      Every node finishes only **after** both children return (post-order), which is why the same skeleton extends directly to Diameter (#543) and Balanced Binary Tree (#110).
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace `max_depth` on three edge cases: empty tree (`None`), single node (`[1]`), and right-skewed chain `1 -> right 2 -> right 3`. What does it print?
+    code:
+      lang: python
+      code: |
+        class TreeNode:
+            def __init__(self, val: int = 0, left=None, right=None):
+                self.val, self.left, self.right = val, left, right
+
+
+        def max_depth(root: TreeNode | None) -> int:
+            if not root:
+                return 0
+            return 1 + max(max_depth(root.left), max_depth(root.right))
+
+
+        skewed = TreeNode(1, None, TreeNode(2, None, TreeNode(3)))
+        print(max_depth(None), max_depth(TreeNode(1)), max_depth(skewed))
+    output: "0 1 3"
+    explanation: |
+      - `None` hits base case -> `0`.
+      - `TreeNode(1)` returns `1 + max(0, 0) = 1`.
+      - `1 -> 2 -> 3` unwinds `3 -> 1`, `2 -> 2`, `1 -> 3`.
+    gotcha: |
+      Unlike Minimum Depth (#111), `None` children on one-child nodes (`1.left is None`) safely contribute `0`, which `max(0, 2)` ignores automatically.
+
+  - id: bug-bfs-no-level-snapshot
+    type: bug-hunt
+    prompt: |
+      This BFS `max_depth` forgets the level-size snapshot loop and returns `5` instead of `3` on `[3, 9, 20, None, None, 15, 7]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left=None, right=None):
+                self.val, self.left, self.right = val, left, right
+
+
+        def max_depth(root: TreeNode | None) -> int:
+            if not root:
+                return 0
+            q: deque[TreeNode] = deque([root])
+            depth = 0
+            while q:
+                node = q.popleft()
+                depth += 1
+                if node.left:
+                    q.append(node.left)
+                if node.right:
+                    q.append(node.right)
+            return depth
+    good_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left=None, right=None):
+                self.val, self.left, self.right = val, left, right
+
+
+        def max_depth(root: TreeNode | None) -> int:
+            if not root:
+                return 0
+            q: deque[TreeNode] = deque([root])
+            depth = 0
+            while q:
+                depth += 1
+                for _ in range(len(q)):
+                    node = q.popleft()
+                    if node.left:
+                        q.append(node.left)
+                    if node.right:
+                        q.append(node.right)
+            return depth
+    bug: |
+      Incrementing `depth += 1` on every `q.popleft()` counts the **total number of nodes** (`5`) instead of the **number of levels** (`3`).
+    explanation: |
+      Wrap `q.popleft()` inside `for _ in range(len(q)):` and increment `depth += 1` once per outer `while q:` iteration so each level increments `depth` exactly once.
+
+  - id: bug-empty-returns-minus-one
+    type: bug-hunt
+    prompt: |
+      This recursive `max_depth` uses the textbook edge-height base case (`return -1`), returning `2` instead of `3` on `[3, 9, 20, None, None, 15, 7]` and `-1` on `None`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        class TreeNode:
+            def __init__(self, val: int = 0, left=None, right=None):
+                self.val, self.left, self.right = val, left, right
+
+
+        def max_depth(root: TreeNode | None) -> int:
+            if not root:
+                return -1
+            return 1 + max(max_depth(root.left), max_depth(root.right))
+    good_code:
+      lang: python
+      code: |
+        class TreeNode:
+            def __init__(self, val: int = 0, left=None, right=None):
+                self.val, self.left, self.right = val, left, right
+
+
+        def max_depth(root: TreeNode | None) -> int:
+            if not root:
+                return 0
+            return 1 + max(max_depth(root.left), max_depth(root.right))
+    bug: |
+      Returning `-1` for `None` measures **edges** (leaf = `0`, empty = `-1`) rather than **nodes** (leaf = `1`, empty = `0`), making every answer off by `-1` on LeetCode #104.
+    explanation: |
+      LeetCode #104 explicitly defines maximum depth as the **number of nodes** along the longest root-to-leaf path, so the base case must be `if not root: return 0`.
+
+  - id: bug-stack-pushes-none-increments
+    type: bug-hunt
+    prompt: |
+      This iterative stack `max_depth` pushes `None` children unconditionally and updates `best` before checking `if node:`, returning `2` instead of `1` on a single-node tree `[1]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        class TreeNode:
+            def __init__(self, val: int = 0, left=None, right=None):
+                self.val, self.left, self.right = val, left, right
+
+
+        def max_depth(root: TreeNode | None) -> int:
+            if not root:
+                return 0
+            stack: list[tuple[TreeNode | None, int]] = [(root, 1)]
+            best = 0
+            while stack:
+                node, depth = stack.pop()
+                best = max(best, depth)
+                if node:
+                    stack.append((node.left, depth + 1))
+                    stack.append((node.right, depth + 1))
+            return best
+    good_code:
+      lang: python
+      code: |
+        class TreeNode:
+            def __init__(self, val: int = 0, left=None, right=None):
+                self.val, self.left, self.right = val, left, right
+
+
+        def max_depth(root: TreeNode | None) -> int:
+            if not root:
+                return 0
+            stack: list[tuple[TreeNode, int]] = [(root, 1)]
+            best = 0
+            while stack:
+                node, depth = stack.pop()
+                best = max(best, depth)
+                if node.left:
+                    stack.append((node.left, depth + 1))
+                if node.right:
+                    stack.append((node.right, depth + 1))
+            return best
+    bug: |
+      Pushing `(None, depth + 1)` for a leaf's missing children and updating `best = max(best, depth)` **before** `if node:` counts the `None` sentinel as an extra level, inflating every non-empty tree's depth by `+1`.
+    explanation: |
+      Guard child pushes with `if node.left:` and `if node.right:` (or move `best = max(best, depth)` inside `if node:`) so only real nodes update `best`.
+
+  - id: api-deque-level-loop
+    type: api
+    symbol: "for _ in range(len(q)): (BFS Level Loop)"
+    signature: "q = deque([root]); while q: for _ in range(len(q)): node = q.popleft()"
+    summary: Evaluates `len(q)` once at the start of each level, cleanly draining exactly one BFS frontier in $O(1)$ per node before starting the next level.
+    when_to_use:
+      - Counting tree depth/levels (`#104`, `#111`).
+      - Grouping nodes into per-level lists (`#102`) or picking the rightmost node (`#199`).
+      - Computing shortest unweighted graph distance round by round.
+    code_examples:
+      - lang: python
+        title: Freezing Frontier Size Per Level
+        code: |
+          from collections import deque
+
+          q: deque[int] = deque([1])
+          rounds = 0
+          while q:
+              rounds += 1
+              for _ in range(len(q)):
+                  x = q.popleft()
+                  if x < 3:
+                      q.append(x + 1)
+          print(rounds)
+    alternatives:
+      - name: "Two-list swap (curr_level, next_level)"
+        difference: Equally $O(n)$ without needing `deque`, at the cost of allocating a new list per level.
+    bidirectional: true
+    extra: |
+      In Python, `range(len(q))` computes the stop value once before the loop starts—unlike a `while` condition, it is unaffected by `q.append(...)` inside the loop body.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Maximum Depth of Binary Tree (LeetCode #104).'
+    items:
+      - Recursive Post-Order DFS
+      - Iterative Stack DFS
+      - Iterative Level-Order BFS
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(h)$ call stack'
+          - '$O(h)$ heap stack'
+          - '$O(w)$ queue ($w \le \lceil n/2 \rceil$)'
+      - aspect: Safe for Skewed $n = 10^4$?
+        values:
+          - "No (CPython 1000 limit)"
+          - "Yes"
+          - "Yes ($O(1)$ space!)"
+      - aspect: When to Pick
+        values:
+          - Default cleanest 3-line answer
+          - Deep skewed trees where DFS is preferred
+          - Level-oriented follow-ups or Minimum Depth (#111)
+    explanation: |
+      All three run in $\Theta(n)$ time. Recursive DFS is the cleanest baseline, while **Iterative Stack DFS** and **BFS** eliminate Python's recursion-depth limit on skewed trees of size $n = 10^4$.
+
+  - id: trap-recursion-limit-skewed
+    type: mcq
+    prompt: |
+      LeetCode #104 allows up to $n = 10^4$ nodes. Why can the 3-line recursive `max_depth` raise `RecursionError` in Python even though its time complexity is $O(n)$?
+    options:
+      - text: A skewed (linked-list-shaped) tree of $10^4$ nodes creates $10^4$ nested stack frames, exceeding CPython's default recursion limit of `1000`.
+        correct: true
+        why: Time complexity is $O(n)$ (very fast), but recursive call-stack depth is $h = n = 10^4$, which exceeds `sys.getrecursionlimit() == 1000`.
+      - text: Because `max()` in Python is recursive and doubles the call stack depth at every node.
+        correct: false
+        why: '`max(a, b)` is a built-in C function with $O(1)$ stack overhead.'
+      - text: Because binary trees with $10^4$ nodes always have height $\ge 1000$.
+        correct: false
+        why: A balanced binary tree with $10^4$ nodes has height only $\lfloor \log_2 10^4 \rfloor + 1 = 14$.
+      - text: Because Python cannot return integers from recursive functions deeper than 500 frames.
+        correct: false
+        why: The limit is CPython's total call-frame limit (`1000` by default), unrelated to return type.
+    explanation: |
+      Whenever $n \ge 10^4$ on an arbitrary binary tree, proactively mention that iterative stack DFS or BFS avoids `RecursionError` on skewed inputs.
+
+  - id: trap-min-depth-vs-max-depth
+    type: mcq
+    prompt: |
+      Why does replacing `max` with `min` (`return 1 + min(min_depth(root.left), min_depth(root.right))`) **fail** for **Minimum Depth of Binary Tree** (#111), even though `1 + max(...)` works seamlessly for **Maximum Depth** (#104)?
+    options:
+      - text: On a one-child node like `[1, 2, None]`, the missing right child returns `0`, making `1 + min(1, 0) = 1`—falsely treating internal node `1` as a leaf instead of returning `2`.
+        correct: true
+        why: A leaf must have **both** children equal to `None`; `max(1, 0)` naturally ignores the missing child, whereas `min(1, 0)` wrongly picks the missing child.
+      - text: Because `min()` raises `ValueError` when one argument is `0`.
+        correct: false
+        why: '`min(1, 0)` is valid Python and returns `0` without raising an exception.'
+      - text: Because Minimum Depth has $O(n^2)$ time complexity when solved recursively.
+        correct: false
+        why: 'Recursive Minimum Depth is still $O(n)$ time once you guard one-child nodes (`if not root.left: return 1 + min_depth(root.right)`).'
+      - text: Because Minimum Depth counts edges instead of nodes.
+        correct: false
+        why: 'Both LeetCode #104 and #111 count **nodes** along a root-to-leaf path.'
+    explanation: |
+      For **Minimum Depth (#111)**, either handle one-child nodes explicitly in DFS (`if not root.left: return 1 + min_depth(root.right)`) or use **BFS**, which returns immediately upon popping the very first leaf (`not node.left and not node.right`).
+
+  - id: cue-max-depth
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #104):** Return the maximum number of **nodes** along any root-to-leaf path in a binary tree ($0 \le n \le 10^4$). What are the canonical patterns and complexities?
+    back: |
+      **Patterns:** Bottom-up post-order DFS (`1 + max(left, right)`, base `None -> 0`), iterative `(node, depth)` stack DFS, or level-order BFS (`for _ in range(len(q)):`).
+
+      **Complexity:** **$\Theta(n)$ time**; **$O(h)$ auxiliary space** for DFS ($O(\log n)$ balanced, $O(n)$ skewed) or **$O(w)$** for BFS.
+    hint: Longest root-to-leaf node count -> bottom-up 1 + max(left, right) or BFS level snapshot.
+
+  - id: edge-cases-max-depth
+    type: basic
+    front: |
+      List the 5 critical **edge cases** to verify before finishing **Maximum Depth of Binary Tree** (LeetCode #104).
+    back: |
+      1. **Empty tree (`root = None`):** Returns `0` (not `-1`).
+      2. **Single-node tree (`[1]`):** Returns `1` (counts nodes, not edges).
+      3. **One-child node (`[1, None, 2]`):** Returns `2`.
+      4. **Skewed chain ($n = 10^4$):** Depth equals $n$; note CPython's 1000-frame recursion limit and how iterative stack/BFS avoids `RecursionError`.
+      5. **Unbalanced deep branch (`[1, 2, 3, 4, None, None, None, 5]`):** Must explore all subtrees since the deepest leaf can sit anywhere.
+
+  - id: followup-max-depth
+    type: basic
+    front: |
+      How does **Maximum Depth** (LeetCode #104) generalize to: (1) **Minimum Depth (#111)**, (2) **N-ary Tree Max Depth (#559)**, and (3) **Balanced Binary Tree (#110)** / **Diameter (#543)**?
+    back: |
+      1. **Minimum Depth (#111):** Don't blindly use `min(l, r)` on one-child nodes; use **BFS** to return immediately at the first leaf (`not node.left and not node.right`) in $O(n)$ worst-case time (much faster on imbalanced trees).
+      2. **N-ary Tree Max Depth (#559):** Return `1 + max((max_depth(c) for c in root.children), default=0)` in $O(n)$ time.
+      3. **Balanced (#110) & Diameter (#543):** Keep the exact same bottom-up `1 + max(l, r)` height return, adding either a `-1` unbalanced sentinel (`#110`) or a `nonlocal best = max(best, l + r)` update (`#543`) in a single $O(n)$ pass.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Maximum Depth of Binary Tree** (LeetCode #104): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Depth counts nodes (so empty = `0`, single leaf = `1`), right? Can the tree be skewed up to $n = 10^4$?"* (Yes, node count; up to $10^4$ nodes.)
+      2. **Baseline & Lower Bound:** *"Every node must be visited since a deeper leaf could hide anywhere, so $\Theta(n)$ time is optimal. Bottom-up DFS computes `1 + max(max_depth(left), max_depth(right))` with `None -> 0`."*
+      3. **Complexity & Scale Note:** *"That's $O(n)$ time and $O(h)$ call-stack space ($O(\log n)$ balanced, $O(n)$ skewed). Since $n = 10^4$ can exceed Python's 1000-frame recursion limit on a skewed tree, I can also write it iteratively with a `(node, depth)` stack ($O(h)$) or level-order BFS using `for _ in range(len(q)):` ($O(w)$)."*
+      4. **Verify:** *"I'll dry-run `None` (`0`), `[1]` (`1`), and `[3, 9, 20, None, None, 15, 7]` (`3`)."*

@@ -1,0 +1,526 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #647: Palindromic Substrings (1-D DP #06).
+# Covers Expand Around Center (2n - 1 centers) in O(n^2)/O(1), 2D interval DP, and distinct-index counting traps.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0647
+  name: "06. Palindromic Substrings"
+  summary: Count all palindromic substrings (distinct by start/end index) in O(n^2) time and O(1) auxiliary space by expanding around all 2n - 1 odd and even centers.
+  problem:
+    number: 647
+    title: Palindromic Substrings
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/palindromic-substrings/
+    statement: >-
+      Given a string s, return the number of palindromic substrings in it. A string is a
+      palindrome when it reads the same backward as forward. A substring is a contiguous
+      sequence of characters within the string. Substrings with different start or end
+      indexes are counted as different substrings even if they consist of the same characters.
+      Constraints: 1 <= len(s) <= 1000, s consists of lowercase English letters.
+    io_examples:
+      - input: 's = "abc"'
+        output: "3"
+        explanation: Three single-character palindromes "a", "b", "c".
+      - input: 's = "aaa"'
+        output: "6"
+        explanation: Six palindromic substrings by index — three "a", two "aa", and one "aaa" (n * (n + 1) / 2 = 6).
+      - input: 's = "abba"'
+        output: "6"
+        explanation: Four single chars plus even-length "bb" and "abba" (4 + 2 = 6).
+  tags:
+    - dynamic-programming
+    - two-pointers
+    - string
+    - palindrome
+  sources:
+    - https://leetcode.com/problems/palindromic-substrings/
+  related:
+    - lc.1d-dp.overview
+    - lc.0005
+    - lc.0131
+    - lc.0125
+    - lc.0003
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - expand-around-center
+      - interval-dp
+      - two-pointers
+    hint: 'Expand outward from all $2n - 1$ odd `(i, i)` and even `(i, i + 1)` centers; increment `count += 1` on **every** matching pair `(l, r)` — never deduplicate by string value!'
+    intuition: |
+      Every palindromic substring `s[l..r]` has a **unique center** `(l + r) / 2` (either an integer index `i` for odd length or a half-integer `i + 0.5` for even length), so expanding from all $2n - 1$ centers visits every palindromic `(l, r)` pair **exactly once**.
+
+      **Constraints:** $1 \le n \le 1000$, lowercase English letters, and substrings are counted by **index pair `(l, r)`**, not distinct string value (`"aaa"` -> `6`, not `3`).
+
+      **Core invariant:** For each center `(l, r)` in `{(i, i), (i, i + 1)}`, while `l >= 0 and r < n and s[l] == s[r]`, `s[l..r]` is a newly discovered palindromic substring, so increment `count += 1` and expand `l -= 1, r += 1`. Total time is $O(n^2)$ and auxiliary space is **$O(1)$**.
+    approaches:
+      - name: Brute Force Substring Check
+        time: O(n^3)
+        space: O(1)
+        notes: Checks every (l, r) pair for palindrome property in O(r - l); O(n^3) times out at n = 1000.
+        implementations:
+          - lang: python
+            title: Pairwise Palindrome Count
+            code: |
+              def count_substrings(s: str) -> int:
+                  n = len(s)
+                  count = 0
+                  for l in range(n):
+                      for r in range(l, n):
+                          i, j = l, r
+                          while i < j and s[i] == s[j]:
+                              i += 1
+                              j -= 1
+                          if i >= j:
+                              count += 1
+                  return count
+            notes: Baseline only; re-verifies inner substrings redundantly.
+      - name: 2D Interval DP (Bottom-Up)
+        time: O(n^2)
+        space: O(n^2)
+        notes: dp[l][r] is True iff s[l..r] is a palindrome; iterates l descending so dp[l + 1][r - 1] is computed first.
+        implementations:
+          - lang: python
+            title: 2D Interval DP Table
+            code: |
+              def count_substrings(s: str) -> int:
+                  n = len(s)
+                  dp = [[False] * n for _ in range(n)]
+                  count = 0
+                  for l in range(n - 1, -1, -1):
+                      for r in range(l, n):
+                          if s[l] == s[r] and (r - l <= 2 or dp[l + 1][r - 1]):
+                              dp[l][r] = True
+                              count += 1
+                  return count
+            notes: Clean 5-step interval DP; can be rolled to O(n) space by iterating r descending, or beat with O(1)-space center expansion.
+      - name: Expand Around Center (Optimal)
+        time: O(n^2)
+        space: O(1)
+        notes: Counts every palindrome in O(n^2) worst-case time (Omega(n) best case) and O(1) auxiliary space with zero table allocation.
+        implementations:
+          - lang: python
+            title: Expand Around Odd and Even Centers
+            code: |
+              def count_substrings(s: str) -> int:
+                  n = len(s)
+
+                  def expand(l: int, r: int) -> int:
+                      found = 0
+                      while l >= 0 and r < n and s[l] == s[r]:
+                          found += 1
+                          l -= 1
+                          r += 1
+                      return found
+
+                  return sum(expand(i, i) + expand(i, i + 1) for i in range(n))
+            notes: Canonical optimal solution; each palindrome (l, r) is counted exactly once by its unique center.
+    edge_cases:
+      - All identical characters ("aaa" -> 6, general "a" * n -> n * (n + 1) // 2).
+      - All distinct characters ("abc" -> 3, general -> n).
+      - Single character ("z" -> 1).
+      - 'Nested even-length palindromes ("abba" -> 6: 4 singles + "bb" + "abba").'
+    pitfalls:
+      - Deduplicating substrings in a `set` returns 3 instead of 6 on "aaa" (substrings with distinct (l, r) indices count separately!).
+      - Expanding only odd centers (i, i) misses even-length palindromes ("bb", "abba").
+      - In 2D DP, omitting `r - l <= 2` (or length-1/2 base cases) causes `dp[l + 1][r - 1]` to read `False` for `"aa"` (where `l + 1 > r - 1`), missing all even-length palindromes!
+      - In 2D DP, looping `l` ascending instead of descending reads uncomputed `dp[l + 1][r - 1]`.
+    follow_ups:
+      - "Longest Palindromic Substring (LeetCode #5): same expand-around-center loop, tracking (best_start, best_len) instead of summing counts."
+      - "Count DISTINCT palindromic substrings (deduplicated by value): use Palindromic Tree (Eertree) or rolling hash + center expansion."
+      - "Manacher's Algorithm: sums `(P[i] + 1) // 2` across all transformed centers in strict O(n) time and O(n) space."
+    extra: |
+      **Closed-form sanity checks:**
+      - Minimum possible answer for length $n$: **$n$** (every single character is a palindrome, e.g., `"abc"` -> `3`).
+      - Maximum possible answer for length $n$: **$\frac{n(n + 1)}{2}$** (all characters identical, e.g., `"aaa"` -> `6`).
+
+  - id: cue-palindromic-substrings
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #647):** String of length $n \le 1000$; **count** all contiguous palindromic substrings (distinct `(l, r)` indices count separately). What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Expand Around Center** over all $2n - 1$ odd `(i, i)` and even `(i, i + 1)` centers, incrementing `count += 1` on each matching step.
+
+      **Complexity:** **$O(n^2)$ time** ($\Omega(n)$ best case), **$O(1)$ auxiliary space**.
+    hint: 'Count contiguous palindromes by index -> expand around $2n - 1$ centers, increment on every match.'
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Palindromic Substrings** (LeetCode #647), what are the exact lower and upper bounds on the answer for a string of length $n \le 1000$, and what complexity is required?
+    back: |
+      - **Answer bounds:** Always between **$n$** (all distinct chars, e.g., `"abc"` -> `3`) and **$\frac{n(n + 1)}{2}$** (all identical chars, e.g., `"a" * 1000` -> `500,500`).
+      - **Time target ($n \le 1000$):** $O(n^3)$ brute force ($\approx 10^9$) risks TLE; **$O(n^2)$** ($\le 5 \times 10^5$ checks) passes easily.
+      - **Space win:** Expand Around Center achieves **$O(1)$ auxiliary space** vs. $O(n^2)$ for 2D interval DP.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      Why does brute force take $O(n^3)$ on **Palindromic Substrings** (LeetCode #647), and why does center expansion never double-count any substring?
+    back: |
+      - **Brute force:** Checks each of $\frac{n(n + 1)}{2}$ substrings in $O(r - l)$ time -> $O(n^3)$.
+      - **Zero double-counting proof:** Every contiguous index interval `[l, r]` has a **unique midpoint** `m = (l + r) / 2` (integer if `r - l` is even -> odd center `(m, m)`; half-integer if `r - l` is odd -> even center `(floor(m), ceil(m))`). Because centers partition all possible `(l, r)` pairs disjointly, expanding from each of the $2n - 1$ centers counts every palindromic `(l, r)` **at most once and at least once**!
+
+  - id: approach-dp-intuition
+    type: basic
+    front: |
+      Explain the **2D Interval DP** recurrence `dp[l][r] = (s[l] == s[r]) and (r - l <= 2 or dp[l + 1][r - 1])` for **Palindromic Substrings** (LeetCode #647) and why `r - l <= 2` is essential.
+    back: |
+      - **`r - l == 0` (length 1):** `s[l..l]` is always a palindrome (`s[l] == s[l]`).
+      - **`r - l == 1` (length 2):** `"aa"` is a palindrome iff `s[l] == s[r]`. Without `r - l <= 2`, it would look up `dp[l + 1][l]`, which is below the diagonal and always `False`!
+      - **`r - l == 2` (length 3):** `"aba"` is a palindrome iff `s[l] == s[r]` (the single middle character is trivially a palindrome).
+      - **`r - l >= 3`:** Depends on `dp[l + 1][r - 1]`, requiring `l` to iterate **descending** from `n - 1` to `0`.
+
+  - id: approach-dp-complexity
+    type: cloze
+    text: |
+      Bottom-up 2D interval DP for **Palindromic Substrings** runs in {{c1::$\Theta(n^2)$ time}} and {{c2::$O(n^2)$ auxiliary space}} (rollable to $O(n)$ space by iterating `r` descending), whereas **Expand Around Center** runs in $O(n^2)$ worst-case time and {{c3::$O(1)$ auxiliary space}}.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      How does **Expand Around Center** differ between **Longest Palindromic Substring (`#5`)** and **Palindromic Substrings (`#647`)**?
+    back: |
+      Both iterate `for i in range(n):` and expand `(i, i)` (odd) and `(i, i + 1)` (even):
+      - **LC #5 (Longest):** Expands to the maximum radius first, then updates `(best_start, best_len)` **after** the `while` loop exits (`length = r - l - 1`).
+      - **LC #647 (Count):** Increments `found += 1` **inside** the `while` loop on every matching `(l, r)` pair, because every concentric expansion around a center is a distinct palindromic substring!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove the exact best-case and worst-case time complexity of **Expand Around Center** for **Palindromic Substrings** (LeetCode #647).
+    back: |
+      - **Worst case (`s = "a" * n`):** Every center expands to the nearest string boundary, counting all $\frac{n(n + 1)}{2}$ palindromic substrings $\implies$ **$\Theta(n^2)$** time.
+      - **Best case (`s = "abcdef..."`, all distinct):** Every odd center succeeds once (length 1) and fails on step 2; every even center fails immediately $\implies$ **$\Theta(n)$** time (faster than 2D DP's always-$\Theta(n^2)$!).
+      - **Auxiliary space:** **$O(1)$** (only integer counters `l`, `r`, `found`).
+
+  - id: invariant-unique-center
+    type: cloze
+    text: |
+      Every palindromic substring `s[l..r]` maps bijectively to a unique center among the {{c1::$2n - 1$}} odd `(i, i)` and even `(i, i + 1)` centers, so the answer for a string of length $n$ always lies between {{c2::$n$}} and {{c3::$\frac{n(n + 1)}{2}$}}.
+
+  - id: code-optimal-expand
+    type: cloze
+    text: |
+      Complete the optimal **Expand Around Center** solution for **Palindromic Substrings** (LeetCode #647):
+
+      ```python
+      def count_substrings(s: str) -> int:
+          n = len(s)
+
+          def expand(l: int, r: int) -> int:
+              found = 0
+              while {{c1::l >= 0 and r < n and s[l] == s[r]}}:
+                  {{c2::found += 1}}
+                  l -= 1
+                  r += 1
+              return found
+
+          return sum({{c3::expand(i, i) + expand(i, i + 1)}} for i in range(n))
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace `expand(i, i)` and `expand(i, i + 1)` on `"aaa"` and `"abba"`, printing the per-index `(odd, even)` counts and total. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_count(s: str) -> int:
+            n = len(s)
+
+            def expand(l: int, r: int) -> int:
+                found = 0
+                while l >= 0 and r < n and s[l] == s[r]:
+                    found += 1
+                    l -= 1
+                    r += 1
+                return found
+
+            pairs = [(expand(i, i), expand(i, i + 1)) for i in range(n)]
+            total = sum(a + b for a, b in pairs)
+            print(s, "->", pairs, total)
+            return total
+
+
+        trace_count("aaa")
+        trace_count("abba")
+    output: |
+      aaa -> [(1, 1), (2, 1), (1, 0)] 6
+      abba -> [(1, 0), (1, 2), (1, 0), (1, 0)] 6
+    explanation: |
+      - `"aaa"`: `i=0`: `"a"` (1) + `"aa"` (1); `i=1`: `"a","aaa"` (2) + `"aa"` (1); `i=2`: `"a"` (1) + `0` -> total `6`.
+      - `"abba"`: `i=0`: `"a"`; `i=1`: `"b"` + even `"bb","abba"` (2); `i=2`: `"b"`; `i=3`: `"a"` -> total `6`.
+    gotcha: |
+      At `i = n - 1`, `expand(n - 1, n)` immediately fails `r < n` and returns `0` cleanly without needing an `if i + 1 < n:` guard.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run optimal `count_substrings` on `"abc"`, `"a"`, and `"aaaa"`. What does it print?
+    code:
+      lang: python
+      code: |
+        def count_substrings(s: str) -> int:
+            n = len(s)
+
+            def expand(l: int, r: int) -> int:
+                found = 0
+                while l >= 0 and r < n and s[l] == s[r]:
+                    found += 1
+                    l -= 1
+                    r += 1
+                return found
+
+            return sum(expand(i, i) + expand(i, i + 1) for i in range(n))
+
+
+        print(count_substrings("abc"), count_substrings("a"), count_substrings("aaaa"))
+    output: "3 1 10"
+    explanation: |
+      - `"abc"`: 3 single characters -> `3`.
+      - `"a"`: 1 single character -> `1`.
+      - `"aaaa"`: $4 \times 5 / 2 = 10$ palindromic substrings.
+    gotcha: |
+      `"a" * n` always equals the triangular number `n * (n + 1) // 2` (`4 * 5 // 2 = 10`).
+
+  - id: bug-dedup-with-set
+    type: bug-hunt
+    prompt: |
+      This `count_substrings` collects palindromes in a `set` and returns `len(seen)`, wrongly returning `3` instead of `6` on `"aaa"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def count_substrings(s: str) -> int:
+            n = len(s)
+            seen: set[str] = set()
+
+            def expand(l: int, r: int) -> None:
+                while l >= 0 and r < n and s[l] == s[r]:
+                    seen.add(s[l : r + 1])
+                    l -= 1
+                    r += 1
+
+            for i in range(n):
+                expand(i, i)
+                expand(i, i + 1)
+            return len(seen)
+    good_code:
+      lang: python
+      code: |
+        def count_substrings(s: str) -> int:
+            n = len(s)
+
+            def expand(l: int, r: int) -> int:
+                found = 0
+                while l >= 0 and r < n and s[l] == s[r]:
+                    found += 1
+                    l -= 1
+                    r += 1
+                return found
+
+            return sum(expand(i, i) + expand(i, i + 1) for i in range(n))
+    bug: |
+      Putting substring slices into a `set` collapses identical strings at different positions (`"a"` at indices `0, 1, 2` and `"aa"` at `(0,1), (1,2)`), returning `3` instead of `6` on `"aaa"` (and wasting $O(n^3)$ time/space slicing!).
+    explanation: |
+      LeetCode #647 counts substrings with **different start/end indices** separately—just increment an integer counter!
+
+  - id: bug-skip-even-centers
+    type: bug-hunt
+    prompt: |
+      This `count_substrings` passes `"abc"` (`3`), but returns `4` instead of `6` on `"abba"` and `"aaa"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def count_substrings(s: str) -> int:
+            n = len(s)
+
+            def expand(l: int, r: int) -> int:
+                found = 0
+                while l >= 0 and r < n and s[l] == s[r]:
+                    found += 1
+                    l -= 1
+                    r += 1
+                return found
+
+            return sum(expand(i, i) for i in range(n))
+    good_code:
+      lang: python
+      code: |
+        def count_substrings(s: str) -> int:
+            n = len(s)
+
+            def expand(l: int, r: int) -> int:
+                found = 0
+                while l >= 0 and r < n and s[l] == s[r]:
+                    found += 1
+                    l -= 1
+                    r += 1
+                return found
+
+            return sum(expand(i, i) + expand(i, i + 1) for i in range(n))
+    bug: |
+      Expanding only `(i, i)` skips all even-length palindromes (`"bb"` and `"abba"` in `"abba"`, and the two `"aa"`s in `"aaa"`), returning `4` instead of `6`.
+    explanation: |
+      Always sum both odd centers `expand(i, i)` and even centers `expand(i, i + 1)`.
+
+  - id: bug-dp-missing-base-len2
+    type: bug-hunt
+    prompt: |
+      This 2D DP `count_substrings` handles `l == r` (length 1) but forgets `r - l == 1` (length 2), returning `4` instead of `6` on `"aaa"` and `4` instead of `6` on `"abba"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def count_substrings(s: str) -> int:
+            n = len(s)
+            dp = [[False] * n for _ in range(n)]
+            count = 0
+            for l in range(n - 1, -1, -1):
+                for r in range(l, n):
+                    if l == r or (s[l] == s[r] and dp[l + 1][r - 1]):
+                        dp[l][r] = True
+                        count += 1
+            return count
+    good_code:
+      lang: python
+      code: |
+        def count_substrings(s: str) -> int:
+            n = len(s)
+            dp = [[False] * n for _ in range(n)]
+            count = 0
+            for l in range(n - 1, -1, -1):
+                for r in range(l, n):
+                    if s[l] == s[r] and (r - l <= 2 or dp[l + 1][r - 1]):
+                        dp[l][r] = True
+                        count += 1
+            return count
+    bug: |
+      For any length-2 pair (`r == l + 1`, like `"aa"` or `"bb"`), `dp[l + 1][r - 1]` reads `dp[l + 1][l]` (below the diagonal, always `False`), so no even-length palindrome of length 2, 4, 6, ... is ever marked `True`!
+    explanation: |
+      Include `r - l <= 2` (or `r - l <= 1`) in the transition so length-1 and length-2 palindromes do not look below the diagonal.
+
+  - id: api-generator-sum
+    type: api
+    symbol: "sum(expr for i in range(n))"
+    signature: "sum(expand(i, i) + expand(i, i + 1) for i in range(n)) -> int"
+    summary: Streams per-center palindrome counts into `sum()` in $O(1)$ auxiliary memory without building an intermediate list.
+    when_to_use:
+      - Aggregating scalar counts across all indices or centers in $O(1)$ extra space (`#647`).
+      - 'Replacing manual `total = 0; for ...: total += ...` boilerplate cleanly.'
+    code_examples:
+      - lang: python
+        title: Generator Expression Sum
+        code: |
+          print(sum(i for i in range(1, 5)))
+    alternatives:
+      - name: "sum([...]) with list comprehension"
+        difference: Allocates an unnecessary $O(n)$ list before summing; omit square brackets for $O(1)$ generator memory.
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the four approaches for Palindromic Substrings (LeetCode #647).'
+    items:
+      - Brute Force
+      - 2D Interval DP
+      - Expand Around Center
+      - Manacher's Algorithm
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^3)$'
+          - '$O(n^2)$ (always $\Theta(n^2)$)'
+          - '$O(n^2)$ ($\Theta(n)$ best case)'
+          - '$O(n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(1)$'
+          - '$O(n^2)$ (or $O(n)$ rolled)'
+          - '$O(1)$'
+          - '$O(n)$'
+      - aspect: Simplicity
+        values:
+          - Simple (TLE)
+          - Moderate
+          - Very clean (~10 lines)
+          - Complex
+      - aspect: Interview Pick
+        values:
+          - Baseline only
+          - Good DP alternative
+          - Canonical optimal answer
+          - Bonus mention only
+    explanation: |
+      **Expand Around Center** is the cleanest $O(n^2)$-time, $O(1)$-space interview solution, beating 2D DP in space and best-case runtime.
+
+  - id: trap-aaa-count
+    type: mcq
+    prompt: |
+      For `s = "aaa"`, what is the exact return value of **Palindromic Substrings** (LeetCode #647) and why?
+    options:
+      - text: '`6` — all $\frac{3 \times 4}{2} = 6$ index substrings (`"a"`, `"a"`, `"a"`, `"aa"`, `"aa"`, `"aaa"`) are palindromes and distinct index pairs count separately.'
+        correct: true
+        why: Every contiguous substring of `"aaa"` is a palindrome, and substrings with different `(l, r)` indices are counted individually even when their text matches.
+      - text: '`3` — because there are only 3 distinct strings `"a"`, `"aa"`, `"aaa"`.'
+        correct: false
+        why: 'LeetCode #647 counts by distinct `(start, end)` index pairs, NOT distinct string values.'
+      - text: '`4` — because only odd-length palindromes count.'
+        correct: false
+        why: Even-length palindromes (`"aa"` at `[0..1]` and `[1..2]`) are valid palindromes and must be counted.
+      - text: '`9` — because there are $3^2$ pairs of indices.'
+        correct: false
+        why: Substrings require `0 <= l <= r < n`, giving $\frac{n(n + 1)}{2} = 6$ pairs, not $n^2$.
+    explanation: |
+      When all $n$ characters are identical, every substring is a palindrome, yielding the triangular number $\frac{n(n + 1)}{2}$.
+
+  - id: trap-rolling-2d-dp-direction
+    type: mcq
+    prompt: |
+      If you compress the 2D interval DP table `dp[l][r]` for **Palindromic Substrings** into a 1D array `dp[r]` (iterating `l` descending from `n - 1` to `0`), which direction must the inner `r` loop run?
+    options:
+      - text: '**Descending** (`for r in range(n - 1, l - 1, -1):`), so `dp[r - 1]` still holds the previous row `l + 1`''s value (`dp[l + 1][r - 1]`) when computing `dp[r]`.'
+        correct: true
+        why: Iterating `r` ascending would overwrite `dp[r - 1]` with row `l` before `dp[r]` reads it—exact same backward-loop invariant as 1D 0/1 Knapsack!
+      - text: '**Ascending** (`for r in range(l, n):`), because `dp[r]` reads `dp[r + 1]`.'
+        correct: false
+        why: '`dp[l][r]` reads `dp[l + 1][r - 1]` (to the left), so ascending `r` overwrites `dp[r - 1]` prematurely.'
+      - text: Either ascending or descending gives the same result.
+        correct: false
+        why: Ascending `r` corrupts `dp[r - 1]` on the same row `l`, producing wrong counts on strings like `"abba"`.
+      - text: 2D palindrome DP cannot be rolled to 1D space.
+        correct: false
+        why: Because row `l` depends only on row `l + 1`, it rolls cleanly to $O(n)$ space (though Expand Around Center already achieves $O(1)$ space).
+    explanation: |
+      Just like 0/1 Knapsack, whenever a 1D rolled row reads from `col - 1` of the **previous** row, iterate the inner column loop **backward**!
+
+  - id: edge-cases-checklist
+    type: basic
+    front: |
+      List the 4 must-test edge cases for **Palindromic Substrings** (LeetCode #647).
+    back: |
+      1. **Single char (`"a"`):** Returns `1`.
+      2. **All identical (`"aaa"`, `"aaaa"`):** Returns `n * (n + 1) // 2` (`6`, `10` — catches set-dedup and missing even-center bugs).
+      3. **All distinct (`"abc"`):** Returns `n` (`3`).
+      4. **Nested even palindrome (`"abba"`):** Returns `6` (catches missing `r - l <= 2` in 2D DP and missing `(i, i + 1)` center).
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How do you adapt **Palindromic Substrings** (`#647`) for: (1) **Manacher's $O(n)$ count**, and (2) **counting only DISTINCT palindromic substring values**?
+    back: |
+      1. **Manacher's $O(n)$ count:** After computing palindrome radii `P[i]` on the `#`-interleaved string (`^#a#b#a#$`), each center `i` contributes `(P[i] + 1) // 2` original palindromic substrings, summing to the exact answer in **$O(n)$ time and $O(n)$ space**.
+      2. **Distinct palindromic substrings:** At most **$n$** distinct palindromic substrings can exist in any string of length $n$! Track them in $O(n^2)$ with a rolling hash + set during center expansion, or in **$O(n)$** using a **Palindromic Tree (Eertree)**.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a 45-second **interview narration script** for **Palindromic Substrings** (LeetCode #647): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Substrings with different start/end indices count separately even if their text is identical (so `"aaa"` -> `6`), and `1 <= n <= 1000`, right?"*
+      2. **Baseline:** *"Checking all $O(n^2)$ pairs takes $O(n^3)$ time; 2D interval DP (`dp[l][r]` with `l` descending and `r - l <= 2` base case) cuts time to $O(n^2)$ at $O(n^2)$ space."*
+      3. **Optimize:** *"Every palindromic substring has a unique center among the $2n - 1$ odd `(i, i)` and even `(i, i + 1)` centers. Expanding outward and incrementing `count += 1` on each matching step counts every palindrome exactly once in $O(n^2)$ time ($\Theta(n)$ best case) and $O(1)$ auxiliary space."*
+      4. **Verify:** *"I'll dry-run `"aaa"` (`6`), `"abba"` (`6`, checking even centers), and `"abc"` (`3`)."*

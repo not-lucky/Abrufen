@@ -1,0 +1,671 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #2: Add Two Numbers (Linked List #07).
+# Covers elementary-math carry propagation, dummy-head list construction, and unequal-length / final-carry invariants.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0002
+  name: "07. Add Two Numbers"
+  summary: Add two non-negative integers stored in reverse-order linked lists in O(max(m, n)) time and O(1) auxiliary space using a dummy head and elementary carry propagation.
+  problem:
+    number: 2
+    title: Add Two Numbers
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/add-two-numbers/
+    statement: >-
+      You are given two non-empty linked lists representing two non-negative integers. The digits
+      are stored in reverse order, and each of their nodes contains a single digit. Add the two
+      numbers and return the sum as a linked list in reverse order. You may assume the two
+      numbers do not contain any leading zero, except the number 0 itself.
+      Constraints: The number of nodes in each linked list is in [1, 100], 0 <= Node.val <= 9,
+      and it is guaranteed that the list represents a number without leading zeros.
+    io_examples:
+      - input: "l1 = [2, 4, 3], l2 = [5, 6, 4]"
+        output: "[7, 0, 8]"
+        explanation: "342 + 465 = 807, stored in reverse order as [7, 0, 8]."
+      - input: "l1 = [0], l2 = [0]"
+        output: "[0]"
+        explanation: "0 + 0 = 0."
+      - input: "l1 = [9, 9, 9, 9, 9, 9, 9], l2 = [9, 9, 9, 9]"
+        output: "[8, 9, 9, 9, 0, 0, 0, 1]"
+        explanation: "9999999 + 9999 = 10009998; exercises unequal lengths and final carry overflow."
+  tags:
+    - linked-list
+    - math
+    - dummy-node
+  sources:
+    - https://leetcode.com/problems/add-two-numbers/
+  related:
+    - lc.linked-list.overview
+    - lc.0021
+    - lc.0206
+    - lc.0019
+    - lc.0138
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - linked-list
+      - elementary-math
+      - dummy-node
+    hint: 'Loop `while l1 or l2 or carry:`, treat missing nodes as `0`, split `carry, digit = divmod(v1 + v2 + carry, 10)`, and append `ListNode(digit)` to a dummy-headed tail.'
+    intuition: |
+      Because digits are stored in **reverse order** (least significant digit at `head`), both lists are already aligned for elementary grade-school right-to-left addition!
+
+      **Constraints:** $1 \le m, n \le 100$ (up to **100-digit** integers—far exceeding 64-bit `int`!), $0 \le \text{Node.val} \le 9$, no leading zeros except `0`.
+
+      **Core invariant:** Maintain a `dummy` head, a `tail` pointer, and `carry` $\in \{0, 1\}$. Looping `while l1 or l2 or carry:` handles unequal list lengths (defaulting exhausted lists to `0`) and a final leftover carry (`[9, 9] + [1] -> [0, 0, 1]`) uniformly in a single pass with $O(\max(m, n))$ time and $O(1)$ auxiliary space.
+    approaches:
+      - name: Convert to Integers, Add, Rebuild List
+        time: O(max(m, n)^2)
+        space: O(max(m, n))
+        notes: Works in Python via arbitrary-precision int, but overflows 64-bit integers in C++/Java/Go since lists can have 100 digits; anti-pattern in interviews.
+        implementations:
+          - lang: python
+            title: Integer Conversion (Python BigInt Only)
+            code: |
+              from __future__ import annotations
+
+
+              class ListNode:
+                  def __init__(self, val: int = 0, next: ListNode | None = None) -> None:
+                      self.val = val
+                      self.next = next
+
+
+              def add_two_numbers(l1: ListNode | None, l2: ListNode | None) -> ListNode | None:
+                  def to_int(node: ListNode | None) -> int:
+                      num, place = 0, 1
+                      while node:
+                          num += node.val * place
+                          place *= 10
+                          node = node.next
+                      return num
+
+                  total = to_int(l1) + to_int(l2)
+                  dummy = ListNode()
+                  tail = dummy
+                  while True:
+                      total, digit = divmod(total, 10)
+                      tail.next = ListNode(digit)
+                      tail = tail.next
+                      if total == 0:
+                          break
+                  return dummy.next
+            notes: Relies on Python's arbitrary-precision integers; fails with overflow in fixed-width 64-bit languages.
+      - name: Recursive Digit-by-Digit Addition
+        time: O(max(m, n))
+        space: O(max(m, n))
+        notes: Mirrors iterative carry propagation recursively; incurs O(max(m, n)) auxiliary call-stack space on top of the output list.
+        implementations:
+          - lang: python
+            title: Recursive Carry Addition
+            code: |
+              from __future__ import annotations
+
+
+              class ListNode:
+                  def __init__(self, val: int = 0, next: ListNode | None = None) -> None:
+                      self.val = val
+                      self.next = next
+
+
+              def add_two_numbers(l1: ListNode | None, l2: ListNode | None) -> ListNode | None:
+                  def helper(
+                      n1: ListNode | None, n2: ListNode | None, carry: int
+                  ) -> ListNode | None:
+                      if not n1 and not n2 and not carry:
+                          return None
+                      v1 = n1.val if n1 else 0
+                      v2 = n2.val if n2 else 0
+                      new_carry, digit = divmod(v1 + v2 + carry, 10)
+                      node = ListNode(digit)
+                      node.next = helper(
+                          n1.next if n1 else None,
+                          n2.next if n2 else None,
+                          new_carry,
+                      )
+                      return node
+
+                  return helper(l1, l2, 0)
+            notes: Clean recursive structure, but iterative loop avoids O(max(m, n)) stack frames.
+      - name: Iterative Elementary-Math Addition with Dummy Head (Optimal)
+        time: O(max(m, n))
+        space: O(1)
+        notes: Single pass with O(1) auxiliary space (O(max(m, n)) total space for the output list); immune to integer overflow in every language.
+        implementations:
+          - lang: python
+            title: Iterative Dummy-Head Carry Loop
+            code: |
+              from __future__ import annotations
+
+
+              class ListNode:
+                  def __init__(self, val: int = 0, next: ListNode | None = None) -> None:
+                      self.val = val
+                      self.next = next
+
+
+              def add_two_numbers(l1: ListNode | None, l2: ListNode | None) -> ListNode | None:
+                  dummy = ListNode()
+                  tail = dummy
+                  carry = 0
+                  while l1 or l2 or carry:
+                      v1 = l1.val if l1 else 0
+                      v2 = l2.val if l2 else 0
+                      carry, digit = divmod(v1 + v2 + carry, 10)
+                      tail.next = ListNode(digit)
+                      tail = tail.next
+                      l1 = l1.next if l1 else None
+                      l2 = l2.next if l2 else None
+                  return dummy.next
+            notes: Including `or carry` in the while condition handles trailing carry nodes like [5] + [5] -> [0, 1] with zero post-loop branches.
+    edge_cases:
+      - Final carry extending output length by 1 ([5] + [5] -> [0, 1], [9, 9] + [1] -> [0, 0, 1]).
+      - Unequal list lengths ([9, 9, 9, 9, 9, 9, 9] + [9, 9, 9, 9] -> [8, 9, 9, 9, 0, 0, 0, 1]).
+      - Both inputs zero ([0] + [0] -> [0]).
+      - One input zero and one multi-digit ([0] + [7, 3] -> [7, 3]).
+      - Maximum 100-digit numbers (exceeds 64-bit integer range ~1.8 * 10^19, breaking integer-conversion approaches in C++/Java).
+    pitfalls:
+      - Writing `while l1 or l2:` without `or carry` (and forgetting a post-loop carry node) drops the final `1` on [9, 9] + [1] and [5] + [5].
+      - Accessing `l1.val` or `l2.val` without checking `if l1 else 0` raises AttributeError on unequal-length inputs.
+      - Swapping quotient and remainder (`digit = total // 10`, `carry = total % 10`) corrupts both digit and carry.
+      - Returning `dummy` instead of `dummy.next` prepends a spurious `0` node to the answer.
+    follow_ups:
+      - "Add Two Numbers II (LeetCode #445, forward / most-significant-digit-first order): either reverse both input lists, or push digits onto two stacks and prepend new nodes to the result head."
+      - "Multiply Two Linked Lists / BigInt arithmetic: grade-school digit convolution in O(m * n) time."
+      - "Arbitrary base B (e.g., binary base 2 or hex base 16): replace `10` with `base` in `divmod(v1 + v2 + carry, base)`."
+    extra: |
+      **Carry bound:** Since `0 <= v1, v2 <= 9` and initially `carry = 0`, the maximum column sum is `9 + 9 + 1 = 19`, so `carry` is always strictly in `{0, 1}` at every step!
+
+  - id: cue-add-two-numbers
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #2):** Two non-empty linked lists storing up to 100-digit non-negative integers in **reverse order**; return their sum as a reverse-order linked list. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Dummy Head + Elementary-Math Carry Loop** (`while l1 or l2 or carry:`, `carry, digit = divmod(v1 + v2 + carry, 10)`).
+
+      **Complexity:** $O(\max(m, n))$ time, $O(1)$ auxiliary space ($O(\max(m, n))$ total space for the output list).
+    hint: 'Reverse-order digit linked lists -> single-pass dummy-head carry loop (`while l1 or l2 or carry:`).'
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Add Two Numbers** (LeetCode #2), why does the constraint *"up to 100 nodes per list"* immediately rule out converting lists to 64-bit integers?
+    back: |
+      - **Overflow proof:** A 100-node list represents integers up to $10^{100} - 1$, whereas a 64-bit unsigned integer tops out at $2^{64} - 1 \approx 1.84 \times 10^{19}$ (only 19–20 digits). Even though Python `int` has arbitrary precision, interviewers expect **digit-by-digit addition** that works without overflow in any language.
+      - **Output length bound:** Adding an $m$-digit and $n$-digit number produces at most $\max(m, n) + 1$ digits, so the optimal single-pass loop takes **$O(\max(m, n))$ time** and **$O(1)$ auxiliary space**.
+
+  - id: approach-int-convert-intuition
+    type: basic
+    front: |
+      Why is the **Convert to Integer -> Add -> Rebuild** approach discouraged for **Add Two Numbers** (LeetCode #2) even though it passes in Python?
+    back: |
+      1. **Fixed-width overflow:** Lists up to 100 digits exceed 64-bit integers (`int64` / `long`) in C++, Java, Go, and Rust.
+      2. **Hidden big-int cost:** Multiplying `place *= 10` and taking `divmod(total, 10)` on $k$-digit big integers actually costs $O(k^2)$ bit operations in the worst case rather than true $O(k)$ digit-by-digit work!
+      3. **Misses the core skill:** The problem specifically tests linked-list dummy-head construction and streaming carry propagation.
+
+  - id: approach-int-convert-complexity
+    type: cloze
+    text: |
+      Converting 100-digit lists to integers fails in fixed-width 64-bit languages because $10^{100}$ far exceeds $2^{64} - 1 \approx 1.8 \times 10^{19}$, whereas digit-by-digit addition runs in {{c1::$O(\max(m, n))$ time}} and {{c2::$O(1)$ auxiliary space}} ({{c3::$O(\max(m, n))$}} total space including the output list).
+
+  - id: approach-recursive-intuition
+    type: basic
+    front: |
+      How does **Recursive Digit-by-Digit Addition** solve LeetCode #2, and why does the iterative version beat it?
+    back: |
+      **Mechanism:** `helper(n1, n2, carry)` returns `None` when `not n1 and not n2 and not carry`; otherwise computes `new_carry, digit = divmod(v1 + v2 + carry, 10)`, creates `node = ListNode(digit)`, and sets `node.next = helper(n1.next if n1 else None, n2.next if n2 else None, new_carry)`.
+
+      **Why iterative wins:** Both run in $O(\max(m, n))$ time, but recursion adds **$O(\max(m, n))$ auxiliary call-stack space** (and risks hitting recursion limits if lists grow beyond $10^3$ nodes), while the iterative dummy-head loop uses **$O(1)$ auxiliary space**.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the **loop condition** and **dummy-head construction** in the optimal iterative solution for **Add Two Numbers** (LeetCode #2).
+    back: |
+      - **Dummy head (`dummy = ListNode(); tail = dummy`):** Eliminates checking `if result_head is None:` on the very first digit—every digit simply appends via `tail.next = ListNode(digit); tail = tail.next`, and the function finishes with `return dummy.next`.
+      - **Unified guard (`while l1 or l2 or carry:`):** Handles all three termination scenarios in one loop:
+        1. Both lists active (`l1` and `l2` non-null).
+        2. One list exhausted (`v = node.val if node else 0` pads shorter number with leading zeros).
+        3. Both lists exhausted but `carry == 1` (appends the final `1` node cleanly!).
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why `carry` is always in `{0, 1}` in **Add Two Numbers** (LeetCode #2) and derive the exact worst-case iteration count and space complexity.
+    back: |
+      **Carry invariant (by induction):**
+      - Base case: `carry = 0` $\in \{0, 1\}$.
+      - Inductive step: Since `0 <= v1, v2 <= 9` and `carry <= 1`, the column sum satisfies `0 <= v1 + v2 + carry <= 9 + 9 + 1 = 19`, so `new_carry = total // 10` $\in \{0, 1\}$.
+
+      **Complexity:**
+      - **Iterations:** At least $\max(m, n)$ and at most $\max(m, n) + 1$ (when a final carry creates one extra node) $\Rightarrow$ **$\Theta(\max(m, n))$ time**.
+      - **Space:** **$O(1)$ auxiliary space** (`dummy`, `tail`, `carry`); **$O(\max(m, n))$ total space** for the newly allocated output linked list.
+
+  - id: invariant-loop-and-divmod
+    type: cloze
+    text: |
+      In iterative **Add Two Numbers** (LeetCode #2), the loop guard must be {{c1::`while l1 or l2 or carry:`}} (not just `while l1 or l2:`), and `carry, digit =` {{c2::`divmod(v1 + v2 + carry, 10)`}} splits the column sum into quotient (`carry` $\in \{0, 1\}$) and remainder (`digit` $\in \{0..9\}$).
+
+  - id: code-optimal-core
+    type: cloze
+    text: |
+      Complete the optimal iterative **Add Two Numbers** implementation:
+
+      ```python
+      def add_two_numbers(l1: ListNode | None, l2: ListNode | None) -> ListNode | None:
+          dummy = ListNode()
+          tail, carry = dummy, 0
+          while {{c1::l1 or l2 or carry}}:
+              v1 = l1.val if l1 else 0
+              v2 = l2.val if l2 else 0
+              carry, digit = {{c2::divmod(v1 + v2 + carry, 10)}}
+              tail.next = ListNode(digit)
+              tail = tail.next
+              l1 = l1.next if l1 else None
+              l2 = l2.next if l2 else None
+          return {{c3::dummy.next}}
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace `add_two_numbers` on `l1 = [2, 4, 3]` (`342`) and `l2 = [5, 6, 4]` (`465`), logging `(v1, v2, digit, carry)` per step and the resulting list. What does it print?
+    code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class ListNode:
+            def __init__(self, val: int = 0, next: ListNode | None = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def make(vals: list[int]) -> ListNode | None:
+            d = ListNode()
+            c = d
+            for v in vals:
+                c.next = ListNode(v)
+                c = c.next
+            return d.next
+
+
+        l1, l2 = make([2, 4, 3]), make([5, 6, 4])
+        dummy = ListNode()
+        tail, carry = dummy, 0
+        steps: list[tuple[int, int, int, int]] = []
+        while l1 or l2 or carry:
+            v1 = l1.val if l1 else 0
+            v2 = l2.val if l2 else 0
+            carry, digit = divmod(v1 + v2 + carry, 10)
+            steps.append((v1, v2, digit, carry))
+            tail.next = ListNode(digit)
+            tail = tail.next
+            l1 = l1.next if l1 else None
+            l2 = l2.next if l2 else None
+
+        out: list[int] = []
+        node = dummy.next
+        while node:
+            out.append(node.val)
+            node = node.next
+        print("STEPS:", steps, "OUT:", out)
+    output: "STEPS: [(2, 5, 7, 0), (4, 6, 0, 1), (3, 4, 8, 0)] OUT: [7, 0, 8]"
+    explanation: |
+      - Units: `2 + 5 + 0 = 7` -> `digit = 7, carry = 0`.
+      - Tens: `4 + 6 + 0 = 10` -> `digit = 0, carry = 1`.
+      - Hundreds: `3 + 4 + 1 = 8` -> `digit = 8, carry = 0`.
+      - Result: `[7, 0, 8]` representing `807`.
+    gotcha: |
+      `divmod(10, 10)` returns `(1, 0)` — **carry first, digit second**!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run optimal `add_two_numbers` on cascading carry + unequal lengths `[9, 9] + [1]`, single-digit carry `[5] + [5]`, and zeros `[0] + [0]`. What does it print?
+    code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class ListNode:
+            def __init__(self, val: int = 0, next: ListNode | None = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def add_two_numbers(l1: ListNode | None, l2: ListNode | None) -> ListNode | None:
+            dummy = ListNode()
+            tail, carry = dummy, 0
+            while l1 or l2 or carry:
+                v1 = l1.val if l1 else 0
+                v2 = l2.val if l2 else 0
+                carry, digit = divmod(v1 + v2 + carry, 10)
+                tail.next = ListNode(digit)
+                tail = tail.next
+                l1 = l1.next if l1 else None
+                l2 = l2.next if l2 else None
+            return dummy.next
+
+
+        def run(a: list[int], b: list[int]) -> list[int]:
+            def build(xs: list[int]) -> ListNode | None:
+                d = ListNode()
+                c = d
+                for x in xs:
+                    c.next = ListNode(x)
+                    c = c.next
+                return d.next
+
+            res = add_two_numbers(build(a), build(b))
+            out: list[int] = []
+            while res:
+                out.append(res.val)
+                res = res.next
+            return out
+
+
+        print(run([9, 9], [1]), run([5], [5]), run([0], [0]))
+    output: "[0, 0, 1] [0, 1] [0]"
+    explanation: |
+      - `[9, 9] + [1]` (`99 + 1 = 100`): `9+1=10` (`0, c=1`), `9+0+1=10` (`0, c=1`), `0+0+1=1` (`1, c=0`) -> `[0, 0, 1]`.
+      - `[5] + [5]` (`5 + 5 = 10`): `5+5=10` (`0, c=1`), `0+0+1=1` (`1, c=0`) -> `[0, 1]`.
+      - `[0] + [0]` (`0 + 0 = 0`): `0+0=0` (`0, c=0`) -> `[0]`.
+    gotcha: |
+      Notice the extra iteration triggered solely by `carry == 1` after both `l1` and `l2` become `None`.
+
+  - id: bug-drop-final-carry
+    type: bug-hunt
+    prompt: |
+      This `add_two_numbers` passes `[2, 4, 3] + [5, 6, 4]` (`[7, 0, 8]`), but returns `[0, 0]` instead of `[0, 0, 1]` on `[9, 9] + [1]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class ListNode:
+            def __init__(self, val: int = 0, next: ListNode | None = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def add_two_numbers(l1: ListNode | None, l2: ListNode | None) -> ListNode | None:
+            dummy = ListNode()
+            tail, carry = dummy, 0
+            while l1 or l2:
+                v1 = l1.val if l1 else 0
+                v2 = l2.val if l2 else 0
+                carry, digit = divmod(v1 + v2 + carry, 10)
+                tail.next = ListNode(digit)
+                tail = tail.next
+                l1 = l1.next if l1 else None
+                l2 = l2.next if l2 else None
+            return dummy.next
+    good_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class ListNode:
+            def __init__(self, val: int = 0, next: ListNode | None = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def add_two_numbers(l1: ListNode | None, l2: ListNode | None) -> ListNode | None:
+            dummy = ListNode()
+            tail, carry = dummy, 0
+            while l1 or l2 or carry:
+                v1 = l1.val if l1 else 0
+                v2 = l2.val if l2 else 0
+                carry, digit = divmod(v1 + v2 + carry, 10)
+                tail.next = ListNode(digit)
+                tail = tail.next
+                l1 = l1.next if l1 else None
+                l2 = l2.next if l2 else None
+            return dummy.next
+    bug: |
+      `while l1 or l2:` exits as soon as both lists are exhausted, silently discarding `carry == 1` on `[9, 9] + [1]` (returning `[0, 0]` instead of `[0, 0, 1]`).
+    explanation: |
+      Adding `or carry` to the loop condition (`while l1 or l2 or carry:`) runs one final iteration with `v1 = v2 = 0` to append the trailing `1` node cleanly.
+
+  - id: bug-unequal-length-none
+    type: bug-hunt
+    prompt: |
+      This `add_two_numbers` works on equal-length lists like `[2, 4, 3] + [5, 6, 4]`, but crashes with `AttributeError` on `[9, 9] + [1]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class ListNode:
+            def __init__(self, val: int = 0, next: ListNode | None = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def add_two_numbers(l1: ListNode | None, l2: ListNode | None) -> ListNode | None:
+            dummy = ListNode()
+            tail, carry = dummy, 0
+            while l1 or l2 or carry:
+                carry, digit = divmod(l1.val + l2.val + carry, 10)
+                tail.next = ListNode(digit)
+                tail = tail.next
+                l1 = l1.next
+                l2 = l2.next
+            return dummy.next
+    good_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class ListNode:
+            def __init__(self, val: int = 0, next: ListNode | None = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def add_two_numbers(l1: ListNode | None, l2: ListNode | None) -> ListNode | None:
+            dummy = ListNode()
+            tail, carry = dummy, 0
+            while l1 or l2 or carry:
+                v1 = l1.val if l1 else 0
+                v2 = l2.val if l2 else 0
+                carry, digit = divmod(v1 + v2 + carry, 10)
+                tail.next = ListNode(digit)
+                tail = tail.next
+                l1 = l1.next if l1 else None
+                l2 = l2.next if l2 else None
+            return dummy.next
+    bug: |
+      Dereferencing `l1.val`, `l2.val`, `l1.next`, and `l2.next` unconditionally inside `while l1 or l2 or carry:` raises `AttributeError: 'NoneType' object has no attribute 'val'` as soon as the shorter list ends (or during the final carry step).
+    explanation: |
+      Guard both value extraction (`l1.val if l1 else 0`) and pointer advancement (`l1.next if l1 else None`) for both lists.
+
+  - id: bug-swapped-divmod-order
+    type: bug-hunt
+    prompt: |
+      This `add_two_numbers` unpacks `divmod` in the wrong order (`digit, carry = divmod(...)`), corrupting digits and hanging in an infinite loop on `[2, 4, 3] + [5, 6, 4]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class ListNode:
+            def __init__(self, val: int = 0, next: ListNode | None = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def add_two_numbers(l1: ListNode | None, l2: ListNode | None) -> ListNode | None:
+            dummy = ListNode()
+            tail, carry = dummy, 0
+            while l1 or l2 or carry:
+                v1 = l1.val if l1 else 0
+                v2 = l2.val if l2 else 0
+                digit, carry = divmod(v1 + v2 + carry, 10)
+                tail.next = ListNode(digit)
+                tail = tail.next
+                l1 = l1.next if l1 else None
+                l2 = l2.next if l2 else None
+            return dummy.next
+    good_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class ListNode:
+            def __init__(self, val: int = 0, next: ListNode | None = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def add_two_numbers(l1: ListNode | None, l2: ListNode | None) -> ListNode | None:
+            dummy = ListNode()
+            tail, carry = dummy, 0
+            while l1 or l2 or carry:
+                v1 = l1.val if l1 else 0
+                v2 = l2.val if l2 else 0
+                carry, digit = divmod(v1 + v2 + carry, 10)
+                tail.next = ListNode(digit)
+                tail = tail.next
+                l1 = l1.next if l1 else None
+                l2 = l2.next if l2 else None
+            return dummy.next
+    bug: |
+      `divmod(total, 10)` returns `(quotient, remainder) = (carry, digit)`, not `(digit, carry)`. Unpacking `digit, carry = divmod(...)` stores the carry as the digit and sets `carry = total % 10`; once `l1` and `l2` finish with `carry = 4`, `divmod(4, 10)` keeps returning `carry = 4` forever (infinite loop)!
+    explanation: |
+      Remember the order of `divmod(a, b)`: **div** (`a // b` = `carry`) first, **mod** (`a % b` = `digit`) second.
+
+  - id: api-divmod-carry
+    type: api
+    symbol: "divmod(total, 10) for carry/digit extraction"
+    signature: "divmod(a, b) -> tuple[int, int]  # (a // b, a % b)"
+    summary: Computes `(carry, digit)` in a single Python built-in call for base-10 (or arbitrary base-$B$) elementary arithmetic.
+    when_to_use:
+      - Digit-by-digit addition (`#2`, `#445`, `#67` Add Binary, `#415` Add Strings).
+      - Converting integers to base-$B$ digits without writing separate `//` and `%` statements.
+    code_examples:
+      - lang: python
+        title: Column Addition with divmod
+        code: |
+          carry, digit = divmod(9 + 9 + 1, 10)
+          print(carry, digit)
+    alternatives:
+      - name: "carry = total // 10; digit = total % 10"
+        difference: Slightly more explicit about which variable is quotient vs. remainder (harder to accidentally swap!).
+    bidirectional: true
+    extra: |
+      Mnemonic: **`div`** (`//` = carry) comes before **`mod`** (`%` = digit) in `divmod`.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Add Two Numbers (LeetCode #2).'
+    items:
+      - Convert to Int + Add + Rebuild
+      - Recursive Digit Addition
+      - Iterative Dummy-Head Carry Loop
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(\max(m, n)^2)$ (big-int bit ops)'
+          - '$O(\max(m, n))$'
+          - '$O(\max(m, n))$'
+      - aspect: Auxiliary Space (excl. output)
+        values:
+          - '$O(\max(m, n))$'
+          - '$O(\max(m, n))$ (call stack)'
+          - '$O(1)$'
+      - aspect: Overflow-Safe in 64-Bit C++/Java
+        values:
+          - "No (overflows >19 digits)"
+          - "Yes"
+          - "Yes"
+      - aspect: Interview Pick
+        values:
+          - Avoid (anti-pattern)
+          - Acceptable secondary
+          - Canonical optimal solution
+    explanation: |
+      **Iterative Dummy-Head Carry Loop** achieves optimal $O(\max(m, n))$ time and $O(1)$ auxiliary space while remaining overflow-safe across every programming language.
+
+  - id: trap-space-complexity
+    type: mcq
+    prompt: |
+      What is the **auxiliary space** vs. **total space** complexity of the optimal iterative solution for **Add Two Numbers** (LeetCode #2) on lists of lengths $m$ and $n$?
+    options:
+      - text: '$O(1)$ auxiliary space and $O(\max(m, n))$ total space (the output linked list has at most $\max(m, n) + 1$ nodes).'
+        correct: true
+        why: Only constant working variables (`dummy`, `tail`, `carry`) are used beyond the required output list of length $\max(m, n)$ or $\max(m, n) + 1$.
+      - text: '$O(m \cdot n)$ total space because every digit in `l1` is paired with every digit in `l2`.'
+        correct: false
+        why: Addition pairs digits by matching place value in a single linear pass, not a Cartesian product.
+      - text: '$O(\min(m, n))$ total space because the loop stops when the shorter list ends.'
+        correct: false
+        why: The loop continues until **both** lists and `carry` are exhausted, producing at least $\max(m, n)$ nodes.
+      - text: '$O(1)$ total space because the sum is always written in-place over `l1`.'
+        correct: false
+        why: Standard optimal solutions allocate a new output list (never mutating caller inputs unexpectedly), costing $O(\max(m, n))$ output space.
+    explanation: |
+      Always state both: **$O(1)$ auxiliary space** and **$O(\max(m, n))$ output/total space**.
+
+  - id: trap-forward-order
+    type: mcq
+    prompt: |
+      **Follow-Up (Add Two Numbers II, LeetCode #445):** What changes if the digits are stored in **forward order** (most significant digit first, e.g., `3 -> 4 -> 2` for `342`) and you **cannot modify the input lists**?
+    options:
+      - text: Push all digits of `l1` and `l2` onto two stacks, then pop pairs from least-significant to most-significant while prepending each new `ListNode(digit)` to the front of the result list in $O(m + n)$ time and $O(m + n)$ auxiliary space.
+        correct: true
+        why: Stacks reverse traversal order without mutating the input lists, and prepending (`node.next = head; head = node`) builds the answer in forward order directly.
+      - text: Run the exact same `while l1 or l2 or carry:` loop unchanged from `head`.
+        correct: false
+        why: Carries propagate right-to-left (least significant to most significant), so left-to-right addition cannot know the carry from lower place values.
+      - text: Sort both linked lists first so the smallest digits come first.
+        correct: false
+        why: Sorting digits destroys the numerical value (`342` is not `234`).
+      - text: Reverse `l1` and `l2` in-place even though input mutation is forbidden.
+        correct: false
+        why: In-place reversal violates the read-only input constraint (though it works when input mutation is permitted).
+    explanation: |
+      Knowing both **reverse-in-place** and **two-stacks + head-prepend** prepares you for the #445 follow-up immediately.
+
+  - id: edge-cases-checklist
+    type: basic
+    front: |
+      List the 5 must-test edge cases for **Add Two Numbers** (LeetCode #2).
+    back: |
+      1. **Final carry (`[5] + [5]` -> `[0, 1]`):** Tests `or carry` in the `while` condition.
+      2. **Cascading carry + unequal lengths (`[9, 9] + [1]` -> `[0, 0, 1]`):** Tests both `None`-safe padding and trailing carry.
+      3. **Both zero (`[0] + [0]` -> `[0]`):** Must return a single `0` node, not `None`.
+      4. **Zero + multi-digit (`[0] + [7, 3]` -> `[7, 3]`):** Verifies shorter list exhaustion.
+      5. **100-digit numbers:** Verifies no 64-bit integer overflow.
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How do you adapt **Add Two Numbers** (LeetCode #2) for **forward-order digits (#445)** and **arbitrary base $B$**?
+    back: |
+      1. **Forward order (LeetCode #445):** If mutation is allowed, reverse `l1` and `l2`, run LeetCode #2, and reverse the result. If mutation is forbidden, push both lists onto two stacks `s1, s2`, pop while `s1 or s2 or carry`, and prepend each new node (`node = ListNode(digit, res); res = node`).
+      2. **Arbitrary base $B$ (e.g., binary base 2):** Replace `10` with `B` in `carry, digit = divmod(v1 + v2 + carry, B)`.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a 45-second **interview narration script** for **Add Two Numbers** (LeetCode #2): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Digits are stored least-significant-first, lists are non-empty up to 100 nodes, and should I return a new list without mutating `l1`/`l2`?"*
+      2. **Baseline:** *"Converting lists to integers overflows 64-bit types since numbers can have 100 digits; recursive digit addition works in $O(\max(m, n))$ time but costs $O(\max(m, n))$ stack space."*
+      3. **Optimize:** *"Since digits are already in reverse order, I'll simulate grade-school addition iteratively with a `dummy` head, `tail`, and `carry = 0`. Looping `while l1 or l2 or carry:` pads missing nodes with `0`, splits `carry, digit = divmod(v1 + v2 + carry, 10)`, and appends `ListNode(digit)` in $O(\max(m, n))$ time and $O(1)$ auxiliary space."*
+      4. **Verify:** *"I'll dry-run `[2, 4, 3] + [5, 6, 4]` (standard carry), `[9, 9] + [1]` (unequal length + trailing carry -> `[0, 0, 1]`), and `[0] + [0]` -> `[0]`."*

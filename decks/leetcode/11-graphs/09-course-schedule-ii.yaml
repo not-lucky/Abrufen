@@ -1,0 +1,667 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #210: Course Schedule II (Graphs #09).
+# Covers Kahn's BFS topological ordering, 3-color DFS post-order reversal, and edge-direction invariants.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0210
+  name: "09. Course Schedule II"
+  summary: Return a valid topological ordering of courses (or [] if a cycle exists) in O(V + E) time and space using Kahn's BFS or 3-color DFS post-order.
+  problem:
+    number: 210
+    title: Course Schedule II
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/course-schedule-ii/
+    statement: >-
+      There are a total of numCourses courses you have to take, labeled from 0 to numCourses - 1.
+      You are given an array prerequisites where prerequisites[i] = [ai, bi] indicates that you
+      must take course bi first if you want to take course ai. Return the ordering of courses you
+      should take to finish all courses. If there are many valid answers, return any of them. If
+      it is impossible to finish all courses, return an empty array.
+      Constraints: 1 <= numCourses <= 2000, 0 <= prerequisites.length <= numCourses * (numCourses - 1),
+      prerequisites[i].length == 2, 0 <= ai, bi < numCourses, ai != bi, and all pairs [ai, bi]
+      are distinct.
+    io_examples:
+      - input: "numCourses = 2, prerequisites = [[1, 0]]"
+        output: "[0, 1]"
+        explanation: Course 0 must be taken before course 1.
+      - input: "numCourses = 4, prerequisites = [[1, 0], [2, 0], [3, 1], [3, 2]]"
+        output: "[0, 1, 2, 3]"
+        explanation: Both [0, 1, 2, 3] and [0, 2, 1, 3] satisfy all prerequisites.
+      - input: "numCourses = 1, prerequisites = []"
+        output: "[0]"
+        explanation: Single course with no prerequisites returns [0].
+  tags:
+    - graphs
+    - topological-sort
+    - bfs
+    - dfs
+  sources:
+    - https://leetcode.com/problems/course-schedule-ii/
+  related:
+    - lc.graphs.overview
+    - lc.0207
+    - lc.0261
+    - lc.0684
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - graphs
+      - topological-sort
+      - kahns-bfs
+      - 3-color-dfs
+    hint: Build directed edges `b -> a` (`indegree[a] += 1`), pop `0`-indegree nodes into `order` via Kahn's BFS, and return `order if len(order) == numCourses else []`.
+    intuition: |
+      Unlike #207 (which only asks whether a valid schedule exists), #210 requires returning an **actual topological ordering** where for every `[a, b]`, course `b` appears **before** course `a`—or `[]` if any cycle exists.
+
+      **Constraints:** $1 \le V \le 2000$, $0 \le E \le V(V - 1)$ (can be dense!), `ai != bi`, distinct pairs.
+
+      **Core invariant:**
+      - **Kahn's BFS:** With edge `b -> a` (`prereq -> dependent`), every node popped from the `0`-indegree queue has all prerequisites already placed earlier in `order`. Return `order` iff `len(order) == numCourses`, else `[]`.
+      - **3-Color DFS Post-Order:** With edge `b -> a`, appending `u` when marking `u` Black (`state[u] = 2`) places every dependent *before* its prerequisite, so **`order[::-1]`** is a valid topological order.
+    approaches:
+      - name: Brute Force Repeated Zero-In-Degree Scan
+        time: O(V^2 + E)
+        space: O(V + E)
+        notes: Linearly scans all V nodes in each of V rounds to pick an unvisited zero-indegree course; O(V^2) even on sparse graphs.
+        implementations:
+          - lang: python
+            title: Repeated Linear Frontier Scan
+            code: |
+              def find_order(num_courses: int, prerequisites: list[list[int]]) -> list[int]:
+                  adj: list[list[int]] = [[] for _ in range(num_courses)]
+                  indegree = [0] * num_courses
+                  for a, b in prerequisites:
+                      adj[b].append(a)
+                      indegree[a] += 1
+
+                  used = [False] * num_courses
+                  order: list[int] = []
+                  for _ in range(num_courses):
+                      pick = -1
+                      for i in range(num_courses):
+                          if not used[i] and indegree[i] == 0:
+                              pick = i
+                              break
+                      if pick == -1:
+                          return []
+                      used[pick] = True
+                      order.append(pick)
+                      for v in adj[pick]:
+                          indegree[v] -= 1
+                  return order
+            notes: Motivates replacing the O(V) per-round scan with a deque holding newly ready 0-indegree nodes.
+      - name: 3-Color DFS Post-Order + Reverse
+        time: O(V + E)
+        space: O(V + E)
+        notes: Appends each node after all its dependents finish (Black), then reverses the list; returns [] immediately on any Gray back-edge.
+        implementations:
+          - lang: python
+            title: 3-Color DFS Post-Order
+            code: |
+              def find_order(num_courses: int, prerequisites: list[list[int]]) -> list[int]:
+                  adj: list[list[int]] = [[] for _ in range(num_courses)]
+                  for a, b in prerequisites:
+                      adj[b].append(a)
+                  state = [0] * num_courses  # 0=white, 1=gray, 2=black
+                  postorder: list[int] = []
+
+                  def dfs(u: int) -> bool:
+                      if state[u] == 1:
+                          return False
+                      if state[u] == 2:
+                          return True
+                      state[u] = 1
+                      for v in adj[u]:
+                          if not dfs(v):
+                              return False
+                      state[u] = 2
+                      postorder.append(u)
+                      return True
+
+                  for i in range(num_courses):
+                      if state[i] == 0 and not dfs(i):
+                          return []
+                  return postorder[::-1]
+            notes: Edge direction b -> a requires reversing postorder; flipping edges to a -> b yields valid order directly without reversing.
+      - name: Kahn's Algorithm (BFS Topological Sort) (Optimal Iterative)
+        time: O(V + E)
+        space: O(V + E)
+        notes: Emits the topological order directly in forward order without recursion limits; returns [] whenever len(order) < numCourses.
+        implementations:
+          - lang: python
+            title: Kahn's BFS Topological Sort
+            code: |
+              from collections import deque
+
+
+              def find_order(num_courses: int, prerequisites: list[list[int]]) -> list[int]:
+                  adj: list[list[int]] = [[] for _ in range(num_courses)]
+                  indegree = [0] * num_courses
+                  for a, b in prerequisites:
+                      adj[b].append(a)
+                      indegree[a] += 1
+
+                  q: deque[int] = deque(i for i in range(num_courses) if indegree[i] == 0)
+                  order: list[int] = []
+                  while q:
+                      u = q.popleft()
+                      order.append(u)
+                      for v in adj[u]:
+                          indegree[v] -= 1
+                          if indegree[v] == 0:
+                              q.append(v)
+                  return order if len(order) == num_courses else []
+            notes: Cleanest optimal solution; handles dense graphs and deep chains up to V = 2000 iteratively.
+    edge_cases:
+      - Single course with no prerequisites (numCourses = 1, prerequisites = []) returns [0].
+      - Partial cycle with an acyclic component (numCourses = 3, [[1, 2], [2, 1]]) must return [], NOT [0].
+      - Empty prerequisites (numCourses = 3, []) returns any permutation such as [0, 1, 2].
+      - Multiple valid topological orders (diamond DAG [[1, 0], [2, 0], [3, 1], [3, 2]]) accept both [0, 1, 2, 3] and [0, 2, 1, 3].
+    pitfalls:
+      - Reversing edge direction to adj[a].append(b) with indegree[b] += 1 in Kahn's emits courses BEFORE their prerequisites (backwards!).
+      - Forgetting postorder[::-1] in 3-color DFS when using b -> a edges returns dependents before prerequisites.
+      - Returning order unconditionally in Kahn's instead of order if len(order) == numCourses else [] leaks partial orders when a disconnected cycle exists.
+    follow_ups:
+      - "Lexicographically smallest topological order: replace deque with a min-heap (heapq) in Kahn's BFS -> O(V log V + E) time."
+      - "Unique topological order check (Sequence Reconstruction #444): in Kahn's BFS, the order is unique iff len(q) == 1 at every step."
+      - "Alien Dictionary (LeetCode #269): extract directed character edges from adjacent sorted words, then run Kahn's BFS."
+    extra: |
+      **Edge-direction sanity check:** In `#207`, reversing all edges accidentally still gave the right boolean (a cycle reversed is still a cycle). In **`#210`**, edge direction is **critical**: `[a, b]` means "`b` before `a`", so `b` must have **no** incoming edge from `a` (`adj[b].append(a)`, `indegree[a] += 1`).
+
+  - id: cue-course-schedule-ii
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #210):** $V \le 2000$ courses with directed prerequisites `[a, b]` (`b` before `a`); return **any valid ordering** of all courses, or `[]` if impossible. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Kahn's BFS Topological Sort** (edges `b -> a`, `indegree[a] += 1`, pop `0`-indegree nodes into `order`, return `order if len(order) == numCourses else []`), or **3-Color DFS Post-Order + Reverse**.
+
+      **Complexity:** $O(V + E)$ time and $O(V + E)$ auxiliary space.
+    hint: Produce a valid dependency ordering (or [] on cycle) -> Kahn's BFS topological sort.
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      How do the constraints of **Course Schedule II** (LeetCode #210) differ from **Course Schedule** (#207), and what does that imply?
+    back: |
+      - **Dense edges allowed:** $0 \le E \le V(V - 1)$ (up to $\approx 4 \times 10^6$ edges for $V = 2000$), vs. $E \le 5000$ in #207. Both Kahn's BFS and 3-color DFS stay optimal **$O(V + E)$**.
+      - **No self-loops (`ai != bi`):** Guaranteed by #210's constraints, though Kahn's and 3-color DFS handle self-loops anyway.
+      - **Return value on cycle:** Must return **`[]`** (never a partial schedule from acyclic components!).
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does the brute-force **Repeated Zero-In-Degree Scan** build a topological order, and why does Kahn's BFS beat it?
+    back: |
+      **Mechanism:** Repeat $V$ times: scan all `0..V - 1` to find an unused course with `indegree == 0`. If none exists, return `[]`; otherwise mark it used, append it to `order`, and decrement its neighbors' in-degrees.
+
+      **Bottleneck:** Re-scanning all $V$ vertices every round costs $\Theta(V^2)$ even when $E = 0$. Maintaining a `deque` of nodes whose `indegree` just hit `0` drops node selection to $O(1)$ per step, achieving **$O(V + E)$**.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Repeatedly scanning all $V$ nodes to find a `0`-indegree vertex takes {{c1::$O(V^2 + E)$ time}}, whereas maintaining a ready queue in **Kahn's BFS** achieves {{c2::$O(V + E)$ time}} and {{c3::$O(V + E)$ space}}.
+
+  - id: approach-dfs-postorder-intuition
+    type: basic
+    front: |
+      Why does **reversing 3-Color DFS post-order** produce a valid topological ordering when edges point `prereq -> dependent` (`b -> a`)?
+    back: |
+      **Post-order finishing-time property:** For any directed edge `b -> a` in a DAG, `dfs(b)` calls `dfs(a)` before `dfs(b)` can finish (or `a` already finished earlier). Therefore, `a` is **always** appended to `postorder` **before** `b`.
+
+      Reversing `postorder` (`postorder[::-1]`) places every prerequisite `b` strictly **before** every dependent `a`! (Note: if instead you store edges `a -> b`, then every prerequisite `b` finishes *before* `a`, so `postorder` is already in valid order without reversing.)
+
+  - id: approach-dfs-postorder-complexity
+    type: cloze
+    text: |
+      **3-Color DFS Post-Order** for Course Schedule II runs in {{c1::$O(V + E)$ time}} and {{c2::$O(V + E)$ space}}; when edges are oriented `b -> a` (`prereq -> course`), you must {{c3::reverse `postorder` (`list(reversed(postorder))`)}} before returning.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Why is **Kahn's BFS** often preferred over recursive 3-color DFS for **Course Schedule II** (LeetCode #210)?
+    back: |
+      1. **Natural forward order:** Popping `0`-indegree nodes appends courses directly in valid execution order—no post-order reversal needed.
+      2. **No recursion limit:** A 2000-course chain exceeds Python's default recursion limit (`1000`), whereas Kahn's is completely iterative.
+      3. **Easy follow-up hooks:** Swapping `deque` for `heapq` gives lexicographically smallest order; checking `len(q) == 1` tests uniqueness; level-by-level BFS counts minimum semesters.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove that **Kahn's BFS** produces a valid topological ordering whenever `len(order) == numCourses` and correctly returns `[]` whenever a cycle exists.
+    back: |
+      - **Validity of `order`:** Consider any prerequisite pair `[a, b]` (edge `b -> a`). Since `indegree[a]` counts all incoming prerequisites including `b`, `indegree[a]` cannot reach `0` until `b` has been popped from `q` and appended to `order`. Hence `b` strictly precedes `a` in `order`.
+      - **Cycle completeness:** Every vertex in a directed cycle always has at least one incoming edge from another unpopped vertex in the cycle, so none can ever reach `indegree == 0`. Thus `len(order) < numCourses`, triggering `return []`.
+      - **Complexity:** $O(V + E)$ time and $O(V + E)$ space.
+
+  - id: invariant-edge-direction
+    type: cloze
+    text: |
+      For LeetCode #210 where `[a, b]` means *"take `b` before `a`"*:
+      - In **Kahn's BFS**, orient edges as {{c1::`b -> a` (`adj[b].append(a)`)}} and increment {{c2::`indegree[a] += 1`}}.
+      - At the end, guard against cycles by returning {{c3::`order if len(order) == numCourses else []`}}.
+
+  - id: invariant-dfs-postorder
+    type: cloze
+    text: |
+      In **3-Color DFS** for Course Schedule II:
+      - With edges `b -> a` (`prereq -> course`), `a` finishes before `b`, so return {{c1::`list(reversed(postorder))`}}.
+      - With edges `a -> b` (`course -> prereq`), `b` finishes before `a`, so return {{c2::`postorder` directly (no reverse)}}.
+
+  - id: code-kahns-order
+    type: cloze
+    text: |
+      Complete **Kahn's BFS** for **Course Schedule II** (LeetCode #210):
+
+      ```python
+      def find_order(num_courses: int, prerequisites: list[list[int]]) -> list[int]:
+          adj: list[list[int]] = [[] for _ in range(num_courses)]
+          indegree = [0] * num_courses
+          for a, b in prerequisites:
+              {{c1::adj[b].append(a)}}
+              {{c2::indegree[a] += 1}}
+          q = deque(i for i in range(num_courses) if indegree[i] == 0)
+          order: list[int] = []
+          while q:
+              u = q.popleft()
+              order.append(u)
+              for v in adj[u]:
+                  indegree[v] -= 1
+                  if indegree[v] == 0:
+                      q.append(v)
+          return {{c3::order if len(order) == num_courses else []}}
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Run both Kahn's BFS and 3-Color DFS Post-Order on `numCourses = 4, prerequisites = [[1, 0], [2, 0], [3, 1], [3, 2]]`. What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def kahns(n: int, prereqs: list[list[int]]) -> list[int]:
+            adj: list[list[int]] = [[] for _ in range(n)]
+            indeg = [0] * n
+            for a, b in prereqs:
+                adj[b].append(a)
+                indeg[a] += 1
+            q: deque[int] = deque(i for i in range(n) if indeg[i] == 0)
+            order: list[int] = []
+            while q:
+                u = q.popleft()
+                order.append(u)
+                for v in adj[u]:
+                    indeg[v] -= 1
+                    if indeg[v] == 0:
+                        q.append(v)
+            return order if len(order) == n else []
+
+
+        def dfs_topo(n: int, prereqs: list[list[int]]) -> list[int]:
+            adj: list[list[int]] = [[] for _ in range(n)]
+            for a, b in prereqs:
+                adj[b].append(a)
+            state = [0] * n
+            post: list[int] = []
+
+            def dfs(u: int) -> bool:
+                if state[u] == 1:
+                    return False
+                if state[u] == 2:
+                    return True
+                state[u] = 1
+                for v in adj[u]:
+                    if not dfs(v):
+                        return False
+                state[u] = 2
+                post.append(u)
+                return True
+
+            for i in range(n):
+                if state[i] == 0 and not dfs(i):
+                    return []
+            return post[::-1]
+
+
+        p = [[1, 0], [2, 0], [3, 1], [3, 2]]
+        print(kahns(4, p), dfs_topo(4, p))
+    output: "[0, 1, 2, 3] [0, 2, 1, 3]"
+    explanation: |
+      - **Kahn's BFS:** Pops `0`, enqueues `1, 2`, pops `1`, pops `2`, enqueues & pops `3` -> `[0, 1, 2, 3]`.
+      - **3-Color DFS:** From `0` goes to `1 -> 3` (finishes `3`, then `1`), then `2` (sees `3` Black, finishes `2`), then finishes `0` -> `post = [3, 1, 2, 0]` -> reversed `[0, 2, 1, 3]`.
+      Both are valid topological orders!
+    gotcha: |
+      A DAG can have multiple valid topological orders; both `[0, 1, 2, 3]` and `[0, 2, 1, 3]` satisfy every prerequisite.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run Kahn's `find_order` on a cycle `(2, [[1, 0], [0, 1]])`, a single course `(1, [])`, and a disconnected graph `(3, [[2, 0]])`. What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def find_order(n: int, prereqs: list[list[int]]) -> list[int]:
+            adj: list[list[int]] = [[] for _ in range(n)]
+            indeg = [0] * n
+            for a, b in prereqs:
+                adj[b].append(a)
+                indeg[a] += 1
+            q: deque[int] = deque(i for i in range(n) if indeg[i] == 0)
+            order: list[int] = []
+            while q:
+                u = q.popleft()
+                order.append(u)
+                for v in adj[u]:
+                    indeg[v] -= 1
+                    if indeg[v] == 0:
+                        q.append(v)
+            return order if len(order) == n else []
+
+
+        print(find_order(2, [[1, 0], [0, 1]]), find_order(1, []), find_order(3, [[2, 0]]))
+    output: "[] [0] [0, 1, 2]"
+    explanation: |
+      - `(2, [[1, 0], [0, 1]])`: `indeg = [1, 1]`, `q = []`, `len(order) = 0 != 2` -> `[]`.
+      - `(1, [])`: `q = [0]` -> `[0]`.
+      - `(3, [[2, 0]])`: `indeg = [0, 0, 1]`, `q = [0, 1]`, popping `0` unlocks `2` -> `[0, 1, 2]`.
+    gotcha: |
+      Course `1` in `(3, [[2, 0]])` has no prerequisites and no dependents, so it enters the initial `q` alongside `0`.
+
+  - id: bug-reversed-prereq-edge
+    type: bug-hunt
+    prompt: |
+      This Kahn's `find_order` returns `[1, 0]` instead of `[0, 1]` on `numCourses = 2, prerequisites = [[1, 0]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def find_order(num_courses: int, prerequisites: list[list[int]]) -> list[int]:
+            adj: list[list[int]] = [[] for _ in range(num_courses)]
+            indegree = [0] * num_courses
+            for a, b in prerequisites:
+                adj[a].append(b)
+                indegree[b] += 1
+            q: deque[int] = deque(i for i in range(num_courses) if indegree[i] == 0)
+            order: list[int] = []
+            while q:
+                u = q.popleft()
+                order.append(u)
+                for v in adj[u]:
+                    indegree[v] -= 1
+                    if indegree[v] == 0:
+                        q.append(v)
+            return order if len(order) == num_courses else []
+    good_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def find_order(num_courses: int, prerequisites: list[list[int]]) -> list[int]:
+            adj: list[list[int]] = [[] for _ in range(num_courses)]
+            indegree = [0] * num_courses
+            for a, b in prerequisites:
+                adj[b].append(a)
+                indegree[a] += 1
+            q: deque[int] = deque(i for i in range(num_courses) if indegree[i] == 0)
+            order: list[int] = []
+            while q:
+                u = q.popleft()
+                order.append(u)
+                for v in adj[u]:
+                    indegree[v] -= 1
+                    if indegree[v] == 0:
+                        q.append(v)
+            return order if len(order) == num_courses else []
+    bug: |
+      Building `adj[a].append(b)` with `indegree[b] += 1` reverses the dependency direction, giving `indegree[1] = 0` and `indegree[0] = 1` so `1` is emitted before its prerequisite `0` (`[1, 0]` instead of `[0, 1]`).
+    explanation: |
+      `[a, b]` means take `b` first, then `a`. Always orient edges `b -> a` (`adj[b].append(a)`) and count prerequisites on `a` (`indegree[a] += 1`).
+
+  - id: bug-forgot-reverse-postorder
+    type: bug-hunt
+    prompt: |
+      This 3-color DFS `find_order` returns `[1, 0]` instead of `[0, 1]` on `numCourses = 2, prerequisites = [[1, 0]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def find_order(num_courses: int, prerequisites: list[list[int]]) -> list[int]:
+            adj: list[list[int]] = [[] for _ in range(num_courses)]
+            for a, b in prerequisites:
+                adj[b].append(a)
+            state = [0] * num_courses
+            postorder: list[int] = []
+
+            def dfs(u: int) -> bool:
+                if state[u] == 1:
+                    return False
+                if state[u] == 2:
+                    return True
+                state[u] = 1
+                for v in adj[u]:
+                    if not dfs(v):
+                        return False
+                state[u] = 2
+                postorder.append(u)
+                return True
+
+            for i in range(num_courses):
+                if state[i] == 0 and not dfs(i):
+                    return []
+            return postorder
+    good_code:
+      lang: python
+      code: |
+        def find_order(num_courses: int, prerequisites: list[list[int]]) -> list[int]:
+            adj: list[list[int]] = [[] for _ in range(num_courses)]
+            for a, b in prerequisites:
+                adj[b].append(a)
+            state = [0] * num_courses
+            postorder: list[int] = []
+
+            def dfs(u: int) -> bool:
+                if state[u] == 1:
+                    return False
+                if state[u] == 2:
+                    return True
+                state[u] = 1
+                for v in adj[u]:
+                    if not dfs(v):
+                        return False
+                state[u] = 2
+                postorder.append(u)
+                return True
+
+            for i in range(num_courses):
+                if state[i] == 0 and not dfs(i):
+                    return []
+            return postorder[::-1]
+    bug: |
+      With `b -> a` edges, `dfs(0)` finishes dependent `1` before finishing prerequisite `0`, so `postorder` is `[1, 0]` (reverse topological order). Returning `postorder` without `[::-1]` violates every prerequisite.
+    explanation: |
+      Either return `postorder[::-1]` with `b -> a` edges, or build edges as `a -> b` (`course -> prereq`) so prerequisites finish first.
+
+  - id: bug-return-partial-on-cycle
+    type: bug-hunt
+    prompt: |
+      This Kahn's `find_order` returns `[0]` instead of `[]` on `(3, [[1, 2], [2, 1]])`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def find_order(num_courses: int, prerequisites: list[list[int]]) -> list[int]:
+            adj: list[list[int]] = [[] for _ in range(num_courses)]
+            indegree = [0] * num_courses
+            for a, b in prerequisites:
+                adj[b].append(a)
+                indegree[a] += 1
+            q: deque[int] = deque(i for i in range(num_courses) if indegree[i] == 0)
+            order: list[int] = []
+            while q:
+                u = q.popleft()
+                order.append(u)
+                for v in adj[u]:
+                    indegree[v] -= 1
+                    if indegree[v] == 0:
+                        q.append(v)
+            return order
+    good_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def find_order(num_courses: int, prerequisites: list[list[int]]) -> list[int]:
+            adj: list[list[int]] = [[] for _ in range(num_courses)]
+            indegree = [0] * num_courses
+            for a, b in prerequisites:
+                adj[b].append(a)
+                indegree[a] += 1
+            q: deque[int] = deque(i for i in range(num_courses) if indegree[i] == 0)
+            order: list[int] = []
+            while q:
+                u = q.popleft()
+                order.append(u)
+                for v in adj[u]:
+                    indegree[v] -= 1
+                    if indegree[v] == 0:
+                        q.append(v)
+            return order if len(order) == num_courses else []
+    bug: |
+      Returning `order` without verifying `len(order) == num_courses` leaks the partial schedule `[0]` even though courses `1` and `2` are deadlocked in a cycle!
+    explanation: |
+      Always check `len(order) == num_courses`; if fewer than `num_courses` were scheduled, a cycle blocked the remaining courses and you must return `[]`.
+
+  - id: api-heapq-lex-toposort
+    type: api
+    symbol: "heapq as priority queue in Kahn's BFS"
+    signature: "heapq.heapify(h); heapq.heappop(h); heapq.heappush(h, v)"
+    summary: Replacing `deque` with a min-heap in Kahn's algorithm produces the **lexicographically smallest** topological ordering in $O(V \log V + E)$ time.
+    when_to_use:
+      - Follow-up asking for the lexicographically smallest valid course schedule or build order.
+      - Tie-breaking ready tasks by smallest ID or highest priority.
+    code_examples:
+      - lang: python
+        title: Lexicographically Smallest Topological Order
+        code: |
+          import heapq
+
+          heap = [2, 0]
+          heapq.heapify(heap)
+          print(heapq.heappop(heap), heapq.heappop(heap))
+    alternatives:
+      - name: "collections.deque"
+        difference: 'Runs in strict $O(V + E)$ time when any valid topological order is accepted (standard LC #210).'
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Course Schedule II (LeetCode #210).'
+    items:
+      - Repeated Zero-In-Degree Scan
+      - 3-Color DFS Post-Order + Reverse
+      - Kahn's BFS Topological Sort
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(V^2 + E)$'
+          - '$O(V + E)$'
+          - '$O(V + E)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(V + E)$'
+          - '$O(V + E)$'
+          - '$O(V + E)$'
+      - aspect: Needs Post-Order Reversal?
+        values:
+          - "No"
+          - "Yes (with b -> a edges)"
+          - "No"
+      - aspect: Safe on 2000-Node Chain (Python)?
+        values:
+          - "Yes"
+          - "No (default recursion limit)"
+          - "Yes"
+    explanation: |
+      **Kahn's BFS** is the strongest interview pick for #210: $O(V + E)$ time, iterative, forward order without reversing, and trivial to adapt for lexicographical or uniqueness follow-ups.
+
+  - id: trap-edge-direction-207-vs-210
+    type: mcq
+    prompt: |
+      Why can reversing every edge (`a -> b` instead of `b -> a`) still pass **Course Schedule (#207)** while **failing Course Schedule II (#210)** in Kahn's BFS?
+    options:
+      - text: 'Reversing all edges preserves whether a cycle exists (so #207''s boolean is unchanged), but emits courses before their prerequisites in Kahn''s BFS (so #210''s ordering is backwards).'
+        correct: true
+        why: 'A directed cycle `u -> v -> u` reversed is still a cycle, whereas a prerequisite chain `0 -> 1` reversed becomes `1 -> 0`, outputting `[1, 0]` instead of `[0, 1]`.'
+      - text: Reversing edges turns a DAG into a cyclic graph.
+        correct: false
+        why: The transpose of a DAG is always a DAG.
+      - text: Reversing edges increases time complexity from $O(V + E)$ to $O(V^2)$.
+        correct: false
+        why: Complexity is unchanged; the failure is an inverted topological order.
+      - text: Reversing edges makes `indegree` negative.
+        correct: false
+        why: In-degrees are always non-negative integers regardless of edge orientation.
+    explanation: |
+      Always double-check edge orientation on a 2-node example `[[1, 0]]` ("take `0` before `1`" -> output `[0, 1]`).
+
+  - id: trap-partial-order-on-cycle
+    type: mcq
+    prompt: |
+      In Kahn's BFS on `numCourses = 3, prerequisites = [[1, 2], [2, 1]]`, what is `order` when the `while q:` loop terminates, and what must `find_order` return?
+    options:
+      - text: '`order` contains `[0]`, so you MUST check `len(order) == numCourses` and return `[]`.'
+        correct: true
+        why: Course `0` has `indegree == 0` and gets popped cleanly, while `1` and `2` remain stuck at `indegree == 1`. Returning `order` without the length check wrongly returns `[0]`.
+      - text: '`order` is guaranteed to be empty `[]` whenever any cycle exists anywhere in the graph.'
+        correct: false
+        why: Acyclic components and nodes upstream of a cycle still get popped into `order` before the queue empties.
+      - text: The `while q:` loop runs forever in an infinite loop.
+        correct: false
+        why: Nodes in a cycle are never enqueued because their `indegree` never hits `0`, so the queue terminates cleanly.
+      - text: '`order` contains `[0, 1, 2]` because Kahn''s BFS ignores cycles.'
+        correct: false
+        why: Neither `1` nor `2` ever reaches `indegree == 0`, so neither enters `order`.
+    explanation: |
+      `return order if len(order) == num_courses else []` is the mandatory final guard in Kahn's BFS.
+
+  - id: edge-cases-course-schedule-ii
+    type: basic
+    front: |
+      List the 4 must-test edge cases for **Course Schedule II** (LeetCode #210).
+    back: |
+      1. **Single course (`numCourses = 1, []`):** Returns `[0]`.
+      2. **Simple dependency (`numCourses = 2, [[1, 0]]`):** Must return `[0, 1]` (catches reversed edge direction and missing `postorder[::-1]`).
+      3. **Partial cycle (`numCourses = 3, [[1, 2], [2, 1]]`):** Must return `[]`, not `[0]`.
+      4. **Diamond DAG (`numCourses = 4, [[1, 0], [2, 0], [3, 1], [3, 2]]`):** Returns `[0, 1, 2, 3]` or `[0, 2, 1, 3]`.
+
+  - id: followup-lex-and-all-orders
+    type: basic
+    front: |
+      How do you adapt **Course Schedule II** (LeetCode #210) to find: (1) the **lexicographically smallest** order, and (2) whether the topological order is **unique**?
+    back: |
+      1. **Lexicographically smallest order:** Replace `deque` in Kahn's BFS with a **min-heap (`heapq`)**—always pop the smallest available `0`-indegree course in $O(V \log V + E)$ time.
+      2. **Unique topological order (LeetCode #444):** A DAG has a unique topological sort iff at every iteration of Kahn's BFS **`len(q) == 1`** (there is never a choice between two ready courses) AND `len(order) == numCourses`.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a 45-second **interview narration script** for **Course Schedule II** (LeetCode #210): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Any valid topological order is accepted when multiple exist, and if a cycle makes completion impossible I should return `[]`, right?"*
+      2. **Baseline:** *"Scanning all $V$ nodes each round to pick a `0`-indegree course works in $O(V^2 + E)$ time, which is unnecessary when we can track newly ready courses in a queue."*
+      3. **Optimize:** *"I'll run Kahn's BFS: orient `[a, b]` as `b -> a` (`adj[b].append(a)`, `indegree[a] += 1`), seed a `deque` with all `0`-indegree nodes, pop into `order` while decrementing neighbors, and return `order if len(order) == numCourses else []` in $O(V + E)$ time and space."*
+      4. **Verify:** *"I'll dry-run `[[1, 0]]` -> `[0, 1]` (confirms edge direction), the diamond DAG `[[1,0],[2,0],[3,1],[3,2]]` -> `[0, 1, 2, 3]`, and partial cycle `(3, [[1,2],[2,1]])` -> `[]`."*

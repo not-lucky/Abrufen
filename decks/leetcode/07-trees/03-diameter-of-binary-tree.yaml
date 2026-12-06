@@ -1,0 +1,672 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #543: Diameter of Binary Tree (Trees #03).
+# Covers bottom-up post-order DFS separating single-branch height return from global split-path candidate, iterative post-order, and edge-count vs node-count.
+schema_version: 1
+defaults:
+  difficulty: easy
+topic:
+  id: lc.0543
+  name: "03. Diameter of Binary Tree"
+  summary: Find the longest path (measured in edges) between any two nodes in O(n) time and O(h) space using single-pass bottom-up post-order DFS.
+  problem:
+    number: 543
+    title: Diameter of Binary Tree
+    difficulty: easy
+    platform: leetcode
+    url: https://leetcode.com/problems/diameter-of-binary-tree/
+    statement: >-
+      Given the root of a binary tree, return the length of the diameter of the tree. The
+      diameter of a binary tree is the length of the longest path between any two nodes in a
+      tree. This path may or may not pass through the root. The length of a path between two
+      nodes is represented by the number of edges between them.
+      Constraints: the number of nodes in the tree is in the range [1, 10^4],
+      -100 <= Node.val <= 100.
+    io_examples:
+      - input: "root = [1, 2, 3, 4, 5]"
+        output: "3"
+        explanation: Longest path is [4, 2, 1, 3] or [5, 2, 1, 3], which has 3 edges.
+      - input: "root = [1, 2]"
+        output: "1"
+        explanation: Single edge between 1 and 2 gives diameter 1.
+      - input: "root = [1]"
+        output: "0"
+        explanation: A single-node tree has 0 edges, so its diameter is 0.
+  tags:
+    - binary-tree
+    - dfs
+    - post-order
+    - bottom-up
+  sources:
+    - https://leetcode.com/problems/diameter-of-binary-tree/
+  related:
+    - lc.trees.overview
+    - lc.0104
+    - lc.0110
+    - lc.0124
+    - lc.0226
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - binary-tree
+      - dfs
+      - post-order
+      - bottom-up
+    hint: At every node in post-order DFS, update `best = max(best, left + right)` (path bending through `node` in edges) and **return `1 + max(left, right)`** (single downward branch) to the parent.
+    intuition: |
+      Every simple path in a binary tree has a unique highest node (its LCA) `u`, where it turns from going up the left subtree to going down the right subtree. The longest path peaking at `u` has length `height(u.left) + height(u.right)` **edges**—and the globally longest path may peak at an internal node rather than `root`.
+
+      **Constraints:** $1 \le n \le 10^4$, $-100 \le \text{Node.val} \le 100$, measured in **edges** (so 1 node = `0`). Calling `max_depth` top-down at every node costs $O(n^2)$ on skewed trees.
+
+      **Core invariant:** Fuse height calculation and diameter tracking into **one bottom-up post-order pass**: `dfs(node)` returns the height in nodes (`0` for `None`, `1 + max(left, right)` otherwise)—which equals the number of edges from `node`'s parent down to the deepest leaf in `node`'s subtree—while updating `nonlocal best = max(best, left + right)`.
+    approaches:
+      - name: Brute Force Top-Down Height Recomputation
+        time: O(n^2)
+        space: O(h)
+        notes: Computes max_depth(left) + max_depth(right) from scratch at every node; O(n log n) on balanced trees, O(n^2) worst case on skewed chains.
+        implementations:
+          - lang: python
+            title: Top-Down Diameter with Separate Height Helper
+            code: |
+              class TreeNode:
+                  def __init__(self, val: int = 0, left=None, right=None):
+                      self.val, self.left, self.right = val, left, right
+
+
+              def diameter_of_binary_tree(root: TreeNode | None) -> int:
+                  def height(node: TreeNode | None) -> int:
+                      if not node:
+                          return 0
+                      return 1 + max(height(node.left), height(node.right))
+
+                  if not root:
+                      return 0
+                  through_root = height(root.left) + height(root.right)
+                  return max(
+                      through_root,
+                      diameter_of_binary_tree(root.left),
+                      diameter_of_binary_tree(root.right),
+                  )
+            notes: Recomputes subtree heights repeatedly for every ancestor, causing O(n^2) worst-case time.
+      - name: Iterative Post-Order DFS with Height Map
+        time: O(n)
+        space: O(n)
+        notes: Uses an explicit (node, visited) stack and heights dict to compute bottom-up heights in O(n) time without Python recursion-limit risk on n = 10^4 skewed trees.
+        implementations:
+          - lang: python
+            title: Iterative Post-Order Diameter
+            code: |
+              class TreeNode:
+                  def __init__(self, val: int = 0, left=None, right=None):
+                      self.val, self.left, self.right = val, left, right
+
+
+              def diameter_of_binary_tree(root: TreeNode | None) -> int:
+                  if not root:
+                      return 0
+                  heights: dict[TreeNode | None, int] = {None: 0}
+                  stack: list[tuple[TreeNode, bool]] = [(root, False)]
+                  best = 0
+
+                  while stack:
+                      node, visited = stack.pop()
+                      if visited:
+                          left = heights[node.left]
+                          right = heights[node.right]
+                          if left + right > best:
+                              best = left + right
+                          heights[node] = 1 + max(left, right)
+                      else:
+                          stack.append((node, True))
+                          if node.right:
+                              stack.append((node.right, False))
+                          if node.left:
+                              stack.append((node.left, False))
+
+                  return best
+            notes: Avoids RecursionError on skewed trees of size 10^4 at the cost of O(n) dict space.
+      - name: Single-Pass Bottom-Up Post-Order DFS (Optimal)
+        time: O(n)
+        space: O(h)
+        notes: Visits every node once, updating nonlocal best = max(best, left + right) while returning 1 + max(left, right); O(n) time, O(h) auxiliary space.
+        implementations:
+          - lang: python
+            title: Optimal Single-Pass Post-Order Diameter
+            code: |
+              class TreeNode:
+                  def __init__(self, val: int = 0, left=None, right=None):
+                      self.val, self.left, self.right = val, left, right
+
+
+              def diameter_of_binary_tree(root: TreeNode | None) -> int:
+                  best = 0
+
+                  def dfs(node: TreeNode | None) -> int:
+                      nonlocal best
+                      if not node:
+                          return 0
+                      left = dfs(node.left)
+                      right = dfs(node.right)
+                      if left + right > best:
+                          best = left + right
+                      return 1 + max(left, right)
+
+                  dfs(root)
+                  return best
+            notes: Separates the split-path candidate (left + right) from the extendable single-branch height returned to the parent (1 + max(left, right)).
+    edge_cases:
+      - 'Single-node tree ([1]): left = 0, right = 0 -> returns 0 edges.'
+      - 'Two-node tree ([1, 2]): returns 1 edge.'
+      - 'Diameter does NOT pass through root (e.g., root has empty right child and a deep, wide left subtree): must evaluate left + right at every node, not just root.'
+      - 'Skewed chain of n nodes: diameter equals n - 1 edges.'
+      - 'Symmetric complete tree: multiple distinct paths tie for the maximum diameter; only the scalar length is returned.'
+    pitfalls:
+      - Returning 1 + left + right to the parent instead of 1 + max(left, right), which creates an invalid forked path.
+      - Computing only height(root.left) + height(root.right) at the root and missing diameters contained strictly inside a subtree.
+      - Updating best = max(best, left + right + 1) (node count) instead of left + right (edge count), causing an off-by-one error on every tree.
+      - Forgetting nonlocal best inside nested dfs(node), raising UnboundLocalError in Python.
+    follow_ups:
+      - "Return the actual diameter path nodes: track best_path or parent pointers / two-BFS from farthest leaf."
+      - "Binary Tree Maximum Path Sum (LeetCode #124): weighted node values where negative branches are clamped with max(0, dfs(child)) and split path is node.val + left + right."
+      - "Diameter of N-ary Tree (LeetCode #1522): track the top two child heights (max1, max2) at each node, updating best = max(best, max1 + max2) and returning 1 + max1."
+      - "Diameter of an Undirected Tree (graph): run BFS/DFS from any node to find farthest node u, then run a second BFS/DFS from u to find the farthest node v; dist(u, v) is the diameter in O(V)."
+    extra: |
+      **Direct bridge to LeetCode #124:** Diameter (#543) is the unweighted special case of **Binary Tree Maximum Path Sum (#124)**—every edge has weight `1`, so no negative clamping is needed.
+
+  - id: constraints-and-signals
+    type: basic
+    front: |
+      For **Diameter of Binary Tree** (LeetCode #543), what do the constraints ($1 \le n \le 10^4$, path may not pass through root, length in **edges**) dictate about algorithm design?
+    back: |
+      **Constraints:** $1 \le n \le 10^4$, $-100 \le \text{val} \le 100$ (values irrelevant), length = **number of edges**, path need **not** include `root`.
+
+      - **Ruled out:** Top-down `height()` calls at every node -> $O(n^2)$ on skewed trees ($\approx 5 \times 10^7$ calls).
+      - **Target:** Single-pass **bottom-up post-order DFS** in **$O(n)$ time** and **$O(h)$ space** (or iterative post-order in $O(n)$ space if skewed $n = 10^4$ risks Python's 1000-frame recursion limit).
+      - **Key trap:** Checking only `height(root.left) + height(root.right)` fails whenever the longest path bends inside a proper subtree.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does the top-down brute-force solution for **Diameter of Binary Tree** (#543) work, and what redundant computation makes it slow?
+    back: |
+      **Mechanism:** For every node `u`, compute `through_u = height(u.left) + height(u.right)` by calling a separate `height()` traversal, then return `max(through_u, diameter(u.left), diameter(u.right))`.
+
+      **Redundancy:** Every node's height is recomputed once for **each of its ancestors**—up to $d$ times for a node at depth $d$—instead of computing each node's height once bottom-up and bubbling it upward.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      In top-down brute-force **Diameter of Binary Tree** (#543):
+      - On a **balanced** tree, $T(n) = 2T(n/2) + O(n)$ solves to {{c1::$O(n \log n)$}} time.
+      - On a **skewed** tree, $T(n) = T(n - 1) + O(n)$ sums $\sum_{i=1}^n i$ to {{c2::$\Theta(n^2)$}} worst-case time.
+      - Fusing height and diameter into one post-order pass drops worst-case time to {{c3::$O(n)$}}.
+    extra: |
+      A similar super-linear top-down height-recomputation trap occurs in naive **Balanced Binary Tree (#110)** ($O(n \log n)$ balanced, $\Theta(n\sqrt{n})$ worst-case with root-first early exit, and $\Theta(n^2)$ on skewed trees without early exit).
+
+  - id: approach-iterative-postorder-intuition
+    type: basic
+    front: |
+      How does **Iterative Post-Order DFS with a Height Map** solve **Diameter of Binary Tree** (#543) in $O(n)$ time without recursion?
+    back: |
+      **Mechanism:** Maintain `heights = {None: 0}` and `stack = [(root, False)]`.
+      - When popping `(node, False)`: push `(node, True)`, then push non-null `node.right` and `node.left` with `False` so both children finish before `node` is revisited.
+      - When popping `(node, True)`: look up `left = heights[node.left]` and `right = heights[node.right]`, update `best = max(best, left + right)`, and store `heights[node] = 1 + max(left, right)`.
+
+      **Trade-off:** Eliminates `RecursionError` on skewed $n = 10^4$ trees, trading $O(h)$ call stack for $O(n)$ heap space (`heights` dict + stack).
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the core separation between **return value** and **global update** in optimal bottom-up **Diameter of Binary Tree** (#543).
+    back: |
+      At any node `u` with child heights `left = dfs(u.left)` and `right = dfs(u.right)`:
+      1. **Global split candidate (`best = max(best, left + right)`):** Considers the longest path that **bends** through `u` (coming up from the deepest leaf in `u.left`, passing through `u`, and going down to the deepest leaf in `u.right`). This path is complete and cannot also continue upward to `u`'s parent.
+      2. **Return value to parent (`return 1 + max(left, right)`):** Reports only the **single longest downward branch** through `u` (plus the edge connecting `u` to its parent), because a parent can extend only one leg from `u` without forking.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove the **correctness**, **$O(n)$ time**, and **$O(h)$ space** bounds of optimal bottom-up **Diameter of Binary Tree** (#543).
+    back: |
+      **Correctness:**
+      - Because a tree is acyclic, every simple path between any two nodes $a$ and $b$ has a **unique highest node** $u = \text{LCA}(a, b)$.
+      - The longest simple path whose highest node is $u$ must descend along the deepest downward leg in `u.left` (length `left` edges) and the deepest downward leg in `u.right` (length `right` edges), giving total length `left + right` edges.
+      - Since post-order DFS evaluates `left + right` at **every** node $u$, `best` is guaranteed to equal the global maximum diameter.
+
+      **Complexity proof:**
+      - **Time:** Each node is visited once with $O(1)$ work -> **$\Theta(n)$**.
+      - **Space:** Call stack holds at most one root-to-leaf path -> **$O(h)$** ($O(\log n)$ balanced, $O(n)$ skewed).
+
+  - id: invariant-return-vs-global
+    type: cloze
+    text: |
+      In optimal post-order **Diameter of Binary Tree** (#543):
+      - The **global diameter candidate** at `node` is `{{c1::left + right}}` (a bent path using both subtrees).
+      - The **value returned to the parent** is `{{c2::1 + max(left, right)}}` (a single extendable branch).
+      - Returning `left + right` instead of `max(left, right)` would illegally {{c3::fork the path at a child}}.
+    extra: |
+      This exact invariant transfers directly to **Binary Tree Maximum Path Sum (#124)** (`best = max(best, node.val + left + right)` vs `return node.val + max(left, right)`).
+
+  - id: formula-edges-vs-nodes
+    type: cloze
+    text: |
+      When `dfs(None) = 0` and `dfs(leaf) = 1`, `dfs(child)` equals the number of **edges** from `parent` down to the deepest leaf in `child`'s subtree (0 if `child` is `None`). Therefore, at `parent`, the longest path passing through `parent` has exact length {{c1::`left + right`}} **edges** (and {{c2::`left + right + 1`}} **nodes**).
+    extra: |
+      Quick check on `[1, 2]`: `dfs(2) = 1`, `dfs(None) = 0` -> at root `1`, `left + right = 1 + 0 = 1` edge! On `[1]`: `0 + 0 = 0` edges!
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      For **Diameter of Binary Tree** (LeetCode #543):
+      - **Top-Down Brute Force:** {{c1::$O(n^2)$ worst-case ($O(n \log n)$ balanced) time, $O(h)$ space}}
+      - **Iterative Post-Order + Height Dict:** {{c2::$O(n)$ time, $O(n)$ space}}
+      - **Single-Pass Recursive Post-Order (Optimal):** {{c3::$O(n)$ time, $O(h)$ space}}
+    extra: |
+      Single-pass post-order drops worst-case time from $O(n^2)$ to $O(n)$ with zero extra space beyond the recursion stack.
+
+  - id: code-optimal-core
+    type: cloze
+    text: |
+      Complete the load-bearing post-order helper for **Diameter of Binary Tree** (#543):
+
+      ```python
+      def diameter_of_binary_tree(root: TreeNode | None) -> int:
+          best = 0
+
+          def dfs(node: TreeNode | None) -> int:
+              {{c1::nonlocal best}}
+              if not node:
+                  return 0
+              left = dfs(node.left)
+              right = dfs(node.right)
+              best = max(best, {{c2::left + right}})
+              return {{c3::1 + max(left, right)}}
+
+          dfs(root)
+          return best
+      ```
+    extra: |
+      `dfs(root)` returns the tree's height, which we discard—the answer is stored in `best`.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace optimal `diameter_of_binary_tree` on `[1, 2, 3, 4, 5]`, logging `(node.val, left, right, best)` at each post-order step. What does it print?
+    code:
+      lang: python
+      code: |
+        class TreeNode:
+            def __init__(self, val: int = 0, left=None, right=None):
+                self.val, self.left, self.right = val, left, right
+
+
+        def trace_diameter(root: TreeNode | None) -> int:
+            best = 0
+            steps: list[tuple[int, int, int, int]] = []
+
+            def dfs(node: TreeNode | None) -> int:
+                nonlocal best
+                if not node:
+                    return 0
+                left = dfs(node.left)
+                right = dfs(node.right)
+                best = max(best, left + right)
+                steps.append((node.val, left, right, best))
+                return 1 + max(left, right)
+
+            dfs(root)
+            print("STEPS:", steps, "ANS:", best)
+            return best
+
+
+        root = TreeNode(1, TreeNode(2, TreeNode(4), TreeNode(5)), TreeNode(3))
+        trace_diameter(root)
+    output: "STEPS: [(4, 0, 0, 0), (5, 0, 0, 0), (2, 1, 1, 2), (3, 0, 0, 2), (1, 2, 1, 3)] ANS: 3"
+    explanation: |
+      - Leaves `4` and `5` return `1` (`left=0, right=0, best=0`).
+      - Node `2` sees `left=1, right=1` -> `best = max(0, 2) = 2`, returns `1 + max(1, 1) = 2`.
+      - Leaf `3` returns `1` (`best` stays `2`).
+      - Root `1` sees `left=2, right=1` -> `best = max(2, 3) = 3`, returns `3`. Final answer: `3`.
+    gotcha: |
+      Notice that `dfs(root)` returns `3` (height of `[1,2,3,4,5]`), which only *coincidentally* equals the diameter `3` here—always return `best`, never `dfs(root)`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace `diameter_of_binary_tree` on two edge cases: a single node `[1]` and a tree where the diameter does **not** pass through the root (`root = 1` has only `left = 2`, whose left and right branches each have depth 2). What does it print?
+    code:
+      lang: python
+      code: |
+        class TreeNode:
+            def __init__(self, val: int = 0, left=None, right=None):
+                self.val, self.left, self.right = val, left, right
+
+
+        def diameter_of_binary_tree(root: TreeNode | None) -> int:
+            best = 0
+
+            def dfs(node: TreeNode | None) -> int:
+                nonlocal best
+                if not node:
+                    return 0
+                left = dfs(node.left)
+                right = dfs(node.right)
+                best = max(best, left + right)
+                return 1 + max(left, right)
+
+            dfs(root)
+            return best
+
+
+        sub = TreeNode(
+            2,
+            TreeNode(3, TreeNode(5)),
+            TreeNode(4, None, TreeNode(6)),
+        )
+        not_through_root = TreeNode(1, sub, None)
+        print(diameter_of_binary_tree(TreeNode(1)), diameter_of_binary_tree(not_through_root))
+    output: "0 4"
+    explanation: |
+      - Single node `[1]`: `left = 0, right = 0` -> `best = 0`.
+      - `not_through_root`: At node `2`, `left = 2` (`3->5`) and `right = 2` (`4->6`), so `left + right = 4` (`5-3-2-4-6`). At root `1`, `left = 3, right = 0` -> `3 < 4`, so `best` remains `4`.
+    gotcha: |
+      The longest path `5-3-2-4-6` has 4 edges and never touches root `1` (whose own through-root path is only 3 edges).
+
+  - id: bug-returns-split-to-parent
+    type: bug-hunt
+    prompt: |
+      This `diameter_of_binary_tree` returns `1 + left + right` to the parent instead of `1 + max(left, right)`, returning `4` instead of `3` on `[1, 2, 3, 4, 5]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        class TreeNode:
+            def __init__(self, val: int = 0, left=None, right=None):
+                self.val, self.left, self.right = val, left, right
+
+
+        def diameter_of_binary_tree(root: TreeNode | None) -> int:
+            best = 0
+
+            def dfs(node: TreeNode | None) -> int:
+                nonlocal best
+                if not node:
+                    return 0
+                left = dfs(node.left)
+                right = dfs(node.right)
+                best = max(best, left + right)
+                return 1 + left + right
+
+            dfs(root)
+            return best
+    good_code:
+      lang: python
+      code: |
+        class TreeNode:
+            def __init__(self, val: int = 0, left=None, right=None):
+                self.val, self.left, self.right = val, left, right
+
+
+        def diameter_of_binary_tree(root: TreeNode | None) -> int:
+            best = 0
+
+            def dfs(node: TreeNode | None) -> int:
+                nonlocal best
+                if not node:
+                    return 0
+                left = dfs(node.left)
+                right = dfs(node.right)
+                best = max(best, left + right)
+                return 1 + max(left, right)
+
+            dfs(root)
+            return best
+    bug: |
+      Returning `1 + left + right` counts **total subtree size** (all nodes under `node`) instead of **height**, allowing the parent to combine a forked subtree with its own right branch (on `[1, 2, 3, 4, 5]`, node `2` returns `3` instead of `2`, so root `1` computes `3 + 1 = 4`).
+    explanation: |
+      A simple path cannot fork at a child and continue to the parent—always return `1 + max(left, right)` (single longest downward leg) while checking `left + right` locally against `best`.
+
+  - id: bug-only-root-diameter
+    type: bug-hunt
+    prompt: |
+      This `diameter_of_binary_tree` computes `height(root.left) + height(root.right)` only at the root. It passes `[1, 2, 3, 4, 5]`, but returns `3` instead of `4` when the longest path lies strictly inside `root.left`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        class TreeNode:
+            def __init__(self, val: int = 0, left=None, right=None):
+                self.val, self.left, self.right = val, left, right
+
+
+        def diameter_of_binary_tree(root: TreeNode | None) -> int:
+            def height(node: TreeNode | None) -> int:
+                if not node:
+                    return 0
+                return 1 + max(height(node.left), height(node.right))
+
+            if not root:
+                return 0
+            return height(root.left) + height(root.right)
+    good_code:
+      lang: python
+      code: |
+        class TreeNode:
+            def __init__(self, val: int = 0, left=None, right=None):
+                self.val, self.left, self.right = val, left, right
+
+
+        def diameter_of_binary_tree(root: TreeNode | None) -> int:
+            best = 0
+
+            def dfs(node: TreeNode | None) -> int:
+                nonlocal best
+                if not node:
+                    return 0
+                left = dfs(node.left)
+                right = dfs(node.right)
+                best = max(best, left + right)
+                return 1 + max(left, right)
+
+            dfs(root)
+            return best
+    bug: |
+      Assuming the diameter always passes through `root` misses any longer path contained entirely inside a subtree (e.g., `root = 1` with `right = None` and `left = 2` having depth-2 left and right branches gives `3` at root vs. true diameter `4` through node `2`).
+    explanation: |
+      The diameter can peak at **any** node in the tree, so `best = max(best, left + right)` must be evaluated at every node during post-order traversal.
+
+  - id: bug-node-count-instead-of-edges
+    type: bug-hunt
+    prompt: |
+      This `diameter_of_binary_tree` updates `best = max(best, left + right + 1)`, returning `4` instead of `3` on `[1, 2, 3, 4, 5]` and `1` instead of `0` on `[1]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        class TreeNode:
+            def __init__(self, val: int = 0, left=None, right=None):
+                self.val, self.left, self.right = val, left, right
+
+
+        def diameter_of_binary_tree(root: TreeNode | None) -> int:
+            best = 0
+
+            def dfs(node: TreeNode | None) -> int:
+                nonlocal best
+                if not node:
+                    return 0
+                left = dfs(node.left)
+                right = dfs(node.right)
+                best = max(best, left + right + 1)
+                return 1 + max(left, right)
+
+            dfs(root)
+            return best
+    good_code:
+      lang: python
+      code: |
+        class TreeNode:
+            def __init__(self, val: int = 0, left=None, right=None):
+                self.val, self.left, self.right = val, left, right
+
+
+        def diameter_of_binary_tree(root: TreeNode | None) -> int:
+            best = 0
+
+            def dfs(node: TreeNode | None) -> int:
+                nonlocal best
+                if not node:
+                    return 0
+                left = dfs(node.left)
+                right = dfs(node.right)
+                best = max(best, left + right)
+                return 1 + max(left, right)
+
+            dfs(root)
+            return best
+    bug: |
+      Adding `+ 1` counts the number of **nodes** on the path (`left + right + 1`) instead of the number of **edges** (`left + right`), making every result off by `+1`.
+    explanation: |
+      Because `dfs(None) = 0` and `dfs(leaf) = 1`, `left` already equals the number of edges from `node` down through `node.left`, and `right` equals the edges down through `node.right`—their sum `left + right` is the exact edge count.
+
+  - id: api-nonlocal-closure
+    type: api
+    symbol: "nonlocal (Enclosing Scalar Mutation)"
+    signature: "best = 0; def dfs(node): nonlocal best; best = max(best, ...)"
+    summary: Allows a nested recursive helper to rebind an immutable scalar (`int`, `float`) defined in the enclosing function without using module globals.
+    when_to_use:
+      - Updating a running optimum (`best = max(best, ...)`) in bottom-up tree DFS (`#543`, `#124`).
+      - Keeping function calls completely re-entrant and isolated across multiple test cases.
+    code_examples:
+      - lang: python
+        title: Clean Closure State in Nested DFS
+        code: |
+          def max_pair_sum(pairs: list[tuple[int, int]]) -> int:
+              best = 0
+              def visit(i: int) -> None:
+                  nonlocal best
+                  if i == len(pairs):
+                      return
+                  a, b = pairs[i]
+                  best = max(best, a + b)
+                  visit(i + 1)
+              visit(0)
+              return best
+
+          print(max_pair_sum([(1, 2), (3, 4), (0, 5)]))
+    alternatives:
+      - name: "Return (height, diameter) tuple"
+        difference: Purely functional (no `nonlocal` state), slightly more verbose (`return 1 + max(lh, rh), max(ld, rd, lh + rh)`).
+      - name: "Single-element list best = [0]"
+        difference: Older Python 2 workaround (`best[0] = max(...)`); `nonlocal` is cleaner in Python 3.
+    bidirectional: true
+    extra: |
+      Reading an enclosing variable doesn't require `nonlocal`, but assigning to it (`best = ...`) without `nonlocal` makes Python treat `best` as a local variable and raise `UnboundLocalError`.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Diameter of Binary Tree (LeetCode #543).'
+    items:
+      - Top-Down Brute Force
+      - Iterative Post-Order + Dict
+      - Single-Pass Recursive Post-Order
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^2)$ worst ($O(n \log n)$ balanced)'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(h)$'
+          - '$O(n)$ (stack + `heights` dict)'
+          - '$O(h)$ call stack'
+      - aspect: Safe for Skewed $n = 10^4$?
+        values:
+          - "No (TLE + RecursionError)"
+          - "Yes"
+          - "No (CPython 1000 limit)"
+      - aspect: When to Pick
+        values:
+          - Baseline only to motivate bottom-up fusion
+          - When avoiding recursion-stack overflow on deep skewed trees
+          - Default optimal interview solution
+    explanation: |
+      **Single-pass recursive post-order DFS** is the optimal interview answer ($O(n)$ time, $O(h)$ space). Offer **iterative post-order with a `heights` dict** if the interviewer asks how to handle a skewed tree of $n = 10^4$ without stack overflow.
+
+  - id: trap-path-not-through-root
+    type: mcq
+    prompt: |
+      Why is `height(root.left) + height(root.right)` **insufficient** to solve **Diameter of Binary Tree** (LeetCode #543)?
+    options:
+      - text: Because the longest path can lie entirely inside a single subtree without ever passing through `root`.
+        correct: true
+        why: If `root` has only a left child whose own left and right subtrees each have depth 5, the diameter is `10` (peaking at `root.left`), whereas `height(root.left) + height(root.right)` returns only `6`.
+      - text: Because `height(root.left) + height(root.right)` always overcounts by 2 edges.
+        correct: false
+        why: When `height(None) = 0`, `height(root.left) + height(root.right)` gives the exact edge count of the longest path **through the root**—the flaw is ignoring paths that don't pass through `root`.
+      - text: Because `height()` only works on balanced binary trees.
+        correct: false
+        why: '`height()` works on any binary tree regardless of balance.'
+      - text: Because diameter is defined as the sum of node values rather than edge count.
+        correct: false
+        why: Diameter (#543) counts **edges**; summing node values is Binary Tree Maximum Path Sum (#124).
+    explanation: |
+      Always check `left + right` at **every** node during post-order traversal so the true LCA of the longest path is guaranteed to be visited.
+
+  - id: trap-edges-with-none-zero
+    type: mcq
+    prompt: |
+      In optimal **Diameter of Binary Tree** (#543), `dfs(None)` returns `0` and `dfs(leaf)` returns `1`. Why is the edge length of the longest path through `node` equal to **`left + right`** (and NOT `left + right + 2`)?
+    options:
+      - text: Because `left = dfs(node.left)` already equals the number of edges from `node` down to the deepest leaf in `node.left` (0 if `node.left` is `None`, 1 if `node.left` is a leaf).
+        correct: true
+        why: Returning `1 + max(...)` adds the edge connecting a child back up to its parent, so `left` and `right` already include the two edges incident to `node`.
+      - text: Because `dfs` subtracts 1 from every leaf node.
+        correct: false
+        why: A leaf returns `1 + max(0, 0) = 1`, not `0`.
+      - text: Because the problem asks for half of the true diameter.
+        correct: false
+        why: 'LeetCode #543 asks for the full edge length of the longest path between any two nodes.'
+      - text: Because `best` is initialized to `-2` to offset the extra edges.
+        correct: false
+        why: '`best` is initialized to `0`, and `left + right` requires no offset.'
+    explanation: |
+      Think of `dfs(child)` as *"how many edges can I walk downward starting from `parent` into `child`?"* — `0` if `child` is `None`, `1` if `child` is a leaf. Summing `left + right` then gives the exact edge count immediately.
+
+  - id: cue-diameter-tree
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #543):** Find the longest path (in **edges**) between any two nodes in a binary tree, where the path may **not** pass through the root ($1 \le n \le 10^4$). What is the optimal pattern and invariant?
+    back: |
+      **Pattern:** **Single-Pass Bottom-Up Post-Order DFS** (`O(n)` time, `O(h)` space).
+
+      **Invariant:** At every node, update `best = max(best, left + right)` (bent path in edges) and return `1 + max(left, right)` (single extendable downward branch) to the parent.
+    hint: Longest bent path in a tree -> post-order DFS updating global left + right and returning 1 + max(left, right).
+
+  - id: edge-cases-diameter-tree
+    type: basic
+    front: |
+      List the 5 critical **edge cases** to verify before finishing **Diameter of Binary Tree** (LeetCode #543).
+    back: |
+      1. **Single-node tree (`[1]`):** `left = 0, right = 0` -> returns `0` edges (not `1`).
+      2. **Two-node tree (`[1, 2]`):** Returns `1` edge.
+      3. **Longest path strictly inside one subtree (not through root):** `best` must update at every node, not only at `root`.
+      4. **Skewed chain of $n$ nodes:** Returns `n - 1` edges; mention iterative post-order if $n = 10^4$ risks `RecursionError`.
+      5. **Return `best`, not `dfs(root)`:** `dfs(root)` returns the tree's height, which often differs from the diameter.
+
+  - id: followup-diameter-tree
+    type: basic
+    front: |
+      How does **Diameter of Binary Tree** (LeetCode #543) extend to: (1) **Binary Tree Maximum Path Sum (#124)**, (2) **Diameter of N-ary Tree (#1522)**, and (3) **Diameter of an Undirected Tree**?
+    back: |
+      1. **Binary Tree Maximum Path Sum (#124):** Nodes have arbitrary (possibly negative) weights. Clamp child gains with `left = max(0, dfs(node.left))`, `right = max(0, dfs(node.right))`, update `best = max(best, node.val + left + right)`, and return `node.val + max(left, right)`.
+      2. **Diameter of N-ary Tree (#1522):** Track the **top two** child heights (`max1 >= max2`) at each node, update `best = max(best, max1 + max2)`, and return `1 + max1` in $O(n)$ time.
+      3. **Undirected Tree Diameter (no fixed root):** Run BFS/DFS from any arbitrary node to find a farthest node `u`, then run a second BFS/DFS from `u` to find the farthest node `v`; `dist(u, v)` is the exact diameter in $O(V)$ time (and trivially recovers the actual path!).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Diameter of Binary Tree** (LeetCode #543): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Diameter is measured in edges (so 1 node = `0`), and the longest path doesn't have to pass through the root, correct?"* (Yes, edges; can peak at any node.)
+      2. **Baseline:** *"Computing `height(node.left) + height(node.right)` at every node top-down takes $O(n^2)$ worst-case time on a skewed tree because subtree heights are recomputed for every ancestor."*
+      3. **Optimize:** *"I'll fuse height and diameter into one **bottom-up post-order DFS**: each `dfs(node)` returns `1 + max(left, right)` (a single extendable branch, `0` for `None`) while updating `nonlocal best = max(best, left + right)` (the longest path bending at `node` in edges). That runs in $O(n)$ time and $O(h)$ space (or iterative post-order with a height dict if skewed $n = 10^4$ risks recursion depth)."*
+      4. **Verify:** *"I'll dry-run `[1]` (`0`), `[1, 2, 3, 4, 5]` (`3`), and a tree whose longest path sits strictly inside `root.left` (`4` vs root's `3`)."*

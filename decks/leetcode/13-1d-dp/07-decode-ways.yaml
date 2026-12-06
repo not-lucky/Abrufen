@@ -1,0 +1,581 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #91: Decode Ways (1-D DP #07).
+# Covers 5-step DP formulation, top-down memoization, bottom-up 1D tabulation, O(1) rolled DP, and zero-handling invariants.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0091
+  name: "07. Decode Ways"
+  summary: Count valid letter decodings of a digit string in O(n) time and O(1) auxiliary space using rolled 1D DP guarding single-digit ('1'..'9') and two-digit ('10'..'26') transitions.
+  problem:
+    number: 91
+    title: Decode Ways
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/decode-ways/
+    statement: >-
+      A message containing letters from A-Z can be encoded into numbers using 'A' -> "1",
+      'B' -> "2", ..., 'Z' -> "26". To decode an encoded message, all the digits must be grouped
+      then mapped back into letters using the reverse of the mapping above. Note that groupings
+      with leading zeros such as "06" are invalid ("06" cannot be mapped into 'F'). Given a string
+      s containing only digits, return the number of ways to decode it. The answer is guaranteed
+      to fit in a 32-bit integer.
+      Constraints: 1 <= len(s) <= 100, s contains only digits and may contain leading zero(s).
+    io_examples:
+      - input: 's = "12"'
+        output: "2"
+        explanation: '"12" can be decoded as "AB" (1 2) or "L" (12).'
+      - input: 's = "226"'
+        output: "3"
+        explanation: '"226" can be decoded as "BZ" (2 26), "VF" (22 6), or "BBF" (2 2 6).'
+      - input: 's = "06"'
+        output: "0"
+        explanation: '"06" cannot be mapped because leading zeros are invalid.'
+  tags:
+    - dynamic-programming
+    - 1d-dp
+    - string-dp
+  sources:
+    - https://leetcode.com/problems/decode-ways/
+  related:
+    - lc.1d-dp.overview
+    - lc.0070
+    - lc.0198
+    - lc.0139
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - dynamic-programming
+      - 1d-dp
+    hint: 'Define `dp[i]` as ways to decode prefix `s[:i]` (`dp[0] = 1`): add `dp[i - 1]` iff `s[i - 1] != "0"`, and add `dp[i - 2]` iff `10 <= int(s[i - 2 : i]) <= 26`; roll into two scalars for $O(1)$ space.'
+    intuition: |
+      Decoding a digit string is a **constrained Fibonacci / Climbing Stairs** DP: at every position you can take a 1-digit step (if the digit is in `'1'..'9'`) or a 2-digit step (if the pair is in `'10'..'26'`).
+
+      **Constraints:** $1 \le n \le 100$, digits `'0'..'9'`, leading/internal `'0'`s allowed (causing `0` ways if unpairable like `"06"` or `"30"`). Naive recursion branches up to $O(2^n)$ and TLEs at $n = 100$.
+
+      **5-Step DP Invariant:** Let `dp[i]` = number of valid decodings of prefix `s[:i]` (`dp[0] = 1`, `dp[1] = 0 if s[0] == "0" else 1`). For `i = 2..n`:
+      - Add `dp[i - 1]` iff `s[i - 1] != "0"`.
+      - Add `dp[i - 2]` iff `10 <= int(s[i - 2 : i]) <= 26`.
+      Because `dp[i]` reads only `dp[i - 1]` and `dp[i - 2]`, roll them into `prev1, prev2` for **$O(1)$ space**.
+    approaches:
+      - name: Top-Down Memoized Recursion
+        time: O(n)
+        space: O(n)
+        notes: Caches dfs(i) = ways to decode suffix s[i:] using @lru_cache; eliminates exponential O(2^n) recomputation with O(n) stack + memo space.
+        implementations:
+          - lang: python
+            title: Top-Down Memoized Suffix DFS
+            code: |
+              from functools import lru_cache
+
+
+              def num_decodings(s: str) -> int:
+                  n = len(s)
+
+                  @lru_cache(maxsize=None)
+                  def dfs(i: int) -> int:
+                      if i == n:
+                          return 1
+                      if s[i] == "0":
+                          return 0
+                      ways = dfs(i + 1)
+                      if i + 1 < n and 10 <= int(s[i : i + 2]) <= 26:
+                          ways += dfs(i + 2)
+                      return ways
+
+                  return dfs(0)
+            notes: Clean recursive translation of the 1-digit and 2-digit choices; uses O(n) recursion stack + cache.
+      - name: Bottom-Up 1D Tabulation
+        time: O(n)
+        space: O(n)
+        notes: Iteratively fills dp[0..n] where dp[i] is ways to decode prefix s[:i]; zero recursion stack risk and clear topological order.
+        implementations:
+          - lang: python
+            title: Bottom-Up Prefix Table
+            code: |
+              def num_decodings(s: str) -> int:
+                  if not s or s[0] == "0":
+                      return 0
+                  n = len(s)
+                  dp = [0] * (n + 1)
+                  dp[0] = 1
+                  dp[1] = 1
+                  for i in range(2, n + 1):
+                      if s[i - 1] != "0":
+                          dp[i] += dp[i - 1]
+                      two = int(s[i - 2 : i])
+                      if 10 <= two <= 26:
+                          dp[i] += dp[i - 2]
+                  return dp[n]
+            notes: Explicitly separates base cases dp[0] = 1 and dp[1] = 1 before iterating i = 2..n.
+      - name: Space-Optimized Rolled 1D DP (Optimal)
+        time: O(n)
+        space: O(1)
+        notes: Replaces dp[0..n] with two scalars prev2 and prev1 since each state depends only on the previous two states; O(n) time and O(1) auxiliary space.
+        implementations:
+          - lang: python
+            title: O(1)-Space Rolled DP
+            code: |
+              def num_decodings(s: str) -> int:
+                  if not s or s[0] == "0":
+                      return 0
+                  prev2, prev1 = 1, 1
+                  for i in range(2, len(s) + 1):
+                      cur = 0
+                      if s[i - 1] != "0":
+                          cur += prev1
+                      two = int(s[i - 2 : i])
+                      if 10 <= two <= 26:
+                          cur += prev2
+                      prev2, prev1 = prev1, cur
+                  return prev1
+            notes: Optimal O(n) time and O(1) auxiliary space.
+    edge_cases:
+      - Leading zero such as "0" or "06" must immediately return 0.
+      - Valid internal zeros paired with 1 or 2 such as "10" -> 1 and "20" -> 1 (single-digit '0' contributes 0, two-digit "10"/"20" contributes prev2).
+      - Invalid internal zeros such as "30", "100", or "230" must return 0 (neither 1-digit nor 2-digit transition is valid).
+      - Boundary two-digit codes "10" (valid), "26" (valid), "27" (invalid), and "06" (invalid).
+      - Single non-zero digit such as "5" returns 1.
+    pitfalls:
+      - 'Checking `int(s[i - 2 : i]) <= 26` without `10 <=` treats `"06"` as valid `6`, returning `1` instead of `0`.'
+      - "Forgetting `if s[i - 1] != '0':` adds `prev1` on `'0'` digits, overcounting `\"10\"` and `\"30\"`."
+      - Setting `dp[0] = 0` instead of `dp[0] = 1` zeroes out every 2-digit decoding starting at index `0` (breaking `"12"` and `"10"`).
+      - Running naive recursion without memoization explodes to $O(2^n)$ on `"11111..."` and TLEs at $n = 100$.
+    follow_ups:
+      - 'Decode Ways II (LeetCode #639 — wildcard `*` representing `1..9`): multiply 1-digit transition by `9` for `*`, and count valid 2-digit `*` pairs (`15` for `**`, `9` for `1*`, `6` for `2*`), taking results modulo $10^9 + 7$.'
+      - "Print all valid decodings: only feasible when output count is small—use backtracking guided by `dp` reachability to avoid dead-end prefixes."
+      - "Compare with Climbing Stairs (LeetCode #70): Decode Ways is Climbing Stairs with conditional 1-step (`s[i-1] != '0'`) and 2-step (`10..26`) guards."
+    extra: |
+      **Why `dp[0] = 1`:** The empty prefix has **1** trivial decoding (the empty string). That identity element ensures a valid 2-digit prefix like `"12"` computes `dp[2] = dp[1] + dp[0] = 1 + 1 = 2`, and `"10"` computes `dp[2] = 0 + dp[0] = 1`.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Decode Ways** (LeetCode #91), what do `1 <= len(s) <= 100` and *"may contain leading zero(s)"* tell you about recursion vs. DP and edge guards?
+    back: |
+      - **$n \le 100$ rules out plain $O(2^n)$ recursion:** On `"1" * 100`, naive recursion evaluates Fibonacci $F_{101} \approx 5.7 \times 10^{20}$ calls (instant TLE). Overlapping subproblems (`dfs(i)` depends only on `i`) drop time to **$O(n)$** via DP.
+      - **Zero handling is the real trap:** `'0'` can **never** stand alone and can **never** start a 2-digit code (`"01".."09"` are invalid). A `'0'` is valid *only* as the second digit of `"10"` or `"20"`.
+
+  - id: approach-memo-intuition
+    type: basic
+    front: |
+      How does **Top-Down Memoized Suffix DFS** formulate **Decode Ways** (LeetCode #91), and why does `dfs(i)` only need index `i` as state?
+    back: |
+      **State:** `dfs(i)` = number of ways to decode the suffix `s[i:]`.
+      - **Base cases:** `i == n` -> `1` (consumed entire string); `s[i] == "0"` -> `0` (no code starts with `'0'`).
+      - **Transitions:** Always try 1 digit (`dfs(i + 1)`), and if `i + 1 < n and 10 <= int(s[i : i + 2]) <= 26`, add `dfs(i + 2)`.
+      - **Why `i` alone suffices:** Past groupings before `i` do not affect how `s[i:]` can be partitioned—classic **optimal substructure** with **overlapping subproblems**.
+
+  - id: approach-memo-complexity
+    type: cloze
+    text: |
+      Top-down memoized DFS for **Decode Ways** (`#91`) visits at most {{c1::$n + 1$}} distinct states `i = 0..n` with $O(1)$ work per state, taking {{c2::$O(n)$}} time and {{c3::$O(n)$}} auxiliary space (memo table + recursion stack).
+    extra: |
+      Without memoization, `"1" * n` has two valid transitions at every index, blowing up to $\Theta(\phi^n)$ ($O(2^n)$) time.
+
+  - id: approach-tabulation-intuition
+    type: basic
+    front: |
+      Walk through the **5-step DP formulation** for Bottom-Up 1D Tabulation in **Decode Ways** (LeetCode #91).
+    back: |
+      1. **State:** `dp[i]` = number of ways to decode prefix `s[:i]` (first `i` characters).
+      2. **Recurrence (`i = 2..n`):** `dp[i] = (dp[i - 1] if s[i - 1] != "0" else 0) + (dp[i - 2] if 10 <= int(s[i - 2 : i]) <= 26 else 0)`.
+      3. **Base cases:** If `s[0] == "0"`, return `0`; else `dp[0] = 1` (empty prefix) and `dp[1] = 1`.
+      4. **Evaluation order:** Increasing `i = 2, 3, ..., n` (each `dp[i]` reads strictly smaller indices `i - 1` and `i - 2`).
+      5. **Space optimization:** Roll `dp[i - 2], dp[i - 1]` into two scalars `prev2, prev1` -> $O(1)$ space.
+
+  - id: approach-tabulation-complexity
+    type: cloze
+    text: |
+      Bottom-up 1D tabulation for **Decode Ways** runs in {{c1::$O(n)$}} time and {{c2::$O(n)$}} space, and rolling `dp[i - 2]` and `dp[i - 1]` into two scalars drops auxiliary space to {{c3::$O(1)$}}.
+    extra: |
+      Since $n \le 100$, both $O(n)$ and $O(1)$ space are tiny, but $O(1)$ rolled DP is the clean optimal finish in interviews.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      How does the **$O(1)$-Space Rolled DP** handle unpairable zeros like `"230"` or `"100"` without any special early-exit branches?
+    back: |
+      At an unpairable `'0'` (e.g., index `i = 3` in `"230"`, where `s[2] == "0"` and `s[1:3] == "30"`):
+      - `s[i - 1] != "0"` is `False` -> adds `0`.
+      - `10 <= int("30") <= 26` is `False` -> adds `0`.
+      - Thus `cur = 0`, shifting `prev2, prev1 = prev1, 0`. On the next step (if any), if `prev1 == 0` and the next 2-digit code starts with `'0'` (`"0x"` < 10), `cur` stays `0` all the way to the end! (And you can even early-exit if `cur == 0` and `prev1 == 0`.)
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove by induction why `dp[i] = [s[i-1] != '0'] * dp[i-1] + [10 <= int(s[i-2:i]) <= 26] * dp[i-2]` counts every valid decoding of `s[:i]` **exactly once** (**LeetCode #91**).
+    back: |
+      **Partition of valid decodings of `s[:i]` (`i >= 2`):** Every valid decoding of `s[:i]` ends with **either** a 1-digit letter (`s[i - 1]`) **or** a 2-digit letter (`s[i - 2 : i]`)—these two sets are **mutually exclusive and collectively exhaustive**:
+      - A decoding ending in 1 digit is valid iff `s[i - 1] in "1".."9"` AND the remaining prefix `s[:i - 1]` has a valid decoding -> contributes `dp[i - 1]` ways.
+      - A decoding ending in 2 digits is valid iff `10 <= int(s[i - 2 : i]) <= 26` AND the remaining prefix `s[:i - 2]` has a valid decoding -> contributes `dp[i - 2]` ways.
+      - By the rule of sum and base cases `dp[0] = 1, dp[1] = 1` (for `s[0] != "0"`), `dp[i]` is exact. Total work is $O(n)$ time and $O(1)$ space when rolled.
+
+  - id: invariant-valid-codes
+    type: cloze
+    text: |
+      In **Decode Ways** (`#91`) at prefix length `i >= 2`:
+      - The 1-digit suffix `s[i - 1]` is valid iff {{c1::`s[i - 1] != "0"`}}.
+      - The 2-digit suffix `s[i - 2 : i]` is valid iff {{c2::`10 <= int(s[i - 2 : i]) <= 26`}} (checking `>= 10` explicitly rejects leading-zero pairs like `"06"`).
+      - The empty-prefix base case MUST be `dp[0] = {{c3::1}}`.
+    extra: |
+      Notice `"10"` and `"20"` fail the 1-digit test (`'0'`) but pass the 2-digit test (`10 <= 10, 20 <= 26`).
+
+  - id: formula-complexity
+    type: cloze
+    text: |
+      Complexity progression for **Decode Ways** (LeetCode #91):
+      - **Naive Recursion (no memo):** {{c1::$O(2^n)$ time, $O(n)$ stack space}}
+      - **Top-Down Memo / Bottom-Up 1D Table:** {{c2::$O(n)$ time, $O(n)$ space}}
+      - **Rolled 1D DP (Optimal):** {{c3::$O(n)$ time, $O(1)$ auxiliary space}}
+    extra: |
+      The rolled DP uses only two integer variables (`prev2`, `prev1`) because the recurrence has window size 2.
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the optimal $O(1)$-space **Decode Ways** implementation:
+
+      ```python
+      def num_decodings(s: str) -> int:
+          if not s or s[0] == "0":
+              return 0
+          prev2, prev1 = {{c1::1, 1}}
+          for i in range(2, len(s) + 1):
+              cur = 0
+              if {{c2::s[i - 1] != "0"}}:
+                  cur += prev1
+              if {{c3::10 <= int(s[i - 2 : i]) <= 26}}:
+                  cur += prev2
+              prev2, prev1 = {{c4::prev1, cur}}
+          return prev1
+      ```
+    extra: |
+      Python's tuple assignment `prev2, prev1 = prev1, cur` updates both rolled states simultaneously without a temp variable.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace rolled `num_decodings` on `s = "226"`, logging `(i, one_digit, two_digits, cur)` at each step. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_decode(s: str) -> int:
+            if not s or s[0] == "0":
+                return 0
+            prev2, prev1 = 1, 1
+            log: list[tuple[int, str, str, int]] = []
+            for i in range(2, len(s) + 1):
+                cur = 0
+                one = s[i - 1]
+                two = s[i - 2 : i]
+                if one != "0":
+                    cur += prev1
+                if 10 <= int(two) <= 26:
+                    cur += prev2
+                log.append((i, one, two, cur))
+                prev2, prev1 = prev1, cur
+            print(log, "ANS:", prev1)
+            return prev1
+
+        trace_decode("226")
+    output: "[(2, '2', '22', 2), (3, '6', '26', 3)] ANS: 3"
+    explanation: |
+      - Base: `prev2 = 1` (`""`), `prev1 = 1` (`"2"`).
+      - `i = 2` (`"22"`): `'2' != '0'` (+1) and `10 <= 22 <= 26` (+1) -> `cur = 2`; `prev2=1, prev1=2`.
+      - `i = 3` (`"226"`): `'6' != '0'` (+2) and `10 <= 26 <= 26` (+1) -> `cur = 3`; returns `3`.
+    gotcha: |
+      Notice `i` is the **prefix length** (`2..n`), so the current 1-digit char is `s[i - 1]` and the 2-digit pair is `s[i - 2 : i]`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `num_decodings` on five zero-tricky inputs: `"06"`, `"10"`, `"2101"`, `"30"`, and `"27"`. What does it print?
+    code:
+      lang: python
+      code: |
+        def num_decodings(s: str) -> int:
+            if not s or s[0] == "0":
+                return 0
+            prev2, prev1 = 1, 1
+            for i in range(2, len(s) + 1):
+                cur = 0
+                if s[i - 1] != "0":
+                    cur += prev1
+                if 10 <= int(s[i - 2 : i]) <= 26:
+                    cur += prev2
+                prev2, prev1 = prev1, cur
+            return prev1
+
+        print(
+            num_decodings("06"),
+            num_decodings("10"),
+            num_decodings("2101"),
+            num_decodings("30"),
+            num_decodings("27"),
+        )
+    output: "0 1 1 0 1"
+    explanation: |
+      1. `"06"`: leading `'0'` -> `0`.
+      2. `"10"`: `cur = 0 + prev2 = 1` (`"J"`).
+      3. `"2101"`: only `"2 | 10 | 1"` (`"BJA"`) is valid -> `1` (`"21 | 01"` is invalid because `"01" < 10`).
+      4. `"30"`: `'0'` invalid and `30 > 26` -> `0`.
+      5. `"27"`: `'7'` valid (+1) and `27 > 26` (+0) -> `1` (`"BG"`).
+    gotcha: |
+      `"2101"` is a classic interview test case: `dp` goes `[1, 1, 2, 1, 1]` because `'0'` forces `"10"` to absorb `'1'`, collapsing `2` ways back down to `1`!
+
+  - id: bug-leading-zero-two-digit
+    type: bug-hunt
+    prompt: |
+      This `num_decodings` checks `int(s[i - 2 : i]) <= 26` without the `10 <=` lower bound, returning `3` instead of `1` on `"2101"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def num_decodings(s: str) -> int:
+            if not s or s[0] == "0":
+                return 0
+            prev2, prev1 = 1, 1
+            for i in range(2, len(s) + 1):
+                cur = 0
+                if s[i - 1] != "0":
+                    cur += prev1
+                if int(s[i - 2 : i]) <= 26:
+                    cur += prev2
+                prev2, prev1 = prev1, cur
+            return prev1
+    good_code:
+      lang: python
+      code: |
+        def num_decodings(s: str) -> int:
+            if not s or s[0] == "0":
+                return 0
+            prev2, prev1 = 1, 1
+            for i in range(2, len(s) + 1):
+                cur = 0
+                if s[i - 1] != "0":
+                    cur += prev1
+                if 10 <= int(s[i - 2 : i]) <= 26:
+                    cur += prev2
+                prev2, prev1 = prev1, cur
+            return prev1
+    bug: |
+      `int("01") == 1 <= 26` passes without `10 <=`, illegally decoding `"01"` as `'A'` and adding `prev2 = 2` to get `3` instead of `1` on `"2101"` (and returning `1` instead of `0` on `"100"`!).
+    explanation: |
+      Always enforce the full closed range `10 <= int(s[i - 2 : i]) <= 26` (or `s[i - 2] == "1" or (s[i - 2] == "2" and s[i - 1] <= "6")`).
+
+  - id: bug-missing-zero-single-guard
+    type: bug-hunt
+    prompt: |
+      This `num_decodings` unconditionally adds `prev1` without checking `s[i - 1] != "0"`, returning `2` instead of `1` on `"10"` (and `1` instead of `0` on `"30"`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def num_decodings(s: str) -> int:
+            if not s or s[0] == "0":
+                return 0
+            prev2, prev1 = 1, 1
+            for i in range(2, len(s) + 1):
+                cur = prev1
+                if 10 <= int(s[i - 2 : i]) <= 26:
+                    cur += prev2
+                prev2, prev1 = prev1, cur
+            return prev1
+    good_code:
+      lang: python
+      code: |
+        def num_decodings(s: str) -> int:
+            if not s or s[0] == "0":
+                return 0
+            prev2, prev1 = 1, 1
+            for i in range(2, len(s) + 1):
+                cur = 0
+                if s[i - 1] != "0":
+                    cur += prev1
+                if 10 <= int(s[i - 2 : i]) <= 26:
+                    cur += prev2
+                prev2, prev1 = prev1, cur
+            return prev1
+    bug: |
+      Initializing `cur = prev1` assumes every single digit `s[i - 1]` is decodable on its own, illegally decoding `'0'` alone in `"10"` and `"30"`.
+    explanation: |
+      Initialize `cur = 0` and add `prev1` **only** when `s[i - 1] != "0"`.
+
+  - id: bug-dp0-zero-base
+    type: bug-hunt
+    prompt: |
+      This tabulated `num_decodings` initializes `dp[0] = 0` instead of `dp[0] = 1`, returning `1` instead of `2` on `"12"` (and `0` instead of `1` on `"10"`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def num_decodings(s: str) -> int:
+            if not s or s[0] == "0":
+                return 0
+            n = len(s)
+            dp = [0] * (n + 1)
+            dp[0] = 0
+            dp[1] = 1
+            for i in range(2, n + 1):
+                if s[i - 1] != "0":
+                    dp[i] += dp[i - 1]
+                if 10 <= int(s[i - 2 : i]) <= 26:
+                    dp[i] += dp[i - 2]
+            return dp[n]
+    good_code:
+      lang: python
+      code: |
+        def num_decodings(s: str) -> int:
+            if not s or s[0] == "0":
+                return 0
+            n = len(s)
+            dp = [0] * (n + 1)
+            dp[0] = 1
+            dp[1] = 1
+            for i in range(2, n + 1):
+                if s[i - 1] != "0":
+                    dp[i] += dp[i - 1]
+                if 10 <= int(s[i - 2 : i]) <= 26:
+                    dp[i] += dp[i - 2]
+            return dp[n]
+    bug: |
+      With `dp[0] = 0`, taking the first two digits together at `i = 2` (`"12"` -> `'L'` or `"10"` -> `'J'`) adds `dp[0] = 0` instead of `1`, dropping all decodings that start with a 2-digit letter.
+    explanation: |
+      In counting DP over string prefixes, the empty prefix `""` always has **`dp[0] = 1`** way (the identity for counting).
+
+  - id: api-lru-cache
+    type: api
+    symbol: "functools.lru_cache(maxsize=None)"
+    signature: "@lru_cache(maxsize=None)  # or @cache (Python 3.9+)"
+    summary: Built-in memoization decorator caching recursive DP function calls by hashable arguments in $O(1)$ average lookup time.
+    when_to_use:
+      - Prototyping top-down DP (`#91` Decode Ways, `#322` Coin Change, `#139` Word Break) cleanly before converting to bottom-up rolled DP.
+      - Avoiding falsy-zero bugs (`if memo[i]:` fails when `0` is a valid cached count like in `"06"`!).
+    code_examples:
+      - lang: python
+        title: Zero-Safe Memoization with lru_cache
+        code: |
+          from functools import lru_cache
+
+
+          @lru_cache(maxsize=None)
+          def fib(n: int) -> int:
+              return n if n <= 1 else fib(n - 1) + fib(n - 2)
+
+
+          print(fib(10))
+    alternatives:
+      - name: "Bottom-up rolled scalars"
+        difference: Eliminates recursion-stack limit risk (`sys.getrecursionlimit() == 1000`) and cuts space from $O(n)$ to $O(1)$.
+      - name: "Manual dict memo (if i in memo)"
+        difference: Explicit and fast; always test `if i in memo:`—never `if memo[i]:` when `0` is a valid answer.
+    bidirectional: true
+    extra: |
+      In Python 3.9+, `from functools import cache` is a direct shorthand for `@lru_cache(maxsize=None)`.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three DP approaches for Decode Ways (LeetCode #91).'
+    items:
+      - Top-Down Memoized DFS
+      - Bottom-Up 1D Table
+      - Rolled 1D DP (Optimal)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n)$ (cache + stack)'
+          - '$O(n)$ (`dp` array)'
+          - '$O(1)$ (2 scalars)'
+      - aspect: Recursion-Limit Risk
+        values:
+          - 'Yes (if $n > 1000$)'
+          - "No"
+          - "No"
+      - aspect: When to Pick
+        values:
+          - Fast initial derivation
+          - Easy debugging & tracing
+          - Optimal interview solution
+    explanation: |
+      All three run in $O(n)$ time; **Rolled 1D DP** is the cleanest optimal solution with $O(1)$ auxiliary space and zero recursion overhead.
+
+  - id: trap-memo-zero-falsy
+    type: mcq
+    prompt: |
+      If you write a manual array memo `memo = [0] * (n + 1)` for **Decode Ways** (LeetCode #91) and check `if memo[i]: return memo[i]`, what goes wrong on inputs like `"111111111111111111111111100"`?
+    options:
+      - text: Because `0` is a **valid** cached answer for unpairable suffixes ending in `"00"`, `if memo[i]:` treats cached `0` as uncomputed and recomputes subtrees exponentially ($O(2^n)$ TLE)!
+        correct: true
+        why: Whenever `0` is a legitimate return value, using `0` as the "unvisited" sentinel breaks memoization; initialize `memo = [-1] * (n + 1)` and check `if memo[i] != -1:` (or use `dict` + `if i in memo:`).
+      - text: Because `memo = [0] * (n + 1)` causes an `IndexError` at `memo[n]`.
+        correct: false
+        why: Size `n + 1` has valid indices `0..n`; the bug is conflating the sentinel `0` with the real answer `0`.
+      - text: Because Python lists cannot store `0`.
+        correct: false
+        why: Lists store `0` normally; the issue is that `bool(0)` is `False`.
+      - text: Because `"00"` makes the answer negative.
+        correct: false
+        why: Decoding counts are always non-negative (`>= 0`).
+    explanation: |
+      Never use `0` as an uncomputed memo sentinel when `0` is a valid answer—use `-1`, `None`, `if i in memo:`, or `@lru_cache`.
+
+  - id: trap-why-dp0-is-one
+    type: mcq
+    prompt: |
+      In bottom-up **Decode Ways** (`dp[i]` = ways to decode `s[:i]`), why is `dp[0] = 1` rather than `dp[0] = 0`?
+    options:
+      - text: Because the empty prefix `""` has 1 trivial decoding, so a valid 2-digit prefix `s[:2]` (like `"10"` or `"12"`) correctly adds `dp[0] = 1` way for taking the whole 2-digit letter.
+        correct: true
+        why: On `"10"`, `dp[2] = 0 (from '0') + dp[0] = 1`; with `dp[0] = 0`, `"10"` would wrongly return `0` and `"12"` would wrongly return `1`.
+      - text: Because the empty string `""` is mapped to the letter `'A'`.
+        correct: false
+        why: '`''A''` maps to `"1"`, not `""`; `dp[0] = 1` is the combinatorial base case (1 way to choose 0 letters for 0 digits).'
+      - text: Because `dp[0] = 1` prevents `ZeroDivisionError`.
+        correct: false
+        why: Decode Ways performs only addition, never division.
+      - text: Because `s` is always prefixed with `"1"`.
+        correct: false
+        why: '`s` is not modified; `dp` is simply 1-indexed by prefix length `0..n`.'
+    explanation: |
+      Base-case `dp[0] = 1` is universal across prefix-counting DPs (Climbing Stairs, Decode Ways, Coin Change II).
+
+  - id: cue-digit-decode-ways
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #91):** Count ways to partition a digit string ($n \le 100$) into valid 1-digit (`'1'..'9'`) or 2-digit (`'10'..'26'`) codes. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Rolled 1D Linear DP** (`prev2, prev1 = 1, 1`), adding `prev1` if `s[i - 1] != "0"` and `prev2` if `10 <= int(s[i - 2 : i]) <= 26`.
+
+      **Complexity:** $O(n)$ time, $O(1)$ auxiliary space.
+    hint: Count 1- or 2-character valid partitions of a digit string -> constrained Fibonacci / rolled 1D DP.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **Decode Ways** (LeetCode #91)?
+    back: |
+      **Edge Cases:**
+      - `"0"`, `"06"` -> `0` (leading zero).
+      - `"10"`, `"20"` -> `1` (valid paired zero).
+      - `"30"`, `"100"`, `"230"` -> `0` (unpairable zero).
+      - `"2101"` -> `1` (zero forces `"10"`, rejecting `"01"`).
+      - `"27"` -> `1` (`27 > 26`).
+
+      **Follow-Ups:**
+      1. **Decode Ways II (LeetCode #639):** Wildcard `'*'` matches `1..9`; multiply 1-digit and 2-digit transitions by wildcard counts mod $10^9 + 7$, still $O(n)$ time and $O(1)$ space.
+      2. **Climbing Stairs (LeetCode #70):** Unconstrained version where every 1-step and 2-step is always valid.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Decode Ways** (LeetCode #91).
+    back: |
+      1. **Clarify:** *"Can `s` have leading or consecutive zeros, and is the count guaranteed to fit in 32-bit int?"* (Yes; `1 <= len(s) <= 100`.)
+      2. **Baseline:** *"Naive recursion trying 1-digit and 2-digit splits branches up to $O(2^n)$ on `'1'*n` because of overlapping suffixes `dfs(i)`."*
+      3. **Optimize:** *"Define `dp[i]` as ways to decode prefix `s[:i]` with `dp[0] = 1`, `dp[1] = 1` (after guarding `s[0] == '0' -> 0`). Add `dp[i - 1]` if `s[i - 1] != '0'` and `dp[i - 2]` if `10 <= int(s[i - 2 : i]) <= 26`. Since `dp[i]` only reads two prior states, roll into `prev2, prev1` for $O(n)$ time and $O(1)$ space."*
+      4. **Verify:** *"I'll dry-run `"226"` (`3`) and zero traps `"06"` (`0`), `"10"` (`1`), and `"2101"` (`1`)."*

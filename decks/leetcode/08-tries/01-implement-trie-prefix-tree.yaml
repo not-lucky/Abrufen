@@ -1,0 +1,802 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #208: Implement Trie (Prefix Tree) (Tries #01).
+# Covers TrieNode design (dict vs 26-array), shared _find helper, is_end vs startsWith invariant, and O(L) analysis.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0208
+  name: "01. Implement Trie (Prefix Tree)"
+  summary: Implement a prefix tree supporting insert, exact search, and prefix startsWith in O(L) time per operation using character-indexed child maps and an is_end flag.
+  problem:
+    number: 208
+    title: Implement Trie (Prefix Tree)
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/implement-trie-prefix-tree/
+    statement: >-
+      A trie (pronounced as "try") or prefix tree is a tree data structure used to efficiently
+      store and retrieve keys in a dataset of strings. Implement the Trie class: Trie() initializes
+      the trie object; insert(word) inserts the string word into the trie; search(word) returns
+      true if the string word is in the trie (i.e., was inserted before), and false otherwise;
+      startsWith(prefix) returns true if there is a previously inserted string word that has the
+      prefix prefix, and false otherwise.
+      Constraints: 1 <= len(word), len(prefix) <= 2000; word and prefix consist only of lowercase
+      English letters; at most 3 * 10^4 calls in total will be made to insert, search, and startsWith.
+    io_examples:
+      - input: 'insert("apple"), search("apple"), search("app"), startsWith("app"), insert("app"), search("app")'
+        output: "[True, False, True, True]"
+        explanation: '"app" is initially only a prefix of "apple" (search=False, startsWith=True) until inserted.'
+      - input: 'insert("a"), search("a"), startsWith("a"), search("ab")'
+        output: "[True, True, False]"
+        explanation: Single-letter word matches exact search and prefix, while longer "ab" fails.
+  tags:
+    - trie
+    - prefix-tree
+    - design
+  sources:
+    - https://leetcode.com/problems/implement-trie-prefix-tree/
+  related:
+    - lc.tries.overview
+    - lc.0211
+    - lc.0212
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - trie
+      - prefix-tree
+      - design
+    hint: Walk one character edge per step from `self.root`; share a `_find(s)` helper so `startsWith(p)` returns `_find(p) is not None` and `search(w)` returns `node is not None and node.is_end`.
+    intuition: |
+      Storing words in a `set[str]` gives $O(L)$ exact `search`, but `startsWith(prefix)` must scan every stored word in $O(N \cdot L)$ time. A **Trie** factors out shared prefixes into a rooted tree where every edge represents one character.
+
+      **Constraints:** $1 \le L \le 2000$, lowercase `'a'`–`'z'`, up to $3 \times 10^4$ calls total.
+
+      **Core invariant:** Every path from `self.root` spells a unique prefix of at least one inserted word. Each `TrieNode` holds `children` (mapping next char -> child `TrieNode`) and `is_end: bool` marking whether the prefix ending at this node was explicitly inserted as a complete word.
+    approaches:
+      - name: Hash Set + Linear Prefix Scan (Baseline)
+        time: O(L) insert/search; O(N * L) startsWith
+        space: O(total chars)
+        notes: Simple set baseline; startsWith scans all N stored words and TLEs when many words and prefix queries are interleaved.
+        implementations:
+          - lang: python
+            title: Hash Set Baseline
+            code: |
+              class Trie:
+                  def __init__(self) -> None:
+                      self.words: set[str] = set()
+
+                  def insert(self, word: str) -> None:
+                      self.words.add(word)
+
+                  def search(self, word: str) -> bool:
+                      return word in self.words
+
+                  def startsWith(self, prefix: str) -> bool:
+                      return any(w.startswith(prefix) for w in self.words)
+            notes: Demonstrates why hash sets cannot answer prefix queries in O(L) without a Trie.
+      - name: Fixed 26-Slot Array TrieNode
+        time: O(L) all ops
+        space: O(26 * nodes)
+        notes: Uses [None] * 26 indexed by ord(ch) - ord('a'); zero hashing overhead for lowercase English, at the cost of 26 pointers per node even when sparse.
+        implementations:
+          - lang: python
+            title: Array-Backed Trie
+            code: |
+              class TrieNode:
+                  __slots__ = ("children", "is_end")
+
+                  def __init__(self) -> None:
+                      self.children: list[TrieNode | None] = [None] * 26
+                      self.is_end: bool = False
+
+
+              class Trie:
+                  def __init__(self) -> None:
+                      self.root = TrieNode()
+
+                  def insert(self, word: str) -> None:
+                      cur = self.root
+                      for ch in word:
+                          idx = ord(ch) - ord("a")
+                          if cur.children[idx] is None:
+                              cur.children[idx] = TrieNode()
+                          cur = cur.children[idx]  # type: ignore[assignment]
+                      cur.is_end = True
+
+                  def _find(self, s: str) -> TrieNode | None:
+                      cur: TrieNode | None = self.root
+                      for ch in s:
+                          idx = ord(ch) - ord("a")
+                          cur = cur.children[idx]
+                          if cur is None:
+                              return None
+                      return cur
+
+                  def search(self, word: str) -> bool:
+                      node = self._find(word)
+                      return node is not None and node.is_end
+
+                  def startsWith(self, prefix: str) -> bool:
+                      return self._find(prefix) is not None
+            notes: Fastest constant factor for dense lowercase tries; limited to 26 lowercase letters.
+      - name: Dict-Backed TrieNode + Shared _find Helper (Optimal Interview Standard)
+        time: O(L) all ops
+        space: O(total chars)
+        notes: Allocates edges only for present characters, supports arbitrary Unicode, and keeps search/startsWith DRY via _find().
+        implementations:
+          - lang: python
+            title: Dict-Backed Prefix Tree
+            code: |
+              class TrieNode:
+                  __slots__ = ("children", "is_end")
+
+                  def __init__(self) -> None:
+                      self.children: dict[str, TrieNode] = {}
+                      self.is_end: bool = False
+
+
+              class Trie:
+                  def __init__(self) -> None:
+                      self.root = TrieNode()
+
+                  def insert(self, word: str) -> None:
+                      cur = self.root
+                      for ch in word:
+                          if ch not in cur.children:
+                              cur.children[ch] = TrieNode()
+                          cur = cur.children[ch]
+                      cur.is_end = True
+
+                  def _find(self, s: str) -> TrieNode | None:
+                      cur = self.root
+                      for ch in s:
+                          if ch not in cur.children:
+                              return None
+                          cur = cur.children[ch]
+                      return cur
+
+                  def search(self, word: str) -> bool:
+                      node = self._find(word)
+                      return node is not None and node.is_end
+
+                  def startsWith(self, prefix: str) -> bool:
+                      return self._find(prefix) is not None
+            notes: Cleanest, most memory-efficient Python implementation for sparse tries.
+    edge_cases:
+      - 'Prefix of an inserted word (e.g., insert("apple"), search("app") -> False, startsWith("app") -> True).'
+      - 'Inserting a shorter prefix after a longer word (e.g., insert("apple"), insert("app")): must not overwrite existing children.'
+      - 'Duplicate insertions (insert("app") twice): idempotent, sets is_end = True without duplicating nodes.'
+      - 'Single-character words ("a") and queries on an empty Trie (search("a") -> False, startsWith("a") -> False).'
+      - 'Word longer than any stored word (insert("app"), search("apple") -> False, startsWith("apple") -> False).'
+    pitfalls:
+      - Returning `True` in `search(word)` without checking `node.is_end` wrongly matches prefixes.
+      - Unconditionally executing `cur.children[ch] = TrieNode()` inside `insert` destroys previously inserted words sharing that prefix.
+      - Checking `node.is_end` inside `startsWith(prefix)` wrongly rejects valid prefixes like `"app"` for `"apple"`.
+      - Using `defaultdict(TrieNode)` and probing `cur.children[ch]` inside `search`/`startsWith` silently creates empty nodes on failed lookups!
+    follow_ups:
+      - 'Delete a word from a Trie: set `is_end = False`, then bottom-up remove nodes that have `not node.children and not node.is_end` so shared prefixes stay intact.'
+      - 'Trie II (LeetCode #1804 — countWordsEqualTo / countWordsStartingWith / erase): replace `is_end: bool` with integer counters `end_count` and `prefix_count`.'
+      - 'Memory compression: use a Radix Tree (Patricia Trie) that merges chains of single-child nodes into edge strings.'
+    extra: |
+      **Constraints to remember:** $1 \le L \le 2000$, lowercase `'a'`–`'z'`, up to $3 \times 10^4$ total calls.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Implement Trie (Prefix Tree)** (LeetCode #208), what do the constraints ($1 \le L \le 2000$, lowercase English, up to $3 \times 10^4$ calls) tell you about complexity and memory?
+    back: |
+      - **$3 \times 10^4$ interleaved calls:** A hash set's $O(N \cdot L)$ `startsWith` can hit $\sim 10^8+$ operations and TLE. Each operation must run in **$O(L)$** time.
+      - **Worst-case total characters:** Up to $3 \times 10^4$ inserts of length $2000$ would be $6 \times 10^7$ chars (though test inputs stay well within memory limits); using `dict` children + `__slots__` avoids $26\times$ pointer bloat on sparse chains.
+      - **Lowercase `'a'`–`'z'`:** Allows either `dict[str, TrieNode]` (sparse-friendly, extensible) or `[None] * 26` (zero hashing overhead).
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      Why does a plain `set[str]` fail to be optimal for **Implement Trie** (LeetCode #208), even though `word in words` is $O(L)$?
+    back: |
+      A hash set maps each complete string to an opaque hash bucket, completely erasing prefix structure:
+      - `insert(word)` and `search(word)` take $O(L)$ average time.
+      - `startsWith(prefix)` has no way to jump to words beginning with `prefix`—it must linearly scan up to all $N$ stored words (`any(w.startswith(prefix) for w in self.words)`), costing **$O(N \cdot L)$** time.
+
+      (Precomputing all $L$ prefixes of every inserted word into a second `prefixes: set[str]` makes `startsWith` $O(L)$, but blows up `insert` to **$O(L^2)$** time and space!)
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      With a plain `set[str]` of $N$ words of length $L$, `startsWith(prefix)` takes {{c1::$O(N \cdot L)$}} time. Storing every prefix slice `word[:i]` in a second hash set speeds `startsWith` to $O(L)$, but degrades `insert(word)` to {{c2::$O(L^2)$}} time and space. A **Trie** achieves {{c3::$O(L)$}} time for all three operations.
+    extra: |
+      Slicing `word[:1], word[:2], ..., word[:L]` sums to $1 + 2 + \dots + L = \Theta(L^2)$ characters per inserted word!
+
+  - id: approach-array-trie-intuition
+    type: basic
+    front: |
+      How does the **Fixed 26-Slot Array Trie** (`[None] * 26`) compare to the **Dict-Backed Trie** for **Implement Trie** (#208)?
+    back: |
+      - **26-Array (`[None] * 26`, index `ord(ch) - ord('a')`):** Deterministic $O(1)$ array indexing with zero hash-table overhead, ideal for dense lowercase tries in C++/Java. Downside: allocates 26 pointers at every node (even leaf nodes with 0 children) and breaks on uppercase/Unicode.
+      - **Dict (`dict[str, TrieNode]`):** Allocates entries only for existing child letters, handles any Unicode alphabet automatically, and is cleaner in Python while still $O(1)$ average per edge.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the mental model and shared `_find(s)` design of the optimal **Dict-Backed Trie** for **Implement Trie** (LeetCode #208).
+    back: |
+      **Mental model:** The root represents the empty prefix `""`. Descending edge `ch` appends `ch` to the current prefix. Any node reached by walking `s` represents the prefix `s` itself.
+
+      **Shared `_find(s)` helper:**
+      - Walk `cur = cur.children[ch]` for each `ch in s`, returning `None` on the first missing edge.
+      - `startsWith(prefix)` simply returns `self._find(prefix) is not None`.
+      - `search(word)` returns `node is not None and node.is_end`.
+
+      Factoring out `_find(s)` eliminates duplicate traversal logic and makes the sole difference between `search` and `startsWith` (`node.is_end`) unmistakable.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove the exact **time** and **space** complexity of `insert`, `search`, and `startsWith` in a **Trie** (LeetCode #208).
+    back: |
+      Let $L$ be the length of the input string and $M = \sum_{w} |w|$ be the total number of characters across all inserted words:
+      - **Time:** Each of `insert(word)`, `search(word)`, and `startsWith(prefix)` executes a single loop of at most $L$ iterations, performing one $O(1)$ dict/array lookup (and at most one $O(1)$ node allocation in `insert`) per character -> **$O(L)$** per call ($O(1)$ best case for `search`/`startsWith` when the first char is missing).
+      - **Space:** Each inserted character creates at most 1 new `TrieNode` (shared prefixes create 0 new nodes). Thus total nodes $\le M + 1$, giving **$O(M)$** total space ($O(M \cdot |\Sigma|)$ for fixed-array nodes), and **$O(1)$ auxiliary space** per `search`/`startsWith` call.
+
+  - id: invariant-is-end
+    type: cloze
+    text: |
+      In a **Trie** (`#208`), every node represents a prefix of at least one inserted word, and `node.is_end` is `True` iff {{c1::that exact prefix was inserted as a complete word}}. Therefore, given `node = self._find(s)`:
+      - `startsWith(s)` returns {{c2::`node is not None`}}.
+      - `search(s)` returns {{c3::`node is not None and node.is_end`}}.
+    extra: |
+      Never assume `is_end == True` implies `not node.children`—in a Trie containing `"app"` and `"apple"`, the `'p'` node has both `is_end == True` and child `'l'`.
+
+  - id: formula-trie-space
+    type: cloze
+    text: |
+      Inserting $N$ strings of total character length $M = \sum |w_i|$ into a Trie creates at most {{c1::$M + 1$}} nodes (worst case: zero shared prefixes). With `dict` children, total space is {{c2::$O(M)$}}; with fixed `[None] * 26` arrays, total space is {{c3::$O(26 \cdot M)$}}. Auxiliary space during `search` or `startsWith` is {{c4::$O(1)$}}.
+    extra: |
+      When many words share common prefixes (e.g., English dictionaries or URLs), actual Trie node count is dramatically smaller than $M$.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity summary for **Implement Trie** (LeetCode #208, $L$ = query length, $N$ = stored words):
+      - **Hash Set Baseline:** `insert`/`search` {{c1::$O(L)$}}, `startsWith` {{c2::$O(N \cdot L)$}}.
+      - **Dict-Backed Trie (Optimal):** `insert`, `search`, and `startsWith` all {{c3::$O(L)$}} time, $O(1)$ query aux space, $O(\text{total chars})$ total space.
+    extra: |
+      Trie `startsWith` is completely independent of the number of stored words $N$!
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the optimal **Dict-Backed Trie** (`#208`):
+
+      ```python
+      class Trie:
+          def __init__(self) -> None:
+              self.root = TrieNode()
+
+          def insert(self, word: str) -> None:
+              cur = self.root
+              for ch in word:
+                  if {{c1::ch not in cur.children}}:
+                      cur.children[ch] = TrieNode()
+                  cur = cur.children[ch]
+              {{c2::cur.is_end = True}}
+
+          def _find(self, s: str) -> TrieNode | None:
+              cur = self.root
+              for ch in s:
+                  if ch not in cur.children:
+                      return None
+                  cur = cur.children[ch]
+              return cur
+
+          def search(self, word: str) -> bool:
+              node = self._find(word)
+              return {{c3::node is not None and node.is_end}}
+
+          def startsWith(self, prefix: str) -> bool:
+              return {{c4::self._find(prefix) is not None}}
+      ```
+    extra: |
+      Adding `__slots__ = ("children", "is_end")` on `TrieNode` cuts per-node memory in CPython by avoiding per-instance `__dict__`.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace `Trie` on the canonical LeetCode #208 sequence: `insert("apple"), search("apple"), search("app"), startsWith("app"), insert("app"), search("app")`. What does it print?
+    code:
+      lang: python
+      code: |
+        class TrieNode:
+            def __init__(self) -> None:
+                self.children: dict[str, TrieNode] = {}
+                self.is_end: bool = False
+
+        class Trie:
+            def __init__(self) -> None:
+                self.root = TrieNode()
+
+            def insert(self, word: str) -> None:
+                cur = self.root
+                for ch in word:
+                    if ch not in cur.children:
+                        cur.children[ch] = TrieNode()
+                    cur = cur.children[ch]
+                cur.is_end = True
+
+            def _find(self, s: str) -> TrieNode | None:
+                cur = self.root
+                for ch in s:
+                    if ch not in cur.children:
+                        return None
+                    cur = cur.children[ch]
+                return cur
+
+            def search(self, word: str) -> bool:
+                node = self._find(word)
+                return node is not None and node.is_end
+
+            def startsWith(self, prefix: str) -> bool:
+                return self._find(prefix) is not None
+
+        t = Trie()
+        t.insert("apple")
+        out = [t.search("apple"), t.search("app"), t.startsWith("app")]
+        t.insert("app")
+        out.append(t.search("app"))
+        print(out)
+    output: "[True, False, True, True]"
+    explanation: |
+      - `insert("apple")` creates chain `a->p->p->l->e` with `is_end=True` only on `e`.
+      - `search("apple") -> True`, `search("app") -> False` (`p.is_end == False`), `startsWith("app") -> True`.
+      - `insert("app")` reuses `a->p->p` and sets `p.is_end = True` -> `search("app") -> True`.
+    gotcha: |
+      Inserting `"app"` creates zero new nodes; it only flips `is_end` on the second `'p'` node from `False` to `True`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace `Trie` on edge cases: querying an empty Trie, inserting a single character `"a"`, duplicate insertion, and querying a longer superstring `"ab"`. What does it print?
+    code:
+      lang: python
+      code: |
+        class TrieNode:
+            def __init__(self) -> None:
+                self.children: dict[str, TrieNode] = {}
+                self.is_end: bool = False
+
+        class Trie:
+            def __init__(self) -> None:
+                self.root = TrieNode()
+
+            def insert(self, word: str) -> None:
+                cur = self.root
+                for ch in word:
+                    if ch not in cur.children:
+                        cur.children[ch] = TrieNode()
+                    cur = cur.children[ch]
+                cur.is_end = True
+
+            def _find(self, s: str) -> TrieNode | None:
+                cur = self.root
+                for ch in s:
+                    if ch not in cur.children:
+                        return None
+                    cur = cur.children[ch]
+                return cur
+
+            def search(self, word: str) -> bool:
+                node = self._find(word)
+                return node is not None and node.is_end
+
+            def startsWith(self, prefix: str) -> bool:
+                return self._find(prefix) is not None
+
+        t = Trie()
+        r0 = t.startsWith("a")
+        t.insert("a")
+        t.insert("a")
+        print(r0, t.search("a"), t.startsWith("a"), t.search("ab"), t.startsWith("ab"))
+    output: "False True True False False"
+    explanation: |
+      - Empty Trie has no `'a'` edge -> `startsWith("a") == False`.
+      - Duplicate `insert("a")` is idempotent -> `search("a") == True`, `startsWith("a") == True`.
+      - `"ab"` fails at `'b'` -> both `search("ab")` and `startsWith("ab")` return `False`.
+    gotcha: |
+      Always ensure `search` and `startsWith` work cleanly on a brand-new empty Trie before any `insert` has been called.
+
+  - id: bug-missing-is-end-check
+    type: bug-hunt
+    prompt: |
+      This `Trie` passes `insert("apple"), search("apple")`, but wrongly returns `True` for `search("app")`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        class TrieNode:
+            def __init__(self) -> None:
+                self.children: dict[str, TrieNode] = {}
+                self.is_end: bool = False
+
+        class Trie:
+            def __init__(self) -> None:
+                self.root = TrieNode()
+
+            def insert(self, word: str) -> None:
+                cur = self.root
+                for ch in word:
+                    if ch not in cur.children:
+                        cur.children[ch] = TrieNode()
+                    cur = cur.children[ch]
+                cur.is_end = True
+
+            def search(self, word: str) -> bool:
+                cur = self.root
+                for ch in word:
+                    if ch not in cur.children:
+                        return False
+                    cur = cur.children[ch]
+                return True
+
+            def startsWith(self, prefix: str) -> bool:
+                cur = self.root
+                for ch in prefix:
+                    if ch not in cur.children:
+                        return False
+                    cur = cur.children[ch]
+                return True
+    good_code:
+      lang: python
+      code: |
+        class TrieNode:
+            def __init__(self) -> None:
+                self.children: dict[str, TrieNode] = {}
+                self.is_end: bool = False
+
+        class Trie:
+            def __init__(self) -> None:
+                self.root = TrieNode()
+
+            def insert(self, word: str) -> None:
+                cur = self.root
+                for ch in word:
+                    if ch not in cur.children:
+                        cur.children[ch] = TrieNode()
+                    cur = cur.children[ch]
+                cur.is_end = True
+
+            def search(self, word: str) -> bool:
+                cur = self.root
+                for ch in word:
+                    if ch not in cur.children:
+                        return False
+                    cur = cur.children[ch]
+                return cur.is_end
+
+            def startsWith(self, prefix: str) -> bool:
+                cur = self.root
+                for ch in prefix:
+                    if ch not in cur.children:
+                        return False
+                    cur = cur.children[ch]
+                return True
+    bug: |
+      `search(word)` returns `True` instead of `cur.is_end`, conflating prefix existence with complete word membership (`search("app")` wrongly returns `True` when only `"apple"` was inserted).
+    explanation: |
+      Return `cur.is_end` in `search(word)` while keeping `return True` in `startsWith(prefix)`.
+
+  - id: bug-overwriting-existing-child
+    type: bug-hunt
+    prompt: |
+      This `Trie.insert` forgets to check `if ch not in cur.children`, causing `insert("apple"), insert("app"), search("apple")` to wrongly return `False`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        class TrieNode:
+            def __init__(self) -> None:
+                self.children: dict[str, TrieNode] = {}
+                self.is_end: bool = False
+
+        class Trie:
+            def __init__(self) -> None:
+                self.root = TrieNode()
+
+            def insert(self, word: str) -> None:
+                cur = self.root
+                for ch in word:
+                    cur.children[ch] = TrieNode()
+                    cur = cur.children[ch]
+                cur.is_end = True
+
+            def search(self, word: str) -> bool:
+                cur = self.root
+                for ch in word:
+                    if ch not in cur.children:
+                        return False
+                    cur = cur.children[ch]
+                return cur.is_end
+
+            def startsWith(self, prefix: str) -> bool:
+                cur = self.root
+                for ch in prefix:
+                    if ch not in cur.children:
+                        return False
+                    cur = cur.children[ch]
+                return True
+    good_code:
+      lang: python
+      code: |
+        class TrieNode:
+            def __init__(self) -> None:
+                self.children: dict[str, TrieNode] = {}
+                self.is_end: bool = False
+
+        class Trie:
+            def __init__(self) -> None:
+                self.root = TrieNode()
+
+            def insert(self, word: str) -> None:
+                cur = self.root
+                for ch in word:
+                    if ch not in cur.children:
+                        cur.children[ch] = TrieNode()
+                    cur = cur.children[ch]
+                cur.is_end = True
+
+            def search(self, word: str) -> bool:
+                cur = self.root
+                for ch in word:
+                    if ch not in cur.children:
+                        return False
+                    cur = cur.children[ch]
+                return cur.is_end
+
+            def startsWith(self, prefix: str) -> bool:
+                cur = self.root
+                for ch in prefix:
+                    if ch not in cur.children:
+                        return False
+                    cur = cur.children[ch]
+                return True
+    bug: |
+      Unconditionally assigning `cur.children[ch] = TrieNode()` replaces the existing `'a'` subtree with an empty node on `insert("app")`, erasing `"apple"` completely.
+    explanation: |
+      Always guard with `if ch not in cur.children: cur.children[ch] = TrieNode()` (or `cur.children.setdefault(ch, TrieNode())`) so existing prefix subtrees are preserved.
+
+  - id: bug-startswith-checks-is-end
+    type: bug-hunt
+    prompt: |
+      This `Trie.startsWith` checks `node.is_end`, causing `insert("apple"), startsWith("app")` to wrongly return `False`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        class TrieNode:
+            def __init__(self) -> None:
+                self.children: dict[str, TrieNode] = {}
+                self.is_end: bool = False
+
+        class Trie:
+            def __init__(self) -> None:
+                self.root = TrieNode()
+
+            def insert(self, word: str) -> None:
+                cur = self.root
+                for ch in word:
+                    if ch not in cur.children:
+                        cur.children[ch] = TrieNode()
+                    cur = cur.children[ch]
+                cur.is_end = True
+
+            def _find(self, s: str) -> TrieNode | None:
+                cur = self.root
+                for ch in s:
+                    if ch not in cur.children:
+                        return None
+                    cur = cur.children[ch]
+                return cur
+
+            def search(self, word: str) -> bool:
+                node = self._find(word)
+                return node is not None and node.is_end
+
+            def startsWith(self, prefix: str) -> bool:
+                node = self._find(prefix)
+                return node is not None and node.is_end
+    good_code:
+      lang: python
+      code: |
+        class TrieNode:
+            def __init__(self) -> None:
+                self.children: dict[str, TrieNode] = {}
+                self.is_end: bool = False
+
+        class Trie:
+            def __init__(self) -> None:
+                self.root = TrieNode()
+
+            def insert(self, word: str) -> None:
+                cur = self.root
+                for ch in word:
+                    if ch not in cur.children:
+                        cur.children[ch] = TrieNode()
+                    cur = cur.children[ch]
+                cur.is_end = True
+
+            def _find(self, s: str) -> TrieNode | None:
+                cur = self.root
+                for ch in s:
+                    if ch not in cur.children:
+                        return None
+                    cur = cur.children[ch]
+                return cur
+
+            def search(self, word: str) -> bool:
+                node = self._find(word)
+                return node is not None and node.is_end
+
+            def startsWith(self, prefix: str) -> bool:
+                return self._find(prefix) is not None
+    bug: |
+      Checking `node.is_end` in `startsWith(prefix)` rejects every proper prefix that wasn't separately inserted as a full word (`startsWith("app")` returns `False` after `insert("apple")`).
+    explanation: |
+      Because nodes are only created during `insert`, reaching any non-`None` node via `_find(prefix)` guarantees at least one inserted word starts with `prefix`.
+
+  - id: api-setdefault-trie
+    type: api
+    symbol: "__slots__ on TrieNode"
+    signature: '__slots__ = ("children", "is_end")'
+    summary: Suppresses per-instance `__dict__` allocation on `TrieNode`, cutting CPython memory footprint substantially when inserting tens of thousands of nodes.
+    when_to_use:
+      - Custom node classes (`TrieNode`, `ListNode`, `TreeNode`) instantiated tens of thousands of times.
+    code_examples:
+      - lang: python
+        title: Memory-Compact TrieNode
+        code: |
+          class TrieNode:
+              __slots__ = ("children", "is_end")
+
+              def __init__(self) -> None:
+                  self.children: dict[str, TrieNode] = {}
+                  self.is_end: bool = False
+
+          n = TrieNode()
+          print(hasattr(n, "__dict__"), n.is_end)
+    alternatives:
+      - name: "Standard class without __slots__"
+        difference: Slightly simpler to write, but allocates an extra `__dict__` per `TrieNode` object.
+    bidirectional: true
+    extra: |
+      `__slots__` also catches attribute typos (e.g., `cur.is_End = True`) immediately with `AttributeError` instead of silently creating a new attribute!
+
+  - id: api-ord-26-array
+    type: api
+    symbol: "[None] * 26 + ord(ch) - ord('a')"
+    signature: "children: list[TrieNode | None] = [None] * 26; idx = ord(ch) - ord('a')"
+    summary: Direct array indexing for lowercase English Trie edges with worst-case $O(1)$ lookup and zero hash computation.
+    when_to_use:
+      - Lowercase-only dense Tries or C++/Java implementations where fixed 26-pointer arrays are standard.
+    code_examples:
+      - lang: python
+        title: Array Index Mapping
+        code: |
+          for ch in ["a", "m", "z"]:
+              print(ch, ord(ch) - ord("a"))
+    alternatives:
+      - name: "dict[str, TrieNode]"
+        difference: Better memory on sparse Tries and works for arbitrary Unicode alphabets.
+    bidirectional: true
+    extra: |
+      Notice `[None] * 26` is safe from shallow-aliasing bugs because `None` is immutable; reassigning `children[idx] = TrieNode()` only updates slot `idx`.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Implement Trie (Prefix Tree) (LeetCode #208).'
+    items:
+      - Hash Set Baseline
+      - Fixed 26-Array Trie
+      - Dict-Backed Trie
+    criteria:
+      - aspect: insert / search Time
+        values:
+          - '$O(L)$'
+          - '$O(L)$'
+          - '$O(L)$'
+      - aspect: startsWith Time
+        values:
+          - '$O(N \cdot L)$'
+          - '$O(L)$'
+          - '$O(L)$'
+      - aspect: Space Profile
+        values:
+          - '$O(\text{total chars})$'
+          - '$O(26 \cdot \text{nodes})$'
+          - '$O(\text{total chars})$'
+      - aspect: Unicode Support
+        values:
+          - "Yes"
+          - "No"
+          - "Yes"
+      - aspect: When to Pick
+        values:
+          - Exact-only lookups (fails prefix scale)
+          - Dense lowercase tries (zero hashing)
+          - Default optimal Python interview choice
+    explanation: |
+      **Dict-Backed Trie** with `__slots__` and a shared `_find(s)` helper hits $O(L)$ on all three methods with minimal sparse memory and full Unicode flexibility.
+
+  - id: trap-hashset-vs-trie
+    type: mcq
+    prompt: |
+      Someone proposes avoiding a Trie for **Implement Trie (#208)** by keeping two hash sets: `words` (full words) and `prefixes` (inserting every `word[:i]` for `1 <= i <= len(word)`). Why is this inferior to a Trie?
+    options:
+      - text: Inserting a word of length $L$ creates $L$ prefix strings totaling $\Theta(L^2)$ characters, degrading `insert(word)` to $O(L^2)$ time and space instead of a Trie's $O(L)$.
+        correct: true
+        why: For $L = 2000$, $\sum_{i=1}^{2000} i \approx 2 \times 10^6$ characters copied per single `insert()` call, whereas a Trie allocates at most 2000 edges in $O(L)$!
+      - text: It makes `startsWith(prefix)` take $O(N \cdot L)$ time.
+        correct: false
+        why: '`prefix in prefixes` is $O(L)$; the blowup is on `insert(word)` ($O(L^2)$ time and memory).'
+      - text: It cannot distinguish `search("app")` from `startsWith("app")`.
+        correct: false
+        why: Keeping `words` separate from `prefixes` distinguishes them fine—the fatal flaw is $O(L^2)$ insert time and space.
+      - text: Python sets cannot store strings of length up to 2000.
+        correct: false
+        why: Python `set[str]` handles strings of any length; the issue is quadratic prefix-slice allocation.
+    explanation: |
+      A Trie shares prefix nodes by pointer rather than duplicating prefix string slices, keeping `insert` strictly $O(L)$.
+
+  - id: trap-trie-deletion
+    type: mcq
+    difficulty: medium
+    prompt: |
+      **Follow-Up:** You must add `delete(word)` to a Trie (`#208`) containing `"app"` and `"apple"`. What is the correct way to delete `"app"` without corrupting `"apple"`?
+    options:
+      - text: Walk to `"app"`'s terminal node and set `is_end = False`; only remove a node from its parent bottom-up if `not node.children and not node.is_end`.
+        correct: true
+        why: Because `"app"`'s `'p'` node still has child `'l'` (leading to `"apple"`), setting `is_end = False` removes `"app"` while keeping `"apple"` intact; conversely, deleting `"apple"` prunes `'e'` and `'l'` upward until stopping at `"app"`'s `'p'` (where `is_end == True`).
+      - text: Delete `root.children["a"]` to remove `"app"` in $O(1)$ time.
+        correct: false
+        why: Deleting `'a'` wipes out `"apple"` and every other word starting with `'a'`.
+      - text: Remove the `'p'` node's entire `children` dictionary so `"app"` has no descendants.
+        correct: false
+        why: That destroys `"apple"` while leaving `"app"` itself still present!
+      - text: Rebuild the entire Trie from scratch on every deletion in $O(L)$ time.
+        correct: false
+        why: Rebuilding from scratch takes $O(\text{total chars})$, not $O(L)$.
+    explanation: |
+      Bottom-up pruning (`if not child.children and not child.is_end: del node.children[ch]`) cleanly frees orphaned nodes in $O(L)$ without disturbing shared prefixes.
+
+  - id: cue-implement-trie
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #208):** Design a dynamic string dictionary ($L \le 2000$, $3 \times 10^4$ ops) supporting `insert(word)`, `search(word)`, and `startsWith(prefix)` all in **$O(L)$ time**. What is the canonical structure and invariant?
+    back: |
+      **Pattern:** **Prefix Tree (Trie)** with `TrieNode(children: dict[str, TrieNode], is_end: bool)` and a shared `_find(s)` helper.
+
+      **Invariant:** `startsWith(p)` checks `_find(p) is not None`; `search(w)` checks `node is not None and node.is_end`. **Complexity:** $O(L)$ time per op, $O(\text{total chars})$ space.
+    hint: O(L) insert, search, and startsWith -> Trie with children map + is_end flag.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-up extensions** for **Implement Trie** (LeetCode #208)?
+    back: |
+      **Edge Cases:**
+      - Prefix vs. word: `insert("apple")` -> `search("app") == False`, `startsWith("app") == True`.
+      - Shorter word inserted after longer word (`"app"` after `"apple"`): must not overwrite `children`.
+      - Queries on an empty Trie, duplicate inserts, single-character strings.
+
+      **Follow-Ups:**
+      1. **`delete(word)`:** Set `is_end = False` and prune bottom-up while `not node.children and not node.is_end`.
+      2. **Trie II (`#1804` — counts & erase):** Store `prefix_count` and `end_count` ints per node to answer `countWordsEqualTo` and `countWordsStartingWith` in $O(L)$.
+      3. **Autocomplete / Top-K Suggestions:** Store sorted top-$k$ words (or frequencies) at each node, or DFS from `_find(prefix)`.
+      4. **Radix Tree (Compressed Trie):** Collapse single-child chains into substring edges to slash node count for long sparse keys (e.g., URLs/IP routes).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Implement Trie** (LeetCode #208): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Are inputs strictly lowercase English letters `'a'`–`'z'`, or arbitrary Unicode? Do we need `delete` or duplicate counts?"* (Lowercase `'a'`–`'z'`, up to $3 \times 10^4$ calls, $L \le 2000$.)
+      2. **Baseline:** *"A hash set gives $O(L)$ `insert`/`search`, but `startsWith` scans all $N$ words in $O(N \cdot L)$—and precomputing all prefix slices blows up `insert` to $O(L^2)$."*
+      3. **Optimize:** *"I'll build a Trie with `TrieNode` holding `children: dict[str, TrieNode]` and `is_end: bool` (with `__slots__` for compact memory), plus a shared `_find(s)` helper. `insert`, `search`, and `startsWith` all run in $O(L)$ time and $O(1)$ query space ($O(\text{total chars})$ total)."*
+      4. **Verify:** *"I'll trace `insert("apple")`, `search("app") -> False`, `startsWith("app") -> True`, `insert("app")`, `search("app") -> True`, and confirm `"apple"` is still intact."*

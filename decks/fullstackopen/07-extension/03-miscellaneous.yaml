@@ -1,0 +1,1234 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Full Stack Open — Part 7c: Miscellaneous.
+# Covers legacy React Class Components, Error Boundaries (getDerivedStateFromError,
+# componentDidCatch, react-error-boundary), single-repo Vite+Express 5 setup (/*splat,
+# concurrently, --prefix), React code organization (flat, pages/, Feature-Sliced Design),
+# real-time updates (polling, WebSockets, Socket.io, GraphQL Subscriptions), React/Node
+# security and supply-chain hardening, and current trends (TypeScript, SSR/RSC/Next.js,
+# microservices, serverless).
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: fso.07.miscellaneous
+  name: "7c. Miscellaneous"
+  summary: Legacy React class components and Error Boundaries, single-repository Vite and Express 5 setup, React code organization patterns, real-time server updates, OWASP and npm supply-chain security, and modern trends (TypeScript, SSR, React Server Components, Next.js App Router, microservices, serverless) from Full Stack Open Part 7.
+  tags:
+    - subpart::7c
+    - error-boundaries
+    - class-components
+    - security
+    - architecture
+    - rsc
+  sources:
+    - https://courses.mooc.fi/org/uh-cs/courses/full-stack-open-extension
+    - https://courses.mooc.fi/org/uh-cs/courses/full-stack-open-extension/chapter-4
+  related:
+    - fso.07.vite-internals-and-esbuild
+cards:
+  # ---------------------------------------------------------------------------
+  # Class Components & Error Boundaries (15 cards)
+  # ---------------------------------------------------------------------------
+  - id: class-vs-functional-components-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::class-components
+    prompt: Compare legacy **React Class Components** vs. modern **Functional Components with Hooks**.
+    items:
+      - Class Components
+      - Functional Components (Hooks)
+    criteria:
+      - aspect: State organization
+        values:
+          - Single `this.state` object
+          - Multiple independent `useState` variables
+      - aspect: Updating state
+        values:
+          - "`this.setState({ key: val })` (shallow merges into `this.state`)"
+          - Setter replaces that state variable directly
+      - aspect: Run-once mount effect
+        values:
+          - "`componentDidMount()` lifecycle method"
+          - "`useEffect(() => { ... }, [])`"
+      - aspect: Status in modern React
+        values:
+          - Legacy API (kept mainly for Error Boundaries and old codebases)
+          - Recommended standard for all UI components
+    explanation: |
+      Hooks (React 16.8) replaced class components for almost all React code, leaving Error Boundaries as the sole remaining class-only React feature.
+
+  - id: api-class-setstate-and-componentdidmount
+    type: api
+    difficulty: medium
+    tags:
+      - topic::class-components
+    symbol: this.setState() & componentDidMount
+    signature: "this.setState({ current: nextIndex }); componentDidMount = () => { ... }"
+    summary: |
+      Core React class component APIs: `this.setState(partial)` shallow-merges keys into `this.state` and schedules `render()`, while `componentDidMount` runs once immediately after the first render (ideal for initial data fetching).
+    when_to_use:
+      - Reading, maintaining, or migrating legacy React class components encountered in older codebases.
+    code_examples:
+      - lang: javascript
+        title: Class component fetching data on mount and updating state
+        code: |
+          class App extends React.Component {
+            constructor(props) {
+              super(props)
+              this.state = { anecdotes: [], current: 0 }
+            }
+            componentDidMount = () => {
+              fetch('/api/anecdotes')
+                .then((res) => res.json())
+                .then((anecdotes) => this.setState({ anecdotes }))
+            }
+          }
+    alternatives:
+      - name: useState + useEffect(..., [])
+        difference: Modern functional-component equivalents with no `this` binding pitfalls.
+    bidirectional: false
+
+  - id: bug-class-missing-super-props
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::class-components
+    prompt: |
+      Instantiating this React class component immediately throws a `ReferenceError: Must call super constructor in derived class before accessing 'this'`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        class App extends React.Component {
+          constructor(props) {
+            this.state = { anecdotes: [], current: 0 }
+          }
+          render() {
+            return <div>{this.state.current}</div>
+          }
+        }
+    good_code:
+      lang: javascript
+      code: |
+        class App extends React.Component {
+          constructor(props) {
+            super(props)
+            this.state = { anecdotes: [], current: 0 }
+          }
+          render() {
+            return <div>{this.state.current}</div>
+          }
+        }
+    bug: |
+      In JavaScript subclasses, `this` is uninitialized until `super(props)` has been called in `constructor(props)`.
+    explanation: |
+      Always invoke `super(props)` as the first line of a React class component's `constructor`.
+
+  - id: bug-class-unbound-this-handler
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::class-components
+    prompt: |
+      Clicking the `"next"` button in this React class component throws `TypeError: Cannot read properties of undefined (reading 'state')`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        class App extends React.Component {
+          state = { anecdotes: ['a', 'b'], current: 0 }
+          handleClick() {
+            const current = Math.floor(Math.random() * this.state.anecdotes.length)
+            this.setState({ current })
+          }
+          render() {
+            return <button onClick={this.handleClick}>next</button>
+          }
+        }
+    good_code:
+      lang: javascript
+      code: |
+        class App extends React.Component {
+          state = { anecdotes: ['a', 'b'], current: 0 }
+          handleClick = () => {
+            const current = Math.floor(Math.random() * this.state.anecdotes.length)
+            this.setState({ current })
+          }
+          render() {
+            return <button onClick={this.handleClick}>next</button>
+          }
+        }
+    bug: |
+      Passing a regular prototype method `this.handleClick` as a callback loses its `this` binding, so `this` becomes `undefined` in strict mode when clicked.
+    explanation: |
+      Defining `handleClick = () => { ... }` as an arrow class field lexically binds `this` to the component instance.
+
+  - id: bug-class-direct-state-mutation
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::class-components
+    prompt: |
+      Clicking `"next"` updates the index in memory, yet the class component never re-renders the new anecdote. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        handleClick = () => {
+          this.state.current = (this.state.current + 1) % this.state.anecdotes.length
+        }
+    good_code:
+      lang: javascript
+      code: |
+        handleClick = () => {
+          const next = (this.state.current + 1) % this.state.anecdotes.length
+          this.setState({ current: next })
+        }
+    bug: |
+      Assigning `this.state.current = ...` directly mutates state without notifying React to call `render()`.
+    explanation: |
+      Only assign `this.state = ...` inside `constructor`; everywhere else, call `this.setState({ ... })`.
+
+  - id: bug-class-missing-empty-state-guard
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::class-components
+    prompt: |
+      On initial page load (before `componentDidMount`'s fetch resolves), this class component crashes with `TypeError: Cannot read properties of undefined (reading 'content')`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        render() {
+          return <div>{this.state.anecdotes[this.state.current].content}</div>
+        }
+    good_code:
+      lang: javascript
+      code: |
+        render() {
+          if (this.state.anecdotes.length === 0) {
+            return <div>no anecdotes...</div>
+          }
+          return <div>{this.state.anecdotes[this.state.current].content}</div>
+        }
+    bug: |
+      `render()` runs **before** `componentDidMount()`, when `this.state.anecdotes` is still `[]`, so `this.state.anecdotes[0]` is `undefined`.
+    explanation: |
+      Guard against empty initial data inside `render()` before indexing into asynchronously fetched arrays.
+
+  - id: trace-class-setstate-shallow-merge
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::class-components
+    front: |
+      If a React class component has `this.state = { anecdotes: ['a', 'b'], current: 0 }` and calls `this.setState({ current: 1 })`, what happens to `this.state.anecdotes`, and why shouldn't you read `this.state.current` synchronously on the very next line?
+    back: |
+      `this.setState({ current: 1 })` **shallow-merges** only `current`, leaving `anecdotes` intact (unlike `useState`, which replaces the whole object). However, React batches `setState` updates asynchronously, so reading `this.state.current` on the next line still sees the previous value `0`.
+
+  - id: trace-class-this-loss-vs-arrow-field
+    type: code-output
+    difficulty: hard
+    tags:
+      - topic::class-components
+    prompt: |
+      What does this strict-mode Node.js snippet print when detaching a regular class method vs. an arrow class field?
+    code:
+      lang: javascript
+      code: |
+        class Demo {
+          constructor() { this.label = 'ok' }
+          regular() { return this ? this.label : 'lost' }
+          arrow = () => (this ? this.label : 'lost')
+        }
+        const d = new Demo()
+        const f1 = d.regular
+        const f2 = d.arrow
+        console.log(f1(), f2())
+    output: |
+      lost ok
+    explanation: |
+      ES6 class bodies run in strict mode, so calling a detached prototype method `f1()` sets `this` to `undefined` (`'lost'`). An arrow class field `f2()` captures the instance `this` (`'ok'`).
+    gotcha: |
+      Passing `onClick={this.regular}` detaches the method from the instance just like `const f1 = d.regular`.
+
+  - id: trace-class-lifecycle-order
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::class-components
+    front: |
+      In what exact order do `constructor`, `render()`, and `componentDidMount()` execute when a React class component mounts and fetches data asynchronously via `this.setState(...)`?
+    back: |
+      `constructor` → initial `render()` (with empty initial state) → `componentDidMount()` → async fetch resolves and calls `this.setState(...)` → second `render()` (with fetched data). Because initial `render()` runs *before* `componentDidMount()`, `render()` must guard against empty initial state.
+
+  - id: api-error-boundary-lifecycles
+    type: api
+    difficulty: medium
+    tags:
+      - topic::error-boundaries
+    symbol: static getDerivedStateFromError() & componentDidCatch()
+    signature: "static getDerivedStateFromError(error) -> nextState; componentDidCatch(error, info) -> void"
+    summary: |
+      Class-component lifecycle methods that turn a component into a React **Error Boundary**: `getDerivedStateFromError` returns fallback state during render, while `componentDidCatch` logs or reports the error as a side effect.
+    when_to_use:
+      - Catching unexpected render errors in a subtree so a fallback UI renders instead of crashing the entire React application to a blank screen.
+    code_examples:
+      - lang: javascript
+        title: Minimal ErrorBoundary class component
+        code: |
+          class ErrorBoundary extends React.Component {
+            constructor(props) {
+              super(props)
+              this.state = { hasError: false }
+            }
+            static getDerivedStateFromError(error) {
+              return { hasError: true }
+            }
+            componentDidCatch(error, info) {
+              console.error(error, info)
+            }
+            render() {
+              if (this.state.hasError) return <h2>Something went wrong.</h2>
+              return this.props.children
+            }
+          }
+    alternatives:
+      - name: react-error-boundary
+        difference: Popular library providing a declarative `<ErrorBoundary fallback={...}>` wrapper over the underlying class component machinery.
+    bidirectional: true
+
+  - id: bug-error-boundary-forgets-static
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::error-boundaries
+    prompt: |
+      When a child throws during render, this `ErrorBoundary` never switches to its fallback UI and the entire app still crashes. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        class ErrorBoundary extends React.Component {
+          state = { hasError: false }
+          getDerivedStateFromError(error) {
+            return { hasError: true }
+          }
+          render() {
+            return this.state.hasError ? <p>Fallback</p> : this.props.children
+          }
+        }
+    good_code:
+      lang: javascript
+      code: |
+        class ErrorBoundary extends React.Component {
+          state = { hasError: false }
+          static getDerivedStateFromError(error) {
+            return { hasError: true }
+          }
+          render() {
+            return this.state.hasError ? <p>Fallback</p> : this.props.children
+          }
+        }
+    bug: |
+      `getDerivedStateFromError` must be declared `static` on the class; defining it as an instance method means React never detects or calls it when a descendant throws.
+    explanation: |
+      React checks `Component.getDerivedStateFromError` on the class constructor itself to compute fallback state before committing the render.
+
+  - id: error-boundary-sole-class-use-case
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::error-boundaries
+    front: |
+      Why are Error Boundaries still important to understand as React class components even though Hooks replaced class components everywhere else?
+    back: |
+      React still has **no built-in Hook equivalent** for `static getDerivedStateFromError` / `componentDidCatch`, making Error Boundaries the one remaining feature that requires a class component (directly or via `react-error-boundary`).
+
+  - id: error-boundary-subtree-isolation
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::error-boundaries
+    front: |
+      Why is wrapping `<Notes />` and `<Persons />` in **separate** `<ErrorBoundary>` components better than wrapping the entire app in a single boundary?
+    back: |
+      Independent boundaries isolate crashes: if `<Notes />` throws a render error, only the `<Notes />` subtree switches to fallback UI while `<Persons />` and surrounding layout keep working normally.
+
+  - id: error-boundary-recovery-reset-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::error-boundaries
+    text: |
+      In an `ErrorBoundary` whose state is `{ hasError, error }`, a retry button lets users recover by calling `this.{{c1::setState}}({ hasError: {{c2::false}}, error: null })` so `render()` attempts to render `this.props.{{c3::children}}` again.
+
+  - id: error-boundary-does-not-catch-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::error-boundaries
+    prompt: |
+      Which type of error **is** caught by a React Error Boundary?
+    options:
+      - text: A `TypeError` thrown synchronously inside a child component's render body (e.g., reading a property of `undefined` while rendering JSX).
+        correct: true
+        why: Error Boundaries catch errors thrown during rendering, lifecycle methods, and constructors of child components below them.
+      - text: A rejected `Promise` inside an `async` `onClick` event handler.
+        correct: false
+        why: Error Boundaries do not catch errors inside event handlers or async callbacks; handle those with `try/catch` or mutation `onError`.
+      - text: An error thrown inside the Error Boundary's own `render()` method.
+        correct: false
+        why: An Error Boundary only catches errors from components **below** it, never from itself.
+      - text: A synchronous `throw new Error(...)` executed inside a button's `onClick` event handler.
+        correct: false
+        why: Event handlers run outside React's render phase, so Error Boundaries do not catch synchronous or async exceptions thrown inside them.
+    explanation: |
+      Use Error Boundaries for render-tree crashes and `try/catch` / TanStack Query `isError`/`onError` for event handlers and async requests.
+
+  # ---------------------------------------------------------------------------
+  # Single-Repo Setup & Code Organization (14 cards)
+  # ---------------------------------------------------------------------------
+  - id: monorepo-three-package-json-layout-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::monorepo
+    text: |
+      In Full Stack Open's single-repository full-stack layout, there are three `package.json` files: the **root** `package.json` (orchestration scripts + `{{c1::concurrently}}`), `{{c2::client}}/package.json` (Vite + React), and `{{c3::server}}/package.json` (Express).
+
+  - id: api-npm-prefix-and-concurrently
+    type: api
+    difficulty: medium
+    tags:
+      - topic::monorepo
+    symbol: npm --prefix <dir> & concurrently
+    signature: "concurrently \"npm run dev --prefix server\" \"npm run dev --prefix client\""
+    summary: |
+      Runs npm scripts or installs packages targeting `client/` or `server/` from the repository root, while `concurrently` launches both dev servers in parallel in one terminal.
+    when_to_use:
+      - Orchestrating dev, build, start, and package installation from a single root `package.json` in a `client/` + `server/` repository.
+    code_examples:
+      - lang: json
+        title: Root package.json scripts for client + server
+        code: |
+          {
+            "scripts": {
+              "dev": "concurrently \"npm run dev --prefix server\" \"npm run dev --prefix client\"",
+              "build": "npm run build --prefix client",
+              "start": "NODE_ENV=production npm start --prefix server"
+            }
+          }
+    alternatives:
+      - name: Two separate terminals (cd server && npm run dev; cd client && npm run dev)
+        difference: Works without `concurrently`, but requires manually managing two terminal processes.
+    bidirectional: false
+
+  - id: api-express5-spa-static-and-splat
+    type: api
+    difficulty: medium
+    tags:
+      - topic::monorepo
+      - topic::express
+    symbol: express.static() & app.get('/*splat', ...)
+    signature: "if (process.env.NODE_ENV === 'production') { app.use(express.static(...)); app.get('/*splat', ...) }"
+    summary: |
+      Express 5 production pattern for serving a built Vite React Router SPA: serves static assets from `../client/dist` and falls back to `index.html` on unmatched GET routes so deep links and browser reloads work without 404s.
+    when_to_use:
+      - Deploying a Vite + React Router frontend and Express 5 backend together from one repository (`NODE_ENV=production`).
+    code_examples:
+      - lang: javascript
+        title: Serving Vite dist/ and React Router catch-all in Express 5
+        code: |
+          if (process.env.NODE_ENV === 'production') {
+            const distPath = path.join(__dirname, '../client/dist')
+            app.use(express.static(distPath))
+            app.get('/*splat', (req, res) => {
+              res.sendFile(path.join(distPath, 'index.html'))
+            })
+          }
+    alternatives:
+      - name: Separate static host (Vercel/Netlify) + API server
+        difference: Decouples frontend and backend deploys, but requires CORS configuration and managing two deployments.
+    bidirectional: true
+
+  - id: bug-express-splat-before-api-routes
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::monorepo
+      - topic::express
+    prompt: |
+      In production (`NODE_ENV=production`), `GET /api/ping` returns `index.html` instead of JSON `{ "status": "ok" }`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        if (process.env.NODE_ENV === 'production') {
+          const distPath = path.join(__dirname, '../client/dist')
+          app.use(express.static(distPath))
+          app.get('/*splat', (req, res) => {
+            res.sendFile(path.join(distPath, 'index.html'))
+          })
+        }
+
+        app.get('/api/ping', (req, res) => {
+          res.json({ status: 'ok' })
+        })
+    good_code:
+      lang: javascript
+      code: |
+        app.get('/api/ping', (req, res) => {
+          res.json({ status: 'ok' })
+        })
+
+        if (process.env.NODE_ENV === 'production') {
+          const distPath = path.join(__dirname, '../client/dist')
+          app.use(express.static(distPath))
+          app.get('/*splat', (req, res) => {
+            res.sendFile(path.join(distPath, 'index.html'))
+          })
+        }
+    bug: |
+      Registering the wildcard catch-all `app.get('/*splat', ...)` **before** `/api/ping` causes Express to match `/api/ping` against `/*splat` first and serve `index.html`.
+    explanation: |
+      Always mount all `/api/*` routers before the production `/*splat` SPA fallback route.
+
+  - id: trace-express-route-matching-order
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::express
+    front: |
+      In an Express 5 production server serving a Vite SPA (`express.static(distPath)` + `app.get('/*splat', ...)`), which handler serves `GET /`, `GET /api/ping`, and `GET /notes/5`, and why does `/*splat` not match `/` on its own?
+    back: |
+      - `GET /api/ping` is handled by the API router (registered **before** `/*splat`).
+      - `GET /` is served directly by `express.static(distPath)` (which serves `dist/index.html`).
+      - `GET /notes/5` falls through to `app.get('/*splat', ...)` and returns `index.html`.
+      In Express 5 (`path-to-regexp` v8), `/*splat` requires at least one segment after `/` (to match `/` in a wildcard route alone, use `/{*splat}`).
+
+  - id: why-express-needs-splat-for-spa-reloads
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::monorepo
+      - topic::express
+    front: |
+      In a production Vite + Express single-repo deployment, why does reloading `/notes/5` in the browser return `404` if Express mounts `express.static('../client/dist')` without `app.get('/*splat', ...)`?
+    back: |
+      `/notes/5` is a client-side React Router path, not a physical file in `client/dist/`. Without the `/*splat` fallback sending `index.html`, Express checks `dist/`, finds no `/notes/5` file, and responds with `404`.
+
+  - id: express5-named-wildcard-syntax-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::express
+    text: |
+      In Express 5, instead of bare `app.get('*', ...)`, catch-all SPA fallback routes must use a named wildcard parameter such as `app.get('{{c1::/*splat::named wildcard}}', (req, res) => res.sendFile(path.join(distPath, '{{c2::index.html}}')))`.
+
+  - id: monorepo-dev-proxy-vs-prod-static-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::monorepo
+    prompt: Compare how requests flow in **development** (`npm run dev`) vs. **production** (`NODE_ENV=production npm start`) in a single-repo `client/` + `server/` setup.
+    items:
+      - Development (`npm run dev`)
+      - Production (`npm run build && npm start`)
+    criteria:
+      - aspect: Server(s) running
+        values:
+          - Both Vite dev server (`client/`) and Express (`server/`) via `concurrently`
+          - Single Express server (`server/`) serving static `client/dist/`
+      - aspect: How `/api/*` requests are routed
+        values:
+          - Forwarded by `client/vite.config.js` `server.proxy` to `http://localhost:3001`
+          - Handled directly on the same origin by Express routes
+      - aspect: HMR / Fast Refresh active?
+        values:
+          - "Yes"
+          - "No (pre-built minified bundle)"
+    explanation: |
+      Both modes use relative `/api/...` URLs on the frontend, so no API URLs need to change between development and production.
+
+  - id: code-organization-three-strategies-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::architecture
+    prompt: Compare the three React application **code organization** strategies taught in Full Stack Open Part 7.
+    items:
+      - Flat type-based (`components/`, `services/`)
+      - Type-based + `pages/` (`views/`)
+      - Feature-based (`features/<domain>/` / FSD)
+    criteria:
+      - aspect: Ideal project scale
+        values:
+          - Small apps / prototypes
+          - Small-to-medium routed apps
+          - Medium-to-large production apps
+      - aspect: How files are grouped
+        values:
+          - By technical role (`components`, `hooks`, `stores`)
+          - Separates route-level pages from reusable UI components
+          - Co-locates components, hooks, stores, and services per business domain
+      - aspect: Main trade-off
+        values:
+          - Flat folders become noisy as component count grows
+          - Still spreads one feature across multiple top-level folders
+          - Requires discipline around shared vs. feature-local boundaries
+    explanation: |
+      Start simple with type-based folders, separate `pages/` as routes grow, and adopt feature-based organization (e.g., Feature-Sliced Design / `bulletproof-react`) for larger codebases.
+
+  - id: feature-sliced-design-and-bulletproof-react
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::architecture
+    front: |
+      What do **Feature-Sliced Design (FSD)** and the `bulletproof-react` reference architecture advocate for organizing large React repositories?
+    back: |
+      Grouping code primarily by **business feature/domain** (`features/blogs/`, `features/users/`, `features/notifications/`—each holding its own components, hooks, and API calls) while keeping truly cross-cutting utilities in shared folders (`hooks/`, `components/`).
+
+  - id: monorepo-install-package-in-subdir-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::monorepo
+    text: |
+      From the monorepo root directory, install an npm package specifically into `client/package.json` without `cd`-ing into `client/` by running `npm install <pkg> {{c1::--prefix client}}`.
+
+  - id: pages-vs-components-folder-purpose
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::architecture
+    front: |
+      In the type-based + `pages/` (or `views/`) convention, what distinguishes components placed in `pages/` from those in `components/`?
+    back: |
+      `pages/` holds top-level **route components** (such as `UsersPage`, `BlogPage`, `LoginPage`), while `components/` holds smaller, reusable UI building blocks (`Button`, `Notification`, `Togglable`).
+
+  - id: monorepo-env-node-env-production-check
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::monorepo
+    front: |
+      Why does the Express server guard `express.static('../client/dist')` and `app.get('/*splat', ...)` behind `if (process.env.NODE_ENV === 'production')`?
+    back: |
+      In development, Vite serves the frontend with HMR and proxies `/api` to Express, and `client/dist/` may not even exist or may be stale; guarding static serving behind `NODE_ENV === 'production'` keeps dev and prod cleanly separated.
+
+
+  - id: monorepo-client-vite-proxy-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::monorepo
+      - topic::vite
+    text: |
+      In a single-repository `client/` + `server/` setup, configure `client/vite.config.js` with `server: { {{c1::proxy}}: { '{{c2::/api::backend route prefix}}': 'http://localhost:3001' } }` so frontend code uses relative backend URLs identically in both development and production.
+
+  # ---------------------------------------------------------------------------
+  # Server-Initiated Updates (6 cards)
+  # ---------------------------------------------------------------------------
+  - id: server-updates-four-mechanisms-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::realtime
+    prompt: Compare the four mechanisms for propagating **server-side changes** to browser clients covered in Full Stack Open Part 7.
+    items:
+      - Polling (`setInterval`)
+      - WebSockets
+      - "`Socket.io`"
+      - GraphQL Subscriptions
+    criteria:
+      - aspect: Connection model
+        values:
+          - Repeated client-initiated HTTP `GET` requests
+          - Persistent bidirectional TCP/WS connection
+          - Higher-level wrapper over WebSockets
+          - Event-driven GraphQL layer (typically over WebSockets)
+      - aspect: Server can push immediately?
+        values:
+          - "No (waits until next poll interval)"
+          - "Yes"
+          - "Yes"
+          - "Yes"
+      - aspect: Notable strength / limitation
+        values:
+          - Trivial to implement, but wastes bandwidth on empty polls
+          - Native browser API; low-level reconnection handling
+          - Adds automatic reconnection and room/event abstractions
+          - Typed, structured change notifications (taught in Part 8)
+    explanation: |
+      Polling is simplest for infrequent updates; WebSockets, `Socket.io`, and GraphQL Subscriptions enable true low-latency server push.
+
+  - id: polling-tradeoff-basic
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::realtime
+    front: |
+      What is the main advantage and main drawback of using `setInterval` **polling** to keep a React frontend in sync with backend changes?
+    back: |
+      **Advantage:** Trivial to implement over standard HTTP `GET` without new server protocols. **Drawback:** Wastes server CPU and network bandwidth on repeated requests that often return unchanged data, and still introduces latency up to the poll interval.
+
+  - id: websocket-definition-reversed
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::realtime
+    front: |
+      WebSocket protocol (in web apps)
+    back: |
+      A persistent, full-duplex (bidirectional) communication channel between browser and server allowing the server to push updates to clients immediately without client polling
+
+  - id: socketio-over-raw-websockets
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::realtime
+    front: |
+      Why do many Node.js + React apps choose `Socket.io` over raw browser WebSockets?
+    back: |
+      `Socket.io` provides a higher-level event-based API on top of WebSockets with built-in features like **automatic reconnection** on dropped networks and room/broadcast helpers.
+
+  - id: graphql-subscriptions-preview
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::realtime
+    front: |
+      In Full Stack Open's curriculum, what mechanism provides structured, schema-typed real-time server-to-client notifications (covered in Part 8)?
+    back: |
+      **GraphQL Subscriptions**, which let clients subscribe to specific backend mutations/events and receive structured change payloads automatically.
+
+  - id: choosing-realtime-mechanism-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::realtime
+    prompt: |
+      You are building a collaborative chat app where users must see new messages within milliseconds and automatically recover from brief Wi-Fi drops. Which approach from Part 7 best fits?
+    options:
+      - text: "`Socket.io` (or WebSockets with reconnection logic), providing persistent bidirectional server push and automatic reconnection."
+        correct: true
+        why: Bidirectional persistent connections deliver instant server push, and `Socket.io` handles dropped-connection recovery out of the box.
+      - text: Polling `GET /api/messages` every 30 seconds with `setInterval`.
+        correct: false
+        why: 30-second polling has unacceptable latency for real-time chat and wastes requests during idle periods.
+      - text: Raw browser `WebSocket` with no custom reconnection logic or heartbeat handling.
+        correct: false
+        why: Raw WebSockets do not automatically reconnect after a dropped Wi-Fi connection unless you manually implement retry/backoff logic.
+      - text: Server-Sent Events (SSE) alone without a separate client-to-server channel or reconnection framing for bidirectional chat events.
+        correct: false
+        why: SSE is unidirectional (server-to-client only), whereas `Socket.io` / WebSockets provide a single full-duplex channel with automatic reconnection.
+    explanation: |
+      Use persistent bidirectional protocols (WebSockets / `Socket.io`) whenever sub-second server push is required.
+
+  # ---------------------------------------------------------------------------
+  # React & Node Application Security (18 cards)
+  # ---------------------------------------------------------------------------
+  - id: owasp-top-10-purpose-reversed
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::security
+    front: |
+      OWASP Top 10
+    back: |
+      An industry-standard awareness list of the ten most critical web application security risks (such as Injection, Broken Access Control, and vulnerable components)
+
+  - id: bug-sql-injection-string-concatenation
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::security
+    prompt: |
+      This database query is vulnerable to SQL injection when `userName` is untrusted input like `"Arto Hell-as'; DROP TABLE Users; --"`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const query = "SELECT * FROM Users WHERE name = '" + userName + "';"
+        db.execute(query)
+    good_code:
+      lang: javascript
+      code: |
+        db.execute('SELECT * FROM Users WHERE name = ?', [userName])
+    bug: |
+      Concatenating raw user input into an SQL string lets an attacker break out of the string literal with `'` and inject arbitrary SQL statements (`DROP TABLE Users;`).
+    explanation: |
+      Always use **parameterized queries** (bound placeholders like `?` or `$1`) so the database driver treats user input strictly as data, never executable SQL syntax.
+
+  - id: trace-sql-injection-string-assembly
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::security
+    prompt: |
+      What exact SQL string does this Node.js snippet assemble from the untrusted `userName` input?
+    code:
+      lang: javascript
+      code: |
+        const userName = "Arto Hell-as'; DROP TABLE Users; --"
+        const sql = "SELECT * FROM Users WHERE name = '" + userName + "';"
+        console.log(sql)
+    output: |
+      SELECT * FROM Users WHERE name = 'Arto Hell-as'; DROP TABLE Users; --';
+    explanation: |
+      The injected `'` closes the `WHERE name = '...'` string, `;` terminates the `SELECT`, `DROP TABLE Users;` runs a second destructive statement, and `--` comments out the remaining `';` so the SQL parser accepts the query.
+    gotcha: |
+      Never try to "fix" SQL injection by blacklisting keywords—always use parameterized queries. (Note: `--` starts a comment without a trailing space in PostgreSQL/SQLite, whereas MySQL requires `-- ` with a trailing space.)
+
+  - id: nosql-injection-and-mongoose
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::security
+    front: |
+      Does using MongoDB (NoSQL) instead of SQL eliminate injection vulnerabilities, and how does Mongoose help mitigate them?
+    back: |
+      No—MongoDB is still vulnerable to **NoSQL injection** (e.g., passing `{ "$ne": null }` query operators in a JSON body). Mongoose reduces risk by casting and validating query fields against typed schemas, though developers must still avoid passing unvalidated objects directly into queries.
+
+  - id: xss-and-react-auto-escaping
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::security
+    front: |
+      What is Cross-Site Scripting (XSS), and how does React defend against it by default?
+    back: |
+      XSS injects malicious JavaScript (like `<script>alert('Evil XSS attack')</script>`) into a page rendered for other users. React mitigates XSS by automatically **escaping** values interpolated in JSX (`{userInput}`) so they render as literal text rather than executable HTML/script—though keeping React and dependencies updated remains essential for patched CVEs.
+
+  - id: npm-security-and-update-commands-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::security
+      - topic::npm
+    prompt: Compare the npm dependency inspection, auditing, and installation commands covered in Part 7.
+    items:
+      - "`npm outdated --depth 0`"
+      - "`ncu` / `ncu -u`"
+      - "`npm audit` / `audit fix`"
+      - "`npm ci`"
+    criteria:
+      - aspect: Primary purpose
+        values:
+          - Lists outdated direct dependencies
+          - Checks (`ncu`) and updates (`ncu -u`) `package.json` versions
+          - Reports known CVEs and applies non-breaking patches (`audit fix`)
+          - Clean, deterministic install strictly from `package-lock.json`
+      - aspect: Modifies `package.json` / lockfile?
+        values:
+          - "No (read-only)"
+          - "`ncu -u` edits `package.json` (run `npm install` after)"
+          - "`audit fix` updates lockfile; `--force` may apply breaking majors"
+          - "No (fails if `package.json` and `package-lock.json` disagree)"
+    explanation: |
+      Use `npm outdated`/`ncu` for planned upgrades, `npm audit fix` (cautiously without blind `--force`) for CVEs, and `npm ci` in CI/production builds.
+
+  - id: bug-npm-audit-fix-force-and-npm-install-ci
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::security
+      - topic::npm
+    prompt: |
+      This CI workflow risks drifting from verified lockfile hashes and silently pulling breaking major package upgrades. Find and fix the bug.
+    bad_code:
+      lang: bash
+      code: |
+        npm install
+        npm audit fix --force
+        npm test
+    good_code:
+      lang: bash
+      code: |
+        npm ci
+        npm test
+    bug: |
+      `npm install` can update `package-lock.json` instead of strictly verifying committed hashes, and `npm audit fix --force` automatically installs breaking major versions (e.g., jumping to `react-scripts@5.0.0`), breaking builds unexpectedly.
+    explanation: |
+      Use `npm ci` in CI/production for reproducible installs matching `package-lock.json`, and run dependency upgrades deliberately in dedicated pull requests with full test verification.
+
+  - id: supply-chain-attack-four-vectors
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::security
+      - topic::supply-chain
+    front: |
+      What are the **four** common npm **supply-chain attack vectors** highlighted in Full Stack Open Part 7?
+    back: |
+      1. **Hijacked maintainer account or npm token** publishing a trojanized version of a legitimate package.
+      2. **Malicious `postinstall` lifecycle scripts** executing automatically on `npm install` to exfiltrate `.env` secrets, tokens, or SSH keys.
+      3. **Typosquatting** (publishing malicious packages with names nearly identical to popular libraries).
+      4. **Hostile takeover of unmaintained packages** where an attacker volunteers as maintainer and later slips in malware.
+
+  - id: api-npm-supply-chain-hardening-flags
+    type: api
+    difficulty: hard
+    tags:
+      - topic::security
+      - topic::supply-chain
+    symbol: npm ci, --ignore-scripts & min-release-age
+    signature: "npm ci; npm install --ignore-scripts; # .npmrc: min-release-age=7"
+    summary: |
+      Core npm supply-chain defenses: `npm ci` enforces exact lockfile integrity, `--ignore-scripts` blocks automatic `postinstall` malware execution, and `.npmrc` `min-release-age` (npm 11.10.0+) refuses freshly published versions until they have survived community scrutiny for N days.
+    when_to_use:
+      - Hardening local installs, CI pipelines, and production builds against compromised npm packages.
+    code_examples:
+      - lang: bash
+        title: Supply-chain hardened npm installation and .npmrc
+        code: |
+          # In .npmrc (npm 11.10.0+):
+          min-release-age=7
+
+          # In CI / production:
+          npm ci --ignore-scripts
+    alternatives:
+      - name: Dependabot / Renovate automated PRs
+        difference: Complements CLI flags by opening reviewed, CI-tested upgrade pull requests instead of ad-hoc manual upgrades.
+    bidirectional: false
+
+  - id: npm-min-release-age-purpose-mcq
+    type: mcq
+    difficulty: hard
+    tags:
+      - topic::security
+      - topic::supply-chain
+    prompt: |
+      How does setting `min-release-age` (in days) in `.npmrc` (npm 11.10.0+) help protect a project against npm supply-chain attacks?
+    options:
+      - text: It blocks installing package versions published fewer than N days ago, giving the community and registries time to detect and unpublish freshly compromised releases.
+        correct: true
+        why: Most hijacked npm releases are discovered and yanked within hours or a few days of publication.
+      - text: It prevents npm from installing any package whose last release is **older** than N days (blocking unmaintained packages).
+        correct: false
+        why: It sets a *minimum* release age—blocking brand-new releases younger than N days, not older stable releases.
+      - text: It disables `postinstall` lifecycle scripts for packages published within the last N days.
+        correct: false
+        why: Blocking lifecycle scripts is controlled by `--ignore-scripts`; `min-release-age` filters out too-new versions during resolution.
+      - text: It skips checking `package-lock.json` integrity hashes for packages older than N days.
+        correct: false
+        why: Lockfile SHA integrity verification still runs on every installed tarball.
+    explanation: |
+      Delaying adoption of brand-new releases by several days dramatically reduces exposure to zero-day hijacked npm publishes.
+
+  - id: npm-ignore-scripts-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::security
+      - topic::supply-chain
+    text: |
+      To block malicious `postinstall` hooks during installation, pass `{{c1::--ignore-scripts}}`; independently, commit `{{c2::package-lock.json}}` and run `{{c3::npm ci}}` in CI to enforce exact lockfile integrity (combine both flags when you want both protections).
+
+  - id: bug-client-only-access-control
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::security
+    prompt: |
+      The React UI hides the Delete button from non-owners, yet any authenticated user can delete another user's blog via `curl -X DELETE`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        blogsRouter.delete('/:id', async (req, res) => {
+          await Blog.findByIdAndDelete(req.params.id)
+          res.status(204).end()
+        })
+    good_code:
+      lang: javascript
+      code: |
+        blogsRouter.delete('/:id', userExtractor, async (req, res) => {
+          const blog = await Blog.findById(req.params.id)
+          if (!blog) return res.status(404).end()
+          if (blog.user.toString() !== req.user.id.toString()) {
+            return res.status(403).json({ error: 'forbidden: not blog creator' })
+          }
+          await Blog.findByIdAndDelete(req.params.id)
+          res.status(204).end()
+        })
+    bug: |
+      Relying solely on hiding buttons in the browser is **Broken Access Control**—attackers can call the Express API directly bypassing the UI.
+    explanation: |
+      Always enforce authentication and ownership/role authorization on the **server** for every protected endpoint.
+
+  - id: broken-auth-requires-https
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::security
+    front: |
+      Why is **HTTPS** mandatory in production for any Express + React app using JWT `Authorization: Bearer <token>` authentication?
+    back: |
+      Over plain HTTP, login credentials and Bearer tokens travel in cleartext and can be intercepted on the network (man-in-the-middle), allowing an attacker to hijack any user's session.
+
+  - id: express-helmet-and-eslint-security
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::security
+    front: |
+      What do Express's **`Helmet`** middleware and the **ESLint `security` plugin** each add to a Node.js backend?
+    back: |
+      **`Helmet`** automatically sets protective HTTP security response headers (such as `X-Content-Type-Options`, `Strict-Transport-Security`, and CSP defaults), while **`eslint-plugin-security`** statically flags risky patterns like unsafe regexes or dynamic `eval`/`require` calls.
+
+  - id: minimize-dependencies-security-principle
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::security
+      - topic::supply-chain
+    front: |
+      Why does Full Stack Open treat **minimizing third-party npm dependencies** (e.g., using native `fetch` instead of Axios) as a primary supply-chain defense?
+    back: |
+      Every direct dependency pulls in transitive packages maintained by third parties; fewer packages directly shrinks the number of maintainer accounts and install scripts that could be compromised.
+
+  - id: ncu-workflow-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::npm
+    text: |
+      Using `npm-check-updates` (`ncu`), run `ncu` to preview upgrades, pass the `{{c1::-u::write-to-package.json flag}}` flag to update version ranges in `package.json`, and then run `{{c2::npm install}}` to install them and refresh `package-lock.json`.
+
+  - id: dependabot-and-renovate-role
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::security
+      - topic::supply-chain
+    front: |
+      What role do automated tools like **Dependabot** and **Renovate** play in securing a full-stack repository?
+    back: |
+      They continuously monitor `package.json` / `package-lock.json` for outdated or vulnerable dependencies and automatically open pull requests so upgrades run through your CI test suite before merging.
+
+  - id: npm-audit-fix-vs-force-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::security
+      - topic::npm
+    prompt: |
+      What is the key difference between running `npm audit fix` vs. `npm audit fix --force`?
+    options:
+      - text: "`npm audit fix` only installs SemVer-compatible non-breaking updates, whereas `--force` also installs breaking major version upgrades that may break your app."
+        correct: true
+        why: "`--force` overrides SemVer compatibility bounds—for example, jumping across major versions of a build tool."
+      - text: "`npm audit fix` only prints a report without touching files, whereas `--force` deletes `package-lock.json`."
+        correct: false
+        why: "`npm audit` is read-only; `npm audit fix` already installs non-breaking patches."
+      - text: "`--force` suppresses all `npm audit` warnings by marking vulnerabilities as ignored in `package.json`."
+        correct: false
+        why: "`--force` does not silence alerts; it installs breaking major versions to resolve advisories."
+      - text: "`npm audit fix` only upgrades direct dependencies in `package.json` and never updates transitive packages in `package-lock.json`."
+        correct: false
+        why: "`npm audit fix` updates both direct and transitive packages within compatible SemVer ranges."
+    explanation: |
+      Run `npm audit fix` safely for compatible patches, and review major breaking upgrades manually rather than running `--force` blindly.
+
+  # ---------------------------------------------------------------------------
+  # Current Trends & Architecture (14 cards)
+  # ---------------------------------------------------------------------------
+  - id: typescript-vs-proptypes
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::trends
+    front: |
+      Why has **TypeScript** largely replaced React's legacy `PropTypes` library in modern React development?
+    back: |
+      `PropTypes` only checks component props at **runtime** in the browser during development, whereas **TypeScript** catches type errors across your entire codebase (props, API payloads, stores, backend) at **compile time** with rich IDE autocompletion and refactoring support.
+
+  - id: ssr-two-main-benefits
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::trends
+      - topic::ssr
+    front: |
+      What two main advantages does **Server-Side Rendering (SSR)** offer over a pure client-side rendered Single-Page Application (SPA)?
+    back: |
+      1. **Faster perceived initial load**—the browser receives ready-to-paint HTML immediately instead of waiting to download, parse, and execute a large JS bundle first.
+      2. **Better SEO**—search crawlers and link-preview bots immediately see full rendered HTML content.
+
+  - id: rsc-vs-client-components-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::trends
+      - topic::rsc
+    prompt: Compare **React Server Components (RSC)** vs. **Client Components (`'use client'`)** in modern React / Next.js App Router.
+    items:
+      - React Server Components (RSC)
+      - Client Components (`'use client'`)
+    criteria:
+      - aspect: Where they execute
+        values:
+          - Exclusively on the server
+          - Pre-rendered (SSR) on initial load, then hydrated and executed interactively in the browser
+      - aspect: Adds component JS to client bundle?
+        values:
+          - "No (zero client JS for RSC-only code/deps)"
+          - "Yes"
+      - aspect: Direct database / filesystem / secret access?
+        values:
+          - "Yes"
+          - "No (must call an API or Server Action)"
+      - aspect: Interactive hooks (`useState`, `useEffect`, `onClick`)?
+        values:
+          - "No"
+          - "Yes"
+      - aspect: Default in Next.js App Router?
+        values:
+          - "Yes (default unless marked `'use client'`)"
+          - "No (opt-in via `'use client'` directive at top of file)"
+    explanation: |
+      RSC keeps heavy data-fetching and secret logic on the server with zero client bundle cost, while `'use client'` opts specific interactive subtrees into browser hydration.
+
+  - id: use-client-directive-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::rsc
+    text: |
+      In Next.js App Router, components are **React Server Components** by default; to use interactive hooks like `useState` or browser event handlers (`onClick`), place the `{{c1::'use client'}}` directive at the very top of the file.
+
+  - id: nextjs-app-router-key-features
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::trends
+      - topic::rsc
+    front: |
+      Which core capabilities does **Next.js App Router** (Next.js 13+) bundle on top of React?
+    back: |
+      React Server Components by default, file-system-based routing with nested layouts, **Server Actions** (calling server mutations directly from forms/components), and flexible rendering strategies including SSR, **SSG** (Static Site Generation), and **ISR** (Incremental Static Regeneration).
+
+  - id: rsc-zero-bundle-size-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::rsc
+    prompt: |
+      A Next.js App Router page imports a heavy Markdown-parsing library inside a **React Server Component** to render blog posts from PostgreSQL. What gets sent to the user's browser?
+    options:
+      - text: Only the rendered component output (streamed RSC payload/HTML), with **zero** kilobytes of the Markdown library or database driver shipped in the browser JS bundle.
+        correct: true
+        why: Server Components execute solely on the server; their dependencies and DB credentials never enter the client JavaScript bundle.
+      - text: The entire PostgreSQL driver and Markdown parser bundled into `dist/main.js`.
+        correct: false
+        why: That only happens in pure client-side SPAs; RSC strips server-only code from the client bundle.
+      - text: The Markdown parser is shipped in the client bundle for hydration, while only the PostgreSQL driver stays on the server.
+        correct: false
+        why: Server Components are never hydrated in the browser, so neither the Markdown parser nor the DB driver is sent to the client.
+      - text: Static HTML only—Server Components cannot be composed with interactive `'use client'` child components on the same page.
+        correct: false
+        why: Server Components routinely render `'use client'` child components, shipping JS only for those client subtrees.
+    explanation: |
+      Zero-bundle-size server dependencies and direct backend access are the headline advantages of React Server Components.
+
+  - id: monolith-vs-microservices-vs-serverless-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::architecture
+      - topic::trends
+    prompt: Compare **Monolith**, **Microservices**, and **Serverless** backend architectures discussed in Part 7.
+    items:
+      - Monolith
+      - Microservices
+      - Serverless (FaaS)
+    criteria:
+      - aspect: Deployment / execution unit
+        values:
+          - Single unified application process
+          - Multiple independent network-communicating services
+          - Individual event/HTTP-triggered cloud functions (e.g., AWS Lambda)
+      - aspect: Database sharing
+        values:
+          - Shared database across modules
+          - Each service owns its own isolated database (no shared DB)
+          - Managed cloud DBs/storage per function or service
+      - aspect: Operational complexity
+        values:
+          - Low (simple local dev, debugging, deployment)
+          - High (distributed tracing, network failures, API Gateway)
+          - Low infra management, higher vendor/cold-start coupling
+      - aspect: Recommended starting point
+        values:
+          - Default ("Monolith First" — Martin Fowler)
+          - Large orgs needing independent team scaling/deploys
+          - Bursty workloads or lightweight glue/API endpoints
+    explanation: |
+      Start with a well-structured monolith and split into microservices or serverless functions only when organizational or scaling demands justify the distributed complexity.
+
+  - id: microservices-no-shared-database-rule
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::architecture
+    front: |
+      In a true **microservice architecture**, how must separate services share data, and why is a single shared database an anti-pattern?
+    back: |
+      Services must communicate exclusively through well-defined **network APIs** (never by reading each other's database tables directly). Sharing a database tightly couples services together so schema changes in one service break others, defeating independent deployment.
+
+  - id: api-gateway-role-in-microservices
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::architecture
+    front: |
+      What role does an **API Gateway** (popularized by Netflix) play in front of a microservice architecture?
+    back: |
+      It acts as a single unified entry point for frontend/mobile clients—routing requests to the right internal microservices, aggregating responses, and centralizing cross-cutting concerns like authentication and rate limiting.
+
+  - id: monolith-first-martin-fowler
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::architecture
+    front: |
+      What is Martin Fowler's **"Monolith First"** principle for new software systems?
+    back: |
+      Almost all successful microservice systems started as a **monolith** that grew too big and was split up once domain boundaries were well understood; starting with microservices from day one incurs heavy distributed-systems complexity before boundaries are even clear.
+
+  - id: bezos-api-mandate-significance
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::architecture
+    front: |
+      What core architectural rule did Jeff Bezos's famous 2002 Amazon memo establish that helped popularize service-oriented and microservice architectures?
+    back: |
+      All teams must expose their data and functionality strictly through **network service interfaces**—with no direct database sharing or backdoor inter-process calls—and design every interface to be externalizable.
+
+  - id: serverless-cloud-providers-and-abstraction-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::trends
+      - topic::architecture
+    text: |
+      **Serverless** computing (pioneered by {{c1::AWS Lambda}} in 2014) shifts the execution unit from whole servers to individual event- or HTTP-triggered {{c2::functions}} behind an {{c3::API Gateway}}, with automatic scaling and pay-per-execution billing.
+
+  - id: ssg-vs-isr-in-nextjs-reversed
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::trends
+      - topic::rsc
+    front: |
+      In Next.js, how does **ISR** (Incremental Static Regeneration) improve on pure **SSG** (Static Site Generation)?
+    back: |
+      Pure **SSG** pre-renders HTML pages once at build time (requiring a full rebuild to update content), whereas **ISR** regenerates individual static pages in the background after deployment without rebuilding the entire site.
+
+  - id: serverless-does-not-mean-no-servers
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::trends
+    front: |
+      Why is the term **"serverless"** a slight misnomer, and what does it actually abstract away?
+    back: |
+      Code still executes on physical/virtual servers in the cloud, but the cloud provider completely abstracts away **server provisioning, OS patching, capacity planning, and scaling**—developers deploy individual functions instead of managing servers.

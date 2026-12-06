@@ -1,0 +1,548 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #198: House Robber (1-D DP #03).
+# Covers naive recursion, top-down memoization, bottom-up tabulation, and optimal O(1)-space rolling DP (rob1, rob2).
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0198
+  name: "03. House Robber"
+  summary: Maximize non-adjacent house loot in O(n) time and O(1) auxiliary space using rolled include/exclude 1-D DP.
+  problem:
+    number: 198
+    title: House Robber
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/house-robber/
+    statement: >-
+      You are a professional robber planning to rob houses along a street. Each house has a certain
+      amount of money stashed; the only constraint stopping you from robbing each of them is that
+      adjacent houses have security systems connected and will automatically contact the police if
+      two adjacent houses were broken into on the same night. Given an integer array nums
+      representing the amount of money of each house, return the maximum amount of money you can
+      rob tonight without alerting the police.
+      Constraints: 1 <= nums.length <= 100, 0 <= nums[i] <= 400.
+    io_examples:
+      - input: "nums = [1, 2, 3, 1]"
+        output: "4"
+        explanation: Rob house 0 (1) and house 2 (3) for total 1 + 3 = 4.
+      - input: "nums = [2, 7, 9, 3, 1]"
+        output: "12"
+        explanation: Rob house 0 (2), house 2 (9), and house 4 (1) for total 2 + 9 + 1 = 12.
+      - input: "nums = [2, 1, 1, 2]"
+        output: "4"
+        explanation: Rob house 0 (2) and house 3 (2) for total 4, skipping two consecutive houses in between.
+  tags:
+    - dynamic-programming
+    - 1d-dp
+    - rolling-variables
+    - include-exclude
+  sources:
+    - https://leetcode.com/problems/house-robber/
+  related:
+    - lc.1d-dp.overview
+    - lc.0213
+    - lc.0070
+    - lc.0746
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - 1d-dp
+      - rolling-variables
+      - include-exclude
+    hint: At house `i`, either **skip** it (keeping `rob2 = dp[i - 1]`) or **rob** it (taking `rob1 + nums[i] = dp[i - 2] + nums[i]`), rolled in $O(1)$ space via `rob1, rob2 = rob2, max(rob2, rob1 + num)`.
+    intuition: |
+      At every house `i`, you face a binary **include / exclude** choice:
+      - **Exclude house `i`:** best loot is the best achievable from `nums[0..i - 1]` (`dp[i - 1]`).
+      - **Include house `i`:** you cannot rob house `i - 1`, so best loot is `nums[i]` plus the best from `nums[0..i - 2]` (`dp[i - 2] + nums[i]`).
+
+      **Constraints:** $1 \le n \le 100$, $0 \le \text{nums}[i] \le 400$. Note that you can skip **two** (or more) houses in a row (e.g., `[2, 1, 1, 2] -> 4`), so comparing only even vs. odd indices fails!
+
+      **5-Step DP Invariant:**
+      - **State:** `dp[i]` = maximum money robbable from prefix `nums[0..i]`.
+      - **Recurrence:** `dp[i] = max(dp[i - 1], dp[i - 2] + nums[i])`.
+      - **Base cases:** `rob1 = 0, rob2 = 0` (representing two empty-prefix slots before index `0`).
+      - **Order:** Left to right (`for num in nums:`).
+      - **Space optimization:** Roll `dp[i - 2], dp[i - 1]` into `rob1, rob2 = 0, 0` for **$O(n)$ time and $O(1)$ space**.
+    approaches:
+      - name: Brute Force Naive Recursion
+        time: O(2^n)
+        space: O(n)
+        notes: Branches into skip (i - 1) vs rob (i - 2) at every house without caching; exponential O(phi^n) time TLEs around n = 35.
+        implementations:
+          - lang: python
+            title: Exponential Include/Exclude Recursion
+            code: |
+              def rob(nums: list[int]) -> int:
+                  def dfs(i: int) -> int:
+                      if i < 0:
+                          return 0
+                      return max(dfs(i - 1), dfs(i - 2) + nums[i])
+
+                  return dfs(len(nums) - 1)
+            notes: Directly expresses optimal substructure; overlapping subproblems motivate memoization or tabulation.
+      - name: Top-Down Memoization
+        time: O(n)
+        space: O(n)
+        notes: Caches dfs(0..n-1) via @functools.cache (or sentinel -1 array, never 0!); O(n) time and O(n) space.
+        implementations:
+          - lang: python
+            title: Top-Down Memoized DFS
+            code: |
+              from functools import cache
+
+
+              def rob(nums: list[int]) -> int:
+                  @cache
+                  def dfs(i: int) -> int:
+                      if i < 0:
+                          return 0
+                      return max(dfs(i - 1), dfs(i - 2) + nums[i])
+
+                  return dfs(len(nums) - 1)
+            notes: Clean top-down DP; still uses O(n) call-stack + cache memory.
+      - name: Bottom-Up Tabulation
+        time: O(n)
+        space: O(n)
+        notes: Iterative table dp[0..n-1] with dp[0] = nums[0] and dp[1] = max(nums[0], nums[1]); O(n) time and O(n) space.
+        implementations:
+          - lang: python
+            title: Bottom-Up 1-D Table
+            code: |
+              def rob(nums: list[int]) -> int:
+                  if len(nums) == 1:
+                      return nums[0]
+                  dp = [0] * len(nums)
+                  dp[0] = nums[0]
+                  dp[1] = max(nums[0], nums[1])
+                  for i in range(2, len(nums)):
+                      dp[i] = max(dp[i - 1], dp[i - 2] + nums[i])
+                  return dp[-1]
+            notes: Explicit DP table; watch the dp[1] = max(nums[0], nums[1]) base case and n == 1 guard!
+      - name: Rolling Two-Variable DP (Optimal)
+        time: O(n)
+        space: O(1)
+        notes: Initializes rob1 = rob2 = 0 and rolls rob1, rob2 = rob2, max(rob2, rob1 + num) in 4 lines; O(n) time, O(1) space, zero n == 1 special case.
+        implementations:
+          - lang: python
+            title: O(1)-Space Rolling Variables
+            code: |
+              def rob(nums: list[int]) -> int:
+                  rob1, rob2 = 0, 0
+                  for num in nums:
+                      rob1, rob2 = rob2, max(rob2, rob1 + num)
+                  return rob2
+            notes: Handles empty, 1-element, 2-element, and all-zero arrays uniformly with zero edge-case branches.
+    edge_cases:
+      - Single house ([5]) must return 5 (watch IndexError if indexing dp[1] without guarding len == 1).
+      - Two houses ([2, 1]) must return max(2, 1) = 2 (catches dp[1] = nums[1] bug!).
+      - Skipping two consecutive houses ([2, 1, 1, 2]) must return 4 (defeats even-vs-odd parity sum).
+      - All zeros ([0, 0, 0, 0]) must return 0 (catches falsy `if memo[i]:` bug in manual memoization).
+      - Strictly increasing/decreasing arrays ([1, 2, 3, 4] -> 6).
+    pitfalls:
+      - Taking `max(sum(nums[0::2]), sum(nums[1::2]))` fails on `[2, 1, 1, 2]` (returns 3 instead of 4).
+      - Setting `dp[1] = nums[1]` instead of `dp[1] = max(nums[0], nums[1])` fails on `[2, 1]` (returns 1 instead of 2).
+      - Updating `rob1 = rob2` BEFORE `rob2 = max(rob2, rob1 + num)` allows robbing two adjacent houses!
+      - Using `0` as an uncomputed sentinel in manual memoization (`if memo[i]:`) degrades to $O(2^n)$ on all-zero inputs.
+    follow_ups:
+      - "House Robber II (LeetCode #213 — circular street): houses 0 and n - 1 are adjacent, so return `nums[0]` if `len == 1` else `max(rob(nums[:-1]), rob(nums[1:]))`."
+      - "House Robber III (LeetCode #337 — binary tree): post-order Tree DP returning `(with_root, without_root)` per node in O(n) time."
+      - "Delete and Earn (LeetCode #740): aggregate `points[v] = v * count[v]` and run exact House Robber over value domain `0..max(nums)`!"
+      - "Return which houses were robbed: keep the `dp[]` table and backtrack from `n - 1` (if `dp[i] == dp[i - 1]` house `i` was skipped; else take `i` and jump to `i - 2`)."
+    extra: |
+      **Why `rob1, rob2 = 0, 0` is cleaner than `dp[0], dp[1]`:** Prepending two virtual `0`-loot houses eliminates both the `len(nums) == 1` guard and the `dp[1] = max(nums[0], nums[1])` pitfall!
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #198):** Given non-negative integers `nums`, find the **maximum sum of a subset with no two adjacent elements**. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Rolling Include/Exclude 1-D DP** (`rob1, rob2 = 0, 0`; `for num in nums: rob1, rob2 = rob2, max(rob2, rob1 + num)`; return `rob2`).
+
+      **Complexity:** $O(n)$ time, $O(1)$ auxiliary space.
+    hint: Max non-adjacent subset sum -> include/exclude DP rolled to `(rob1, rob2)`.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **House Robber** (LeetCode #198), what do `1 <= n <= 100` and `0 <= nums[i] <= 400` imply about complexity and edge cases?
+    back: |
+      **Constraints:** $1 \le n \le 100$, $0 \le \text{nums}[i] \le 400$.
+
+      - **Rules out $O(2^n)$:** At $n = 100$, naive recursion takes $\Theta(\phi^{100}) \approx 7.9 \times 10^{20}$ calls -> guaranteed TLE.
+      - **Zero-value houses (`nums[i] == 0`):** Zero is a valid loot amount, so manual memoization must never use `0` as an uncomputed sentinel.
+      - **Non-negative values:** Because every `nums[i] >= 0`, `dp[i]` is monotonically non-decreasing (`dp[i] >= dp[i - 1]`), and the final answer is always `dp[-1]` (never an earlier prefix).
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      Why does the intuitive **"sum even indices vs. sum odd indices"** heuristic fail on **House Robber** (#198)?
+    back: |
+      Summing even vs. odd indices assumes an optimal robber alternates strictly every other house (skipping at most 1 house at a time).
+
+      - **Counterexample (`[2, 1, 1, 2]`):**
+        - Even sum (`0, 2`): `2 + 1 = 3`.
+        - Odd sum (`1, 3`): `1 + 2 = 3`.
+        - **True optimum (`0, 3`):** `2 + 2 = 4` — skipping **two** consecutive low-value houses!
+      - You never need to skip **3** consecutive non-negative houses (since you could always add the middle one for $\ge 0$ more loot), but skipping **2** is frequently optimal.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Naive recursive **House Robber** (`max(dfs(i - 1), dfs(i - 2) + nums[i])`) runs in {{c1::$\Theta(\phi^n)$ / $O(2^n)$::time}} time and {{c2::$O(n)$::stack space}} call-stack space, whereas caching or tabulating the $n$ prefix states runs in {{c3::$O(n)$::DP time}} time.
+    extra: |
+      Notice the exact same Fibonacci-shaped recursion tree as Climbing Stairs (#70), except `+` becomes `max(..., ... + nums[i])`.
+
+  - id: approach-memo-intuition
+    type: basic
+    front: |
+      What is the critical sentinel pitfall when writing **Top-Down Memoization** for **House Robber** (#198) without `@functools.cache`?
+    back: |
+      Because `0 <= nums[i] <= 400`, a prefix of all zeros (`[0, 0, ..., 0]`) has valid cached answer **`0`**.
+      - If you write `memo = [0] * n` and test `if memo[i]: return memo[i]`, every `0` entry is treated as a cache **miss**, degrading time back to **$O(2^n)$ TLE**!
+      - **Fix:** Initialize `memo = [-1] * n` and check `if memo[i] != -1:`, or use a `dict` with `if i in memo:`, or use `@functools.cache`.
+
+  - id: approach-tabulation-intuition
+    type: basic
+    front: |
+      In explicit bottom-up **Tabulation** (`dp[0..n-1]`) for **House Robber** (#198), why must `dp[1]` be `max(nums[0], nums[1])` rather than `nums[1]`?
+    back: |
+      By our state definition, **`dp[i]` is the maximum loot from `nums[0..i]`** (you are NOT forced to rob house `i`!).
+      - For `nums = [2, 1]`, the maximum loot from `nums[0..1]` is **`2`** (rob house 0, skip house 1), NOT `nums[1] = 1`.
+      - Setting `dp[1] = nums[1]` violates the state definition and corrupts both `[2, 1]` and downstream `dp[2], dp[3], ...`.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Write out all **5 steps of the DP formulation** for **House Robber** (LeetCode #198).
+    back: |
+      1. **State:** `dp[i]` = maximum money robbable from `nums[0..i]`.
+      2. **Recurrence:** `dp[i] = max(dp[i - 1], dp[i - 2] + nums[i])` (exclude `i` vs. include `i`).
+      3. **Base Cases:** Two virtual empty-prefix zeros `rob1 = 0, rob2 = 0` before index `0` (equivalent to `dp[0] = nums[0]`, `dp[1] = max(nums[0], nums[1])`).
+      4. **Evaluation Order:** Left to right (`i = 0 .. n - 1`).
+      5. **Space Optimization:** Roll `dp[i - 2], dp[i - 1]` into `rob1, rob2 = 0, 0` via `rob1, rob2 = rob2, max(rob2, rob1 + num)` -> **$O(n)$ time, $O(1)$ space**.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove **correctness** (loop invariant) and **complexity** for the 4-line rolled `rob1, rob2` solution to **House Robber** (#198).
+    back: |
+      **Loop invariant:** Before processing `nums[i]`, `rob2` equals the maximum valid non-adjacent loot from `nums[0..i - 1]` and `rob1` equals the maximum valid non-adjacent loot from `nums[0..i - 2]` (with empty prefix = `0`).
+      - **Base case (`i = 0`):** Both prefixes are empty -> `rob1 = 0, rob2 = 0`.
+      - **Inductive step:** Any optimal valid subset of `nums[0..i]` either:
+        - excludes `nums[i]` -> optimal value is `rob2` (best of `nums[0..i - 1]`), OR
+        - includes `nums[i]` -> must exclude `nums[i - 1]`, so optimal value is `rob1 + nums[i]` (best of `nums[0..i - 2]` plus `nums[i]`).
+        - Taking `new_rob = max(rob2, rob1 + nums[i])` and shifting `(rob1, rob2) = (rob2, new_rob)` restores the invariant for `i + 1`.
+      - **Complexity:** Single pass of $n$ iterations, $O(1)$ per step -> **$O(n)$ time, $O(1)$ auxiliary space**.
+
+  - id: invariant-five-step-dp
+    type: cloze
+    text: |
+      In **House Robber** (#198):
+      - **State:** `dp[i]` = max loot from `nums[0..i]` (house `i` is {{c1::optional, not forced::robbed or optional?}}).
+      - **Recurrence:** `dp[i] = {{c2::max(dp[i - 1], dp[i - 2] + nums[i])::include/exclude}}`.
+      - **Rolling loop:** Initialize `rob1, rob2 = 0, 0`; for each `num`, update `rob1, rob2 = {{c3::rob2, max(rob2, rob1 + num)::rolled transition}}`.
+    extra: |
+      Notice `rob1` always lags 2 steps behind the current house `num`, guaranteeing `rob1 + num` never robs two adjacent houses!
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexities across the four approaches to **House Robber** (#198):
+
+      - **Naive Recursion:** {{c1::$\Theta(\phi^n)$ / $O(2^n)$ time, $O(n)$ stack space}}
+      - **Top-Down Memoization:** {{c2::$O(n)$ time, $O(n)$ space}}
+      - **Bottom-Up Tabulation:** {{c3::$O(n)$ time, $O(n)$ space}}
+      - **Rolling Two-Variable DP (Optimal):** {{c4::$O(n)$ time, $O(1)$ space}}
+    extra: |
+      If asked to reconstruct which houses were robbed, keep the $O(n)$ `dp[]` array so you can backtrack from `n - 1`.
+
+  - id: cloze-code-tabulation
+    type: cloze
+    text: |
+      Complete the bottom-up tabulation for **House Robber**:
+
+      ```python
+      def rob(nums: list[int]) -> int:
+          if len(nums) == 1:
+              return nums[0]
+          dp = [0] * len(nums)
+          dp[0] = nums[0]
+          dp[1] = {{c1::max(nums[0], nums[1])}}
+          for i in range(2, len(nums)):
+              dp[i] = {{c2::max(dp[i - 1], dp[i - 2] + nums[i])}}
+          return {{c3::dp[-1]}}
+      ```
+    extra: |
+      Never forget `max(nums[0], nums[1])` for `dp[1]`—or switch to the `rob1, rob2 = 0, 0` rolling version to eliminate base-case boilerplate altogether.
+
+  - id: cloze-code-rolling
+    type: cloze
+    text: |
+      Complete the optimal $O(1)$-space rolling DP for **House Robber**:
+
+      ```python
+      def rob(nums: list[int]) -> int:
+          rob1, rob2 = {{c1::0, 0}}
+          for num in nums:
+              rob1, rob2 = {{c2::rob2, max(rob2, rob1 + num)}}
+          return {{c3::rob2}}
+      ```
+    extra: |
+      This exact 4-line function is also the reusable helper inside **House Robber II (`#213`)** and **Delete and Earn (`#740`)**!
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace optimal rolling `rob` on `[2, 7, 9, 3, 1]`, logging `(num, rob1, rob2)` after each house and the final answer. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_rob(nums: list[int]) -> int:
+            rob1, rob2 = 0, 0
+            log = []
+            for num in nums:
+                rob1, rob2 = rob2, max(rob2, rob1 + num)
+                log.append((num, rob1, rob2))
+            print(log, rob2)
+            return rob2
+
+        trace_rob([2, 7, 9, 3, 1])
+    output: "[(2, 0, 2), (7, 2, 7), (9, 7, 11), (3, 11, 11), (1, 11, 12)] 12"
+    explanation: |
+      - `num = 2`: `max(0, 0 + 2) = 2` -> `(rob1=0, rob2=2)`.
+      - `num = 7`: `max(2, 0 + 7) = 7` -> `(rob1=2, rob2=7)`.
+      - `num = 9`: `max(7, 2 + 9) = 11` -> `(rob1=7, rob2=11)` (robs 2 + 9).
+      - `num = 3`: `max(11, 7 + 3) = 11` -> `(rob1=11, rob2=11)` (skips 3!).
+      - `num = 1`: `max(11, 11 + 1) = 12` -> `(rob1=11, rob2=12)` (robs 2 + 9 + 1 = 12).
+    gotcha: |
+      At `num = 3`, `rob2` stays `11` and `rob1` advances to `11`, which then lets `num = 1` add `11 + 1 = 12`!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run optimal rolling `rob` on four boundary inputs: `[5]` (single house), `[2, 1]` (two houses), `[2, 1, 1, 2]` (skip-two trap), and `[0, 0, 0]` (all zeros). What does it print?
+    code:
+      lang: python
+      code: |
+        def rob(nums: list[int]) -> int:
+            rob1, rob2 = 0, 0
+            for num in nums:
+                rob1, rob2 = rob2, max(rob2, rob1 + num)
+            return rob2
+
+        print(rob([5]), rob([2, 1]), rob([2, 1, 1, 2]), rob([0, 0, 0]))
+    output: "5 2 4 0"
+    explanation: |
+      - `[5]`: `max(0, 0 + 5) = 5`.
+      - `[2, 1]`: `rob2` becomes `2`, then `max(2, 0 + 1) = 2`.
+      - `[2, 1, 1, 2]`: `(0, 2) -> (2, 2) -> (2, 3) -> (3, 4)` -> `4` (robs index `0` and index `3`).
+      - `[0, 0, 0]`: stays `0` -> `0`.
+    gotcha: |
+      Every edge case passes through the exact same 4 lines with zero special-case `if` branches.
+
+  - id: bug-even-vs-odd-parity
+    type: bug-hunt
+    prompt: |
+      This naive `rob` takes the maximum of even-indexed and odd-indexed sums, failing on `[2, 1, 1, 2]` (returning `3` instead of `4`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def rob(nums: list[int]) -> int:
+            return max(sum(nums[0::2]), sum(nums[1::2]))
+    good_code:
+      lang: python
+      code: |
+        def rob(nums: list[int]) -> int:
+            rob1, rob2 = 0, 0
+            for num in nums:
+                rob1, rob2 = rob2, max(rob2, rob1 + num)
+            return rob2
+    bug: |
+      `max(sum(nums[0::2]), sum(nums[1::2]))` assumes you never skip two consecutive houses, returning `3` (`2+1`) instead of `4` (`2+2`) on `[2, 1, 1, 2]`.
+    explanation: |
+      The constraint only forbids robbing *adjacent* houses—skipping two consecutive low-value houses (indices `1` and `2` in `[2, 1, 1, 2]`) is completely legal and optimal.
+
+  - id: bug-tabulation-dp1-not-max
+    type: bug-hunt
+    prompt: |
+      This tabulation `rob` sets `dp[1] = nums[1]` instead of `max(nums[0], nums[1])`, returning `1` instead of `2` on `[2, 1]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def rob(nums: list[int]) -> int:
+            if len(nums) == 1:
+                return nums[0]
+            dp = [0] * len(nums)
+            dp[0] = nums[0]
+            dp[1] = nums[1]
+            for i in range(2, len(nums)):
+                dp[i] = max(dp[i - 1], dp[i - 2] + nums[i])
+            return dp[-1]
+    good_code:
+      lang: python
+      code: |
+        def rob(nums: list[int]) -> int:
+            if len(nums) == 1:
+                return nums[0]
+            dp = [0] * len(nums)
+            dp[0] = nums[0]
+            dp[1] = max(nums[0], nums[1])
+            for i in range(2, len(nums)):
+                dp[i] = max(dp[i - 1], dp[i - 2] + nums[i])
+            return dp[-1]
+    bug: |
+      `dp[1] = nums[1]` forces robbing house `1` instead of taking the best of houses `0` and `1`, returning `1` instead of `2` on `[2, 1]`.
+    explanation: |
+      `dp[i]` means the best loot from `nums[0..i]` (house `i` optional), so `dp[1]` MUST be `max(nums[0], nums[1])`.
+
+  - id: bug-rolling-overwrite-order
+    type: bug-hunt
+    prompt: |
+      This rolling `rob` updates `rob1 = rob2` **before** computing `rob2 = max(rob2, rob1 + num)`, allowing adjacent houses to be robbed and returning `18` instead of `11` on `[2, 7, 9]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def rob(nums: list[int]) -> int:
+            rob1, rob2 = 0, 0
+            for num in nums:
+                rob1 = rob2
+                rob2 = max(rob2, rob1 + num)
+            return rob2
+    good_code:
+      lang: python
+      code: |
+        def rob(nums: list[int]) -> int:
+            rob1, rob2 = 0, 0
+            for num in nums:
+                rob1, rob2 = rob2, max(rob2, rob1 + num)
+            return rob2
+    bug: |
+      Assigning `rob1 = rob2` first makes `rob1 + num` equal to `rob2 + num` (which includes the immediately adjacent house!), summing every house (`2 + 7 + 9 = 18`) instead of `11` (`2 + 9`).
+    explanation: |
+      Always use simultaneous tuple assignment `rob1, rob2 = rob2, max(rob2, rob1 + num)` (or save `new_rob = max(rob2, rob1 + num)` first) so `rob1` still holds `dp[i - 2]` when adding `num`.
+
+  - id: api-rolling-include-exclude
+    type: api
+    symbol: "Rolling Include/Exclude Pattern (rob1, rob2)"
+    signature: "rob1, rob2 = 0, 0; for x in nums: rob1, rob2 = rob2, max(rob2, rob1 + x)"
+    summary: Canonical 4-line Python pattern for $O(n)$-time, $O(1)$-space non-adjacent maximum sum DP with zero base-case branching.
+    when_to_use:
+      - House Robber (`#198`), House Robber II (`#213` as helper on slices), and Delete and Earn (`#740` over value-aggregated buckets).
+    code_examples:
+      - lang: python
+        title: Reusable Non-Adjacent Max-Sum Helper
+        code: |
+          def rob_linear(nums: list[int]) -> int:
+              rob1, rob2 = 0, 0
+              for x in nums:
+                  rob1, rob2 = rob2, max(rob2, rob1 + x)
+              return rob2
+
+          print(rob_linear([2, 1, 1, 2]), rob_linear([2, 7, 9, 3, 1]))
+    alternatives:
+      - name: Explicit `dp` array of length `n`
+        difference: Needed only when you must **reconstruct** the exact indices of robbed houses via backtracking.
+    bidirectional: true
+    extra: |
+      Prepending two virtual `0`s (`rob1 = rob2 = 0`) handles `len(nums) == 0`, `1`, or `2` automatically.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the four approaches to House Robber (LeetCode #198).'
+    items:
+      - Naive Recursion
+      - Top-Down Memoization
+      - Bottom-Up Table
+      - Rolling Variables
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$\Theta(\phi^n)$ / $O(2^n)$'
+          - '$O(n)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n)$ (stack)'
+          - '$O(n)$ (cache + stack)'
+          - '$O(n)$ (table)'
+          - '$O(1)$'
+      - aspect: Supports Path Reconstruction?
+        values:
+          - "No (too slow)"
+          - "Yes (with cache)"
+          - "Yes (backtrack `dp`)"
+          - "No (past states discarded)"
+      - aspect: When to Pick
+        values:
+          - Baseline only
+          - Quick recursive prototype
+          - When asked which houses were robbed
+          - Optimal interview solution
+    explanation: |
+      **Rolling Two-Variable DP** is optimal for the max loot value ($O(n)$ time, $O(1)$ space); keep the $O(n)$ `dp[]` table only if asked to reconstruct the chosen house indices.
+
+  - id: trap-house-robber-ii-reduction
+    type: mcq
+    prompt: |
+      **Follow-Up (House Robber II, LeetCode #213):** The houses are now arranged in a **circle**, so index `0` and index `n - 1` are also adjacent. How do you reduce this to linear **House Robber (`#198`)**?
+    options:
+      - text: 'Handle `len(nums) == 1` by returning `nums[0]`; otherwise return `max(rob_linear(nums[:-1]), rob_linear(nums[1:]))` because you can never rob both house `0` and house `n - 1`.'
+        correct: true
+        why: 'Excluding house `n - 1` covers all valid subsets that may include house `0`; excluding house `0` covers all valid subsets that may include house `n - 1`—their union covers every valid circular subset!'
+      - text: 'Run `rob_linear(nums)` once and subtract `min(nums[0], nums[-1])`.'
+        correct: false
+        why: 'The optimal linear solution might not even rob both endpoints (e.g., `[1, 10, 1]`), so subtracting `min(nums[0], nums[-1])` gives the wrong answer!'
+      - text: 'Return `max(rob_linear(nums[:-1]), rob_linear(nums[1:]))` without a `len(nums) == 1` guard.'
+        correct: false
+        why: 'On a 1-house circle `[5]`, both `nums[:-1]` and `nums[1:]` are `[]`, wrongly returning `0` instead of `5`!'
+      - text: 'Sort `nums` first so the smallest house sits at the boundary.'
+        correct: false
+        why: 'Sorting destroys the circular adjacency graph.'
+    explanation: |
+      Breaking a cycle into two linear subproblems (`exclude last` vs. `exclude first`) while guarding `n == 1` solves House Robber II in $O(n)$ time and $O(1)$ space (using index bounds `lo, hi` avoids slice copies).
+
+  - id: trap-delete-and-earn-reduction
+    type: mcq
+    prompt: |
+      How does **Delete and Earn (LeetCode #740)** ("picking value `x` earns `x` points and deletes all `x - 1` and `x + 1`") reduce directly to **House Robber (`#198`)**?
+    options:
+      - text: 'Aggregate `earn[v] = v * count[v]` for each value `v` in `0..max(nums)`, then run **House Robber** on `earn`—because taking all copies of value `v` forbids taking adjacent values `v - 1` and `v + 1`.'
+        correct: true
+        why: 'Once you pick one copy of `v`, every other copy of `v` is free to take (since `v - 1` and `v + 1` are already deleted), turning value adjacency into exact House Robber index adjacency!'
+      - text: 'Sort `nums` and run House Robber directly on the sorted array.'
+        correct: false
+        why: 'In `nums = [2, 2, 3, 3, 3, 4]`, adjacent elements can be equal (`3, 3, 3` can all be taken together) or differ by `>= 2` (non-conflicting).'
+      - text: 'Always greedily pick the largest value in `nums`.'
+        correct: false
+        why: 'On `[2, 2, 2, 3]`, picking `3` earns `3`, whereas picking all `2`s earns `6`.'
+      - text: 'Use 0/1 Knapsack with capacity `sum(nums)`.'
+        correct: false
+        why: 'There is no capacity constraint—only value-adjacency exclusion, which is 1-D House Robber in $O(n + M)$ time.'
+    explanation: |
+      Recognizing `Delete and Earn` (#740) as House Robber over a frequency-weighted value axis is a classic DP pattern-transfer insight.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      Summarize the key **edge cases** and **four classic follow-ups** for **House Robber** (LeetCode #198).
+    back: |
+      **Edge cases:** `[5] -> 5`, `[2, 1] -> 2`, `[2, 1, 1, 2] -> 4` (skip-two), `[0, 0, 0] -> 0`.
+
+      **Follow-ups:**
+      1. **House Robber II (`#213` — circular):** `nums[0]` if `n == 1` else `max(rob(nums[:-1]), rob(nums[1:]))`.
+      2. **House Robber III (`#337` — binary tree):** Post-order DFS returning `(rob_node, skip_node)` per subtree in $O(n)$ time.
+      3. **Delete and Earn (`#740`):** Build `earn[v] = v * freq[v]` and run House Robber over `0..max(nums)`.
+      4. **Reconstruct robbed houses:** Keep `dp[0..n-1]`; backtrack from `i = n - 1`: if `i == 0` or `dp[i] != dp[i - 1]`, record `i` and jump `i -= 2`, else `i -= 1`.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **House Robber** (LeetCode #198): clarify -> baseline -> optimize -> verify.
+    back: |
+      1. **Clarify:** *"Are all house values non-negative? Can `nums` have length 1? Do we only need the max amount, or also the indices?"* (Non-negative, $1 \le n \le 100$, max amount only.)
+      2. **Baseline:** *"Even-vs-odd parity fails on `[2, 1, 1, 2]` (3 vs 4), and naive include/exclude recursion is $O(2^n)$. Tabulating `dp[i] = max(dp[i - 1], dp[i - 2] + nums[i])` runs in $O(n)$ time and $O(n)$ space."*
+      3. **Optimize:** *"Since `dp[i]` only reads the previous two states, roll them into `rob1, rob2 = 0, 0` and loop `for num in nums: rob1, rob2 = rob2, max(rob2, rob1 + num)`. That gives $O(n)$ time, $O(1)$ space, and handles `n = 1` with zero special cases."*
+      4. **Verify:** *"Dry-run `[2, 7, 9, 3, 1] -> 12`, `[2, 1, 1, 2] -> 4` (skip-two), `[2, 1] -> 2`, and `[5] -> 5`."*

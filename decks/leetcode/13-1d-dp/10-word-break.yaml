@@ -1,0 +1,593 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #139: Word Break (1-D Dynamic Programming #10).
+# Covers 1D prefix-segmentation DP, why greedy prefix matching fails, word-length bounding, and Trie-accelerated zero-slicing DP.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0139
+  name: "10. Word Break"
+  summary: Determine if string s can be segmented into dictionary words in O(n * L_max + m * L_max) time using 1D prefix DP (accelerated by a Trie or word-length bound).
+  problem:
+    number: 139
+    title: Word Break
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/word-break/
+    statement: >-
+      Given a string s and a dictionary of strings wordDict, return true if s can be segmented
+      into a space-separated sequence of one or more dictionary words. Note that the same word
+      in the dictionary may be reused multiple times in the segmentation.
+      Constraints: 1 <= len(s) <= 300, 1 <= len(wordDict) <= 1000, 1 <= len(wordDict[i]) <= 20,
+      s and wordDict[i] consist of only lowercase English letters, and all strings of wordDict
+      are unique.
+    io_examples:
+      - input: 's = "leetcode", wordDict = ["leet", "code"]'
+        output: "True"
+        explanation: '"leetcode" can be segmented as "leet code".'
+      - input: 's = "applepenapple", wordDict = ["apple", "pen"]'
+        output: "True"
+        explanation: '"applepenapple" segments as "apple pen apple" (dictionary words may be reused).'
+      - input: 's = "catsandog", wordDict = ["cats", "dog", "sand", "and", "cat"]'
+        output: "False"
+        explanation: Neither "cat + sand + og" nor "cats + and + og" leaves a valid dictionary suffix.
+  tags:
+    - dynamic-programming
+    - 1d-dp
+    - string-segmentation
+    - trie
+  sources:
+    - https://leetcode.com/problems/word-break/
+  related:
+    - lc.1d-dp.overview
+    - lc.0091
+    - lc.0322
+    - lc.0131
+    - lc.0208
+    - lc.0300
+    - lc.0416
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - dynamic-programming
+      - 1d-dp
+      - trie
+    hint: Define `dp[i]` = whether `s[:i]` can be segmented (`dp[0] = True`). For each `i`, check only split points `j` within `max_word_len` where `dp[j]` is `True` and `s[j:i] in word_set` (or walk a Trie forward from each reachable `dp[i] == True`).
+    intuition: |
+      Greedy prefix matching fails because choosing a valid prefix like `"car"` in `"cars"` (`["car", "ca", "rs"]`) can trap the remaining suffix `"s"`. Instead, **segmentation feasibility has optimal substructure and overlapping subproblems**: `s[:i]` is segmentable iff some earlier prefix `s[:j]` is segmentable AND `s[j:i]` is in `wordDict`.
+
+      **Constraints:** $1 \le n \le 300$, $m \le 1000$ unique lowercase words of length $L_{\max} \le 20$, unlimited word reuse.
+
+      **Core invariant:** `dp[i]` (`0 <= i <= n`) is `True` iff prefix `s[:i]` can be segmented into dictionary words, with base case `dp[0] = True` (empty prefix). Because word lengths are capped at $L_{\max} \le 20$, each index `i` only inspects at most `20` preceding split points (or walks at most `20` Trie edges forward).
+    approaches:
+      - name: Top-Down Memoized DFS
+        time: O(n * L_max^2 + m * L_max)
+        space: O(n + m * L_max)
+        notes: Memoizes can_break(start) across indices 0..n so each start index is solved once; visits only reachable indices and bounds end by start + max_len.
+        implementations:
+          - lang: python
+            title: Memoized Suffix DFS
+            code: |
+              from functools import lru_cache
+
+
+              def word_break(s: str, wordDict: list[str]) -> bool:
+                  word_set = set(wordDict)
+                  max_len = max((len(w) for w in wordDict), default=0)
+                  n = len(s)
+
+                  @lru_cache(maxsize=None)
+                  def dfs(start: int) -> bool:
+                      if start == n:
+                          return True
+                      for end in range(start + 1, min(n, start + max_len) + 1):
+                          if s[start:end] in word_set and dfs(end):
+                              return True
+                      return False
+
+                  return dfs(0)
+            notes: Clean recursive formulation; @lru_cache handles False caching safely without falsy-value bugs.
+      - name: Bottom-Up 1D DP with Word-Length Bound (Interview Standard)
+        time: O(n * L_max^2 + m * L_max)
+        space: O(n + m * L_max)
+        notes: Iterates i from 1..n and checks j in [max(0, i - max_len) .. i - 1]; each slice s[j:i] costs O(L_max), giving O(n * L_max^2) DP time.
+        implementations:
+          - lang: python
+            title: Bounded Bottom-Up 1D DP
+            code: |
+              def word_break(s: str, wordDict: list[str]) -> bool:
+                  word_set = set(wordDict)
+                  max_len = max((len(w) for w in wordDict), default=0)
+                  n = len(s)
+                  dp = [False] * (n + 1)
+                  dp[0] = True
+
+                  for i in range(1, n + 1):
+                      for j in range(max(0, i - max_len), i):
+                          if dp[j] and s[j:i] in word_set:
+                              dp[i] = True
+                              break
+                  return dp[n]
+            notes: Checking dp[j] BEFORE slicing s[j:i] skips unnecessary substring allocations whenever prefix j is unreachable.
+      - name: Bottom-Up 1D DP + Trie (Optimal, Zero Slicing)
+        time: O(n * L_max + m * L_max)
+        space: O(n + m * L_max)
+        notes: Walks a Trie forward from each reachable i (dp[i] == True), eliminating O(L_max) string slicing per split and achieving strict O(n * L_max + m * L_max) time.
+        implementations:
+          - lang: python
+            title: Trie-Accelerated 1D DP
+            code: |
+              def word_break(s: str, wordDict: list[str]) -> bool:
+                  root: dict = {}
+                  for w in wordDict:
+                      cur = root
+                      for ch in w:
+                          cur = cur.setdefault(ch, {})
+                      cur["#"] = True
+
+                  n = len(s)
+                  dp = [False] * (n + 1)
+                  dp[0] = True
+
+                  for i in range(n):
+                      if not dp[i]:
+                          continue
+                      cur = root
+                      for j in range(i, n):
+                          ch = s[j]
+                          if ch not in cur:
+                              break
+                          cur = cur[ch]
+                          if "#" in cur:
+                              dp[j + 1] = True
+                  return dp[n]
+            notes: Breaks immediately on the first missing Trie edge and never allocates a single substring slice.
+    edge_cases:
+      - 'Greedy trap (s = "cars", wordDict = ["car", "ca", "rs"]): longest-prefix greedy picks "car" and fails on "s"; DP succeeds via "ca" + "rs".'
+      - 'Word reuse (s = "applepenapple", wordDict = ["apple", "pen"]): same dictionary word may appear multiple times.'
+      - 'Overlapping dead-end prefixes (s = "aaaaaaaab", wordDict = ["a", "aa", "aaa"]): tests memoization/DP against exponential O(2^n) backtracking.'
+      - 'Single-character string (s = "a", wordDict = ["a"] -> True; ["b"] -> False).'
+    pitfalls:
+      - Using greedy longest-prefix or shortest-prefix matching fails on overlapping prefixes like "cars" with ["car", "ca", "rs"].
+      - Forgetting base case dp[0] = True leaves the entire dp table False.
+      - Off-by-one outer loop range(1, n) instead of range(1, n + 1) never computes dp[n].
+      - 'Checking if memo[i]: instead of if i in memo: fails to cache False results, blowing up to O(2^n) on dead-end strings like "aaaa...b".'
+    follow_ups:
+      - "Word Break II (LeetCode #140): return ALL valid sentences—combine Word Break I feasibility DP with memoized backtracking to avoid exploring dead-end suffixes."
+      - "Minimum number of dictionary words to segment s: change boolean dp[i] to min_words[i] = min(min_words[j] + 1) initialized to inf with min_words[0] = 0."
+      - "Count total valid segmentations: change boolean OR to addition ways[i] += ways[j] with ways[0] = 1."
+    extra: |
+      **Key detail:** Checking `if dp[j] and s[j:i] in word_set:` puts `dp[j]` **first** so Python short-circuits and skips slicing `s[j:i]` whenever `dp[j]` is `False`.
+
+  - id: constraints-and-signals
+    type: basic
+    front: |
+      For **Word Break** (LeetCode #139), what do the constraints ($n \le 300$, $m \le 1000$, $L_{\max} \le 20$) tell you about feasible complexities and optimizations?
+    back: |
+      **Constraints:** $1 \le n \le 300$, $1 \le m \le 1000$, $1 \le L_{\max} \le 20$, unique lowercase words.
+
+      - **Ruled out:** Unmemoized backtracking ($O(2^n)$ — $2^{300}$ TLEs instantly on `"aaaa...b"`).
+      - **Standard DP ($O(n^3)$ or $O(n \cdot L_{\max}^2)$):** Bounding inner splits by $L_{\max} \le 20$ gives at most $300 \times 20 \times 20 = 1.2 \times 10^5$ operations (well within limits).
+      - **Optimal Trie + DP ($O(n \cdot L_{\max} + m \cdot L_{\max})$):** Drops the extra $L_{\max}$ slicing factor to at most $300 \times 20 + 1000 \times 20 = 2.6 \times 10^4$ ops!
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      Why does **unmemoized recursion** blow up to $O(2^n)$ on **Word Break** (#139), and why does **greedy prefix matching** fail correctness?
+    back: |
+      - **Unmemoized recursion ($O(2^n)$):** On `s = "aaaaaaaaaab"`, `wordDict = ["a", "aa", "aaa"]`, there are exponentially many ways to partition the `'a'` prefix that all reach the exact same suffix index `k` only to fail at `'b'`, recomputing `dfs(k)` exponentially many times.
+      - **Greedy failure:** Taking the longest (or shortest) matching prefix commits irreversibly without backtracking. On `s = "cars"`, `wordDict = ["car", "ca", "rs"]`, longest-first takes `"car"` and gets stuck on `"s"`, missing `"ca" + "rs"`.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Without memoization, splitting `s` of length $n$ at every dictionary prefix explores up to {{c1::$O(2^n)$}} recursion paths (e.g., `"aaaa...b"` with `["a", "aa"]`). Caching each index `0..n` limits distinct subproblems to {{c2::$n + 1$}}, dropping time to {{c3::$O(n \cdot L_{\max}^2)$}} with slicing or {{c4::$O(n \cdot L_{\max})$}} with a Trie.
+    extra: |
+      This is a textbook example of **overlapping subproblems** turning exponential recursion into polynomial DP.
+
+  - id: approach-dp-bounded-intuition
+    type: basic
+    front: |
+      Apply the **5-step DP framework** (state, recurrence, base case, order, space) to **Bottom-Up 1D DP** for **Word Break** (#139).
+    back: |
+      1. **State:** `dp[i]` (`bool`, `0 <= i <= n`) = `True` iff prefix `s[:i]` can be segmented into words from `wordDict`.
+      2. **Recurrence:** `dp[i] = any(dp[j] and s[j:i] in word_set for j in range(max(0, i - max_len), i))`.
+      3. **Base case:** `dp[0] = True` (empty prefix `""` is trivially segmented into 0 words).
+      4. **Evaluation order:** `i` increasing from `1` to `n` (since `dp[i]` only reads `dp[j]` for `j < i`).
+      5. **Space:** $O(n)$ for `dp` + $O(m \cdot L_{\max})$ for `word_set`.
+
+  - id: approach-trie-dp-intuition
+    type: basic
+    front: |
+      How does **Trie-Accelerated 1D DP** remove the $O(L_{\max})$ string-slicing overhead from **Word Break** (#139)?
+    back: |
+      **Mechanism:** Insert all `wordDict` strings into a Trie ($O(m \cdot L_{\max})$). Scan `i` from `0` to `n - 1`:
+      - If `not dp[i]`, skip immediately (unreachable start).
+      - Otherwise, walk `cur` down the Trie along `s[i], s[i + 1], ...` one character at a time.
+      - Whenever `cur` hits a terminal marker (`"#" in cur`), mark `dp[j + 1] = True`.
+      - Break immediately as soon as `s[j] not in cur`.
+
+      **Speedup:** Each `i` walks at most $L_{\max}$ edges in $O(1)$ per character with **zero** substring slicing -> **$O(n \cdot L_{\max} + m \cdot L_{\max})$** total time!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove the exact **time** and **space** complexity of **Bounded 1D DP** vs. **Trie-Accelerated 1D DP** for **Word Break** (#139).
+    back: |
+      Let $n = |s|$, $m = |\text{wordDict}|$, and $L_{\max} = \max_{w \in \text{wordDict}} |w|$:
+      - **Bounded 1D DP (`word_set`):** Building `word_set` hashes $O(m \cdot L_{\max})$ chars. For each of $n$ indices `i`, we check up to $\min(i, L_{\max})$ split points `j`, and each `s[j:i] in word_set` slices and hashes up to $L_{\max}$ chars -> **$O(n \cdot L_{\max}^2 + m \cdot L_{\max})$ time**, **$O(n + m \cdot L_{\max})$ space**.
+      - **Trie-Accelerated 1D DP:** Building the Trie takes $O(m \cdot L_{\max})$ time/space. From each reachable `i`, walking down the Trie visits at most $L_{\max}$ edges at $O(1)$ per char -> **$O(n \cdot L_{\max} + m \cdot L_{\max})$ time**, **$O(n + m \cdot L_{\max})$ space**.
+
+  - id: invariant-dp-state-and-base
+    type: cloze
+    text: |
+      In **Word Break** (#139), `dp[i]` represents whether {{c1::prefix `s[:i]`}} is segmentable (`len(dp) == n + 1`), initialized with base case {{c2::`dp[0] = True`}}. For index `i`, we only need to test split points `j` in {{c3::`range(max(0, i - max_len), i)`}}, and checking `if dp[j] and s[j:i] in word_set:` puts `dp[j]` first to {{c4::skip slicing unreachable prefixes}}.
+    extra: |
+      Notice that `dp` has length `n + 1` so `dp[n]` corresponds to the full string `s[:n]`.
+
+  - id: formula-trie-transition
+    type: cloze
+    text: |
+      In **Trie-Accelerated Word Break** (#139), for each index `i` where {{c1::`dp[i]` is `True`}}, walk `j` forward from `i` down the Trie:
+      - Stop early (`break`) as soon as {{c2::`s[j] not in cur`}}.
+      - Whenever `cur` marks a word end (`"#" in cur`), set {{c3::`dp[j + 1] = True`}}.
+    extra: |
+      This forward ("push") DP transition naturally skips unreachable indices and eliminates every `s[j:i]` slice copy.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Word Break** (LeetCode #139, $n = |s|$, $m = |\text{wordDict}|$, $L_{\max} = \max |w|$):
+      - **Unmemoized Backtracking:** {{c1::$O(2^n)$ time (TLE)}}
+      - **Bounded 1D DP / Memoized DFS (`word_set`):** {{c2::$O(n \cdot L_{\max}^2 + m \cdot L_{\max})$ time, $O(n + m \cdot L_{\max})$ space}}
+      - **Trie-Accelerated 1D DP (Optimal):** {{c3::$O(n \cdot L_{\max} + m \cdot L_{\max})$ time, $O(n + m \cdot L_{\max})$ space}}
+    extra: |
+      Without bounding by $L_{\max}$, naive 1D DP checking all `j < i` is $O(n^3)$ due to $O(n)$ slicing inside $O(n^2)$ pairs.
+
+  - id: code-optimal-core
+    type: cloze
+    text: |
+      Complete the bounded bottom-up 1D DP loop for **Word Break** (#139):
+
+      ```python
+      dp = [False] * (n + 1)
+      {{c1::dp[0] = True}}
+
+      for i in range(1, {{c2::n + 1}}):
+          for j in range(max(0, i - max_len), i):
+              if {{c3::dp[j] and s[j:i] in word_set}}:
+                  dp[i] = True
+                  break
+      return {{c4::dp[n]}}
+      ```
+    extra: |
+      The `break` exits the inner loop as soon as any valid split `j` proves `dp[i] = True`.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace bottom-up `word_break` on `s = "cars"`, `wordDict = ["car", "ca", "rs"]`, printing the `dp` boolean array and final answer. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_word_break(s: str, wordDict: list[str]) -> bool:
+            word_set = set(wordDict)
+            max_len = max((len(w) for w in wordDict), default=0)
+            n = len(s)
+            dp = [False] * (n + 1)
+            dp[0] = True
+            for i in range(1, n + 1):
+                for j in range(max(0, i - max_len), i):
+                    if dp[j] and s[j:i] in word_set:
+                        dp[i] = True
+                        break
+            print("DP:", dp, "ANS:", dp[n])
+            return dp[n]
+
+
+        trace_word_break("cars", ["car", "ca", "rs"])
+    output: "DP: [True, False, True, True, True] ANS: True"
+    explanation: |
+      - `dp[0] = True` (`""`)
+      - `i = 1 ("c")`: not in `word_set` -> `dp[1] = False`
+      - `i = 2 ("ca")`: `dp[0]` and `"ca" in word_set` -> `dp[2] = True`
+      - `i = 3 ("car")`: `dp[0]` and `"car" in word_set` -> `dp[3] = True`
+      - `i = 4 ("cars")`: `j = 2` has `dp[2] == True` and `s[2:4] == "rs" in word_set` -> `dp[4] = True`.
+    gotcha: |
+      Both `dp[2]` (`"ca"`) and `dp[3]` (`"car"`) stay `True` simultaneously—DP keeps all reachable split points alive so `"rs"` can extend `dp[2]`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `word_break` on `"applepenapple"` (`["apple", "pen"]`), `"catsandog"` (`["cats", "dog", "sand", "and", "cat"]`), and `"a"` (`["a"]`). What does it print?
+    code:
+      lang: python
+      code: |
+        def word_break(s: str, wordDict: list[str]) -> bool:
+            root: dict = {}
+            for w in wordDict:
+                cur = root
+                for ch in w:
+                    cur = cur.setdefault(ch, {})
+                cur["#"] = True
+            n = len(s)
+            dp = [False] * (n + 1)
+            dp[0] = True
+            for i in range(n):
+                if not dp[i]:
+                    continue
+                cur = root
+                for j in range(i, n):
+                    if s[j] not in cur:
+                        break
+                    cur = cur[s[j]]
+                    if "#" in cur:
+                        dp[j + 1] = True
+            return dp[n]
+
+
+        print(
+            word_break("applepenapple", ["apple", "pen"]),
+            word_break("catsandog", ["cats", "dog", "sand", "and", "cat"]),
+            word_break("a", ["a"]),
+        )
+    output: "True False True"
+    explanation: |
+      - `"applepenapple"`: marks `dp[5]` (`"apple"`), then `dp[8]` (`"pen"`), then `dp[13]` (`"apple"` reused) -> `True`.
+      - `"catsandog"`: reaches `dp[3]` (`"cat"`), `dp[4]` (`"cats"`), `dp[7]` (`"cat"+"sand"` and `"cats"+"and"`), but `"og"` has no match -> `False`.
+      - `"a"`: `dp[1] = True` -> `True`.
+    gotcha: |
+      In `"catsandog"`, both `"cat" + "sand"` and `"cats" + "and"` converge on `dp[7]`—illustrating overlapping subproblems.
+
+  - id: bug-word-break-greedy
+    type: bug-hunt
+    prompt: |
+      This greedy `word_break` always consumes the longest matching dictionary prefix, passing `"leetcode"` and `"applepenapple"`, but wrongly returning `False` on `s = "cars"`, `wordDict = ["car", "ca", "rs"]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def word_break(s: str, wordDict: list[str]) -> bool:
+            word_set = set(wordDict)
+            i = 0
+            n = len(s)
+            while i < n:
+                matched = False
+                for end in range(n, i, -1):
+                    if s[i:end] in word_set:
+                        i = end
+                        matched = True
+                        break
+                if not matched:
+                    return False
+            return True
+    good_code:
+      lang: python
+      code: |
+        def word_break(s: str, wordDict: list[str]) -> bool:
+            word_set = set(wordDict)
+            max_len = max((len(w) for w in wordDict), default=0)
+            n = len(s)
+            dp = [False] * (n + 1)
+            dp[0] = True
+            for i in range(1, n + 1):
+                for j in range(max(0, i - max_len), i):
+                    if dp[j] and s[j:i] in word_set:
+                        dp[i] = True
+                        break
+            return dp[n]
+    bug: |
+      Greedily taking the longest matching prefix (`"car"`) advances `i` to `3`, leaving `"s"` which is not in `wordDict`—missing the valid segmentation `"ca" + "rs"`.
+    explanation: |
+      Word Break lacks the greedy-choice property because overlapping dictionary prefixes can lead to dead ends; 1D DP preserves all reachable split indices simultaneously.
+
+  - id: bug-missing-base-case-dp0
+    type: bug-hunt
+    prompt: |
+      This 1D DP `word_break` forgets to set `dp[0] = True`, returning `False` on every input including `s = "leetcode"`, `wordDict = ["leet", "code"]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def word_break(s: str, wordDict: list[str]) -> bool:
+            word_set = set(wordDict)
+            n = len(s)
+            dp = [False] * (n + 1)
+            for i in range(1, n + 1):
+                for j in range(i):
+                    if dp[j] and s[j:i] in word_set:
+                        dp[i] = True
+                        break
+            return dp[n]
+    good_code:
+      lang: python
+      code: |
+        def word_break(s: str, wordDict: list[str]) -> bool:
+            word_set = set(wordDict)
+            n = len(s)
+            dp = [False] * (n + 1)
+            dp[0] = True
+            for i in range(1, n + 1):
+                for j in range(i):
+                    if dp[j] and s[j:i] in word_set:
+                        dp[i] = True
+                        break
+            return dp[n]
+    bug: |
+      Without `dp[0] = True`, every `dp[j]` starts as `False`, so `if dp[j] and ...` can never become `True` for any `i >= 1`.
+    explanation: |
+      `dp[0] = True` represents the empty prefix `""` (zero words), seeding the first dictionary word match at `j = 0`.
+
+  - id: bug-off-by-one-outer-range
+    type: bug-hunt
+    prompt: |
+      This 1D DP `word_break` has an off-by-one outer loop bound `range(1, n)`, returning `False` on `s = "leetcode"`, `wordDict = ["leet", "code"]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def word_break(s: str, wordDict: list[str]) -> bool:
+            word_set = set(wordDict)
+            n = len(s)
+            dp = [False] * (n + 1)
+            dp[0] = True
+            for i in range(1, n):
+                for j in range(i):
+                    if dp[j] and s[j:i] in word_set:
+                        dp[i] = True
+                        break
+            return dp[n]
+    good_code:
+      lang: python
+      code: |
+        def word_break(s: str, wordDict: list[str]) -> bool:
+            word_set = set(wordDict)
+            n = len(s)
+            dp = [False] * (n + 1)
+            dp[0] = True
+            for i in range(1, n + 1):
+                for j in range(i):
+                    if dp[j] and s[j:i] in word_set:
+                        dp[i] = True
+                        break
+            return dp[n]
+    bug: |
+      `range(1, n)` stops at `i = n - 1`, so `dp[n]` (covering the full string `s[:n]`) is never evaluated and stays `False`.
+    explanation: |
+      Because `dp` is indexed by prefix length `0 .. n`, the outer loop must run through `n` inclusive (`range(1, n + 1)`).
+
+  - id: api-lru-cache-memo
+    type: api
+    symbol: "functools.lru_cache(maxsize=None)"
+    signature: "@lru_cache(maxsize=None)  # or @cache (Python 3.9+)"
+    summary: Automatically memoizes top-down recursive DP functions on hashable arguments, safely caching falsy return values (`False`, `0`) without manual sentinel bugs.
+    when_to_use:
+      - Rapidly turning recursive DP (`#139` Word Break, `#416` Partition, `#300` LIS) into polynomial memoized solutions.
+    code_examples:
+      - lang: python
+        title: Safe Boolean Memoization
+        code: |
+          from functools import lru_cache
+
+          calls = [0]
+
+          @lru_cache(maxsize=None)
+          def dead_end(x: int) -> bool:
+              calls[0] += 1
+              return False
+
+          print(dead_end(5), dead_end(5), calls[0])
+    alternatives:
+      - name: "Manual dict[int, bool] memo"
+        difference: Equally fast if you guard with `if i in memo:`, but error-prone if you accidentally write `if memo.get(i):` (which treats cached `False` as a cache miss!).
+    bidirectional: true
+    extra: |
+      In Python 3.9+, `from functools import cache` is a shorter, slightly faster equivalent to `@lru_cache(maxsize=None)`.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three polynomial approaches for Word Break (LeetCode #139).'
+    items:
+      - Top-Down Memoized DFS
+      - Bounded Bottom-Up 1D DP
+      - Trie-Accelerated 1D DP
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n \cdot L_{\max}^2 + m \cdot L_{\max})$'
+          - '$O(n \cdot L_{\max}^2 + m \cdot L_{\max})$'
+          - '$O(n \cdot L_{\max} + m \cdot L_{\max})$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n + m \cdot L_{\max})$'
+          - '$O(n + m \cdot L_{\max})$'
+          - '$O(n + m \cdot L_{\max})$'
+      - aspect: String Slicing Per Transition?
+        values:
+          - 'Yes ($O(L_{\max})$)'
+          - 'Yes ($O(L_{\max})$)'
+          - 'No ($O(1)$ Trie edge)'
+      - aspect: When to Pick
+        values:
+          - Quick recursive prototype (visits only reachable indices)
+          - Cleanest standard interview DP
+          - Optimal asymptotic time eliminating substring copies
+    explanation: |
+      **Bounded Bottom-Up 1D DP** is the cleanest interview standard; upgrading to **Trie-Accelerated 1D DP** removes the $L_{\max}$ slicing factor completely.
+
+  - id: trap-memo-falsy-false
+    type: mcq
+    prompt: |
+      In a manual top-down memoized **Word Break** (`#139`), a candidate stores `memo: dict[int, bool] = {}` and writes `if memo.get(start): return memo[start]`. What goes wrong on `s = "aaaaaaaaaab"`, `wordDict = ["a", "aa"]`?
+    options:
+      - text: Cached `False` entries evaluate as falsy in `if memo.get(start):`, so every dead-end suffix is treated as a cache miss and recomputed exponentially ($O(2^n)$ TLE)!
+        correct: true
+        why: '`memo.get(start)` returns `False` for a cached dead end, which fails the `if` condition just like `None`, defeating memoization completely.'
+      - text: It returns `True` instead of `False` on `"aaaaaaaaaab"`.
+        correct: false
+        why: The return value is still `False`; the bug is catastrophic **exponential time** because `False` results are never reused.
+      - text: '`memo.get(start)` raises `KeyError` on the first call.'
+        correct: false
+        why: '`dict.get(key)` safely returns `None` when `key` is absent; it never raises `KeyError`.'
+      - text: Python dictionaries cannot store boolean `False` values.
+        correct: false
+        why: Dicts store `False` fine—you simply must check `if start in memo:` (or use `@lru_cache(maxsize=None)`).
+    explanation: |
+      Never test `if memo.get(k):` when `False` or `0` is a valid cached answer—always test `if k in memo:` or `is not None`.
+
+  - id: trap-greedy-vs-dp
+    type: mcq
+    prompt: |
+      Why does greedy matching (always taking the longest or shortest valid dictionary word from the current index) **fail** on **Word Break** (LeetCode #139)?
+    options:
+      - text: Overlapping dictionary prefixes (e.g., `"car"` vs `"ca"` on `"cars"` with `["car", "ca", "rs"]`) mean a locally valid word can leave an unsegmentable suffix while an alternative split succeeds.
+        correct: true
+        why: Longest-first picks `"car"` and fails on `"s"`, while shortest-first fails on `"carcat"` with `["ca", "car", "cat"]`; only DP tracks all reachable split indices.
+      - text: Greedy fails only when a dictionary word must be reused twice.
+        correct: false
+        why: '`s = "cars"`, `wordDict = ["car", "ca", "rs"]` uses each word at most once and still defeats greedy.'
+      - text: Greedy takes $O(2^n)$ time whereas DP takes $O(n^2)$ time.
+        correct: false
+        why: Greedy runs in polynomial time; it fails on **correctness**, not speed.
+      - text: Greedy cannot handle lowercase English strings longer than 20 characters.
+        correct: false
+        why: Greedy fails on the 4-character string `"cars"`.
+    explanation: |
+      Always keep the 4-letter counterexample `s = "cars"`, `wordDict = ["car", "ca", "rs"]` ready to explain why Word Break requires DP.
+
+  - id: cue-word-break
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #139):** Can string `s` ($n \le 300$) be partitioned into reusable dictionary words ($L_{\max} \le 20$)? What is the optimal pattern and recurrence?
+    back: |
+      **Pattern:** **1D Prefix-Segmentation DP** (bounded by $L_{\max}$, or **Trie-Accelerated 1D DP** for zero slicing).
+
+      **Recurrence:** `dp[0] = True`; `dp[i] = any(dp[j] and s[j:i] in word_set for j in range(max(0, i - max_len), i))`. **Complexity:** $O(n \cdot L_{\max} + m \cdot L_{\max})$ with Trie ($O(n \cdot L_{\max}^2)$ with slicing).
+    hint: String segmentation with reusable dictionary words -> 1D prefix DP dp[0] = True (never greedy!).
+
+  - id: edge-cases-word-break
+    type: basic
+    front: |
+      List the 4 critical **edge cases** to verify before finishing **Word Break** (LeetCode #139).
+    back: |
+      1. **Overlapping prefixes (greedy killer):** `s = "cars"`, `["car", "ca", "rs"]` -> `True`.
+      2. **Repeated word reuse:** `s = "applepenapple"`, `["apple", "pen"]` -> `True`.
+      3. **Exponential dead-end stress case:** `s = "a" * 50 + "b"`, `["a", "aa", "aaa"]` -> `False` quickly (proves memoization/DP caches `False`).
+      4. **Single character:** `s = "a"`, `["a"]` -> `True` and `["b"]` -> `False`.
+
+  - id: followup-word-break
+    type: basic
+    front: |
+      How does **Word Break** (#139) extend to: (1) **Word Break II (#140 — return all segmentations)**, (2) **minimum number of words**, and (3) **count of segmentations**?
+    back: |
+      1. **Word Break II (`#140`):** Precompute feasibility or memoize `dfs(start) -> list[str]` returning all valid suffix sentences; backtracking only into reachable indices avoids wasting time on dead ends.
+      2. **Minimum words:** Replace boolean `dp` with `dp = [inf] * (n + 1); dp[0] = 0` and transition `dp[i] = min(dp[i], dp[j] + 1)` when `s[j:i] in word_set`.
+      3. **Count of segmentations:** Replace boolean OR with `ways[0] = 1; ways[i] += ways[j]` in $O(n \cdot L_{\max})$ with a Trie.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Word Break** (LeetCode #139): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"May dictionary words be reused arbitrarily? Are all strings lowercase and non-empty?"* (Yes, unlimited reuse, $n \le 300$, $L_{\max} \le 20$.)
+      2. **Baseline:** *"Greedy prefix matching fails on `'cars'` with `['car', 'ca', 'rs']`, and naive recursion is $O(2^n)$ on `'aaaa...b'` because overlapping suffix indices are recomputed."*
+      3. **Optimize:** *"Define `dp[i]` = whether `s[:i]` is segmentable (`dp[0] = True`). Checking only `j` within `max_len` gives $O(n \cdot L_{\max}^2)$ time and $O(n + m \cdot L_{\max})$ space; walking a Trie forward from each `dp[i] == True` removes substring slicing for strict $O(n \cdot L_{\max} + m \cdot L_{\max})$ time."*
+      4. **Verify:** *"I'll trace `'cars'` with `['car', 'ca', 'rs']` (`dp = [T, F, T, T, T]`) and `'catsandog'` (`False`)."*

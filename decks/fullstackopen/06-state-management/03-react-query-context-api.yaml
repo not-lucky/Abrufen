@@ -1,0 +1,1509 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Full Stack Open — Part 6c: React Query, Context API.
+# Covers TanStack Query v5 (QueryClient, QueryClientProvider, useQuery, useMutation,
+# invalidateQueries, getQueryData/setQueryData, refetchOnWindowFocus, retry, onError),
+# custom query hooks, server state vs. client state, React Context API (createContext,
+# Provider, useContext, isolated providers, custom hooks), choosing a state management
+# solution, and Query Anecdotes Exercises 19–28.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: fso.06.react-query-context-api
+  name: "6c. React Query, Context API"
+  summary: Server state management with TanStack Query v5 (QueryClient, useQuery, useMutation, invalidateQueries, setQueryData, retry, refetchOnWindowFocus), custom query hooks, React Context API with encapsulated providers and custom hooks, choosing a state management strategy, and Query Anecdotes Exercises 19–28 from Full Stack Open Part 6.
+  tags:
+    - subpart::6c
+    - react-query
+    - tanstack-query
+    - context-api
+    - server-state
+  sources:
+    - https://courses.mooc.fi/org/uh-cs/courses/full-stack-open-state-management
+    - https://courses.mooc.fi/org/uh-cs/courses/full-stack-open-state-management/chapter-4
+  related:
+    - fso.06.complex-state-fetch-testing
+cards:
+  # ---------------------------------------------------------------------------
+  # TanStack Query v5 Setup & useQuery (15 cards)
+  # ---------------------------------------------------------------------------
+  - id: tanstack-query-setup-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::react-query
+    text: |
+      After installing `@tanstack/react-query`, instantiate `new {{c1::QueryClient}}()` in `main.jsx` and wrap `<App />` in `<{{c2::QueryClientProvider}} {{c3::client::provider prop name}}={queryClient}>`.
+
+  - id: api-tanstack-query-usequery
+    type: api
+    difficulty: easy
+    tags:
+      - topic::react-query
+    symbol: useQuery(options)
+    signature: "useQuery({ queryKey: ['notes'], queryFn: getNotes, refetchOnWindowFocus?, retry? }) -> QueryResult"
+    summary: |
+      Fetches, caches, and synchronizes asynchronous server data in TanStack Query v5, returning `{ data, isPending, isError, error, status }` and replacing manual `useState` + `useEffect` fetch boilerplate.
+    when_to_use:
+      - Loading read-only server resources (`GET /notes`, `GET /anecdotes`) with built-in caching, loading/error states, and background refetching.
+    code_examples:
+      - lang: javascript
+        title: Fetching notes with useQuery in v5
+        code: |
+          const result = useQuery({
+            queryKey: ['notes'],
+            queryFn: getNotes,
+            refetchOnWindowFocus: false,
+          })
+
+          if (result.isPending) {
+            return <div>loading data...</div>
+          }
+          if (result.isError) {
+            return <div>notes service not available</div>
+          }
+          const notes = result.data
+    alternatives:
+      - name: useState + useEffect
+        difference: Requires manual loading/error flags, offers no automatic caching or deduplication, and duplicates boilerplate across views.
+    bidirectional: true
+
+  - id: usequery-ispending-vs-data-guard-bug
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::react-query
+    prompt: |
+      This component crashes on initial mount with `TypeError: Cannot read properties of undefined (reading 'map')` before `getNotes` resolves. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const App = () => {
+          const result = useQuery({
+            queryKey: ['notes'],
+            queryFn: getNotes,
+          })
+          const notes = result.data
+          return (
+            <div>
+              {notes.map((note) => (
+                <li key={note.id}>{note.content}</li>
+              ))}
+            </div>
+          )
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const App = () => {
+          const result = useQuery({
+            queryKey: ['notes'],
+            queryFn: getNotes,
+          })
+          if (result.isPending) {
+            return <div>loading data...</div>
+          }
+          const notes = result.data
+          return (
+            <div>
+              {notes.map((note) => (
+                <li key={note.id}>{note.content}</li>
+              ))}
+            </div>
+          )
+        }
+    bug: |
+      While the initial query is in flight (`result.isPending === true`), `result.data` is `undefined`, so calling `notes.map(...)` throws immediately.
+    explanation: |
+      Always guard on `result.isPending` (and `result.isError` when handling failures) before dereferencing `result.data`.
+
+  - id: usequery-debug-json-snapshot-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::react-query
+    text: |
+      To log a clean, non-live snapshot of a TanStack Query `result` object to the browser console, call `console.log({{c1::JSON.parse(JSON.stringify(result))}})`.
+
+  - id: usequery-querykey-purpose
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::react-query
+    front: |
+      What role does the `queryKey` array (e.g., `['notes']`) play in TanStack Query?
+    back: |
+      It uniquely identifies the cached server resource inside `QueryClient`, allowing components to share the same cached data and letting mutations target that exact cache entry via `invalidateQueries`, `getQueryData`, and `setQueryData`.
+
+  - id: refetch-on-window-focus-and-retry-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::react-query
+    prompt: Compare the default vs. overridden behavior of `refetchOnWindowFocus` and `retry` in `useQuery`.
+    items:
+      - Default TanStack Query behavior
+      - "Overridden (`refetchOnWindowFocus: false`, `retry: 1` or `false`)"
+    criteria:
+      - aspect: Switching back to the browser tab
+        values:
+          - "Automatically refetches stale queries (`refetchOnWindowFocus: true`)"
+          - No automatic refetch on window focus
+      - aspect: When `queryFn` throws (e.g., server down)
+        values:
+          - Retries 3 times with exponential backoff before `isError` becomes `true`
+          - "Fails quickly after 1 retry (or immediately with `retry: false`)"
+      - aspect: When helpful in Full Stack Open
+        values:
+          - Production apps needing fresh data on tab return and transient-error resilience
+          - Reducing noisy dev refetches and showing Exercise 19's error page promptly
+    explanation: |
+      Override `refetchOnWindowFocus: false` when tab-switch refetches are unwanted, and set `retry: 1` or `retry: false` so offline error states appear without a multi-second delay.
+
+  - id: bug-usequery-fetch-missing-response-ok
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::react-query
+      - topic::fetch
+    prompt: |
+      In Full Stack Open's Query Anecdotes app (Exercise 19), the server returns HTTP `500` with a JSON error body (`{ "error": "server failure" }`), yet `useQuery`'s `result.isError` never becomes `true` and the error fallback never renders. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        export const getAnecdotes = async () => {
+          const response = await fetch('http://localhost:3001/anecdotes')
+          return await response.json()
+        }
+    good_code:
+      lang: javascript
+      code: |
+        export const getAnecdotes = async () => {
+          const response = await fetch('http://localhost:3001/anecdotes')
+          if (!response.ok) {
+            throw new Error('Failed to fetch anecdotes')
+          }
+          return await response.json()
+        }
+    bug: |
+      TanStack Query only enters the error state (`isError: true`) when `queryFn` returns a **rejected Promise** (throws an error). Because `fetch` resolves on HTTP 4xx/5xx, omitting `if (!response.ok) throw ...` causes TanStack Query to treat the error response as `'success'`.
+    explanation: |
+      Every `fetch`-based `queryFn` and `mutationFn` must check `if (!response.ok)` and throw an `Error`.
+
+  - id: exercise-19-non-default-port-and-retry
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::react-query
+    front: |
+      In Full Stack Open's Query Anecdotes starter repo (Exercise 19), why can hardcoding `http://localhost:3001/anecdotes` cause initial fetches to fail even when `npm run server` is running?
+    back: |
+      The starter repo's custom `server.js` may be configured on a non-default port (distinct from JSON Server's default `3001`)—always inspect `server.js` to confirm the exact port.
+
+  - id: usequery-status-values-reversed
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::react-query
+    front: |
+      In TanStack Query v5, how does `result.isPending` differ from `result.isLoading`?
+    back: |
+      `isPending` (`status === 'pending'`) means the query has **no cached data yet** (even if paused or `enabled: false`). `isLoading` (`isPending && isFetching`) is `true` only when the query has no data **and** its initial fetch is actively in flight.
+
+  - id: usequery-retry-delay-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::react-query
+    prompt: |
+      You stop JSON Server to test your Exercise 19 error page, and the page stays stuck on `"loading data..."` for several seconds before finally showing `"anecdote service not available"`. Why?
+    options:
+      - text: "TanStack Query automatically retries failed queries multiple times with backoff delays before transitioning to `isError: true`."
+        correct: true
+        why: "By default `useQuery` retries failed requests 3 times with exponential delay before marking the query as errored."
+      - text: "`staleTime` defaults to 5 seconds, so `useQuery` waits for the cache to go stale before reporting an error."
+        correct: false
+        why: "`staleTime` defaults to `0` and controls refetching cached data, not error transitions."
+      - text: "`refetchOnWindowFocus: true` blocks `isError` until the user switches browser tabs."
+        correct: false
+        why: Window focus triggers refetches for stale queries; it never blocks an active query from entering `isError`.
+      - text: "`useQuery` waits for `gcTime` (5 minutes) to expire before flipping `isPending` to `false`."
+        correct: false
+        why: "`gcTime` governs garbage-collecting inactive cache entries after unmount, not active retry delays."
+    explanation: |
+      Pass `retry: 1` or `retry: false` in `useQuery` options when you want failed requests to surface an error UI immediately.
+
+  - id: queryclient-instance-placement
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::react-query
+    front: |
+      Why is `const queryClient = new QueryClient()` instantiated once at module level in `main.jsx` rather than directly inside `App`'s render body?
+    back: |
+      Creating `new QueryClient()` inside a component body would allocate a brand-new empty cache on every render, discarding all cached queries and triggering endless refetches.
+
+  - id: usequery-vs-usemutation-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::react-query
+    prompt: Compare `useQuery` and `useMutation` in TanStack Query v5.
+    items:
+      - "`useQuery`"
+      - "`useMutation`"
+    criteria:
+      - aspect: Typical HTTP operations
+        values:
+          - Read (`GET`)
+          - Write (`POST`, `PUT`, `PATCH`, `DELETE`)
+      - aspect: When execution triggers
+        values:
+          - Automatically on component mount / key change / focus
+          - Imperatively when you call `mutation.mutate(payload)`
+      - aspect: Key options
+        values:
+          - "`queryKey`, `queryFn`, `retry`, `refetchOnWindowFocus`"
+          - "`mutationFn`, `onSuccess`, `onError`"
+      - aspect: Updates `QueryClient` cache automatically?
+        values:
+          - "Yes (stores response under `queryKey`)"
+          - "No (must call `invalidateQueries` or `setQueryData` in `onSuccess`)"
+    explanation: |
+      Use `useQuery` for declarative reads and `useMutation` for imperative server writes paired with cache synchronization.
+
+  - id: tanstack-query-v5-missing-provider-error
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::react-query
+    front: |
+      What happens at runtime if a component calls `useQuery` or `useQueryClient` without an ancestor `<QueryClientProvider client={queryClient}>`?
+    back: |
+      TanStack Query throws an error (`No QueryClient set, use QueryClientProvider to set one`) because hooks retrieve the `QueryClient` instance from React Context.
+
+
+  - id: tanstack-query-staletime-default-zero
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::react-query
+    front: |
+      In TanStack Query v5, why does switching browser tabs trigger a background refetch immediately by default when `refetchOnWindowFocus` is left enabled?
+    back: |
+      Because `staleTime` defaults to **`0` milliseconds**—cached data is considered stale immediately after fetching, so any refetch trigger (window focus, component remount, network reconnect) refetches fresh data unless you increase `staleTime` or set `refetchOnWindowFocus: false`.
+
+  - id: bug-usequery-invoking-queryfn-eagerly
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::react-query
+    prompt: |
+      This `useQuery` call triggers `getNotes` on every single render and fails with a TanStack Query error because `queryFn` is not a function. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const result = useQuery({
+          queryKey: ['notes'],
+          queryFn: getNotes(),
+        })
+    good_code:
+      lang: javascript
+      code: |
+        const result = useQuery({
+          queryKey: ['notes'],
+          queryFn: getNotes,
+        })
+    bug: |
+      Writing `queryFn: getNotes()` invokes `getNotes` immediately during render and passes the returned `Promise` instead of a function reference.
+    explanation: |
+      Pass the function reference (`queryFn: getNotes`) or an arrow wrapper (`queryFn: () => getNotes()`) so TanStack Query controls when and how often to invoke it.
+
+  # ---------------------------------------------------------------------------
+  # Mutations, Cache Sync & Performance (15 cards)
+  # ---------------------------------------------------------------------------
+  - id: api-tanstack-usemutation
+    type: api
+    difficulty: medium
+    tags:
+      - topic::react-query
+    symbol: useMutation(options) & mutation.mutate(arg)
+    signature: "const m = useMutation({ mutationFn, onSuccess?, onError? }); m.mutate(payload)"
+    summary: |
+      Executes server write operations (`POST`/`PUT`/`DELETE`) on demand and runs `onSuccess(data)` or `onError(error)` callbacks to keep the UI and query cache synchronized.
+    when_to_use:
+      - Creating a new note/anecdote (`POST`), voting/toggling importance (`PUT`), or deleting an item (`DELETE`).
+    code_examples:
+      - lang: javascript
+        title: Creating a note and invalidating the notes query
+        code: |
+          const queryClient = useQueryClient()
+          const newNoteMutation = useMutation({
+            mutationFn: createNote,
+            onSuccess: () => {
+              queryClient.invalidateQueries({ queryKey: ['notes'] })
+            },
+          })
+          // Trigger on form submit:
+          newNoteMutation.mutate({ content, important: true })
+    alternatives:
+      - name: Direct fetch() + Zustand set()
+        difference: Manages both network call and client cache manually inside a Zustand store action.
+    bidirectional: true
+
+  - id: api-usequeryclient-invalidatequeries
+    type: api
+    difficulty: medium
+    tags:
+      - topic::react-query
+    symbol: useQueryClient() & invalidateQueries()
+    signature: "const qc = useQueryClient(); qc.invalidateQueries({ queryKey: ['notes'] })"
+    summary: |
+      Retrieves the app's `QueryClient` from Context and marks matching cached queries as stale, causing active `useQuery` hooks to automatically refetch fresh data from the server.
+    when_to_use:
+      - Ensuring UI matches the authoritative server state after a `POST`, `PUT`, or `DELETE` mutation when one extra `GET` request is acceptable.
+    code_examples:
+      - lang: javascript
+        title: Invalidating notes after a PUT update
+        code: |
+          const updateNoteMutation = useMutation({
+            mutationFn: updateNote,
+            onSuccess: () => {
+              queryClient.invalidateQueries({ queryKey: ['notes'] })
+            },
+          })
+    alternatives:
+      - name: queryClient.setQueryData(['notes'], nextNotes)
+        difference: Updates the local cache directly from the mutation response without triggering an extra `GET` request.
+    bidirectional: true
+
+  - id: api-queryclient-get-set-querydata
+    type: api
+    difficulty: medium
+    tags:
+      - topic::react-query
+    symbol: getQueryData() & setQueryData()
+    signature: "const prev = qc.getQueryData(['notes']); qc.setQueryData(['notes'], prev.concat(newNote))"
+    summary: |
+      Reads and immutably replaces a cached query's data directly inside `QueryClient`—typically in `useMutation.onSuccess(newItem)`—to update the UI immediately without an extra HTTP `GET`.
+    when_to_use:
+      - Optimizing frequent mutations (like creating or voting on anecdotes) when the server's `POST`/`PUT` response already returns the complete updated object.
+    code_examples:
+      - lang: javascript
+        title: Manual immutable cache append in onSuccess
+        code: |
+          const newNoteMutation = useMutation({
+            mutationFn: createNote,
+            onSuccess: (newNote) => {
+              const notes = queryClient.getQueryData(['notes'])
+              queryClient.setQueryData(['notes'], notes.concat(newNote))
+            },
+          })
+    alternatives:
+      - name: "queryClient.invalidateQueries({ queryKey: ['notes'] })"
+        difference: Simpler and avoids client-side cache shape bugs, at the cost of one additional `GET` request.
+    bidirectional: true
+
+  - id: invalidatequeries-vs-setquerydata-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::react-query
+    prompt: Compare `queryClient.invalidateQueries` vs. `queryClient.setQueryData` inside `useMutation.onSuccess`.
+    items:
+      - "`invalidateQueries({ queryKey })`"
+      - "`setQueryData(queryKey, nextData)`"
+    criteria:
+      - aspect: Extra HTTP `GET` request?
+        values:
+          - "Yes (triggers background refetch)"
+          - "No (updates cache in memory only)"
+      - aspect: Server-state consistency
+        values:
+          - Always matches server's latest list (including other users' changes)
+          - Relies on mutation response matching cached item shape
+      - aspect: Implementation complexity
+        values:
+          - One-liner with minimal bug risk
+          - Must immutably append (`concat`) or replace (`map`) cached array
+      - aspect: Best fit
+        values:
+          - Default choice when an extra `GET` is cheap
+          - High-frequency mutations or reducing redundant server traffic
+    explanation: |
+      Start with `invalidateQueries` for simplicity; switch to `setQueryData` when eliminating the extra `GET` request matters.
+
+  - id: bug-mutation-missing-onsuccess-cache-sync
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::react-query
+      - topic::exercises
+    prompt: |
+      In Exercise 20 (Query Anecdotes), submitting a new anecdote saves it to JSON Server, but the new anecdote does not appear in the list until you manually reload the page. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const newAnecdoteMutation = useMutation({
+          mutationFn: createAnecdote,
+        })
+    good_code:
+      lang: javascript
+      code: |
+        const queryClient = useQueryClient()
+        const newAnecdoteMutation = useMutation({
+          mutationFn: createAnecdote,
+          onSuccess: (newAnecdote) => {
+            const anecdotes = queryClient.getQueryData(['anecdotes'])
+            queryClient.setQueryData(['anecdotes'], anecdotes.concat(newAnecdote))
+          },
+        })
+    bug: |
+      `useMutation` does not automatically update or refetch any `useQuery` cache unless `onSuccess` calls `invalidateQueries` or `setQueryData`.
+    explanation: |
+      Always synchronize the relevant `queryKey` inside `onSuccess` after a successful mutation.
+
+  - id: bug-v4-vs-v5-invalidatequeries-arg
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::react-query
+    prompt: |
+      In TanStack Query v5, this `onSuccess` handler uses legacy v4 syntax, causing it to over-invalidate **every** active query in `QueryClient` (and fail TypeScript checks) instead of targeting only `['notes']`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const newNoteMutation = useMutation({
+          mutationFn: createNote,
+          onSuccess: () => {
+            queryClient.invalidateQueries(['notes'])
+          },
+        })
+    good_code:
+      lang: javascript
+      code: |
+        const newNoteMutation = useMutation({
+          mutationFn: createNote,
+          onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['notes'] })
+          },
+        })
+    bug: |
+      TanStack Query v5 removed the positional array overload and expects a filters object `{ queryKey: ['notes'] }`. Passing an array leaves `filters.queryKey` as `undefined`, matching and refetching all cached queries.
+    explanation: |
+      Pass `{ queryKey: ['notes'] }` to `invalidateQueries`, while `getQueryData(['notes'])` and `setQueryData(['notes'], next)` still take the array key directly.
+
+  - id: bug-setquerydata-mutates-array-with-push
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::react-query
+      - topic::immutability
+    prompt: |
+      This `onSuccess` callback updates the `['notes']` cache via `setQueryData`, yet the UI fails to re-render with the newly added note. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        onSuccess: (newNote) => {
+          const notes = queryClient.getQueryData(['notes'])
+          notes.push(newNote)
+          queryClient.setQueryData(['notes'], notes)
+        }
+    good_code:
+      lang: javascript
+      code: |
+        onSuccess: (newNote) => {
+          const notes = queryClient.getQueryData(['notes'])
+          queryClient.setQueryData(['notes'], notes.concat(newNote))
+        }
+    bug: |
+      `notes.push(newNote)` mutates the cached array in place and passes the exact same reference back to `setQueryData`, so TanStack Query/React detects no reference change and skips re-rendering.
+    explanation: |
+      Pass a new array (`notes.concat(newNote)` or `[...notes, newNote]`) to `setQueryData`.
+
+  - id: trace-cache-setquerydata-push-vs-concat
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::react-query
+      - topic::immutability
+    prompt: |
+      What does this Node.js simulation of TanStack Query's cache reference check log for `push` vs. `concat`?
+    code:
+      lang: javascript
+      code: |
+        let cache = [{ id: 1, content: 'a' }]
+        const setQueryData = (next) => {
+          const changed = cache !== next
+          cache = next
+          console.log('notify:', changed, 'len:', cache.length)
+        }
+
+        const bad = cache
+        bad.push({ id: 2, content: 'b' })
+        setQueryData(bad)
+
+        const good = cache.concat({ id: 3, content: 'c' })
+        setQueryData(good)
+    output: |
+      notify: false len: 2
+      notify: true len: 3
+    explanation: |
+      Mutating `bad` with `push` keeps `cache === bad`, so `notify` is `false`. Creating a new array with `concat` changes the reference so subscribers are notified (`notify: true`).
+    gotcha: |
+      Treat objects and arrays returned by `getQueryData` as strictly read-only.
+
+  - id: bug-mutationfn-forgets-return-json
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::react-query
+      - topic::fetch
+    prompt: |
+      After adding a note, `onSuccess: (newNote) => ...` appends `undefined` to the cached array, crashing `notes.map(n => n.id)`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        export const createNote = async (newNote) => {
+          const response = await fetch(baseUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(newNote),
+          })
+          if (!response.ok) throw new Error('Failed to create note')
+          await response.json()
+        }
+    good_code:
+      lang: javascript
+      code: |
+        export const createNote = async (newNote) => {
+          const response = await fetch(baseUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(newNote),
+          })
+          if (!response.ok) throw new Error('Failed to create note')
+          return await response.json()
+        }
+    bug: |
+      `createNote` omits `return` before `await response.json()`, so the Promise resolves to `undefined`, which TanStack Query passes as `newNote` to `onSuccess(newNote)`.
+    explanation: |
+      `onSuccess(data)` receives whatever `mutationFn` returns; always `return await response.json()`.
+
+  - id: trace-vote-cache-map-update
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::react-query
+      - topic::exercises
+    prompt: |
+      What does this Node.js snippet log when updating a single voted anecdote in cache using `.map()` vs. accidentally using `.concat()`?
+    code:
+      lang: javascript
+      code: |
+        const anecdotes = [
+          { id: '1', votes: 2 },
+          { id: '2', votes: 5 },
+        ]
+        const updated = { id: '1', votes: 3 }
+        const viaMap = anecdotes.map((a) => (a.id === updated.id ? updated : a))
+        const viaConcat = anecdotes.concat(updated)
+        console.log(viaMap.length, viaMap[0].votes, anecdotes[0].votes)
+        console.log(viaConcat.length)
+    output: |
+      2 3 2
+      3
+    explanation: |
+      `.map()` replaces only the matching item immutably (length stays `2`, original stays `2`), whereas `.concat()` appends a duplicate with the same `id` (length `3`, causing duplicate React `key` warnings).
+    gotcha: |
+      Use `concat` in `setQueryData` for `POST` (create), `map` for `PUT` (update/vote), and `filter` for `DELETE`.
+
+  - id: bug-query-key-mismatch-invalidation
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::react-query
+    prompt: |
+      Voting on an anecdote sends a successful `PUT` request, yet `['anecdotes']` is never refetched by `invalidateQueries`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const result = useQuery({
+          queryKey: ['anecdotes'],
+          queryFn: getAnecdotes,
+        })
+
+        const voteMutation = useMutation({
+          mutationFn: updateAnecdote,
+          onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['anecdote'] })
+          },
+        })
+    good_code:
+      lang: javascript
+      code: |
+        const result = useQuery({
+          queryKey: ['anecdotes'],
+          queryFn: getAnecdotes,
+        })
+
+        const voteMutation = useMutation({
+          mutationFn: updateAnecdote,
+          onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['anecdotes'] })
+          },
+        })
+    bug: |
+      The query is cached under `['anecdotes']` (plural), but `invalidateQueries` targets `['anecdote']` (singular), so no cached query matches.
+    explanation: |
+      Query keys must match exactly across `useQuery`, `invalidateQueries`, `getQueryData`, and `setQueryData`.
+
+  - id: exercise-25-onerror-fetch-400-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::react-query
+    text: |
+      In Full Stack Open's Query Anecdotes app (Exercise 25, anecdotes `< 5` chars), `createAnecdote` must check `if (!response.ok)` and {{c1::throw an `Error`::reject the Promise}} so `useMutation`'s `{{c2::onError::failure callback option}}` handler fires and displays a notification.
+
+  - id: trace-fetch-error-wrapper-mutation-onerror
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::fetch
+      - topic::react-query
+    prompt: |
+      What does this Node.js simulation of `createAnecdote` + `useMutation` callbacks log when the server responds with HTTP `400` (`{ error: 'too short' }`)?
+    code:
+      lang: javascript
+      code: |
+        const mockPost = async () => ({
+          ok: false,
+          status: 400,
+          json: async () => ({ error: 'too short' }),
+        })
+
+        const createAnecdote = async () => {
+          const res = await mockPost()
+          const body = await res.json()
+          if (!res.ok) throw new Error(body.error)
+          return body
+        }
+
+        createAnecdote()
+          .then((data) => console.log('onSuccess:', data))
+          .catch((err) => console.log('onError:', err.message))
+    output: |
+      onError: too short
+    explanation: |
+      Reading `await res.json()` and throwing `new Error(body.error)` when `!res.ok` converts an HTTP `400` into a rejected Promise carrying the server's message straight to `onError(error)`.
+    gotcha: |
+      If you omit `if (!res.ok) throw`, `.then(onSuccess)` runs with `{ error: 'too short' }` instead of `onError`.
+
+  - id: exercise-21-vote-immutable-spread
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+    front: |
+      In Exercise 21 (voting on an anecdote with `useMutation`), how should the `vote` handler pass the updated anecdote to `voteMutation.mutate(...)`?
+    back: |
+      Pass a new shallow-copied object `voteMutation.mutate({ ...anecdote, votes: anecdote.votes + 1 })` instead of mutating `anecdote.votes++` in place on the cached query object.
+
+  - id: exercise-20-server-min-length-constraint
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+    front: |
+      In the Query Anecdotes backend (`server.js`), what validation rule causes `POST /anecdotes` to return HTTP `400`?
+    back: |
+      The anecdote's `content` must be at least **5 characters long**; shorter submissions are rejected with HTTP `400` and an error JSON body, which Exercise 25 surfaces via `useMutation`'s `onError` callback.
+
+  # ---------------------------------------------------------------------------
+  # Custom Query Hooks & Server vs. Client State (9 cards)
+  # ---------------------------------------------------------------------------
+  - id: server-state-vs-client-state-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::architecture
+    prompt: Compare **server state** (TanStack Query) vs. **client state** (`useState`, Context API, Zustand).
+    items:
+      - Server state (TanStack Query)
+      - Client state (`useState` / Context / Zustand)
+    criteria:
+      - aspect: Source of truth
+        values:
+          - Remote backend/database (shared, can change externally)
+          - Local browser session (owned solely by this UI)
+      - aspect: Primary challenges solved
+        values:
+          - Async fetching, caching, staleness, retries, invalidation
+          - Synchronous UI state, sharing across components without prop drilling
+      - aspect: Typical examples
+        values:
+          - Notes list, anecdotes, blogs, user profiles
+          - Form inputs, active notification banner, theme, filter text
+    explanation: |
+      TanStack Query is a server-state cache that complements—rather than replaces—client-state tools like `useState`, Context API, or Zustand.
+
+  - id: custom-use-notes-query-hook-benefits
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::hooks
+      - topic::react-query
+    front: |
+      Why does Full Stack Open extract `useQuery`, `useQueryClient`, and `useMutation` calls into a custom hook like `src/hooks/useNotes.js` (and `useAnecdotes` in Exercise 22)?
+    back: |
+      It hides all TanStack Query implementation details behind a clean domain API (`{ notes, isPending, addNote, toggleImportance }`), leaving `App.jsx` with zero `@tanstack/react-query` imports and making components easier to read and refactor.
+
+  - id: bug-passing-note-id-instead-of-note-object
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::react-query
+    prompt: |
+      Clicking a note to toggle importance sends `{ "0": "1", "important": true }` to `PUT /notes/undefined` instead of the updated note object. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const toggleImportance = (note) => {
+          updateNoteMutation.mutate({ ...note, important: !note.important })
+        }
+
+        // Inside JSX:
+        <li key={note.id} onClick={() => toggleImportance(note.id)}>
+          {note.content}
+        </li>
+    good_code:
+      lang: javascript
+      code: |
+        const toggleImportance = (note) => {
+          updateNoteMutation.mutate({ ...note, important: !note.important })
+        }
+
+        // Inside JSX:
+        <li key={note.id} onClick={() => toggleImportance(note)}>
+          {note.content}
+        </li>
+    bug: |
+      The click handler passes `note.id` (a string) instead of the full `note` object; spreading a string (`{ ...'1' }`) produces indexed character keys (`{ '0': '1' }`) with `id: undefined`.
+    explanation: |
+      Match the argument type expected by `toggleImportance`: pass the whole `note` object (or look up the note by `id` inside the helper).
+
+  - id: custom-query-hook-return-shape-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::hooks
+      - topic::exercises
+    text: |
+      In Full Stack Open's Query Anecdotes app (Exercise 22), extracting a custom `useAnecdotes` hook hides `{{c1::useQuery}}` and `{{c2::useMutation}}` internally and returns domain data, status flags (`isPending`, `isError`), and plain action functions rather than raw mutation objects.
+
+  - id: tanstack-query-not-replacing-client-state-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::architecture
+    prompt: |
+      Why is TanStack Query described as a **server-state library** rather than a general replacement for `useState`, Context API, or Zustand?
+    options:
+      - text: It specializes in caching and synchronizing remote asynchronous data, while purely local UI state (like temporary notifications or form inputs) still belongs in client-state tools.
+        correct: true
+        why: Server state and client state have different lifecycles; apps commonly pair TanStack Query with `useState`/Context or Zustand.
+      - text: TanStack Query cannot share cached data between two sibling components without prop drilling.
+        correct: false
+        why: Any component calling `useQuery` with the same `queryKey` shares the exact same `QueryClient` cache entry.
+      - text: TanStack Query only supports `GET` requests and cannot trigger `POST`, `PUT`, or `DELETE` writes.
+        correct: false
+        why: "`useMutation` handles `POST`, `PUT`, and `DELETE` server writes and cache synchronization."
+      - text: TanStack Query persists all query cache entries permanently in `window.localStorage` by default.
+        correct: false
+        why: "`QueryClient` stores its cache in memory by default and clears on a full page reload."
+    explanation: |
+      Separating server state (TanStack Query) from client state (`useState`/Context/Zustand) simplifies both layers.
+
+  - id: exercise-23-playwright-checkup-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::ci
+    text: |
+      In Exercise 23 (Query Anecdotes checkup), run `npm run {{c1::test:anecdotes}}` inside `query-anecdote-tests/` and enable `.github/workflows/{{c2::anecdotes-tests1.yaml}}` with `branches: [main]`.
+
+  - id: use-notes-hook-isolates-query-imports
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::hooks
+    front: |
+      After extracting `useNotes` into `src/hooks/useNotes.js`, which `@tanstack/react-query` imports should remain in `App.jsx`?
+    back: |
+      **None**—`App.jsx` only imports `useNotes` (and UI components), while `QueryClient` / `QueryClientProvider` stay in `main.jsx` and `useQuery` / `useMutation` / `useQueryClient` stay inside `src/hooks/useNotes.js`.
+
+  - id: query-cache-shared-across-components
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::react-query
+    front: |
+      What happens when two different mounted components both call `useQuery({ queryKey: ['notes'], queryFn: getNotes })` at the same time?
+    back: |
+      TanStack Query **deduplicates** concurrent requests sharing the same `queryKey`, firing a single HTTP `GET` and serving both components from the shared `QueryClient` cache entry.
+
+  - id: query-anecdotes-error-fallback-check
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+    front: |
+      In Full Stack Open's Query Anecdotes app (Exercise 19), what two boolean status flags from `useQuery` must be checked before rendering the anecdotes list?
+    back: |
+      Check `result.isPending` (show a loading message while fetching) and `result.isError` (show `"anecdote service not available due to problems in server"` when the fetch fails).
+
+  # ---------------------------------------------------------------------------
+  # React Context API & Prop Drilling (12 cards)
+  # ---------------------------------------------------------------------------
+  - id: prop-drilling-definition-reversed
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::context-api
+    front: |
+      Prop drilling (in React)
+    back: |
+      Passing state or callbacks down through intermediate components that do not use them solely to reach deeply nested child components
+
+  - id: api-react-createcontext-provider
+    type: api
+    difficulty: easy
+    tags:
+      - topic::context-api
+    symbol: createContext() & <Context.Provider>
+    signature: "const Ctx = createContext(); <Ctx.Provider value={...}>{children}</Ctx.Provider>"
+    summary: |
+      Creates a React Context object and wraps a component subtree in its `Provider` so any descendant can read `value` directly without intermediate prop passing.
+    when_to_use:
+      - Sharing lightweight global UI state (e.g., notifications, theme, logged-in user, simple counter) across deeply nested components without adding an external store library.
+    code_examples:
+      - lang: javascript
+        title: Creating and providing CounterContext
+        code: |
+          import { createContext, useState } from 'react'
+
+          const CounterContext = createContext()
+
+          export const CounterContextProvider = (props) => {
+            const [counter, setCounter] = useState(0)
+            return (
+              <CounterContext.Provider value={{ counter, setCounter }}>
+                {props.children}
+              </CounterContext.Provider>
+            )
+          }
+          export default CounterContext
+    alternatives:
+      - name: Zustand store
+        difference: Needs no Provider wrapper and supports granular selectors so unrelated consumers do not re-render.
+    bidirectional: true
+
+  - id: api-react-usecontext
+    type: api
+    difficulty: easy
+    tags:
+      - topic::context-api
+    symbol: useContext(SomeContext)
+    signature: "const value = useContext(CounterContext)"
+    summary: |
+      React hook that reads the current `value` from the nearest matching `<SomeContext.Provider>` above the calling component and re-renders the component whenever that value changes.
+    when_to_use:
+      - Inside a custom consumer hook (`useCounter`, `useNotify`) or component to access shared context state and actions.
+    code_examples:
+      - lang: javascript
+        title: Reading context inside a custom hook
+        code: |
+          import { useContext } from 'react'
+          import CounterContext from '../CounterContext'
+
+          export const useCounter = () => useContext(CounterContext)
+    alternatives:
+      - name: Passing props directly
+        difference: Better for 1–2 levels of component nesting where data flow is obvious and local.
+    bidirectional: true
+
+  - id: bug-context-provider-missing-props-children
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::context-api
+    prompt: |
+      After wrapping `<App />` in `<CounterContextProvider>` in `main.jsx`, the entire page renders blank with no console errors. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        export const CounterContextProvider = () => {
+          const [counter, setCounter] = useState(0)
+          return (
+            <CounterContext.Provider value={{ counter, setCounter }}>
+            </CounterContext.Provider>
+          )
+        }
+    good_code:
+      lang: javascript
+      code: |
+        export const CounterContextProvider = (props) => {
+          const [counter, setCounter] = useState(0)
+          return (
+            <CounterContext.Provider value={{ counter, setCounter }}>
+              {props.children}
+            </CounterContext.Provider>
+          )
+        }
+    bug: |
+      `CounterContextProvider` omits `{props.children}`, so `<App />` passed between its opening and closing tags is never rendered.
+    explanation: |
+      Every wrapper/provider component must render `{props.children}` inside `<MyContext.Provider>` so wrapped components mount.
+
+  - id: bug-usecontext-outside-provider
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::context-api
+    prompt: |
+      Calling `const { counter } = useContext(CounterContext)` inside `App` throws `TypeError: Cannot destructure property 'counter' of 'useContext(...)' as it is undefined`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const App = () => {
+          const { counter } = useContext(CounterContext)
+          return (
+            <CounterContextProvider>
+              <div>{counter}</div>
+            </CounterContextProvider>
+          )
+        }
+    good_code:
+      lang: javascript
+      code: |
+        // In main.jsx:
+        // <CounterContextProvider><App /></CounterContextProvider>
+
+        const App = () => {
+          const { counter } = useContext(CounterContext)
+          return <div>{counter}</div>
+        }
+    bug: |
+      `App` calls `useContext(CounterContext)` at the same level that renders `<CounterContextProvider>`, so no Provider is **above** `App` in the tree and `useContext` returns the default `undefined`.
+    explanation: |
+      Mount `<CounterContextProvider>` **above** every component that calls `useContext`—typically wrapping `<App />` in `main.jsx`.
+
+  - id: raw-context-vs-encapsulated-provider-hook-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::context-api
+    prompt: Compare consuming **raw Context** (`useContext(CounterContext)`) vs. an **encapsulated Provider + custom hook** (`CounterContextProvider` + `useCounter`).
+    items:
+      - Raw Context in components
+      - Encapsulated Provider + `useCounter`
+    criteria:
+      - aspect: Imports needed per consumer component
+        values:
+          - Both `useContext` from `'react'` and `CounterContext`
+          - Only `useCounter` from `'./hooks/useCounter'`
+      - aspect: State mutation interface exposed
+        values:
+          - Often leaks raw `setCounter` setter directly
+          - Exposes semantic domain actions (`increment`, `decrement`, `zero`)
+      - aspect: Where `useState` lives
+        values:
+          - Clutters `App.jsx`
+          - Isolated inside `CounterContextProvider`
+    explanation: |
+      Encapsulating state, domain actions, and `useContext` inside a dedicated Provider + custom hook gives components an API nearly as clean as Zustand's custom hooks.
+
+  - id: trace-stale-closure-in-context-setter
+    type: code-output
+    difficulty: hard
+    tags:
+      - topic::hooks
+      - topic::context-api
+    prompt: |
+      In a Context provider, compare `incrementDirect` (`setCounter(counter + 1)`) vs. `incrementFn` (`setCounter(c => c + 1)`) when called **twice** before the next render. What does this Node.js simulation log?
+    code:
+      lang: javascript
+      code: |
+        const runBatch = (useFunctional) => {
+          let state = 0
+          const captured = state
+          const queue = []
+          const setState = (arg) => queue.push(arg)
+
+          const inc = () =>
+            useFunctional ? setState((c) => c + 1) : setState(captured + 1)
+
+          inc()
+          inc()
+          for (const u of queue) {
+            state = typeof u === 'function' ? u(state) : u
+          }
+          return state
+        }
+
+        console.log(runBatch(false), runBatch(true))
+    output: |
+      1 2
+    explanation: |
+      Both `setCounter(counter + 1)` calls close over the same rendered snapshot `0`, producing `1`. Functional updaters `c => c + 1` receive the latest queued value, producing `2`.
+    gotcha: |
+      Inside Context providers, prefer functional updaters (`setCounter(c => c + 1)`) whenever the next state depends on the previous state.
+
+  - id: context-provider-domain-actions-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::context-api
+    text: |
+      Instead of exposing raw `setCounter` in `<CounterContext.Provider>`, define semantic domain actions inside `CounterContextProvider` and pass `value={ { counter, {{c1::increment::add 1}}, {{c2::decrement::subtract 1}}, {{c3::zero::reset to 0}} } }`.
+
+  - id: context-provider-mount-location-main-jsx
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::context-api
+    front: |
+      Why is `<CounterContextProvider>` (and `<NotificationContextProvider>`) mounted in `main.jsx` wrapping `<App />`?
+    back: |
+      Mounting providers at the root in `main.jsx` makes the context available to `App` and every descendant component, keeps `App.jsx` free of state-setup boilerplate, and ensures providers compose cleanly alongside `<QueryClientProvider>`.
+
+  - id: context-rerender-broadcast-tradeoff-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::context-api
+    prompt: |
+      What is a key performance trade-off of React Context API compared to Zustand when a single Context value object `{ counter, increment, decrement }` changes?
+    options:
+      - text: Every component calling `useContext(CounterContext)` re-renders whenever `value` changes, even if that component only destructured `increment`.
+        correct: true
+        why: React Context does not support built-in selectors; any consumer of the Context re-renders when the Provider's `value` reference changes.
+      - text: Only components that read the specific destructured property (`counter`) re-render, while components destructuring `increment` skip re-rendering.
+        correct: false
+        why: React Context has no built-in selector mechanism; destructuring happens after `useContext` subscribes to the entire `value` object.
+      - text: Every component in the entire app re-renders, even components that do not call `useContext(CounterContext)`.
+        correct: false
+        why: Only the Provider and components calling `useContext(CounterContext)` re-render on a Context value change (assuming children aren't recreated inline).
+      - text: Wrapping a Context consumer in `React.memo` stops it from re-rendering when the Context value updates.
+        correct: false
+        why: "`React.memo` only skips re-renders from unchanged props; `useContext` updates still trigger re-renders inside memoized components."
+    explanation: |
+      Context is ideal for low-frequency shared state (notifications, auth, theme), while Zustand shines for frequently updating state where granular selector subscriptions matter.
+
+  - id: context-custom-hook-hides-imports
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::context-api
+      - topic::hooks
+    front: |
+      In `src/hooks/useCounter.js`, what single line of code hides both `useContext` and `CounterContext` from every consumer component?
+    back: |
+      `export const useCounter = () => useContext(CounterContext)` — components then simply call `const { counter, increment } = useCounter()`.
+
+  - id: context-value-double-braces-explanation
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::context-api
+    front: |
+      In `<CounterContext.Provider value={{ counter, increment }}>`, what does each pair of curly braces represent?
+    back: |
+      The **outer `{ ... }`** enters a JavaScript expression inside JSX, and the **inner `{ counter, increment }`** is a JavaScript object literal passed as the `value` prop.
+
+  # ---------------------------------------------------------------------------
+  # Isolated Providers, Notifications & Exercises 24–27 (10 cards)
+  # ---------------------------------------------------------------------------
+  - id: exercise-24-notification-context-architecture
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::context-api
+    front: |
+      In Exercises 24 and 26 (Query Anecdotes notifications with Context API), how should `NotificationContext.jsx` and `useNotify` be organized?
+    back: |
+      `NotificationContext.jsx` creates the context and exports `NotificationContextProvider` (which holds `notification` state, a helper that sets the message and clears it after 5 seconds, and renders `{props.children}`). A custom hook `useNotify` calls `useContext(NotificationContext)` so components never import the context object directly.
+
+  - id: bug-context-notification-overlapping-timers
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::exercises
+      - topic::context-api
+    prompt: |
+      In Exercise 24 (NotificationContext), voting on two anecdotes 2 seconds apart causes the second notification to vanish after 3 seconds instead of staying visible for a full 5 seconds. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        export const NotificationContextProvider = (props) => {
+          const [notification, setNotification] = useState(null)
+          const notify = (message) => {
+            setNotification(message)
+            setTimeout(() => setNotification(null), 5000)
+          }
+          return (
+            <NotificationContext.Provider value={{ notification, notify }}>
+              {props.children}
+            </NotificationContext.Provider>
+          )
+        }
+    good_code:
+      lang: javascript
+      code: |
+        export const NotificationContextProvider = (props) => {
+          const [notification, setNotification] = useState(null)
+          const timerRef = useRef(null)
+          const notify = (message) => {
+            setNotification(message)
+            if (timerRef.current) clearTimeout(timerRef.current)
+            timerRef.current = setTimeout(() => setNotification(null), 5000)
+          }
+          return (
+            <NotificationContext.Provider value={{ notification, notify }}>
+              {props.children}
+            </NotificationContext.Provider>
+          )
+        }
+    bug: |
+      Without storing the active timeout ID in a `useRef` and calling `clearTimeout(timerRef.current)`, the first timer fires at `t=5s` and clears the second notification early.
+    explanation: |
+      `useRef` persists the timer ID across renders without causing an extra re-render when updated.
+
+  - id: trace-context-notification-useref-timer
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::async
+    prompt: |
+      Using a deterministic virtual clock (5s display duration, `'voted A'` at `t=0s`, `'voted B'` at `t=3s`), what does this simulation of `NotificationContext`'s `timerRef`-backed `notify` log at `t=6s` and `t=9s`?
+    code:
+      lang: javascript
+      code: |
+        const queue = []
+        const schedule = (at, fn) => { const t = { at, fn, cleared: false }; queue.push(t); return t }
+        const advance = (now) => queue.filter((t) => !t.cleared && t.at <= now).forEach((t) => { t.cleared = true; t.fn() })
+
+        let notification = null
+        const timerRef = { current: null }
+        const notify = (now, msg) => {
+          notification = msg
+          if (timerRef.current) timerRef.current.cleared = true
+          timerRef.current = schedule(now + 5, () => { notification = null })
+        }
+
+        notify(0, 'voted A')
+        notify(3, 'voted B')
+        advance(6); console.log('t=6:', notification)
+        advance(9); console.log('t=9:', notification)
+    output: |
+      t=6: voted B
+      t=9: null
+    explanation: |
+      At `t=3s`, canceling `timerRef.current` drops A's `t=5s` expiry and schedules B's expiry for `t=8s`. Thus at `t=6s` `'voted B'` is still visible, and by `t=9s` it has cleared to `null`.
+    gotcha: |
+      Using a plain local `let timerId` inside a React component body resets to `undefined` on every render—always store mutable timer IDs in `useRef`.
+
+  - id: bug-context-local-let-timerid-lost-on-rerender
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::hooks
+      - topic::context-api
+    prompt: |
+      A developer tried to fix overlapping notifications in `NotificationContextProvider` using `let timeoutId = null` inside the component body, yet `clearTimeout(timeoutId)` never cancels the previous timer. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        export const NotificationContextProvider = (props) => {
+          const [notification, setNotification] = useState(null)
+          let timeoutId = null
+          const notify = (message) => {
+            if (timeoutId) clearTimeout(timeoutId)
+            setNotification(message)
+            timeoutId = setTimeout(() => setNotification(null), 5000)
+          }
+          return (
+            <NotificationContext.Provider value={{ notification, notify }}>
+              {props.children}
+            </NotificationContext.Provider>
+          )
+        }
+    good_code:
+      lang: javascript
+      code: |
+        export const NotificationContextProvider = (props) => {
+          const [notification, setNotification] = useState(null)
+          const timeoutRef = useRef(null)
+          const notify = (message) => {
+            if (timeoutRef.current) clearTimeout(timeoutRef.current)
+            setNotification(message)
+            timeoutRef.current = setTimeout(() => setNotification(null), 5000)
+          }
+          return (
+            <NotificationContext.Provider value={{ notification, notify }}>
+              {props.children}
+            </NotificationContext.Provider>
+          )
+        }
+    bug: |
+      Calling `setNotification(message)` re-renders `NotificationContextProvider`, which re-executes `let timeoutId = null` and wipes out the saved timer ID before the next click.
+    explanation: |
+      `useRef(null)` preserves its `.current` value across re-renders without triggering a render on mutation.
+
+  - id: exercise-25-mutation-onerror-notify
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::react-query
+    front: |
+      In Exercise 25, how do you connect a failed `POST /anecdotes` (< 5 characters) from `useMutation` to `NotificationContext`?
+    back: |
+      Pass an `onError: (error) => { notify(error.message) }` callback to `useMutation` (or to `mutation.mutate(payload, { onError })`) after ensuring `createAnecdote` throws `new Error(...)` when `!response.ok`.
+
+  - id: provider-nesting-order-main-jsx-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::context-api
+    text: |
+      In `main.jsx`, wrap `<App />` inside both `<{{c1::QueryClientProvider}} client={queryClient}>` and `<{{c2::NotificationContextProvider}}>` so any component or custom hook can access both TanStack Query and notification context.
+
+  - id: exercise-27-notification-tests-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::ci
+    text: |
+      In Exercise 27 (Query Anecdotes final check), run `npm run {{c1::test:notifications}}` locally in `query-anecdote-tests/` and enable `.github/workflows/{{c2::anecdotes-tests2.yaml}}` with `branches: [main]`.
+
+  - id: custom-hook-inside-mutation-onsuccess-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::hooks
+    prompt: |
+      In Exercise 26, where must `const { notify } = useNotify()` be called when you want to display a notification inside `useMutation`'s `onSuccess` and `onError` callbacks?
+    options:
+      - text: At the top level of the component or custom hook (`useAnecdotes`), then referenced via closure inside `onSuccess`/`onError`.
+        correct: true
+        why: "`useNotify` calls `useContext`, so it must follow React's Rules of Hooks and be called at the top level of a component or custom hook."
+      - text: "Directly inside `onSuccess: () => { const { notify } = useNotify(); ... }`."
+        correct: false
+        why: Calling a hook inside an async callback violates the Rules of Hooks and throws at runtime.
+      - text: Inside `src/requests.js` right after `await fetch(...)`.
+        correct: false
+        why: Plain service modules are not React components or hooks and cannot call `useContext`.
+      - text: "Inside `new QueryClient({ notify: useNotify() })` in `main.jsx`."
+        correct: false
+        why: Top-level module code in `main.jsx` is outside any React component render.
+    explanation: |
+      Call `useNotify()` at the top level of the component or custom hook and pass `notify` into `onSuccess`/`onError` callbacks.
+
+  - id: api-custom-context-provider-hook-pattern
+    type: api
+    difficulty: medium
+    tags:
+      - topic::context-api
+      - topic::hooks
+    symbol: Custom Context Provider + Consumer Hook
+    signature: "export const NotificationContextProvider = ({ children }) => ...; export const useNotify = () => useContext(NotificationContext)"
+    summary: |
+      Idiomatic React Context architecture that isolates `useState`/refs and domain actions inside a Provider component while exposing a single custom hook to consumers.
+    when_to_use:
+      - Managing lightweight cross-cutting UI state like toast notifications or active user session without prop drilling or external dependencies.
+    code_examples:
+      - lang: javascript
+        title: Custom NotificationContext hook consumer
+        code: |
+          const Notification = () => {
+            const { notification } = useNotify()
+            if (!notification) return null
+            return <div className="notification">{notification}</div>
+          }
+    alternatives:
+      - name: Zustand notification store
+        difference: Needs no Provider in `main.jsx` and can be called imperatively outside React via `getState()`.
+    bidirectional: true
+
+  - id: exercise-26-hide-context-from-consumers
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+    front: |
+      After completing Exercise 26 (moving notification state into `NotificationContext.jsx` and creating `useNotify`), why should `Notification`, `AnecdoteForm`, and `App` no longer import `useContext` or `NotificationContext`?
+    back: |
+      Routing all access through `useNotify()` decouples UI components from how notification state is stored, letting you swap Context for Zustand later by changing only the hook implementation.
+
+  # ---------------------------------------------------------------------------
+  # Choosing a State Management Solution & Submission (9 cards)
+  # ---------------------------------------------------------------------------
+  - id: four-way-state-management-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::architecture
+    prompt: Compare the four client-state approaches discussed in Full Stack Open Part 6 (*Which state management solution to choose?*).
+    items:
+      - "`useState` (local)"
+      - React Context API
+      - Zustand
+      - Redux Toolkit
+    criteria:
+      - aspect: Extra npm package needed?
+        values:
+          - "No"
+          - "No"
+          - "Yes (`zustand`)"
+          - "Yes (`@reduxjs/toolkit`, `react-redux`)"
+      - aspect: Provider wrapper in `main.jsx`?
+        values:
+          - "No"
+          - "Yes"
+          - "No"
+          - "Yes"
+      - aspect: Granular selector re-render control
+        values:
+          - Local to owning component
+          - None (all consumers re-render on change)
+          - Built-in (`useStore(s => s.field)`)
+          - Built-in (`useSelector`)
+      - aspect: Best-fit scope
+        values:
+          - Simple apps & isolated form fields
+          - Lightweight shared UI state (notifications, theme)
+          - Medium-to-large apps wanting low boilerplate
+          - Large apps standardizing on strict Flux/Redux patterns
+    explanation: |
+      There is no single silver bullet—most real-world React apps combine local `useState` for form inputs, TanStack Query for server state, and Context or Zustand for shared client state.
+
+  - id: hybrid-state-management-architecture-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::architecture
+    prompt: |
+      Which combination represents a clean, idiomatic hybrid state architecture for a medium-sized React app following Full Stack Open Part 6?
+    options:
+      - text: TanStack Query for server data (`notes`/`anecdotes`), Context API or Zustand for shared UI state (`notifications`), and local `useState` for form inputs.
+        correct: true
+        why: Each tool handles the category of state it is best designed for—server cache, shared UI state, and ephemeral component-local form state.
+      - text: Keep every controlled `<input>` value and server list inside one global Zustand store so there is only a single state library.
+        correct: false
+        why: Centralizing ephemeral form keystrokes adds unnecessary coupling, and manually re-implementing server caching/retries duplicates what TanStack Query already solves.
+      - text: Fetch and cache all server lists inside a React Context Provider via `useEffect` so you avoid adding TanStack Query.
+        correct: false
+        why: Context lacks built-in request deduplication, stale-while-revalidate caching, retries, and granular consumer subscriptions.
+      - text: Store both server data and ephemeral UI notifications inside TanStack Query's `QueryClient` cache so no client-state tool is needed.
+        correct: false
+        why: TanStack Query is built for asynchronous server state, whereas synchronous UI notifications fit Context API or Zustand much more cleanly.
+    explanation: |
+      Match each piece of state to its natural owner: server cache → TanStack Query, shared client state → Context/Zustand, ephemeral form state → local `useState` or uncontrolled DOM.
+
+  - id: why-keep-form-state-local
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::architecture
+    front: |
+      Even in an application using Zustand or TanStack Query + Context, why should controlled form input values typically remain in local `useState` (or uncontrolled DOM inputs)?
+    back: |
+      Form draft text is ephemeral and only needed by the form component itself; lifting every keystroke into a global store or Context adds boilerplate and risks unnecessary re-renders across unrelated components.
+
+  - id: when-context-is-enough-vs-zustand
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::architecture
+    front: |
+      When is React's built-in Context API sufficient for shared client state, and when does Zustand become the better choice?
+    back: |
+      Context is sufficient for low-frequency, simple shared state (notifications, logged-in user, theme) where eliminating prop drilling is the main goal. Zustand is better when shared state is richer, updates frequently, or needs granular selector subscriptions, async actions, and easy unit testing outside React.
+
+  - id: tanstack-query-replaces-useeffect-fetching
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::react-query
+    front: |
+      When adopting TanStack Query for server data, what part of a traditional React + Express frontend does it primarily eliminate?
+    back: |
+      It eliminates manual `useState` + `useEffect` data-fetching hooks, manual loading/error state plumbing, and manual client-side caching of server arrays inside Zustand or Redux stores.
+
+  - id: exercise-28-private-repo-collaborator
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::ci
+    front: |
+      In Exercise 28 (submitting your Part 6 GitHub repository), what two requirements must be met for grading to succeed?
+    back: |
+      1. If the repository is **private**, add GitHub user `mattiluukkainen` as a collaborator.
+      2. **All** GitHub Actions CI workflows (`unicafe-tests.yaml`, `anecdotes-tests.yaml`, `anecdotes-tests1.yaml`, `anecdotes-tests2.yaml`) must be enabled on `main` and passing.
+
+  - id: part6-chapter-locking-rule
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::university-credits
+    front: |
+      In the MOOC.fi platform for Full Stack Open Part 6, what is the irreversibility caveat of locking a chapter?
+    back: |
+      Once you lock a chapter to unlock the next chapter, you can no longer submit further exercises for the locked chapter—so only lock after all exercises in that chapter are completed.
+
+  - id: query-anecdotes-vs-zustand-anecdotes-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::architecture
+    prompt: Compare implementing the Anecdotes app with **Zustand** (Chapter 3) vs. **TanStack Query + Context** (Chapter 4).
+    items:
+      - Zustand (Chapter 3)
+      - TanStack Query + Context (Chapter 4)
+    criteria:
+      - aspect: Where anecdotes array is cached
+        values:
+          - Inside `useAnecdoteStore` via async `actions`
+          - "Inside `QueryClient` managed by `useQuery({ queryKey: ['anecdotes'], queryFn })`"
+      - aspect: How notifications are managed
+        values:
+          - Separate `useNotificationStore` Zustand store
+          - "`NotificationContextProvider` + `useNotify` custom hook"
+      - aspect: Loading/error & retry handling
+        values:
+          - Manual state flags and `try/catch` in store actions
+          - Built-in `isPending`, `isError`, and automatic `retry`
+    explanation: |
+      Building the same Anecdotes app both ways highlights how Zustand unifies client and async state while TanStack Query + Context separates server cache from lightweight UI state.
+
+  - id: state-decision-small-app-default
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::architecture
+    front: |
+      For a small React application with shallow component nesting and minimal shared state, what state management solution does Full Stack Open recommend starting with?
+    back: |
+      React's built-in `useState` (plus `useEffect` or TanStack Query for server data)—only introduce Context API, Zustand, or Redux once prop drilling or state complexity actually warrants it.

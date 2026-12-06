@@ -1,0 +1,522 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #55: Jump Game (Greedy #02).
+# Covers forward farthest-reach greedy, backward goal-shifting greedy, O(n^2) DP contrast, and unreachable-index pitfalls.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0055
+  name: "02. Jump Game"
+  summary: Determine whether the last index is reachable from index 0 in O(n) time and O(1) space using forward farthest-reach or backward goal-shifting greedy.
+  problem:
+    number: 55
+    title: Jump Game
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/jump-game/
+    statement: >-
+      You are given an integer array nums. You are initially positioned at the array's first
+      index, and each element in the array represents your maximum jump length at that position.
+      Return true if you can reach the last index, or false otherwise.
+      Constraints: 1 <= len(nums) <= 10^4, 0 <= nums[i] <= 10^5.
+    io_examples:
+      - input: "nums = [2, 3, 1, 1, 4]"
+        output: "True"
+        explanation: Jump 1 step from index 0 to 1, then 3 steps to the last index 4.
+      - input: "nums = [3, 2, 1, 0, 4]"
+        output: "False"
+        explanation: Every path gets stuck at index 3 (jump length 0), never reaching index 4.
+      - input: "nums = [0]"
+        output: "True"
+        explanation: Already at the last index 0, so no jump is needed.
+  tags:
+    - greedy
+    - dynamic-programming
+    - array
+  sources:
+    - https://leetcode.com/problems/jump-game/
+  related:
+    - lc.greedy.overview
+    - lc.0045
+    - lc.0053
+    - lc.0134
+    - lc.1d-dp.overview
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - greedy
+      - array
+    hint: Track the **farthest reachable index** `farthest = 0`; scan `i` left to right, return `False` immediately if `i > farthest`, else update `farthest = max(farthest, i + nums[i])` (and early-exit `True` if `farthest >= n - 1`).
+    intuition: |
+      Because `nums[i]` is a **maximum** jump length (you can jump any distance `0 .. nums[i]`), the set of reachable indices is always a **contiguous prefix** `[0 .. farthest]`—there are never "holes"!
+
+      **Constraints:** $1 \le n \le 10^4$, $0 \le \text{nums}[i] \le 10^5$. An $O(n^2)$ DP risks TLE, whereas greedy tracks only a single integer boundary `farthest` in $O(n)$ time and $O(1)$ space.
+
+      **Core invariant:** At index `i`, every index in `[0 .. farthest]` is reachable from `0`. If `i > farthest`, index `i` (and everything beyond it) is unreachable -> return `False`. Otherwise update `farthest = max(farthest, i + nums[i])` and return `True` as soon as `farthest >= len(nums) - 1`.
+    approaches:
+      - name: Bottom-Up 1D DP Reachability (Baseline)
+        time: O(n^2)
+        space: O(n)
+        notes: Marks dp[j] = True for all j in [i + 1 .. min(n - 1, i + nums[i])] from every reachable i; O(n^2) worst-case time and O(n) space.
+        implementations:
+          - lang: python
+            title: 1D DP Reachability Table
+            code: |
+              def can_jump(nums: list[int]) -> bool:
+                  n = len(nums)
+                  dp = [False] * n
+                  dp[0] = True
+                  for i in range(n):
+                      if not dp[i]:
+                          continue
+                      limit = min(n - 1, i + nums[i])
+                      for j in range(i + 1, limit + 1):
+                          dp[j] = True
+                      if dp[n - 1]:
+                          return True
+                  return dp[n - 1]
+            notes: Redundantly re-marks already-True prefixes; motivates tracking only the rightmost boundary `farthest`.
+      - name: Backward Goal-Shifting Greedy
+        time: O(n)
+        space: O(1)
+        notes: Starts with goal = n - 1 and shifts goal left to i whenever i + nums[i] >= goal; returns goal == 0 in O(n) time and O(1) space.
+        implementations:
+          - lang: python
+            title: Backward Goal-Shift Greedy
+            code: |
+              def can_jump(nums: list[int]) -> bool:
+                  goal = len(nums) - 1
+                  for i in range(len(nums) - 2, -1, -1):
+                      if i + nums[i] >= goal:
+                          goal = i
+                  return goal == 0
+            notes: Very concise 5-line solution; scans the entire array backward even if early indices already reach the end.
+      - name: Forward Farthest-Reach Greedy (Optimal)
+        time: O(n)
+        space: O(1)
+        notes: Tracks farthest reachable index with immediate early exits on both unreachable gaps (i > farthest) and reaching the end (farthest >= n - 1).
+        implementations:
+          - lang: python
+            title: Forward Farthest-Reach Greedy
+            code: |
+              def can_jump(nums: list[int]) -> bool:
+                  farthest = 0
+                  last = len(nums) - 1
+                  for i, jump in enumerate(nums):
+                      if i > farthest:
+                          return False
+                      if i + jump > farthest:
+                          farthest = i + jump
+                      if farthest >= last:
+                          return True
+                  return True
+            notes: Optimal O(n) time (O(1) best case!) and O(1) space; extends directly to Jump Game II (#45).
+    edge_cases:
+      - 'Single element ([0]): already at index 0 == last -> returns True.'
+      - 'Zero at index 0 with n > 1 ([0, 1]): i = 1 > farthest = 0 -> returns False.'
+      - 'Zeros that can be jumped over ([2, 0, 0]): index 0 reaches index 2 == last -> returns True.'
+      - 'Dead-end zero ([3, 2, 1, 0, 4]): farthest caps at 3, i = 4 > 3 -> returns False.'
+      - 'Large jump value exceeding n ([100000, 0, 0]): farthest >= last early-exits True on i = 0.'
+    pitfalls:
+      - 'Updating `farthest = max(farthest, i + jump)` without checking `if i > farthest: return False` lets unreachable indices extend `farthest` and wrongly returns `True` on `[3, 2, 1, 0, 4]`!'
+      - 'Rejecting any `0` element (`if jump == 0: return False`) fails on `[0]` and `[2, 0, 0]`.'
+      - Greedily always jumping the maximum step (`i += nums[i]`) fails on `[2, 3, 1, 0, 4]` (lands on `0` at index 3 instead of jumping 0->1->4).
+      - Returning `False` when `n == 1` and `nums == [0]`.
+    follow_ups:
+      - 'Jump Game II (LeetCode #45 — minimum number of jumps): keep `farthest` and add `cur_end`; increment `jumps` whenever `i == cur_end` (for `i < n - 1`) in $O(n)$ time and $O(1)$ space.'
+      - 'Jump Game III (LeetCode #1306 — jump `i + arr[i]` or `i - arr[i]` to reach a `0`): bidirectional exact-length jumps break the contiguous-prefix invariant—use BFS/DFS with a `visited` set in $O(n)$.'
+    extra: |
+      **Why there are never holes:** If index `k` is reachable via a jump from `i < k`, then every index `j` with `i < j < k` is also reachable from `i` (since `j - i < k - i <= nums[i]`). Thus the reachable set is always `[0 .. farthest]`!
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Jump Game** (LeetCode #55), what do the constraints ($1 \le n \le 10^4$, $0 \le \text{nums}[i] \le 10^5$) imply about $O(n^2)$ DP vs. $O(n)$ Greedy?
+    back: |
+      - **$n \le 10^4$:** $O(n^2)$ DP performs up to $5 \times 10^7$ inner iterations on large jump values (`nums[i] = 10^5`), risking TLE in Python.
+      - **Maximum (not exact) jump length:** Guarantees reachable indices form a contiguous interval `[0 .. farthest]`, collapsing the entire `dp` array into **one integer** `farthest` -> **$O(n)$ time, $O(1)$ space**.
+      - **`nums[i] == 0` allowed:** Zeros are the only obstacle that can stop progress (an array with all `nums[i] >= 1` is always `True`).
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does **Bottom-Up 1D DP** solve **Jump Game** (#55), and why is its `dp[0..n - 1]` boolean array completely redundant?
+    back: |
+      **Mechanism:** Maintain `dp[i]` = whether index `i` is reachable (`dp[0] = True`). From every reachable `i`, mark `dp[i + 1 .. min(n - 1, i + nums[i])] = True`.
+
+      **Why redundant:** Every `True` block starts at `0` and has no gaps (`dp` is always `True, True, ..., True, False, ...`). Instead of maintaining $n$ booleans and re-marking intervals in $O(n^2)$, storing just the rightmost `True` index (`farthest`) solves it in $O(n)$ time and $O(1)$ space!
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Bottom-up 1D DP for **Jump Game** (`#55`) runs in {{c1::$O(n^2)$}} worst-case time and {{c2::$O(n)$}} space. Because the reachable set is always a contiguous prefix `[0 .. farthest]`, **Forward Farthest-Reach Greedy** reduces this to {{c3::$O(n)$}} time and {{c4::$O(1)$}} auxiliary space.
+    extra: |
+      Notice that if `nums[0] >= n - 1`, Forward Farthest-Reach early-exits in $O(1)$ time!
+
+  - id: approach-backward-greedy-intuition
+    type: basic
+    front: |
+      How does **Backward Goal-Shifting Greedy** solve **Jump Game** (#55), and how does it compare to Forward Farthest-Reach?
+    back: |
+      **Mechanism:** Initialize `goal = len(nums) - 1`. Scan `i` from `n - 2` down to `0`: if `i + nums[i] >= goal`, then reaching `i` suffices to reach `goal`, so shift `goal = i`. At the end, return `goal == 0`.
+
+      **Comparison:** Both are $O(n)$ time and $O(1)$ space. Backward goal-shifting is 5 lines, while **Forward Farthest-Reach** supports $O(1)$ early exits (both on `i > farthest` and `farthest >= n - 1`) and generalizes directly to Jump Game II (`#45`).
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the **contiguous-prefix invariant** that makes **Forward Farthest-Reach Greedy** exact for **Jump Game** (#55).
+    back: |
+      **Invariant:** After processing `nums[0..i]`, every index `k` with `0 <= k <= farthest` is reachable from `0`, and no index `> farthest` is reachable using only jumps originating in `0..i`.
+      - When visiting `i`, if `i > farthest`, then `i` cannot be reached from any earlier index—so the chain is broken and we return `False`.
+      - Otherwise `i` IS reachable, so every index up to `i + nums[i]` becomes reachable (`farthest = max(farthest, i + nums[i])`).
+      - As soon as `farthest >= n - 1`, the last index is guaranteed reachable -> return `True`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove by induction that the reachable indices in **Jump Game** (#55) have **zero gaps** (always form `[0 .. farthest]`), and derive the exact complexity.
+    back: |
+      **Contiguous-prefix proof:**
+      - *Base case:* Initially only index `0` is reachable (`[0..0]`, `farthest = 0`).
+      - *Inductive step:* Suppose the indices reachable using jumps from `0..i - 1` form `[0 .. farthest]`.
+        - If `i > farthest`, `i` is unreachable, so no index `>= i` can ever be jumped to from `0..i - 1` (since `farthest < i`), proving `n - 1` is unreachable.
+        - If `i <= farthest`, `i` is reachable and can jump to every integer in `[i .. i + nums[i]]`. The union `[0 .. farthest] U [i .. i + nums[i]]` has no gap because `i <= farthest`, forming `[0 .. max(farthest, i + nums[i])]`.
+      - **Complexity:** At most $n$ loop iterations with $O(1)$ work each -> **$O(n)$ worst-case time ($O(1)$ best case), $O(1)$ auxiliary space**.
+
+  - id: invariant-farthest-reach
+    type: cloze
+    text: |
+      In **Forward Farthest-Reach Greedy** for **Jump Game** (`#55`):
+      - Before updating `farthest` at index `i`, you MUST check {{c1::`if i > farthest: return False`}} (otherwise unreachable indices illegally extend `farthest`).
+      - Update {{c2::`farthest = max(farthest, i + nums[i])`}}, and early-exit `True` as soon as {{c3::`farthest >= len(nums) - 1`}}.
+    extra: |
+      Every array containing zero `0`s (all `nums[i] >= 1`) trivially returns `True`.
+
+  - id: invariant-backward-goal
+    type: cloze
+    text: |
+      In **Backward Goal-Shifting Greedy** for **Jump Game** (`#55`), initialize `goal = len(nums) - 1` and scan `i` from `len(nums) - 2` down to `0`: whenever {{c1::`i + nums[i] >= goal`}}, shift {{c2::`goal = i`}}. At the end, return {{c3::`goal == 0`}}.
+    extra: |
+      Because any path to `goal` from `0` must pass through some index `i < goal` with `i + nums[i] >= goal`, shrinking `goal` greedily to the leftmost such `i` is always safe.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Jump Game** (LeetCode #55):
+      - **Bottom-Up 1D DP:** {{c1::$O(n^2)$ time, $O(n)$ space}}
+      - **Backward Goal-Shifting Greedy:** {{c2::$O(n)$ time, $O(1)$ space}}
+      - **Forward Farthest-Reach Greedy (Optimal):** {{c3::$O(n)$ worst-case time ($O(1)$ best case), $O(1)$ space}}
+    extra: |
+      Forward Farthest-Reach also transitions directly into Jump Game II (`#45`) by adding `cur_end`.
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete **Forward Farthest-Reach Greedy** for **Jump Game** (`#55`):
+
+      ```python
+      def can_jump(nums: list[int]) -> bool:
+          farthest = 0
+          last = len(nums) - 1
+          for i, jump in enumerate(nums):
+              if {{c1::i > farthest}}:
+                  return False
+              farthest = {{c2::max(farthest, i + jump)}}
+              if {{c3::farthest >= last}}:
+                  return True
+          return True
+      ```
+    extra: |
+      On `[0]`, `i = 0 <= 0`, `farthest = 0 >= last = 0`, immediately returning `True`.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace Forward Farthest-Reach on `nums = [2, 3, 1, 1, 4]` and `nums = [3, 2, 1, 0, 4]`, logging `(i, farthest)` up to exit. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_jump(nums: list[int]) -> tuple[list[tuple[int, int]], bool]:
+            farthest = 0
+            last = len(nums) - 1
+            log: list[tuple[int, int]] = []
+            for i, jump in enumerate(nums):
+                if i > farthest:
+                    return log, False
+                farthest = max(farthest, i + jump)
+                log.append((i, farthest))
+                if farthest >= last:
+                    return log, True
+            return log, True
+
+        print(trace_jump([2, 3, 1, 1, 4]))
+        print(trace_jump([3, 2, 1, 0, 4]))
+    output: |
+      ([(0, 2), (1, 4)], True)
+      ([(0, 3), (1, 3), (2, 3), (3, 3)], False)
+    explanation: |
+      1. `[2, 3, 1, 1, 4]`: `i=0 -> farthest=2`; `i=1 -> farthest=4 >= 4` -> early-exits `True`!
+      2. `[3, 2, 1, 0, 4]`: `farthest` stays stuck at `3` through `i = 3`; at `i = 4`, `4 > 3` triggers `False`.
+    gotcha: |
+      Notice how `[2, 3, 1, 1, 4]` exits on iteration `i = 1` without even scanning indices `2, 3, 4`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `can_jump` on four edge cases: `[0]`, `[0, 1]`, `[2, 0, 0]`, and `[2, 3, 1, 0, 4]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def can_jump(nums: list[int]) -> bool:
+            farthest = 0
+            last = len(nums) - 1
+            for i, jump in enumerate(nums):
+                if i > farthest:
+                    return False
+                farthest = max(farthest, i + jump)
+                if farthest >= last:
+                    return True
+            return True
+
+        print(can_jump([0]), can_jump([0, 1]), can_jump([2, 0, 0]), can_jump([2, 3, 1, 0, 4]))
+    output: "True False True True"
+    explanation: |
+      - `[0]`: already at `last = 0` -> `True`.
+      - `[0, 1]`: `i = 1 > farthest = 0` -> `False`.
+      - `[2, 0, 0]`: `i = 0` reaches `2 >= last` -> `True` (jumps cleanly over the `0` at index 1).
+      - `[2, 3, 1, 0, 4]`: `i = 1` reaches `1 + 3 = 4 >= last` -> `True`.
+    gotcha: |
+      `[2, 0, 0]` proves that containing `0`s does NOT automatically make the array unreachable!
+
+  - id: bug-missing-unreachable-guard
+    type: bug-hunt
+    prompt: |
+      This `can_jump` forgets `if i > farthest: return False`, wrongly returning `True` on `[3, 2, 1, 0, 4]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def can_jump(nums: list[int]) -> bool:
+            farthest = 0
+            last = len(nums) - 1
+            for i, jump in enumerate(nums):
+                farthest = max(farthest, i + jump)
+                if farthest >= last:
+                    return True
+            return False
+    good_code:
+      lang: python
+      code: |
+        def can_jump(nums: list[int]) -> bool:
+            farthest = 0
+            last = len(nums) - 1
+            for i, jump in enumerate(nums):
+                if i > farthest:
+                    return False
+                farthest = max(farthest, i + jump)
+                if farthest >= last:
+                    return True
+            return True
+    bug: |
+      Without `if i > farthest: return False`, the loop reaches unreachable index `i = 4` (`nums[4] = 4`), computes `4 + 4 = 8 >= 4`, and wrongly returns `True`!
+    explanation: |
+      An index `i` can only extend `farthest` if `i` itself is reachable (`i <= farthest`). Always check `if i > farthest: return False` first.
+
+  - id: bug-zero-rejects-valid
+    type: bug-hunt
+    prompt: |
+      This `can_jump` assumes any `0` blocks progress, wrongly returning `False` on `[2, 0, 0]` (and `[0]`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def can_jump(nums: list[int]) -> bool:
+            for jump in nums:
+                if jump == 0:
+                    return False
+            return True
+    good_code:
+      lang: python
+      code: |
+        def can_jump(nums: list[int]) -> bool:
+            farthest = 0
+            last = len(nums) - 1
+            for i, jump in enumerate(nums):
+                if i > farthest:
+                    return False
+                farthest = max(farthest, i + jump)
+                if farthest >= last:
+                    return True
+            return True
+    bug: |
+      A `0` at the final index (`[0]`) requires no jump, and an interior `0` (`[2, 0, 0]`) can be jumped **over** from an earlier index with enough reach (`0 + 2 >= 2`).
+    explanation: |
+      Track `farthest` rather than testing `jump == 0` in isolation—a zero only traps you if `farthest` cannot surpass its index.
+
+  - id: bug-greedy-always-max-jump
+    type: bug-hunt
+    prompt: |
+      This naive greedy always jumps the full `nums[i]` steps (`i += nums[i]`), wrongly returning `False` on `[2, 3, 1, 0, 4]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def can_jump(nums: list[int]) -> bool:
+            i = 0
+            last = len(nums) - 1
+            while i < last:
+                if nums[i] == 0:
+                    return False
+                i += nums[i]
+            return True
+    good_code:
+      lang: python
+      code: |
+        def can_jump(nums: list[int]) -> bool:
+            farthest = 0
+            last = len(nums) - 1
+            for i, jump in enumerate(nums):
+                if i > farthest:
+                    return False
+                farthest = max(farthest, i + jump)
+                if farthest >= last:
+                    return True
+            return True
+    bug: |
+      Always jumping the maximum step sends `i: 0 -> 2 -> 3` (`nums[3] == 0`), getting stuck even though jumping 1 step `0 -> 1` (where `nums[1] == 3`) reaches index `4`!
+    explanation: |
+      `nums[i]` is the **maximum** jump length, not a forced jump length—track the entire reachable prefix `[0 .. farthest]` instead of committing to one jump at `i`.
+
+  - id: api-enumerate-early-exit
+    type: api
+    symbol: "enumerate(nums) with dual early exit"
+    signature: "for i, jump in enumerate(nums): if i > farthest: return False; ...; if farthest >= last: return True"
+    summary: Pairs index and jump capacity cleanly while short-circuiting immediately on either an unreachable gap or reaching `len(nums) - 1`.
+    when_to_use:
+      - Jump Game (`#55`), Jump Game II (`#45`), and Partition Labels (`#763`).
+    code_examples:
+      - lang: python
+        title: Dual Early-Exit Reach Scan
+        code: |
+          nums = [5, 0, 0, 0, 0]
+          farthest, last = 0, len(nums) - 1
+          steps = 0
+          for i, jump in enumerate(nums):
+              steps += 1
+              if i > farthest:
+                  break
+              farthest = max(farthest, i + jump)
+              if farthest >= last:
+                  break
+          print(farthest >= last, steps)
+    alternatives:
+      - name: "Backward range(n - 2, -1, -1)"
+        difference: Slightly fewer lines, but always scans all $n - 1$ indices with no early exit when `nums[0] >= n - 1`.
+    bidirectional: true
+    extra: |
+      Checking `farthest >= last` turns best-case time into $O(1)$ whenever early indices already cover the array.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Jump Game (LeetCode #55).'
+    items:
+      - Bottom-Up 1D DP
+      - Backward Goal-Shift Greedy
+      - Forward Farthest-Reach Greedy
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^2)$'
+          - '$O(n)$'
+          - '$O(n)$ worst / $O(1)$ best'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n)$'
+          - '$O(1)$'
+          - '$O(1)$'
+      - aspect: Early Exit?
+        values:
+          - Only on reaching `n - 1`
+          - "No"
+          - "Yes (both True and False)"
+      - aspect: When to Pick
+        values:
+          - Baseline derivation only
+          - Ultra-concise 5-line $O(n)$ solution
+          - Default optimal & bridges to `#45`
+    explanation: |
+      **Forward Farthest-Reach Greedy** is optimal in time ($O(n)$ worst, $O(1)$ best), space ($O(1)$), and directly extends to Jump Game II (`#45`).
+
+  - id: trap-exact-vs-max-jump
+    type: mcq
+    prompt: |
+      Why does the $O(1)$-space **farthest-reach** greedy work for **Jump Game (`#55`)**, yet **fail** if the rules change so you must jump **exactly** `nums[i]` steps (forward or backward, like Jump Game III `#1306`)?
+    options:
+      - text: Because maximum jumps `0..nums[i]` guarantee the reachable set is a gap-free prefix `[0..farthest]`, whereas exact jumps can leave unreachable gaps, requiring BFS/DFS with a `visited` set.
+        correct: true
+        why: With exact jumps, knowing the maximum reachable index tells you nothing about whether intermediate indices are reachable.
+      - text: Because exact jumps always run in $O(n^2)$ time.
+        correct: false
+        why: BFS/DFS with a `visited` set solves exact-jump Jump Game III (`#1306`) in $O(n)$ time and $O(n)$ space.
+      - text: Because exact jumps cannot have `nums[i] == 0`.
+        correct: false
+        why: '`#1306` explicitly targets cells where `arr[i] == 0`.'
+      - text: Because `farthest` overflows 64-bit integers with exact jumps.
+        correct: false
+        why: Index values stay bounded by $O(n)$; the failure is breaking the **contiguous-prefix invariant**.
+    explanation: |
+      Recognizing **why** a greedy invariant holds (gap-free prefix from `0..nums[i]`) immediately tells you when a variant (`#1306`) needs BFS instead!
+
+  - id: trap-jump-game-ii-extension
+    type: mcq
+    prompt: |
+      How do you upgrade **Jump Game (`#55`)** to **Jump Game II (`#45` — minimum jumps to reach `n - 1`, guaranteed reachable)** in $O(n)$ time and $O(1)$ space?
+    options:
+      - text: Loop `i` over `range(len(nums) - 1)`, update `farthest = max(farthest, i + nums[i])`, and whenever `i == cur_end`, increment `jumps += 1` and set `cur_end = farthest`.
+        correct: true
+        why: Each `[prev_end + 1 .. cur_end]` range represents all indices reachable in `jumps` jumps; stopping at `n - 2` avoids adding an extra jump at the final index.
+      - text: Count how many times `farthest` strictly increases during Jump Game `#55`.
+        correct: false
+        why: Multiple indices within the same jump window can increase `farthest` (e.g., on `[2, 2, 2, 2, 1]`, indices `1` and `2` in window `[1..2]` both increase `farthest`—3 increases before early-exiting at `i = 2`, or 4 over `range(n - 1)`), yet you only spend 1 jump per window (`cur_end`), giving minimum `2` jumps.
+      - text: Count how many zeros appear in `nums` and add 1.
+        correct: false
+        why: Zeros do not determine minimum jump count (e.g., `[1, 1, 1, 1]` has zero `0`s and needs `3` jumps).
+      - text: Run Backward Goal-Shifting Greedy and count how many times `goal` shifts.
+        correct: false
+        why: Backward goal-shifting shifts `goal` on *every* index that can reach `goal`, overcounting jumps (e.g., `[2, 3, 1, 1, 4]` shifts 4 times instead of 2!).
+    explanation: |
+      `#45` is a classic **implicit BFS** in $O(1)$ space: `cur_end` marks the end of the current BFS level, and `farthest` marks the end of the next BFS level.
+
+  - id: cue-jump-game
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #55):** Given max jump lengths `nums[i]` ($n \le 10^4$, $0 \le \text{nums}[i] \le 10^5$), determine if index `n - 1` is reachable from `0`. What is the optimal pattern and invariant?
+    back: |
+      **Pattern:** **Forward Farthest-Reach Greedy** — maintain `farthest = 0`; return `False` if `i > farthest`, update `farthest = max(farthest, i + nums[i])`, early-exit `True` if `farthest >= n - 1`.
+
+      **Complexity:** **$O(n)$ time** ($O(1)$ best case), **$O(1)$ auxiliary space**.
+    hint: Reachability with max jump lengths -> gap-free prefix [0..farthest] in O(n) / O(1).
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **Jump Game** (LeetCode #55)?
+    back: |
+      **Edge Cases:**
+      - `[0]` -> `True` (already at `last`).
+      - `[0, 1]` -> `False` (stuck at `0`).
+      - `[2, 0, 0]` -> `True` (jumps over interior `0`).
+      - `[3, 2, 1, 0, 4]` -> `False` (unreachable gap at `i = 4`).
+
+      **Follow-Ups:**
+      1. **Jump Game II (`#45` — min jumps):** Track `cur_end` alongside `farthest` over `range(n - 1)`, incrementing `jumps` when `i == cur_end` ($O(n)$ / $O(1)$).
+      2. **Jump Game III (`#1306` — exact `+/- arr[i]` jumps to reach a `0`):** Contiguous-prefix invariant breaks -> BFS/DFS with `visited` set in $O(n)$ time and $O(n)$ space.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Jump Game** (LeetCode #55): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Is `nums[i]` the **maximum** jump length (so any step `0..nums[i]` is allowed), can `nums[i]` be `0`, and is `[0]` considered reachable?"* (Yes to all.)
+      2. **Baseline:** *"1D DP marking all reachable indices takes $O(n^2)$ time and $O(n)$ space."*
+      3. **Optimize:** *"Because we can take any jump up to `nums[i]`, the reachable set is always a gap-free prefix `[0 .. farthest]`. I'll track `farthest = 0`, scan `i` left to right, return `False` if `i > farthest`, update `farthest = max(farthest, i + nums[i])`, and early-exit `True` once `farthest >= n - 1` -> **$O(n)$ time, $O(1)$ space**."*
+      4. **Verify:** *"I'll trace `[0]` (`True`), `[2, 0, 0]` (`True`), and `[3, 2, 1, 0, 4]` (`i = 4 > farthest = 3` -> `False`)."*

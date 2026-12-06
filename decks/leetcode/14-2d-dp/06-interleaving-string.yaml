@@ -1,0 +1,586 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #97: Interleaving String (2-D DP #06).
+# Covers 2D prefix DP, 1D rolled O(min(m, n)) space DP, and greedy vs. DP failure analysis.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0097
+  name: "06. Interleaving String"
+  summary: Determine whether s3 is an interleaving of s1 and s2 in O(m * n) time and O(min(m, n)) auxiliary space using 2D prefix DP rolled into a 1D array.
+  problem:
+    number: 97
+    title: Interleaving String
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/interleaving-string/
+    statement: >-
+      Given strings s1, s2, and s3, find whether s3 is formed by an interleaving of s1 and s2.
+      An interleaving of two strings s and t is a configuration where s and t are divided into
+      n and m substrings respectively such that |n - m| <= 1 and the substrings alternate while
+      preserving the internal character order of both s1 and s2.
+      Constraints: 0 <= s1.length, s2.length <= 100, 0 <= s3.length <= 200; s1, s2, and s3
+      consist of lowercase English letters.
+      Follow-up: Could you solve it using only O(s2.length) additional memory space?
+    io_examples:
+      - input: 's1 = "aabcc", s2 = "dbbca", s3 = "aadbbcbcac"'
+        output: "true"
+        explanation: Interleaving "aa" + "dbbc" + "bc" + "a" + "c" forms "aadbbcbcac".
+      - input: 's1 = "aabcc", s2 = "dbbca", s3 = "aadbbbaccc"'
+        output: "false"
+        explanation: No valid order-preserving merge of s1 and s2 produces "aadbbbaccc".
+      - input: 's1 = "", s2 = "", s3 = ""'
+        output: "true"
+        explanation: Two empty strings trivially interleave to form the empty string.
+  tags:
+    - dynamic-programming
+    - 2d-dp
+    - string
+  sources:
+    - https://leetcode.com/problems/interleaving-string/
+  related:
+    - lc.2d-dp.overview
+    - lc.1143
+    - lc.0115
+    - lc.0072
+    - lc.0062
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - 2d-dp
+      - rolling-array
+      - string-matching
+    hint: First check `len(s1) + len(s2) == len(s3)`. Then `dp[i][j]` is whether `s1[:i]` and `s2[:j]` interleave to form `s3[:i + j]`, rolling down to 1D $O(\min(m, n))$ space.
+    intuition: |
+      Choosing `i` characters from `s1` and `j` characters from `s2` must match the exact prefix `s3[:i + j]`—so the third index `k = i + j` is **completely determined** by `(i, j)`.
+
+      **Constraints:** $0 \le m, n \le 100$, $0 \le \text{len}(s3) \le 200$, lowercase English letters, empty strings allowed, and follow-up asks for **$O(\text{len}(s2))$** space.
+
+      **Core invariant:** Let `dp[i][j]` be `True` iff `s1[:i]` and `s2[:j]` interleave to form `s3[:i + j]`. Since `s3[i + j - 1]` must come from either `s1[i - 1]` (coming from `dp[i - 1][j]`) or `s2[j - 1]` (coming from `dp[i][j - 1]`), each row depends only on itself and the previous row, collapsing to 1D **$O(\min(m, n))$** space.
+    approaches:
+      - name: Top-Down Memoized DFS
+        time: O(m * n)
+        space: O(m * n)
+        notes: Caches (i, j) reachability with k = i + j implicit; explores only reachable prefix pairs.
+        implementations:
+          - lang: python
+            title: Memoized (i, j) DFS
+            code: |
+              from functools import lru_cache
+
+
+              def is_interleave(s1: str, s2: str, s3: str) -> bool:
+                  m, n = len(s1), len(s2)
+                  if m + n != len(s3):
+                      return False
+
+                  @lru_cache(maxsize=None)
+                  def dfs(i: int, j: int) -> bool:
+                      if i == m and j == n:
+                          return True
+                      k = i + j
+                      if i < m and s1[i] == s3[k] and dfs(i + 1, j):
+                          return True
+                      if j < n and s2[j] == s3[k] and dfs(i, j + 1):
+                          return True
+                      return False
+
+                  return dfs(0, 0)
+            notes: Natural recursive translation; memoization reduces O(2^(m + n)) branching to O(m * n).
+      - name: 2D Bottom-Up DP Table
+        time: O(m * n)
+        space: O(m * n)
+        notes: Explicitly fills (m + 1) x (n + 1) boolean grid; makes base cases and transitions crystal clear before space optimization.
+        implementations:
+          - lang: python
+            title: 2D Tabulation
+            code: |
+              def is_interleave(s1: str, s2: str, s3: str) -> bool:
+                  m, n = len(s1), len(s2)
+                  if m + n != len(s3):
+                      return False
+                  dp = [[False] * (n + 1) for _ in range(m + 1)]
+                  dp[0][0] = True
+                  for i in range(1, m + 1):
+                      dp[i][0] = dp[i - 1][0] and s1[i - 1] == s3[i - 1]
+                  for j in range(1, n + 1):
+                      dp[0][j] = dp[0][j - 1] and s2[j - 1] == s3[j - 1]
+                  for i in range(1, m + 1):
+                      for j in range(1, n + 1):
+                          k = i + j - 1
+                          dp[i][j] = (dp[i - 1][j] and s1[i - 1] == s3[k]) or (
+                              dp[i][j - 1] and s2[j - 1] == s3[k]
+                          )
+                  return dp[m][n]
+            notes: Clear 2D grid visualization—equivalent to finding a down/right path from (0, 0) to (m, n).
+      - name: 1D Rolled Bottom-Up DP (Optimal)
+        time: O(m * n)
+        space: O(min(m, n))
+        notes: Swaps s1/s2 so the 1D row has length min(m, n) + 1; satisfies the O(s2.length) follow-up cleanly.
+        implementations:
+          - lang: python
+            title: 1D Space-Optimized DP
+            code: |
+              def is_interleave(s1: str, s2: str, s3: str) -> bool:
+                  if len(s1) + len(s2) != len(s3):
+                      return False
+                  if len(s2) > len(s1):
+                      s1, s2 = s2, s1
+                  m, n = len(s1), len(s2)
+                  dp = [False] * (n + 1)
+                  dp[0] = True
+                  for j in range(1, n + 1):
+                      dp[j] = dp[j - 1] and s2[j - 1] == s3[j - 1]
+                  for i in range(1, m + 1):
+                      dp[0] = dp[0] and s1[i - 1] == s3[i - 1]
+                      for j in range(1, n + 1):
+                          k = i + j - 1
+                          dp[j] = (dp[j] and s1[i - 1] == s3[k]) or (
+                              dp[j - 1] and s2[j - 1] == s3[k]
+                          )
+                  return dp[n]
+            notes: Forward j loop works because dp[j] (old) is top neighbor dp[i-1][j] and dp[j-1] (new) is left neighbor dp[i][j-1].
+    edge_cases:
+      - Length mismatch (len(s1) + len(s2) != len(s3)) must immediately return False.
+      - All empty strings ("", "", "") returns True.
+      - One empty string ("", "abc", "abc" -> True; "", "abc", "abd" -> False).
+      - Ambiguous matching characters where both s1[i] and s2[j] equal s3[i + j] (defeats greedy two pointers).
+    pitfalls:
+      - Omitting the upfront length check `len(s1) + len(s2) != len(s3)` causes IndexError or false positives on mismatched lengths.
+      - Trying greedy two pointers fails whenever s1[i] == s2[j] == s3[i + j] because picking the wrong string can dead-end later.
+      - Forgetting to update `dp[0] = dp[0] and s1[i - 1] == s3[i - 1]` at the start of each row in 1D rolled DP leaves column 0 permanently True.
+    follow_ups:
+      - "O(min(m, n)) space (official follow-up): swap s1, s2 so s2 is shorter, then roll the 2D table into a 1D array of size min(m, n) + 1."
+      - "Why |n - m| <= 1 substring-count condition is always satisfied: any alternating merge of two strings naturally differs in chunk count by at most 1."
+    extra: |
+      **Grid path equivalence:** Think of an `(m + 1) x (n + 1)` grid where moving **down** consumes `s1[i]` (valid if `s1[i] == s3[i + j]`) and moving **right** consumes `s2[j]` (valid if `s2[j] == s3[i + j]`). `is_interleave` is simply reachability from `(0, 0)` to `(m, n)`!
+
+  - id: cue-interleaving-string
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #97):** Three strings `s1, s2, s3` ($m, n \le 100$); determine if `s3` is an order-preserving interleaving of `s1` and `s2` using $O(\min(m, n))$ extra space. What is the optimal DP state and recurrence?
+    back: |
+      **State:** `dp[i][j]` = whether `s1[:i]` and `s2[:j]` interleave to form `s3[:i + j]` (after checking `m + n == len(s3)`).
+
+      **Recurrence & Complexity:** `dp[i][j] = (dp[i - 1][j] and s1[i - 1] == s3[i + j - 1]) or (dp[i][j - 1] and s2[j - 1] == s3[i + j - 1])`; rolled to 1D in **$O(m \cdot n)$ time** and **$O(\min(m, n))$ auxiliary space**.
+    hint: Two-string merge forming a third string -> 2D prefix DP with implicit k = i + j, rolled to 1D.
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Interleaving String** (LeetCode #97), what do $0 \le m, n \le 100$ and *"O(s2.length) additional space"* imply?
+    back: |
+      - **Exponential recursion ruled out:** Unmemoized recursion branches up to 2 ways whenever `s1[i] == s2[j] == s3[i + j]`, costing $O(2^{m + n})$ (TLE for $m + n = 200$).
+      - **2D DP easily passes:** $m \cdot n \le 100 \times 100 = 10^4$ states runs in milliseconds.
+      - **Space follow-up:** Because row `i` reads only `dp[i - 1][j]` (above) and `dp[i][j - 1]` (left), a single 1D array of size `min(m, n) + 1` achieves $O(\min(m, n))$ space.
+
+  - id: approach-memo-intuition
+    type: basic
+    front: |
+      Why does top-down memoization for **Interleaving String** (LeetCode #97) only need a 2D state `(i, j)` instead of a 3D state `(i, j, k)`?
+    back: |
+      Every character consumed from `s1` (`i` chars) or `s2` (`j` chars) matches exactly one character of `s3`, so the current index in `s3` is **always** `k = i + j`. Dropping redundant `k` shrinks the state space from $O(m \cdot n \cdot (m + n))$ down to **$O(m \cdot n)$**.
+
+  - id: approach-memo-complexity
+    type: cloze
+    text: |
+      Unmemoized DFS for **Interleaving String** takes {{c1::$O(2^{m + n})$ worst-case time}} (when `s1`, `s2`, `s3` share repeated letters like `"aaa..."`), whereas memoizing `(i, j)` visits at most $(m + 1)(n + 1)$ states for {{c2::$O(m \cdot n)$ time}} and {{c3::$O(m \cdot n)$ space}}.
+
+  - id: approach-2d-intuition
+    type: basic
+    front: |
+      State the **5-step DP formulation** (state, recurrence, base cases, evaluation order, space optimization) for **Interleaving String** (LeetCode #97).
+    back: |
+      1. **State:** `dp[i][j]` = whether `s1[:i]` and `s2[:j]` interleave to form `s3[:i + j]`.
+      2. **Recurrence:** `dp[i][j] = (dp[i - 1][j] and s1[i - 1] == s3[i + j - 1]) or (dp[i][j - 1] and s2[j - 1] == s3[i + j - 1])`.
+      3. **Base cases:** `dp[0][0] = True`; row 0 matches `s2[:j] == s3[:j]`; col 0 matches `s1[:i] == s3[:i]`.
+      4. **Evaluation order:** `i` from `1..m`, `j` from `1..n` (top-to-bottom, left-to-right).
+      5. **Space optimization:** Swap so `len(s2) <= len(s1)` and roll into a 1D array of size `len(s2) + 1` ($O(\min(m, n))$ space).
+
+  - id: approach-2d-complexity
+    type: cloze
+    text: |
+      2D bottom-up tabulation for **Interleaving String** runs in {{c1::$O(m \cdot n)$ time}} and {{c2::$O(m \cdot n)$ space}}, and rolling into a 1D array (swapping so `s2` is shorter) reduces space to {{c3::$O(\min(m, n))$}}.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      In the 1D rolled DP for **Interleaving String**, why does the inner loop over `j` run **forward** (`1..n`) rather than backward?
+    back: |
+      Look at the two dependencies of `dp[i][j]`:
+      - **Top neighbor `dp[i - 1][j]`:** Still sits untouched in `dp[j]` right before we overwrite `dp[j]`.
+      - **Left neighbor `dp[i][j - 1]`:** Needs the **current** row `i`'s newly updated value at `dp[j - 1]`, which is already computed when `j` advances left-to-right!
+
+      Because there is **no diagonal** dependency `dp[i - 1][j - 1]`, a forward `j` loop reads the exact right row for both neighbors without even needing a `prev_diag` variable.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why greedy two pointers fails on **Interleaving String** (LeetCode #97) and why DP is required.
+    back: |
+      **Greedy failure:** When both `s1[i] == s3[i + j]` and `s2[j] == s3[i + j]`, greedy commits to one string (e.g., `s1`) without looking ahead. On `s1 = "aabcc", s2 = "dbbca", s3 = "aadbbcbcac"`, at `i = 2, j = 1`, both `s1[2] = 'b'` and `s2[1] = 'b'` match `s3[3] = 'b'`; greedily taking `s1[2]` consumes `'b'` too early and dead-ends later, whereas taking `s2[1]` succeeds!
+
+      **Why DP works:** The problem has **optimal substructure** (prefix `(i, j)` validity depends only on `(i - 1, j)` and `(i, j - 1)`) and **overlapping subproblems** (multiple paths reach the same `(i, j)`), so DP explores all feasible choices in $O(m \cdot n)$ time.
+
+  - id: invariant-interleave-recurrence
+    type: cloze
+    text: |
+      In **Interleaving String** (LeetCode #97), after verifying `len(s1) + len(s2) == len(s3)`, the 2D recurrence for `k = i + j - 1` is:
+      `dp[i][j] = ({{c1::dp[i - 1][j] and s1[i - 1] == s3[k]}}) or ({{c2::dp[i][j - 1] and s2[j - 1] == s3[k]}})`
+      with base case {{c3::`dp[0][0] = True`}}.
+
+  - id: invariant-1d-col0
+    type: cloze
+    text: |
+      In 1D rolled DP for **Interleaving String**, at the start of every outer row `i = 1..m`, you MUST update column `0` via {{c1::`dp[0] = dp[0] and s1[i - 1] == s3[i - 1]`}}, because `dp[0]` represents {{c2::whether `s1[:i]` alone matches `s3[:i]` (using 0 chars of `s2`)}}.
+
+  - id: code-optimal-1d
+    type: cloze
+    text: |
+      Complete the 1D space-optimized DP loop for **Interleaving String** (LeetCode #97):
+
+      ```python
+      for i in range(1, m + 1):
+          dp[0] = {{c1::dp[0] and s1[i - 1] == s3[i - 1]}}
+          for j in range(1, n + 1):
+              k = {{c2::i + j - 1}}
+              dp[j] = (dp[j] and s1[i - 1] == s3[k]) or ({{c3::dp[j - 1] and s2[j - 1] == s3[k]}})
+      return dp[n]
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace 1D rolled DP on `s1 = "ab", s2 = "bc", s3 = "bbac"` (False) and `s1 = "ab", s2 = "bc", s3 = "babc"` (True), printing `dp` after each row for the True case. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_interleave(s1: str, s2: str, s3: str) -> bool:
+            if len(s1) + len(s2) != len(s3):
+                return False
+            m, n = len(s1), len(s2)
+            dp = [False] * (n + 1)
+            dp[0] = True
+            for j in range(1, n + 1):
+                dp[j] = dp[j - 1] and s2[j - 1] == s3[j - 1]
+            rows = [dp.copy()]
+            for i in range(1, m + 1):
+                dp[0] = dp[0] and s1[i - 1] == s3[i - 1]
+                for j in range(1, n + 1):
+                    k = i + j - 1
+                    dp[j] = (dp[j] and s1[i - 1] == s3[k]) or (
+                        dp[j - 1] and s2[j - 1] == s3[k]
+                    )
+                rows.append(dp.copy())
+            print("ROWS:", rows, "ANS:", dp[n])
+            return dp[n]
+
+
+        trace_interleave("ab", "bc", "babc")
+    output: "ROWS: [[True, True, False], [False, True, False], [False, True, True]] ANS: True"
+    explanation: |
+      - Row `0` (`s1=""`, `s2="bc"` vs `s3="babc"`): `[True, True, False]` (`""` and `"b"` match).
+      - Row `1` (`s1="a"`): `dp[0]=False` (`'a'!='b'`); `j=1` (`k=1`, `'a'=='a'` and top `True` -> `True`); `j=2` (`k=2`, neither `'a'` nor `'c'` == `'b'` -> `False`).
+      - Row `2` (`s1="ab"`): `dp[0]=False`; `j=1` (`k=2`, `'b'=='b'` and top `True` -> `True`); `j=2` (`k=3`, `'c'=='c'` and left `True` -> `True`) -> `True`.
+    gotcha: |
+      Notice `dp[0]` flipped from `True` to `False` on row 1 because `s1[0] = 'a' != s3[0] = 'b'`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run optimal `is_interleave` on `("", "", "")`, `("a", "b", "a")`, and `("aabcc", "dbbca", "aadbbcbcac")`. What does it print?
+    code:
+      lang: python
+      code: |
+        def is_interleave(s1: str, s2: str, s3: str) -> bool:
+            if len(s1) + len(s2) != len(s3):
+                return False
+            if len(s2) > len(s1):
+                s1, s2 = s2, s1
+            m, n = len(s1), len(s2)
+            dp = [False] * (n + 1)
+            dp[0] = True
+            for j in range(1, n + 1):
+                dp[j] = dp[j - 1] and s2[j - 1] == s3[j - 1]
+            for i in range(1, m + 1):
+                dp[0] = dp[0] and s1[i - 1] == s3[i - 1]
+                for j in range(1, n + 1):
+                    k = i + j - 1
+                    dp[j] = (dp[j] and s1[i - 1] == s3[k]) or (
+                        dp[j - 1] and s2[j - 1] == s3[k]
+                    )
+            return dp[n]
+
+
+        print(
+            is_interleave("", "", ""),
+            is_interleave("a", "b", "a"),
+            is_interleave("aabcc", "dbbca", "aadbbcbcac"),
+        )
+    output: "True False True"
+    explanation: |
+      - `("", "", "")`: `0 + 0 == 0`, `dp = [True]` -> `True`.
+      - `("a", "b", "a")`: `1 + 1 != 1` -> immediate `False`.
+      - `("aabcc", "dbbca", "aadbbcbcac")`: canonical valid interleaving -> `True`.
+    gotcha: |
+      The length check `len(s1) + len(s2) != len(s3)` catches `("a", "b", "a")` in $O(1)$ before touching `s3[i + j - 1]`.
+
+  - id: bug-missing-length-guard
+    type: bug-hunt
+    prompt: |
+      This 1D DP `is_interleave` omits the length check and wrongly returns `True` on `("a", "", "aa")` (and crashes on `("a", "b", "a")`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def is_interleave(s1: str, s2: str, s3: str) -> bool:
+            m, n = len(s1), len(s2)
+            dp = [False] * (n + 1)
+            dp[0] = True
+            for j in range(1, n + 1):
+                dp[j] = dp[j - 1] and s2[j - 1] == s3[j - 1]
+            for i in range(1, m + 1):
+                dp[0] = dp[0] and s1[i - 1] == s3[i - 1]
+                for j in range(1, n + 1):
+                    k = i + j - 1
+                    dp[j] = (dp[j] and s1[i - 1] == s3[k]) or (
+                        dp[j - 1] and s2[j - 1] == s3[k]
+                    )
+            return dp[n]
+    good_code:
+      lang: python
+      code: |
+        def is_interleave(s1: str, s2: str, s3: str) -> bool:
+            if len(s1) + len(s2) != len(s3):
+                return False
+            m, n = len(s1), len(s2)
+            dp = [False] * (n + 1)
+            dp[0] = True
+            for j in range(1, n + 1):
+                dp[j] = dp[j - 1] and s2[j - 1] == s3[j - 1]
+            for i in range(1, m + 1):
+                dp[0] = dp[0] and s1[i - 1] == s3[i - 1]
+                for j in range(1, n + 1):
+                    k = i + j - 1
+                    dp[j] = (dp[j] and s1[i - 1] == s3[k]) or (
+                        dp[j - 1] and s2[j - 1] == s3[k]
+                    )
+            return dp[n]
+    bug: |
+      Without `if len(s1) + len(s2) != len(s3): return False`, `("a", "", "aa")` only checks prefix `s3[:1]` and wrongly returns `True`, while `("a", "b", "a")` raises `IndexError` when `i + j - 1 == 1 >= len(s3)`.
+    explanation: |
+      Always validate `len(s1) + len(s2) == len(s3)` on line 1 before indexing `s3[i + j - 1]`.
+
+  - id: bug-greedy-two-pointers
+    type: bug-hunt
+    prompt: |
+      This greedy two-pointer `is_interleave` fails on `s1 = "aabcc", s2 = "dbbca", s3 = "aadbbcbcac"` (returns `False` instead of `True`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def is_interleave(s1: str, s2: str, s3: str) -> bool:
+            if len(s1) + len(s2) != len(s3):
+                return False
+            i = j = 0
+            for ch in s3:
+                if i < len(s1) and s1[i] == ch:
+                    i += 1
+                elif j < len(s2) and s2[j] == ch:
+                    j += 1
+                else:
+                    return False
+            return True
+    good_code:
+      lang: python
+      code: |
+        def is_interleave(s1: str, s2: str, s3: str) -> bool:
+            if len(s1) + len(s2) != len(s3):
+                return False
+            m, n = len(s1), len(s2)
+            dp = [False] * (n + 1)
+            dp[0] = True
+            for j in range(1, n + 1):
+                dp[j] = dp[j - 1] and s2[j - 1] == s3[j - 1]
+            for i in range(1, m + 1):
+                dp[0] = dp[0] and s1[i - 1] == s3[i - 1]
+                for j in range(1, n + 1):
+                    k = i + j - 1
+                    dp[j] = (dp[j] and s1[i - 1] == s3[k]) or (
+                        dp[j - 1] and s2[j - 1] == s3[k]
+                    )
+            return dp[n]
+    bug: |
+      When both `s1[i]` and `s2[j]` match `ch`, greedy always advances `i` and cannot backtrack when that choice dead-ends later (fails on `"aabcc", "dbbca", "aadbbcbcac"`).
+    explanation: |
+      Interleaving requires exploring both choices on ambiguous matches—use 2D/1D DP or memoized DFS.
+
+  - id: bug-rolled-dp-stale-col0
+    type: bug-hunt
+    prompt: |
+      This 1D rolled DP forgets to update `dp[0]` inside the outer `i` loop, wrongly returning `True` on `s1 = "a", s2 = "b", s3 = "xb"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def is_interleave(s1: str, s2: str, s3: str) -> bool:
+            if len(s1) + len(s2) != len(s3):
+                return False
+            m, n = len(s1), len(s2)
+            dp = [False] * (n + 1)
+            dp[0] = True
+            for j in range(1, n + 1):
+                dp[j] = dp[j - 1] and s2[j - 1] == s3[j - 1]
+            for i in range(1, m + 1):
+                for j in range(1, n + 1):
+                    k = i + j - 1
+                    dp[j] = (dp[j] and s1[i - 1] == s3[k]) or (
+                        dp[j - 1] and s2[j - 1] == s3[k]
+                    )
+            return dp[n]
+    good_code:
+      lang: python
+      code: |
+        def is_interleave(s1: str, s2: str, s3: str) -> bool:
+            if len(s1) + len(s2) != len(s3):
+                return False
+            m, n = len(s1), len(s2)
+            dp = [False] * (n + 1)
+            dp[0] = True
+            for j in range(1, n + 1):
+                dp[j] = dp[j - 1] and s2[j - 1] == s3[j - 1]
+            for i in range(1, m + 1):
+                dp[0] = dp[0] and s1[i - 1] == s3[i - 1]
+                for j in range(1, n + 1):
+                    k = i + j - 1
+                    dp[j] = (dp[j] and s1[i - 1] == s3[k]) or (
+                        dp[j - 1] and s2[j - 1] == s3[k]
+                    )
+            return dp[n]
+    bug: |
+      Leaving `dp[0] = True` stale across rows pretends `s1[:i]` matched `s3[:i]` even when it didn't. On `("a", "b", "xb")`, `dp[0]` stays `True`, so at `i = 1, j = 1` (`s2[0] == s3[1] == 'b'`), `dp[1]` becomes `True`!
+    explanation: |
+      At the top of every row `i`, explicitly update `dp[0] = dp[0] and s1[i - 1] == s3[i - 1]` to maintain the column-0 invariant.
+
+  - id: api-lru-cache-2d
+    type: api
+    symbol: "functools.lru_cache(maxsize=None)"
+    signature: "@lru_cache(maxsize=None) def dfs(i: int, j: int) -> bool"
+    summary: Built-in Python memoization decorator that caches recursive `(i, j)` calls in $O(1)$ average time, turning exponential string-interleaving DFS into $O(m \cdot n)$ top-down DP.
+    when_to_use:
+      - Rapidly prototyping 2D DP recurrences (`#97`, `#115`, `#1143`, `#72`) when recursion depth $m + n \le 500$ is well below Python's recursion limit.
+      - Visiting only reachable `(i, j)` states without manually coding table evaluation order.
+    code_examples:
+      - lang: python
+        title: Memoized Recursive Helper
+        code: |
+          from functools import lru_cache
+
+          @lru_cache(maxsize=None)
+          def paths(i: int, j: int) -> int:
+              if i == 0 or j == 0:
+                  return 1
+              return paths(i - 1, j) + paths(i, j - 1)
+
+          print(paths(2, 2))
+    alternatives:
+      - name: "Bottom-up 1D rolled DP"
+        difference: Eliminates recursion overhead and drops auxiliary space from $O(m \cdot n)$ to $O(\min(m, n))$.
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three DP approaches for Interleaving String (LeetCode #97).'
+    items:
+      - Top-Down Memoized DFS
+      - 2D Bottom-Up DP
+      - 1D Rolled DP (Optimal)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(m \cdot n)$'
+          - '$O(m \cdot n)$'
+          - '$O(m \cdot n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(m \cdot n)$ (cache + stack)'
+          - '$O(m \cdot n)$'
+          - '$O(\min(m, n))$'
+      - aspect: Meets O(s2.length) Follow-Up?
+        values:
+          - "No"
+          - "No"
+          - "Yes"
+      - aspect: Interview Pick
+        values:
+          - Fastest to derive first
+          - Clean table bridge
+          - Optimal follow-up solution
+    explanation: |
+      Deriving the 2D state `(i, j)` first makes rolling into the **$O(\min(m, n))$** 1D array effortless.
+
+  - id: trap-why-2d-not-3d
+    type: mcq
+    prompt: |
+      Why is the DP state for **Interleaving String** (LeetCode #97) 2-dimensional `dp[i][j]` rather than 3-dimensional `dp[i][j][k]`?
+    options:
+      - text: Because after consuming `i` characters from `s1` and `j` characters from `s2`, the matched prefix length in `s3` is uniquely forced to be `k = i + j`.
+        correct: true
+        why: '`k` is a deterministic function of `(i, j)`, so storing `k` as a third dimension adds zero information while multiplying states by $m + n$.'
+      - text: Because `s3` is always equal to `s1 + s2`.
+        correct: false
+        why: '`s3` can interleave arbitrary chunks of `s1` and `s2`, not just concatenate them.'
+      - text: Because `len(s1)` is always equal to `len(s2)`.
+        correct: false
+        why: '`s1` and `s2` can have completely different lengths (e.g., `len(s1) = 100, len(s2) = 0`).'
+      - text: Because Python lists cannot be 3-dimensional.
+        correct: false
+        why: Python supports arbitrary nesting; 2D is chosen because `k = i + j` is redundant.
+    explanation: |
+      Spotting redundant state variables (`k = i + j`) is a core DP skill that turns $O(n^3)$ formulations into $O(n^2)$.
+
+  - id: trap-1d-loop-direction
+    type: mcq
+    prompt: |
+      In the 1D rolled DP for **Interleaving String**, why does the inner loop over `j` iterate **forward** (`1..n`) instead of backward (`n..1`)?
+    options:
+      - text: Because `dp[i][j]` depends on `dp[i - 1][j]` (still in `dp[j]`) and `dp[i][j - 1]` (the newly updated `dp[j - 1]` from the **same** row `i`).
+        correct: true
+        why: Iterating `j` forward ensures `dp[j - 1]` already reflects row `i` while `dp[j]` still holds row `i - 1`. Iterating backward would read the wrong row for `dp[j - 1]`!
+      - text: Because `dp[i][j]` depends on the diagonal `dp[i - 1][j - 1]`.
+        correct: false
+        why: Interleaving never consumes a character from *both* `s1` and `s2` at once, so there is no diagonal dependency.
+      - text: Because forward and backward loops give the exact same result here.
+        correct: false
+        why: Iterating backward would read `dp[i - 1][j - 1]` instead of `dp[i][j - 1]`, breaking the recurrence!
+      - text: Because `s2` is scanned from right to left.
+        correct: false
+        why: Both `s1` and `s2` are scanned left-to-right from index `0`.
+    explanation: |
+      Contrast with Distinct Subsequences (`#115`), which reads `dp[i - 1][j - 1]` and therefore **must** iterate `j` backward!
+
+  - id: edge-cases-interleaving
+    type: basic
+    front: |
+      List the 4 must-test edge cases for **Interleaving String** (LeetCode #97).
+    back: |
+      1. **Length mismatch (`"a", "b", "a"` or `"a", "", "aa"`):** Must return `False` immediately.
+      2. **All empty (`"", "", ""`):** Returns `True`.
+      3. **Ambiguous match (`"aabcc", "dbbca", "aadbbcbcac"`):** Returns `True` (defeats greedy).
+      4. **Column-0 mismatch (`"a", "b", "xb"`):** Returns `False` (catches stale `dp[0]` in 1D rolled DP).
+
+  - id: followup-interleaving
+    type: basic
+    front: |
+      How do you guarantee **$O(\min(m, n))$** space (not just $O(n)$) in **Interleaving String** (LeetCode #97), and how could you check **3-string interleaving**?
+    back: |
+      1. **$O(\min(m, n))$ space:** Before allocating `dp`, check `if len(s2) > len(s1): s1, s2 = s2, s1`. Because interleaving is symmetric in `s1` and `s2`, the 1D array always has length `min(m, n) + 1`.
+      2. **3-string interleaving (`s1, s2, s3 -> s4`):** Generalize to 3D state `dp[i][j][k]` (with `pos4 = i + j + k` implicit) in $O(m \cdot n \cdot p)$ time and $O(\min\text{-pair})$ rolled 2D space.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a 45-second **interview narration script** for **Interleaving String** (LeetCode #97): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Can `s1`, `s2`, `s3` be empty? And `len(s1) + len(s2) != len(s3)` should immediately return `False`, right?"*
+      2. **Baseline:** *"Greedy two pointers fails when both `s1[i]` and `s2[j]` match `s3[i + j]`. Top-down memoization over `(i, j)` (with `k = i + j` implicit) solves it in $O(m \cdot n)$ time and space."*
+      3. **Optimize:** *"In 2D bottom-up DP, `dp[i][j]` only reads `dp[i - 1][j]` (above) and `dp[i][j - 1]` (left). By swapping so `s2` is shorter and rolling into a 1D array of size `min(m, n) + 1` (updating `dp[0]` each row and looping `j` forward), we hit $O(m \cdot n)$ time and $O(\min(m, n))$ space."*
+      4. **Verify:** *"I'll dry-run `("a", "b", "xb")` (verifies `dp[0]` updates), `("ab", "bc", "babc")` (`True`), and `("", "", "")` (`True`)."*

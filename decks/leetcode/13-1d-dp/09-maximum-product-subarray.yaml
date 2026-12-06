@@ -1,0 +1,532 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #152: Maximum Product Subarray (1-D DP #09).
+# Covers dual-state Kadane DP (cur_max & cur_min), prefix/suffix zero-split scan, and sign-flip invariants.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0152
+  name: "09. Maximum Product Subarray"
+  summary: Find the contiguous subarray with the largest product in O(n) time and O(1) space by tracking both running cur_max and cur_min products ending at each index.
+  problem:
+    number: 152
+    title: Maximum Product Subarray
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/maximum-product-subarray/
+    statement: >-
+      Given an integer array nums, find a subarray that has the largest product, and return the
+      product. The test cases are generated so that the answer will fit in a 32-bit integer.
+      Constraints: 1 <= len(nums) <= 2 * 10^4, -10 <= nums[i] <= 10, the product of any subarray
+      of nums is guaranteed to fit in a 32-bit integer.
+    io_examples:
+      - input: "nums = [2, 3, -2, 4]"
+        output: "6"
+        explanation: Subarray [2, 3] has the largest product 6.
+      - input: "nums = [-2, 0, -1]"
+        output: "0"
+        explanation: Single element [0] beats negative products [-2] and [-1]; [-2, -1] is not contiguous.
+      - input: "nums = [-2, 3, -4]"
+        output: "24"
+        explanation: Two negatives multiply to positive, so the entire array [-2, 3, -4] gives (-2) * 3 * (-4) = 24.
+  tags:
+    - dynamic-programming
+    - 1d-dp
+    - kadane-variant
+  sources:
+    - https://leetcode.com/problems/maximum-product-subarray/
+  related:
+    - lc.1d-dp.overview
+    - lc.0198
+    - lc.0121
+    - lc.0300
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - dynamic-programming
+      - 1d-dp
+    hint: 'Track **both** `cur_max` and `cur_min` ending at index `i`: a negative `nums[i]` flips the most-negative `cur_min` into the new largest product! Update both simultaneously (or swap on `x < 0`).'
+    intuition: |
+      Unlike Maximum Subarray Sum (Kadane's algorithm), a **large negative product** is *not* worthless—multiplying it by a later negative number flips its sign and can produce the global maximum (e.g., `[-2, 3, -4] -> 24`). Meanwhile, a `0` resets any running product cleanly.
+
+      **Constraints:** $1 \le n \le 2 \times 10^4$ (rules out $O(n^2)$ pairwise subarrays), $-10 \le \text{nums}[i] \le 10$, non-empty contiguous subarray (so all-negative `[-2]` returns `-2`, never `0`).
+
+      **5-Step DP Invariant:** Maintain `cur_max` and `cur_min` = maximum and minimum products of any contiguous subarray **ending at index `i`**, initialized to `nums[0]`. For each `i` in `range(1, len(nums))` with `x = nums[i]`, compute both simultaneously from the *prior* `(cur_max, cur_min)`:
+      `cur_max, cur_min = max(x, cur_max * x, cur_min * x), min(x, cur_max * x, cur_min * x)`
+      and update `best = max(best, cur_max)`.
+    approaches:
+      - name: Brute Force All Subarrays
+        time: O(n^2)
+        space: O(1)
+        notes: Computes running product for every contiguous subarray [i..j]; O(1) space but quadratic time TLEs at n = 2 * 10^4.
+        implementations:
+          - lang: python
+            title: Pairwise Subarray Products
+            code: |
+              def max_product(nums: list[int]) -> int:
+                  n = len(nums)
+                  best = nums[0]
+                  for i in range(n):
+                      prod = 1
+                      for j in range(i, n):
+                          prod *= nums[j]
+                          if prod > best:
+                              best = prod
+                  return best
+            notes: Baseline that tests all n(n + 1)/2 contiguous subarrays in O(n^2) time.
+      - name: Prefix and Suffix Two-Way Product Scan
+        time: O(n)
+        space: O(1)
+        notes: Scans left-to-right and right-to-left resetting running product to 1 after any 0; exploits the fact that in any zero-free segment, the max product is always a prefix or a suffix.
+        implementations:
+          - lang: python
+            title: Prefix & Suffix Zero-Split Scan
+            code: |
+              def max_product(nums: list[int]) -> int:
+                  n = len(nums)
+                  best = nums[0]
+                  prefix = suffix = 0
+                  for i in range(n):
+                      prefix = (prefix or 1) * nums[i]
+                      suffix = (suffix or 1) * nums[n - 1 - i]
+                      best = max(best, prefix, suffix)
+                  return best
+            notes: Remarkably concise O(n)/O(1) proof-based alternative; handles zeros via (prefix or 1).
+      - name: Dual-State Kadane DP (cur_max & cur_min) (Optimal)
+        time: O(n)
+        space: O(1)
+        notes: Tracks both max and min products ending at index i in one forward pass; O(n) time and O(1) auxiliary space.
+        implementations:
+          - lang: python
+            title: Dual-State Rolled DP
+            code: |
+              def max_product(nums: list[int]) -> int:
+                  cur_max = cur_min = best = nums[0]
+                  for i in range(1, len(nums)):
+                      x = nums[i]
+                      if x < 0:
+                          cur_max, cur_min = cur_min, cur_max
+                      cur_max = max(x, cur_max * x)
+                      cur_min = min(x, cur_min * x)
+                      if cur_max > best:
+                          best = cur_max
+                  return best
+            notes: Swapping cur_max and cur_min whenever x < 0 cleanly avoids simultaneous-update bugs and makes the sign flip explicit.
+    edge_cases:
+      - Single negative element such as [-2] must return -2 (never initialize best = 0).
+      - Even number of negatives such as [-2, 3, -4] multiplies to positive 24.
+      - Odd number of negatives such as [-2, -3, -4] must drop either the first or last negative -> 12 ([-3, -4]).
+      - Zeros splitting the array such as [-2, 0, -1] -> 0 and [2, 0, 3, 4] -> 12 (max(x, cur_max * x) naturally restarts after 0).
+      - All zeros [0, 0, 0] -> 0.
+    pitfalls:
+      - Tracking only `cur_max` (standard Kadane) forgets negative products and fails on `[-2, 3, -4]` (returns `3` instead of `24`).
+      - Updating `cur_max` on one line and then reading the *new* `cur_max` on the next line to compute `cur_min` corrupts `cur_min`!
+      - Initializing `best = 0` instead of `nums[0]` wrongly returns `0` on single-negative `[-2]`.
+      - Resetting `cur_max = cur_min = 1` on `0` without first updating `best = max(best, 0)` fails on `[-2, 0, -1]` (returning `-1` instead of `0`).
+    follow_ups:
+      - "Return the start and end indices of the maximum product subarray: track `max_start` and `min_start` alongside `cur_max` and `cur_min`."
+      - "Maximum Length of Subarray With Positive Product (LeetCode #1567): track `pos_len` and `neg_len` ending at `i`, swapping on `x < 0` and resetting both to `0` on `x == 0`."
+      - "Arbitrary real numbers including fractions in (-1, 1): the exact same `cur_max`/`cur_min` DP still works (whereas prefix/suffix relies on integer magnitudes `|x| >= 1`)."
+    extra: |
+      **Why swapping `(cur_max, cur_min)` when `x < 0` is equivalent to the 3-way `max`/`min`:** Multiplying by a negative number reverses inequality order (`a >= b` $\iff$ `a * x <= b * x`), so the old `cur_min * x` becomes the largest candidate and the old `cur_max * x` becomes the smallest candidate!
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Maximum Product Subarray** (LeetCode #152), what do `1 <= len(nums) <= 2 * 10^4`, `-10 <= nums[i] <= 10`, and *"fits in a 32-bit integer"* imply?
+    back: |
+      - **$n \le 2 \times 10^4$ rules out $O(n^2)$ brute force:** $\frac{n(n+1)}{2} \approx 2 \times 10^8$ subarray products will TLE in Python; target **$O(n)$ time and $O(1)$ space**.
+      - **Negative numbers & zeros (`-10..10`):** Sign flips require tracking **both** `cur_max` and `cur_min` (unlike Kadane's sum), and single-negative arrays require initializing `best = nums[0]` (never `0`).
+      - **32-bit fit guarantee:** Even though $10^{20000}$ could theoretically explode, test inputs guarantee all subarray products fit in 32-bit `int` (no BigInt overflow concerns in C++/Java either).
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      What is the brute-force approach for **Maximum Product Subarray** (LeetCode #152), and what redundant work does it perform?
+    back: |
+      **Approach:** For each start index `i = 0..n - 1`, set `prod = 1` and multiply `prod *= nums[j]` for `j = i..n - 1`, updating `best = max(best, prod)`.
+
+      **Bottleneck:** Recomputes overlapping subarray products from scratch for every starting index `i` ($\frac{n(n + 1)}{2} = \Theta(n^2)$ multiplications), instead of summarizing all subarrays ending at `i - 1` by just two numbers: `cur_max` and `cur_min`.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Brute-force enumeration for **Maximum Product Subarray** (`#152`) evaluates {{c1::$\frac{n(n + 1)}{2} = \Theta(n^2)$}} subarrays in {{c2::$O(n^2)$}} time and {{c3::$O(1)$}} auxiliary space.
+    extra: |
+      At $n = 2 \times 10^4$, $\Theta(n^2)$ exceeds $2 \times 10^8$ operations and times out.
+
+  - id: approach-prefix-suffix-intuition
+    type: basic
+    front: |
+      Why does the **Prefix & Suffix Two-Way Product Scan** solve **Maximum Product Subarray** (LeetCode #152) in $O(n)$ time and $O(1)$ space?
+    back: |
+      Split `nums` at every `0` into maximal zero-free integer segments (where every element has `|x| >= 1`):
+      - **Even count of negatives in the segment:** Multiplying the **entire** segment maximizes the product (both prefix and suffix hit it).
+      - **Odd count of negatives in the segment:** To make the product positive, you must exclude either the **first negative** (and everything before it -> a **suffix**) or the **last negative** (and everything after it -> a **prefix**).
+
+      Therefore, in any integer array, the optimal product is ALWAYS achieved by either a **prefix** or a **suffix** of some zero-free segment (or `0` itself)!
+
+  - id: approach-prefix-suffix-complexity
+    type: cloze
+    text: |
+      The **Prefix & Suffix Product Scan** for **Maximum Product Subarray** (`#152`) runs in {{c1::$O(n)$}} time and {{c2::$O(1)$}} space, resetting the running product to `1` after encountering `0` via {{c3::`(prefix or 1) * nums[i]`}}.
+    extra: |
+      Subtle limitation: the prefix/suffix proof relies on integer magnitudes `|x| >= 1`; if floats in `(-1, 1)` were allowed (e.g., `[0.5, 2.0, 0.5]`), you MUST use Dual-State `cur_max`/`cur_min` DP!
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Walk through the **5-step DP formulation** for **Dual-State Kadane DP** (`cur_max` & `cur_min`) in **Maximum Product Subarray** (LeetCode #152).
+    back: |
+      1. **State:** `max_dp[i]` = max product of a subarray **ending at `i`**; `min_dp[i]` = min product of a subarray **ending at `i`**.
+      2. **Recurrence:**
+         - `max_dp[i] = max(nums[i], max_dp[i - 1] * nums[i], min_dp[i - 1] * nums[i])`
+         - `min_dp[i] = min(nums[i], max_dp[i - 1] * nums[i], min_dp[i - 1] * nums[i])`
+         (Equivalently: swap `cur_max, cur_min` if `nums[i] < 0`, then `cur_max = max(x, cur_max * x)` and `cur_min = min(x, cur_min * x)`.)
+      3. **Base case:** `cur_max = cur_min = best = nums[0]`.
+      4. **Evaluation order:** Single left-to-right pass `i = 1..n - 1`.
+      5. **Space optimization:** Roll into 3 scalars (`cur_max, cur_min, best`) -> **$O(1)$ space**.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why tracking only **two** values (`cur_max` and `cur_min`) per index is sufficient for **Maximum Product Subarray** (LeetCode #152), and how `0` is handled automatically.
+    back: |
+      **Sufficiency proof:** Every contiguous subarray ending at index `i` is either `[nums[i]]` alone or `(some subarray ending at i - 1)` multiplied by `nums[i]`.
+      - Because multiplication by a fixed constant `x` is a **monotonic linear function** (non-decreasing if `x >= 0`, non-increasing if `x < 0`), its maximum and minimum over any set of prior products $S$ are always attained at the **extremes** $\{\max(S), \min(S)\} = \{\text{cur\_max}, \text{cur\_min}\}$.
+      - **Zero handling:** When `x == 0`, `cur_max = max(0, 0) = 0` and `cur_min = min(0, 0) = 0`, updating `best = max(best, 0)`. On the next element `y`, `max(y, 0 * y) = max(y, 0)` and `min(y, 0 * y) = min(y, 0)` cleanly start a fresh subarray at `y`!
+      - **Complexity:** $O(n)$ time, $O(1)$ auxiliary space.
+
+  - id: invariant-dual-state
+    type: cloze
+    text: |
+      In **Maximum Product Subarray** (`#152`), we track both `cur_max` and `cur_min` ending at index `i`. When encountering a negative `x < 0`, we {{c1::swap `cur_max, cur_min = cur_min, cur_max`}} before updating `cur_max = {{c2::max(x, cur_max * x)}}` and `cur_min = {{c3::min(x, cur_min * x)}}`.
+    extra: |
+      Equivalently, update both simultaneously with Python tuple assignment using the old `cur_max` and `cur_min`.
+
+  - id: formula-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Maximum Product Subarray** (LeetCode #152):
+      - **Brute Force All Subarrays:** {{c1::$O(n^2)$ time, $O(1)$ space}}
+      - **Dual-State Rolled DP (`cur_max` & `cur_min`):** {{c2::$O(n)$ time, $O(1)$ auxiliary space}}
+      - **Prefix & Suffix Zero-Split Scan:** {{c3::$O(n)$ time, $O(1)$ auxiliary space}}
+    extra: |
+      Dual-State DP also works for fractional floats in `(-1, 1)`, whereas Prefix/Suffix requires integer magnitudes `|x| >= 1`.
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the optimal $O(n)$-time, $O(1)$-space **Maximum Product Subarray** solution:
+
+      ```python
+      def max_product(nums: list[int]) -> int:
+          cur_max = cur_min = best = {{c1::nums[0]}}
+          for i in range(1, len(nums)):
+              x = nums[i]
+              if {{c2::x < 0}}:
+                  cur_max, cur_min = cur_min, cur_max
+              cur_max = {{c3::max(x, cur_max * x)}}
+              cur_min = {{c4::min(x, cur_min * x)}}
+              best = max(best, cur_max)
+          return best
+      ```
+    extra: |
+      Initializing `best = nums[0]` handles single-element and all-negative arrays cleanly.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace Dual-State DP on `nums = [-2, 3, -4]`, logging `(x, cur_max, cur_min, best)` at each step. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_max_product(nums: list[int]) -> int:
+            cur_max = cur_min = best = nums[0]
+            log: list[tuple[int, int, int, int]] = [(nums[0], cur_max, cur_min, best)]
+            for i in range(1, len(nums)):
+                x = nums[i]
+                if x < 0:
+                    cur_max, cur_min = cur_min, cur_max
+                cur_max = max(x, cur_max * x)
+                cur_min = min(x, cur_min * x)
+                best = max(best, cur_max)
+                log.append((x, cur_max, cur_min, best))
+            print(log, "ANS:", best)
+            return best
+
+        trace_max_product([-2, 3, -4])
+    output: "[(-2, -2, -2, -2), (3, 3, -6, 3), (-4, 24, -12, 24)] ANS: 24"
+    explanation: |
+      - Start `x = -2`: `cur_max = -2, cur_min = -2, best = -2`.
+      - `x = 3` (`>= 0`, no swap): `cur_max = max(3, -6) = 3`, `cur_min = min(3, -6) = -6`, `best = 3`.
+      - `x = -4` (`< 0`, swap -> `cur_max = -6, cur_min = 3`): `cur_max = max(-4, (-6)*(-4)) = 24`, `cur_min = min(-4, 3*(-4)) = -12`, `best = 24`.
+    gotcha: |
+      Keeping `cur_min = -6` alive at `x = 3` is what lets `x = -4` jump straight to `(-6) * (-4) = 24`!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `max_product` on four boundary arrays: `[2, 3, -2, 4]`, `[-2, 0, -1]`, `[-2]`, and `[-2, -3, -4]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def max_product(nums: list[int]) -> int:
+            cur_max = cur_min = best = nums[0]
+            for i in range(1, len(nums)):
+                x = nums[i]
+                if x < 0:
+                    cur_max, cur_min = cur_min, cur_max
+                cur_max = max(x, cur_max * x)
+                cur_min = min(x, cur_min * x)
+                best = max(best, cur_max)
+            return best
+
+        print(
+            max_product([2, 3, -2, 4]),
+            max_product([-2, 0, -1]),
+            max_product([-2]),
+            max_product([-2, -3, -4]),
+        )
+    output: "6 0 -2 12"
+    explanation: |
+      1. `[2, 3, -2, 4]`: peaks at `2 * 3 = 6`.
+      2. `[-2, 0, -1]`: `0` beats both `-2` and `-1` -> `0`.
+      3. `[-2]`: single negative element -> `-2`.
+      4. `[-2, -3, -4]`: odd negatives -> `(-3) * (-4) = 12` beats `(-2) * (-3) = 6`.
+    gotcha: |
+      On `[-2, 0, -1]`, `cur_max` hits `0` at index 1 and updates `best = 0`, then at `-1` `cur_max` becomes `0` (`max(-1, 0 * -1)`) while `cur_min` becomes `-1`.
+
+  - id: bug-only-cur-max
+    type: bug-hunt
+    prompt: |
+      This Kadane-style `max_product` tracks only `cur_max` without `cur_min`, returning `3` instead of `24` on `[-2, 3, -4]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def max_product(nums: list[int]) -> int:
+            cur_max = best = nums[0]
+            for i in range(1, len(nums)):
+                x = nums[i]
+                cur_max = max(x, cur_max * x)
+                best = max(best, cur_max)
+            return best
+    good_code:
+      lang: python
+      code: |
+        def max_product(nums: list[int]) -> int:
+            cur_max = cur_min = best = nums[0]
+            for i in range(1, len(nums)):
+                x = nums[i]
+                if x < 0:
+                    cur_max, cur_min = cur_min, cur_max
+                cur_max = max(x, cur_max * x)
+                cur_min = min(x, cur_min * x)
+                best = max(best, cur_max)
+            return best
+    bug: |
+      Tracking only `cur_max` discards the negative product `-6` at `x = 3`, so when `x = -4` arrives it computes `max(-4, 3 * -4) = -4` instead of `(-6) * (-4) = 24`.
+    explanation: |
+      Because a negative factor flips signs, you must maintain **both** `cur_max` and `cur_min` ending at each index.
+
+  - id: bug-overwrite-cur-max-before-cur-min
+    type: bug-hunt
+    prompt: |
+      This dual-state `max_product` overwrites `cur_max` before computing `cur_min` on the next line, returning `72` instead of `12` on `[-4, -3, -2]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def max_product(nums: list[int]) -> int:
+            cur_max = cur_min = best = nums[0]
+            for i in range(1, len(nums)):
+                x = nums[i]
+                cur_max = max(x, cur_max * x, cur_min * x)
+                cur_min = min(x, cur_max * x, cur_min * x)
+                best = max(best, cur_max)
+            return best
+    good_code:
+      lang: python
+      code: |
+        def max_product(nums: list[int]) -> int:
+            cur_max = cur_min = best = nums[0]
+            for i in range(1, len(nums)):
+                x = nums[i]
+                cur_max, cur_min = (
+                    max(x, cur_max * x, cur_min * x),
+                    min(x, cur_max * x, cur_min * x),
+                )
+                best = max(best, cur_max)
+            return best
+    bug: |
+      Computing `cur_max` first mutates it before the next line evaluates `cur_max * x`: on `[-4, -3, -2]` at `x = -3`, `cur_max` becomes `12`, so `cur_min` reads `12 * (-3) = -36` instead of `-3`, and at `x = -2` multiplies `(-36) * (-2) = 72` (reusing `-3` twice!) instead of `12`.
+    explanation: |
+      Always update `cur_max, cur_min` **simultaneously** via tuple unpacking (or save `old_max = cur_max`, or swap before updating when `x < 0`).
+
+  - id: bug-init-best-zero
+    type: bug-hunt
+    prompt: |
+      This `max_product` initializes `best = 0` instead of `nums[0]`, returning `0` instead of `-2` on `nums = [-2]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def max_product(nums: list[int]) -> int:
+            cur_max = cur_min = nums[0]
+            best = 0
+            for i in range(1, len(nums)):
+                x = nums[i]
+                if x < 0:
+                    cur_max, cur_min = cur_min, cur_max
+                cur_max = max(x, cur_max * x)
+                cur_min = min(x, cur_min * x)
+                best = max(best, cur_max)
+            return best
+    good_code:
+      lang: python
+      code: |
+        def max_product(nums: list[int]) -> int:
+            cur_max = cur_min = best = nums[0]
+            for i in range(1, len(nums)):
+                x = nums[i]
+                if x < 0:
+                    cur_max, cur_min = cur_min, cur_max
+                cur_max = max(x, cur_max * x)
+                cur_min = min(x, cur_min * x)
+                best = max(best, cur_max)
+            return best
+    bug: |
+      Initializing `best = 0` treats an empty subarray (or nonexistent zero) as a valid answer, returning `0` on `[-2]` where every non-empty subarray has a negative product.
+    explanation: |
+      Because `nums` is guaranteed non-empty (`len(nums) >= 1`), initialize `cur_max = cur_min = best = nums[0]`.
+
+  - id: api-tuple-simultaneous-update
+    type: api
+    symbol: "a, b = expr1, expr2 (simultaneous tuple assignment)"
+    signature: "cur_max, cur_min = max(x, cur_max * x, cur_min * x), min(x, cur_max * x, cur_min * x)"
+    summary: Evaluates the entire right-hand side before binding the left-hand variables, preventing read-after-write state corruption in rolled DP.
+    when_to_use:
+      - Rolled multi-state 1D DP (`#152` Maximum Product Subarray, `#91` Decode Ways, `#309` Stock with Cooldown, `#198` House Robber).
+      - Swapping two state variables in place (`cur_max, cur_min = cur_min, cur_max`) without a temporary variable.
+    code_examples:
+      - lang: python
+        title: Safe Simultaneous Dual-State Update
+        code: |
+          cur_max, cur_min, x = -2, -2, 3
+          cur_max, cur_min = (
+              max(x, cur_max * x, cur_min * x),
+              min(x, cur_max * x, cur_min * x),
+          )
+          print(cur_max, cur_min)
+    alternatives:
+      - name: "Explicit temp variable (prev_max = cur_max)"
+        difference: Equally safe and mirrors C++/Java, though slightly more verbose in Python.
+    bidirectional: true
+    extra: |
+      In Python, the entire RHS tuple is evaluated left-to-right *before* any LHS target is reassigned.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Maximum Product Subarray (LeetCode #152).'
+    items:
+      - Brute Force All Subarrays
+      - Prefix & Suffix Scan
+      - Dual-State Kadane DP (Optimal)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^2)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(1)$'
+          - '$O(1)$'
+          - '$O(1)$'
+      - aspect: Works on Floats in `(-1, 1)`?
+        values:
+          - "Yes"
+          - "No (assumes `|x| >= 1`)"
+          - "Yes"
+      - aspect: When to Pick
+        values:
+          - Baseline only (TLEs)
+          - Ultra-short integer-only alternative
+          - Optimal general interview solution
+    explanation: |
+      Both **Dual-State DP** and **Prefix & Suffix Scan** run in $O(n)$ time and $O(1)$ space; **Dual-State DP** is more general (works even on fractional floats) and directly demonstrates Kadane's DP extension.
+
+  - id: trap-why-both-max-and-min
+    type: mcq
+    prompt: |
+      Why does standard Kadane's algorithm (tracking only `cur_max`) work for **Maximum Subarray Sum** (LC #53) but **fail** for **Maximum Product Subarray** (LC #152)?
+    options:
+      - text: Because adding a negative number always shrinks a sum monotonically, whereas multiplying a negative `cur_min` by another negative number flips the sign and can produce the new global maximum.
+        correct: true
+        why: On `[-2, 3, -4]`, the most-negative prefix product `-6` turns into `+24` upon multiplying by `-4`, so `cur_min` must be preserved alongside `cur_max`.
+      - text: Because Kadane's algorithm cannot handle `0` in an array.
+        correct: false
+        why: Kadane's algorithm handles `0` trivially in both sum and product variants.
+      - text: Because Maximum Product Subarray requires $O(n)$ extra space.
+        correct: false
+        why: Dual-State DP still runs in $O(1)$ auxiliary space using only 3 scalar variables.
+      - text: Because multiplication is not associative in Python.
+        correct: false
+        why: Integer multiplication is strictly associative; the issue is sign-flip non-monotonicity under negative factors.
+    explanation: |
+      Addition preserves order (`a > b => a + x > b + x`), whereas multiplication by `x < 0` **reverses** order (`a > b => a * x < b * x`), requiring both extremes `(cur_max, cur_min)`.
+
+  - id: trap-prefix-suffix-floats
+    type: mcq
+    prompt: |
+      Suppose a follow-up changes `nums` in **Maximum Product Subarray** from integers to **floating-point numbers** (allowing fractions in `(-1, 1)` such as `[0.5, 2.0, 0.5]`). Which $O(n)$ algorithm remains **correct**?
+    options:
+      - text: Only **Dual-State DP (`cur_max` & `cur_min`)**—the Prefix & Suffix scan fails on `[0.5, 2.0, 0.5]` because multiplying by `0.5` shrinks products, so the optimum `[2.0]` is neither a prefix nor a suffix!
+        correct: true
+        why: Prefix products are `[0.5, 1.0, 0.5]` and suffix products are `[0.5, 1.0, 0.5]` (both max at `1.0`), whereas Dual-State DP computes `max(2.0, 0.5 * 2.0) = 2.0`.
+      - text: Only the **Prefix & Suffix scan**—Dual-State DP fails on fractions.
+        correct: false
+        why: Dual-State DP tests `max(x, cur_max * x, cur_min * x)` at every index, so starting fresh at `2.0` works identically for floats.
+      - text: Both remain 100% correct on all real numbers.
+        correct: false
+        why: Prefix & Suffix relies strictly on `|x| >= 1` for non-zero integers so extending a positive product never decreases it.
+      - text: Neither works; floating-point arrays require $O(n^2)$ time.
+        correct: false
+        why: Dual-State DP remains exact in $O(n)$ time and $O(1)$ space for all real numbers.
+    explanation: |
+      Knowing **why** Dual-State DP generalizes to real numbers while Prefix/Suffix is integer-only is a standout interview insight.
+
+  - id: cue-max-product-subarray
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #152):** Find the maximum product of any contiguous subarray in an integer array containing positives, negatives, and zeros ($n \le 2 \times 10^4$). What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Dual-State Rolled Kadane DP** tracking both `cur_max` and `cur_min` ending at index `i` (swapping them when `x < 0`).
+
+      **Complexity:** $O(n)$ time, $O(1)$ auxiliary space.
+    hint: Contiguous subarray max product with negatives/zeros -> track both cur_max and cur_min.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **Maximum Product Subarray** (LeetCode #152)?
+    back: |
+      **Edge Cases:**
+      - Single negative `[-2]` -> `-2` (initialize `best = nums[0]`, never `0`).
+      - Zero between negatives `[-2, 0, -1]` -> `0`.
+      - Even vs. odd count of negatives (`[-2, 3, -4] -> 24`, `[-2, -3, -4] -> 12`).
+      - All zeros `[0, 0, 0]` -> `0`.
+
+      **Follow-Ups:**
+      1. **Maximum Length of Subarray With Positive Product (LeetCode #1567):** Track `pos_len` and `neg_len` ending at `i`, swapping on `x < 0` and resetting both to `0` on `x == 0`.
+      2. **Floating-point inputs (`(-1, 1)` allowed):** Dual-State DP stays exact; Prefix/Suffix breaks.
+      3. **Return subarray indices:** Maintain `max_start` and `min_start` alongside `cur_max` and `cur_min`.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Maximum Product Subarray** (LeetCode #152).
+    back: |
+      1. **Clarify:** *"Is `nums` guaranteed non-empty? Can it contain zeros and negative numbers, and does the product fit in 32-bit int?"* (Yes; `1 <= n <= 2 * 10^4`, values in `[-10, 10]`.)
+      2. **Baseline:** *"Checking all contiguous subarrays takes $O(n^2)$ time and TLEs; plain Kadane's algorithm fails because a negative `cur_min` multiplied by a negative `x` flips into a large positive."*
+      3. **Optimize:** *"Track both `cur_max` and `cur_min` ending at index `i`, initialized alongside `best = nums[0]`. For each `x`, swap `(cur_max, cur_min)` if `x < 0`, update `cur_max = max(x, cur_max * x)` and `cur_min = min(x, cur_min * x)`, and update `best = max(best, cur_max)`. That runs in $O(n)$ time and $O(1)$ space."*
+      4. **Verify:** *"I'll dry-run `[-2, 3, -4]` (`24`, testing sign flip), `[-2, 0, -1]` (`0`, testing zero reset), and `[-2]` (`-2`, testing `best = nums[0]`)."*

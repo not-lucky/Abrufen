@@ -1,0 +1,716 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #51: N-Queens (Backtracking #10).
+# Covers row-by-row backtracking with O(1) cols, pos_diag (r + c), and neg_diag (r - c) sets, bitmask optimization, and diagonal invariants.
+schema_version: 1
+defaults:
+  difficulty: hard
+topic:
+  id: lc.0051
+  name: "10. N-Queens"
+  summary: Place n non-attacking queens on an n x n chessboard in O(n!) time and O(n) auxiliary space (with a column-index list, or O(n^2) with a mutable board) using row-by-row backtracking with O(1) cols, pos_diag (r + c), and neg_diag (r - c) sets.
+  problem:
+    number: 51
+    title: N-Queens
+    difficulty: hard
+    platform: leetcode
+    url: https://leetcode.com/problems/n-queens/
+    statement: >-
+      The n-queens puzzle is the problem of placing n queens on an n x n chessboard such that
+      no two queens attack each other (no two queens share the same row, column, or diagonal).
+      Given an integer n, return all distinct solutions to the n-queens puzzle. You may return
+      the answer in any order. Each solution contains a distinct board configuration of the
+      n-queens' placement, where 'Q' and '.' both indicate a queen and an empty space,
+      respectively.
+      Constraints: 1 <= n <= 9.
+    io_examples:
+      - input: "n = 4"
+        output: '[[".Q..", "...Q", "Q...", "..Q."], ["..Q.", "Q...", "...Q", ".Q.."]]'
+        explanation: There exist two distinct valid solutions to the 4-queens puzzle.
+      - input: "n = 1"
+        output: '[["Q"]]'
+        explanation: A single queen on a 1 x 1 board trivially has no conflicts.
+      - input: "n = 3"
+        output: "[]"
+        explanation: No valid placement of 3 non-attacking queens exists on a 3 x 3 board.
+  tags:
+    - backtracking
+    - dfs
+    - constraint-satisfaction
+    - bitmask
+  sources:
+    - https://leetcode.com/problems/n-queens/
+  related:
+    - lc.backtracking.overview
+    - lc.0046
+    - lc.0036
+    - lc.0079
+    - lc.0131
+    - lc.0017
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - backtracking
+      - dfs
+      - constraint-satisfaction
+    hint: |
+      Place **one queen per row** (`r = 0 .. n - 1`) and track occupied columns and both diagonals in $O(1)$ using three sets: `cols` (`c`), `pos_diag` (`r + c`), and `neg_diag` (`r - c`).
+    intuition: |
+      Since $n$ queens must occupy $n$ distinct rows, placing **exactly one queen per row** (`r = 0 .. n - 1`) eliminates row conflicts automatically and shrinks the search from $\binom{n^2}{n}$ to at most $n!$ placements.
+
+      **Constraints:** $1 \le n \le 9$. Even $9! = 362{,}880$ is tiny, and diagonal pruning cuts it further (only 352 valid boards for $n = 9$).
+
+      **Core invariant:** Every cell `(r, c)` belongs to one column `c`, one positive anti-diagonal `/` with constant sum **`r + c`**, and one negative main diagonal `\` with constant difference **`r - c`**. Maintaining `cols`, `pos_diag`, and `neg_diag` sets turns every conflict check into **$O(1)$**, with symmetric add/recurse/remove backtracking.
+    approaches:
+      - name: Row-by-Row Backtracking with O(n) Board Scan (Baseline)
+        time: O(n! * n)
+        space: O(n^2)
+        notes: Places one queen per row, scanning upward along the column and both diagonals in O(n) per candidate cell; O(n^2) board space.
+        implementations:
+          - lang: python
+            title: Board-Scan N-Queens
+            code: |
+              def solve_n_queens(n: int) -> list[list[str]]:
+                  board = [["."] * n for _ in range(n)]
+                  res: list[list[str]] = []
+
+                  def is_safe(r: int, c: int) -> bool:
+                      for i in range(r):
+                          if board[i][c] == "Q":
+                              return False
+                      i, j = r - 1, c - 1
+                      while i >= 0 and j >= 0:
+                          if board[i][j] == "Q":
+                              return False
+                          i -= 1
+                          j -= 1
+                      i, j = r - 1, c + 1
+                      while i >= 0 and j < n:
+                          if board[i][j] == "Q":
+                              return False
+                          i -= 1
+                          j += 1
+                      return True
+
+                  def dfs(r: int) -> None:
+                      if r == n:
+                          res.append(["".join(row) for row in board])
+                          return
+                      for c in range(n):
+                          if is_safe(r, c):
+                              board[r][c] = "Q"
+                              dfs(r + 1)
+                              board[r][c] = "."
+
+                  dfs(0)
+                  return res
+            notes: Only needs to scan rows < r since rows > r are empty; motivates O(1) diagonal-set tracking.
+      - name: Row-by-Row Backtracking with O(1) Diagonal Sets (Optimal Interview Standard)
+        time: O(n!)
+        space: O(n^2) (or O(n) with column-index list)
+        notes: Uses cols, pos_diag (r + c), and neg_diag (r - c) sets for O(1) conflict checks; O(n^2) auxiliary space with the mutable board grid below (or O(n) using a length-n queens list), plus O(S * n^2) output space for S valid boards.
+        implementations:
+          - lang: python
+            title: Diagonal-Set N-Queens
+            code: |
+              def solve_n_queens(n: int) -> list[list[str]]:
+                  cols: set[int] = set()
+                  pos_diag: set[int] = set()  # r + c
+                  neg_diag: set[int] = set()  # r - c
+                  board = [["."] * n for _ in range(n)]
+                  res: list[list[str]] = []
+
+                  def dfs(r: int) -> None:
+                      if r == n:
+                          res.append(["".join(row) for row in board])
+                          return
+                      for c in range(n):
+                          if c in cols or (r + c) in pos_diag or (r - c) in neg_diag:
+                              continue
+                          cols.add(c)
+                          pos_diag.add(r + c)
+                          neg_diag.add(r - c)
+                          board[r][c] = "Q"
+
+                          dfs(r + 1)
+
+                          cols.remove(c)
+                          pos_diag.remove(r + c)
+                          neg_diag.remove(r - c)
+                          board[r][c] = "."
+
+                  dfs(0)
+                  return res
+            notes: 'Cleanest interview standard; note board uses O(n^2) working space (or store queens: list[int] of column indices for strict O(n) aux space).'
+      - name: Bitmask Row-by-Row Backtracking (Ultra-Fast O(n) Aux Space)
+        time: O(n!)
+        space: O(n)
+        notes: Encodes cols, pos_diag, and neg_diag in three integer bitmasks and stores only queen column indices until leaf materialization; strict O(n) auxiliary space.
+        implementations:
+          - lang: python
+            title: Bitmask N-Queens
+            code: |
+              def solve_n_queens(n: int) -> list[list[str]]:
+                  full = (1 << n) - 1
+                  res: list[list[str]] = []
+                  queens: list[int] = []
+
+                  def dfs(r: int, cols: int, pos: int, neg: int) -> None:
+                      if r == n:
+                          res.append(["." * c + "Q" + "." * (n - c - 1) for c in queens])
+                          return
+                      avail = full & ~(cols | pos | neg)
+                      while avail:
+                          bit = avail & -avail
+                          avail ^= bit
+                          c = bit.bit_length() - 1
+                          queens.append(c)
+                          dfs(r + 1, cols | bit, (pos | bit) >> 1, (neg | bit) << 1)
+                          queens.pop()
+
+                  dfs(0, 0, 0, 0)
+                  return res
+            notes: Iterates only over open columns via lowest-set-bit trick (avail & -avail); ideal for N-Queens II (#52).
+    edge_cases:
+      - 'n = 1: returns [["Q"]] (1 solution).'
+      - 'n = 2 and n = 3: return [] (0 valid placements exist).'
+      - 'n = 4: returns 2 distinct mirror-symmetric solutions.'
+      - 'n = 9 (constraint max): returns 352 distinct solutions well within time limits.'
+    pitfalls:
+      - Forgetting to remove (r + c) from pos_diag or (r - c) from neg_diag on backtrack permanently poisons diagonals and returns [].
+      - Mixing up pos_diag (r + c) and neg_diag (r - c) between check, add, and remove allows diagonal attacks.
+      - Initializing board with [["."] * n] * n (shallow row aliasing) writes "Q" into every row simultaneously!
+      - Searching all n^2 cells instead of placing one queen per row blows up the search space from O(n!) to O(C(n^2, n)).
+    follow_ups:
+      - "N-Queens II (LeetCode #52): return only the count of valid placements—drop board materialization and use integer bitmasks for fastest runtime and O(n) total space."
+      - "Symmetry pruning: for n >= 2, mirror reflection across the vertical center cuts search roughly in half (only test c < n // 2 in row 0 and double counts, plus the middle column when n is odd)."
+      - "Obstacles / blocked cells: simply skip cells where grid[r][c] == '#' (and if blocked cells break queen attack lines, diagonals reset across obstacles)."
+    extra: |
+      **Solution counts ($n = 1 \dots 9$):** `1, 0, 0, 2, 10, 4, 40, 92, 352`.
+
+  - id: constraints-and-signals
+    type: basic
+    front: |
+      For **N-Queens** (LeetCode #51), what does $1 \le n \le 9$ reveal about the search space and expected algorithm?
+    back: |
+      **Constraints:** $1 \le n \le 9$, return all valid $n \times n$ board configurations.
+
+      - **Factorial signal:** $n \le 9$ is the hallmark of **$O(n!)$ backtracking** ($9! = 362{,}880$ row-column permutations, heavily pruned by diagonals down to 352 valid boards for $n = 9$).
+      - **Key reduction:** Placing **one queen per row** immediately eliminates row conflicts and collapses the search from $\binom{n^2}{n}$ (for $n = 9$, $\binom{81}{9} \approx 2.6 \times 10^{11}$ — impossible!) down to $\le n!$.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does **Board-Scan Backtracking** check queen conflicts in **N-Queens** (#51), and why does it only scan rows strictly above `r`?
+    back: |
+      **Mechanism:** When trying `(r, c)`, `is_safe(r, c)` walks upward along column `c` (`0..r - 1`), upper-left diagonal `(r - 1, c - 1)`, and upper-right diagonal `(r - 1, c + 1)`, returning `False` if any `'Q'` is seen.
+
+      **Why only upward:** Because we fill the board strictly **top-to-bottom** (row `0` to `n - 1`), rows `r + 1 .. n - 1` contain zero queens. Scanning upward costs $O(n)$ per candidate cell—which diagonal sets reduce to $O(1)$.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      In **N-Queens** (#51):
+      - Choosing $n$ cells freely out of $n^2$ checks {{c1::$\binom{n^2}{n}$}} states (infeasible for $n = 9$).
+      - Row-by-row backtracking with an $O(n)$ upward board scan runs in {{c2::$O(n! \cdot n)$}} time.
+      - Tracking `cols`, `pos_diag (r + c)`, and `neg_diag (r - c)` in hash sets drops each check to $O(1)$, giving {{c3::$O(n!)$}} search time (plus $O(S \cdot n^2)$ to format $S$ valid boards).
+    extra: |
+      Diagonal pruning makes actual visited nodes far smaller than $n!$ (for $n = 9$, only 8,394 nodes vs $9! = 362{,}880$).
+
+  - id: approach-bitmask-intuition
+    type: basic
+    front: |
+      How does **Bitmask Backtracking** represent `cols`, `pos_diag`, and `neg_diag` for **N-Queens** (#51 / #52) in three integers?
+    back: |
+      At row `r`, bit `c` is `1` if column `c` is attacked from above:
+      - Open columns in row `r`: `avail = ((1 << n) - 1) & ~(cols | pos | neg)`.
+      - Extract lowest open column bit in $O(1)$: `bit = avail & -avail`; clear it with `avail ^= bit`.
+      - When advancing to row `r + 1` (with column `c` at bit `1 << c`), column attacks stay aligned (`cols | bit`), anti-diagonals `/` (`c -> c - 1`) shift **right** (`(pos | bit) >> 1`), and main diagonals `\` (`c -> c + 1`) shift **left** (`(neg | bit) << 1`).
+
+      **Benefit:** Zero set hashing overhead, strict $O(n)$ auxiliary space, and skips blocked columns completely.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain why `r + c` and `r - c` uniquely identify every diagonal on an $n \times n$ chessboard in **N-Queens** (#51).
+    back: |
+      - **Positive / anti-diagonal (`/`):** Moving up-right changes `(r, c)` to `(r - 1, c + 1)`, and moving down-left changes `(r, c)` to `(r + 1, c - 1)`. In both directions, the sum **`r + c` is invariant** (takes $2n - 1$ distinct values in `[0, 2n - 2]`).
+      - **Negative / main diagonal (`\`):** Moving down-right changes `(r, c)` to `(r + 1, c + 1)`, and moving up-left changes `(r, c)` to `(r - 1, c - 1)`. In both directions, the difference **`r - c` is invariant** (takes $2n - 1$ distinct values in `[-(n - 1), n - 1]`).
+
+      Thus checking `c in cols or (r + c) in pos_diag or (r - c) in neg_diag` tests **all** possible queen attacks in **$O(1)$ time**.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove the **$O(n!)$ time** upper bound and **$O(n)$ (or $O(n^2)$ with board) auxiliary space** vs. **$O(S \cdot n^2)$ output space** bounds for **N-Queens** (#51).
+    back: |
+      - **Time upper bound ($O(n!)$):** Row 0 has at most $n$ open columns; row 1 has at most $n - 1$ (since 1 column is taken); row 2 has at most $n - 2$; ...; row $n - 1$ has at most $1$. Total leaf placements $\le n \cdot (n - 1) \cdots 1 = n!$ and total recursive calls $< e \cdot n! = O(n!)$ (even before diagonal pruning), with $O(1)$ set checks per branch. Formatting each of the $S$ valid boards costs $O(n^2)$ -> **$O(n! + S \cdot n^2)$**.
+      - **Auxiliary space:** `cols`, `pos_diag`, and `neg_diag` each hold at most $n$ elements, and recursion depth is $n$ -> **$O(n)$** (or $O(n^2)$ if maintaining a mutable $n \times n$ `board` grid instead of a length-$n$ column list `queens`).
+      - **Output space:** $S$ valid boards of $n$ strings of length $n$ -> **$O(S \cdot n^2)$**.
+
+  - id: invariant-diagonal-formulas
+    type: cloze
+    text: |
+      On an $n \times n$ chessboard in **N-Queens** (#51):
+      - Two cells share an **anti-diagonal (`/`)** iff they have the same {{c1::`r + c`}} (ranging from `0` to `2n - 2`).
+      - Two cells share a **main diagonal (`\`)** iff they have the same {{c2::`r - c`}} (ranging from `-(n - 1)` to `n - 1`).
+      - An $n \times n$ board has exactly {{c3::`2n - 1`}} diagonals in each direction.
+    extra: |
+      If using fixed boolean arrays instead of sets, shift `r - c` by `n - 1` (`r - c + n - 1`) to keep array indices non-negative in `[0, 2n - 2]`.
+
+  - id: invariant-row-by-row
+    type: cloze
+    text: |
+      In **N-Queens** (#51), placing **exactly one queen per row** (`dfs(r)` for `r = 0 .. n - 1`):
+      - Automatically guarantees zero {{c1::row}} conflicts.
+      - Shrinks the search space from $\binom{n^2}{n}$ to at most {{c2::$n!$}}.
+      - Records a valid board when {{c3::`r == n`}}.
+    extra: |
+      Because `r` strictly increases by `1` per call, we never need a `rows` set!
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity summary for **N-Queens** (LeetCode #51, $S$ valid solutions):
+      - **Board-Scan Backtracking:** {{c1::$O(n! \cdot n)$ time, $O(n^2)$ aux space}}
+      - **Diagonal-Set Backtracking:** {{c2::$O(n!)$ search + $O(S \cdot n^2)$ formatting, $O(n)$–$O(n^2)$ aux space}}
+      - **Bitmask Backtracking:** {{c3::$O(n!)$ search (fastest constant factor), $O(n)$ aux space}}
+    extra: |
+      When only counting solutions (N-Queens II `#52`), there is no $O(S \cdot n^2)$ output formatting cost.
+
+  - id: code-optimal-core
+    type: cloze
+    text: |
+      Complete the $O(1)$ conflict check and symmetric backtracking undo in **N-Queens** (#51):
+
+      ```python
+      for c in range(n):
+          if {{c1::c in cols or (r + c) in pos_diag or (r - c) in neg_diag}}:
+              continue
+          cols.add(c)
+          pos_diag.add(r + c)
+          neg_diag.add(r - c)
+          board[r][c] = "Q"
+          dfs({{c2::r + 1}})
+          {{c3::cols.remove(c)}}
+          {{c4::pos_diag.remove(r + c); neg_diag.remove(r - c)}}
+          board[r][c] = "."
+      ```
+    extra: |
+      Every `add` and board write before `dfs(r + 1)` must have a matching `remove` and reset to `"."` right after.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Run optimal `solve_n_queens(4)`. What does it print for the number of solutions and the boards?
+    code:
+      lang: python
+      code: |
+        def solve_n_queens(n: int) -> list[list[str]]:
+            cols: set[int] = set()
+            pos_diag: set[int] = set()
+            neg_diag: set[int] = set()
+            board = [["."] * n for _ in range(n)]
+            res: list[list[str]] = []
+
+            def dfs(r: int) -> None:
+                if r == n:
+                    res.append(["".join(row) for row in board])
+                    return
+                for c in range(n):
+                    if c in cols or (r + c) in pos_diag or (r - c) in neg_diag:
+                        continue
+                    cols.add(c)
+                    pos_diag.add(r + c)
+                    neg_diag.add(r - c)
+                    board[r][c] = "Q"
+                    dfs(r + 1)
+                    cols.remove(c)
+                    pos_diag.remove(r + c)
+                    neg_diag.remove(r - c)
+                    board[r][c] = "."
+
+            dfs(0)
+            return res
+
+
+        ans = solve_n_queens(4)
+        print(len(ans), ans)
+    output: "2 [['.Q..', '...Q', 'Q...', '..Q.'], ['..Q.', 'Q...', '...Q', '.Q..']]"
+    explanation: |
+      - `r = 0, c = 0`: leads to dead end at `r = 2` (backtracks cleanly).
+      - `r = 0, c = 1`: places queens at `(0,1), (1,3), (2,0), (3,2)` -> `['.Q..', '...Q', 'Q...', '..Q.']`.
+      - `r = 0, c = 2`: places queens at `(0,2), (1,0), (2,3), (3,1)` -> `['..Q.', 'Q...', '...Q', '.Q..']`.
+      - `r = 0, c = 3`: symmetric dead end to `c = 0`.
+    gotcha: |
+      For `n = 4`, placing the first queen in either corner `(0, 0)` or `(0, 3)` has **zero** valid completions!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `solve_n_queens(n)` for `n = 1, 2, 3, 4, 5` and print the list of solution counts. What does it print?
+    code:
+      lang: python
+      code: |
+        def solve_n_queens(n: int) -> list[list[str]]:
+            full = (1 << n) - 1
+            res: list[list[str]] = []
+            queens: list[int] = []
+
+            def dfs(r: int, cols: int, pos: int, neg: int) -> None:
+                if r == n:
+                    res.append(["." * c + "Q" + "." * (n - c - 1) for c in queens])
+                    return
+                avail = full & ~(cols | pos | neg)
+                while avail:
+                    bit = avail & -avail
+                    avail ^= bit
+                    queens.append(bit.bit_length() - 1)
+                    dfs(r + 1, cols | bit, (pos | bit) >> 1, (neg | bit) << 1)
+                    queens.pop()
+
+            dfs(0, 0, 0, 0)
+            return res
+
+
+        print([len(solve_n_queens(n)) for n in range(1, 6)])
+    output: "[1, 0, 0, 2, 10]"
+    explanation: |
+      - `n = 1`: 1 trivial board `[["Q"]]`.
+      - `n = 2`, `n = 3`: 0 valid placements (any queen on row 0 attacks almost all of row 1/2).
+      - `n = 4`: 2 mirror-symmetric solutions.
+      - `n = 5`: 10 distinct solutions.
+    gotcha: |
+      Remembering `[1, 0, 0, 2, 10]` is an instant sanity check when testing your N-Queens implementation!
+
+  - id: bug-missing-diag-remove
+    type: bug-hunt
+    prompt: |
+      This `solve_n_queens` removes `c` from `cols` on backtrack, but forgets to remove `(r + c)` from `pos_diag` and `(r - c)` from `neg_diag`. On `n = 4`, it returns `[]` instead of 2 solutions. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def solve_n_queens(n: int) -> list[list[str]]:
+            cols: set[int] = set()
+            pos_diag: set[int] = set()
+            neg_diag: set[int] = set()
+            board = [["."] * n for _ in range(n)]
+            res: list[list[str]] = []
+
+            def dfs(r: int) -> None:
+                if r == n:
+                    res.append(["".join(row) for row in board])
+                    return
+                for c in range(n):
+                    if c in cols or (r + c) in pos_diag or (r - c) in neg_diag:
+                        continue
+                    cols.add(c)
+                    pos_diag.add(r + c)
+                    neg_diag.add(r - c)
+                    board[r][c] = "Q"
+                    dfs(r + 1)
+                    cols.remove(c)
+                    board[r][c] = "."
+
+            dfs(0)
+            return res
+    good_code:
+      lang: python
+      code: |
+        def solve_n_queens(n: int) -> list[list[str]]:
+            cols: set[int] = set()
+            pos_diag: set[int] = set()
+            neg_diag: set[int] = set()
+            board = [["."] * n for _ in range(n)]
+            res: list[list[str]] = []
+
+            def dfs(r: int) -> None:
+                if r == n:
+                    res.append(["".join(row) for row in board])
+                    return
+                for c in range(n):
+                    if c in cols or (r + c) in pos_diag or (r - c) in neg_diag:
+                        continue
+                    cols.add(c)
+                    pos_diag.add(r + c)
+                    neg_diag.add(r - c)
+                    board[r][c] = "Q"
+                    dfs(r + 1)
+                    cols.remove(c)
+                    pos_diag.remove(r + c)
+                    neg_diag.remove(r - c)
+                    board[r][c] = "."
+
+            dfs(0)
+            return res
+    bug: |
+      Failing to remove `(r + c)` from `pos_diag` and `(r - c)` from `neg_diag` after `dfs(r + 1)` leaves diagonals from the dead-end branch `(0, 0)` permanently blocked, eliminating both valid solutions for `n = 4` (`[]`).
+    explanation: |
+      Backtracking requires **complete** state restoration: every `set.add` before recursion must have a matching `set.remove` after recursion.
+
+  - id: bug-missing-neg-diag-check
+    type: bug-hunt
+    prompt: |
+      This `solve_n_queens` checks only `cols` and `pos_diag (r + c)` (forgetting `neg_diag (r - c)`), returning `7` boards instead of `2` on `n = 4`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def solve_n_queens(n: int) -> list[list[str]]:
+            cols: set[int] = set()
+            pos_diag: set[int] = set()
+            board = [["."] * n for _ in range(n)]
+            res: list[list[str]] = []
+
+            def dfs(r: int) -> None:
+                if r == n:
+                    res.append(["".join(row) for row in board])
+                    return
+                for c in range(n):
+                    if c in cols or (r + c) in pos_diag:
+                        continue
+                    cols.add(c)
+                    pos_diag.add(r + c)
+                    board[r][c] = "Q"
+                    dfs(r + 1)
+                    cols.remove(c)
+                    pos_diag.remove(r + c)
+                    board[r][c] = "."
+
+            dfs(0)
+            return res
+    good_code:
+      lang: python
+      code: |
+        def solve_n_queens(n: int) -> list[list[str]]:
+            cols: set[int] = set()
+            pos_diag: set[int] = set()
+            neg_diag: set[int] = set()
+            board = [["."] * n for _ in range(n)]
+            res: list[list[str]] = []
+
+            def dfs(r: int) -> None:
+                if r == n:
+                    res.append(["".join(row) for row in board])
+                    return
+                for c in range(n):
+                    if c in cols or (r + c) in pos_diag or (r - c) in neg_diag:
+                        continue
+                    cols.add(c)
+                    pos_diag.add(r + c)
+                    neg_diag.add(r - c)
+                    board[r][c] = "Q"
+                    dfs(r + 1)
+                    cols.remove(c)
+                    pos_diag.remove(r + c)
+                    neg_diag.remove(r - c)
+                    board[r][c] = "."
+
+            dfs(0)
+            return res
+    bug: |
+      Omitting `neg_diag` (`r - c`) allows queens to attack each other along main diagonals `\` (e.g., `(0, 0)` and `(1, 1)`), producing 7 boards on `n = 4` (5 of which are invalid).
+    explanation: |
+      Queens attack along **both** diagonal orientations (`/` = `r + c`, `\` = `r - c`), so both diagonal sets must be checked, updated, and restored.
+
+  - id: bug-shallow-board-rows
+    type: bug-hunt
+    prompt: |
+      This `solve_n_queens` allocates the board with `[["."] * n] * n`, corrupting every valid 4-queens board into `['QQQQ', 'QQQQ', 'QQQQ', 'QQQQ']`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def solve_n_queens(n: int) -> list[list[str]]:
+            cols: set[int] = set()
+            pos_diag: set[int] = set()
+            neg_diag: set[int] = set()
+            board = [["."] * n] * n
+            res: list[list[str]] = []
+
+            def dfs(r: int) -> None:
+                if r == n:
+                    res.append(["".join(row) for row in board])
+                    return
+                for c in range(n):
+                    if c in cols or (r + c) in pos_diag or (r - c) in neg_diag:
+                        continue
+                    cols.add(c)
+                    pos_diag.add(r + c)
+                    neg_diag.add(r - c)
+                    board[r][c] = "Q"
+                    dfs(r + 1)
+                    cols.remove(c)
+                    pos_diag.remove(r + c)
+                    neg_diag.remove(r - c)
+                    board[r][c] = "."
+
+            dfs(0)
+            return res
+    good_code:
+      lang: python
+      code: |
+        def solve_n_queens(n: int) -> list[list[str]]:
+            cols: set[int] = set()
+            pos_diag: set[int] = set()
+            neg_diag: set[int] = set()
+            board = [["."] * n for _ in range(n)]
+            res: list[list[str]] = []
+
+            def dfs(r: int) -> None:
+                if r == n:
+                    res.append(["".join(row) for row in board])
+                    return
+                for c in range(n):
+                    if c in cols or (r + c) in pos_diag or (r - c) in neg_diag:
+                        continue
+                    cols.add(c)
+                    pos_diag.add(r + c)
+                    neg_diag.add(r - c)
+                    board[r][c] = "Q"
+                    dfs(r + 1)
+                    cols.remove(c)
+                    pos_diag.remove(r + c)
+                    neg_diag.remove(r - c)
+                    board[r][c] = "."
+
+            dfs(0)
+            return res
+    bug: |
+      `[["."] * n] * n` copies the **same** row list reference `n` times, so setting `board[r][c] = "Q"` puts `"Q"` in column `c` of **every** row, producing `['QQQQ', 'QQQQ', 'QQQQ', 'QQQQ']` at `r == 4`.
+    explanation: |
+      Always allocate 2D mutable grids with a list comprehension `[["."] * n for _ in range(n)]` so each row is an independent list object.
+
+  - id: api-set-add-remove
+    type: api
+    symbol: "set.add / set.remove (O(1) Constraint Sets)"
+    signature: "s.add(key) -> None; s.remove(key) -> None; key in s -> bool  # amortized O(1)"
+    summary: Tracks active backtracking constraints (`cols`, `pos_diag`, `neg_diag`) with amortized $O(1)$ membership testing, insertion, and symmetric removal.
+    when_to_use:
+      - Row-by-row constraint satisfaction (`#51` N-Queens, Sudoku Solver) and visited-cell tracking (`#79` Word Search).
+    code_examples:
+      - lang: python
+        title: Symmetric Constraint Add and Remove
+        code: |
+          cols, pos_diag, neg_diag = set(), set(), set()
+          r, c = 1, 3
+          cols.add(c); pos_diag.add(r + c); neg_diag.add(r - c)
+          print((r + c) in pos_diag, (r - c) in neg_diag)
+          cols.remove(c); pos_diag.remove(r + c); neg_diag.remove(r - c)
+          print(len(cols), len(pos_diag), len(neg_diag))
+    alternatives:
+      - name: "set.discard(key)"
+        difference: Silently ignores missing keys; `set.remove(key)` is often preferable in backtracking because a `KeyError` immediately catches an asymmetric add/remove bug!
+      - name: "Integer bitmasks"
+        difference: Faster constant factor and zero hash overhead when the key domain is small (`n <= 64`).
+    bidirectional: true
+    extra: |
+      Using `set.remove` (instead of `discard`) doubles as a free runtime assertion that every undo matches an active choice.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for N-Queens (LeetCode #51).'
+    items:
+      - Board-Scan Backtracking
+      - Diagonal-Set Backtracking
+      - Bitmask Backtracking
+    criteria:
+      - aspect: Conflict Check Cost
+        values:
+          - '$O(n)$'
+          - '$O(1)$'
+          - '$O(1)$ (bitwise)'
+      - aspect: Search Time
+        values:
+          - '$O(n! \cdot n)$'
+          - '$O(n!)$'
+          - '$O(n!)$ (fastest constant)'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n^2)$'
+          - '$O(n)$ (or $O(n^2)$ with board)'
+          - '$O(n)$'
+      - aspect: When to Pick
+        values:
+          - Baseline only; motivates diagonal invariants
+          - Default optimal interview solution (clearest)
+          - Follow-up optimization or N-Queens II (#52)
+    explanation: |
+      **Diagonal-Set Backtracking** hits the optimal $O(n!)$ time with crystal-clear `r + c` / `r - c` code; offer **Bitmask Backtracking** if asked to optimize constant factors or solve N-Queens II (`#52`).
+
+  - id: trap-diagonal-invariant-math
+    type: mcq
+    prompt: |
+      In **N-Queens** (LeetCode #51), why do cells `(r1, c1)` and `(r2, c2)` lie on the same diagonal if and only if **`r1 + c1 == r2 + c2`** or **`r1 - c1 == r2 - c2`**?
+    options:
+      - text: Because diagonal moves change `r` and `c` by equal magnitudes ($\Delta r = \pm \Delta c$), preserving `r - c` along `\` ($\Delta r = \Delta c$) and `r + c` along `/` ($\Delta r = -\Delta c$).
+        correct: true
+        why: '|r1 - r2| == |c1 - c2| splits cleanly into two linear equations: r1 - c1 == r2 - c2 (slope +1) and r1 + c1 == r2 + c2 (slope -1).'
+      - text: Because `r * c` is constant along every diagonal of an $n \times n$ matrix.
+        correct: false
+        why: '`r * c` is not constant on diagonals (e.g., `(0, 0)` has product `0`, while `(1, 1)` has product `1`).'
+      - text: Because every diagonal contains exactly $n$ cells.
+        correct: false
+        why: Only the two longest diagonals have length $n$; off-center diagonals have lengths $1, 2, \dots, n - 1$, yet all cells on each share the same `r + c` or `r - c`.
+      - text: Because `r - c` is always non-negative on an $n \times n$ board.
+        correct: false
+        why: '`r - c` is negative whenever `c > r` (spanning `[-(n - 1), n - 1]`), which Python sets handle directly.'
+    explanation: |
+      Memorize the visual: main diagonal `\` goes `(+1, +1)` -> **`r - c` constant**; anti-diagonal `/` goes `(+1, -1)` -> **`r + c` constant**.
+
+  - id: trap-n2-n3-no-solutions
+    type: mcq
+    prompt: |
+      Which statement about small-`n` solutions to **N-Queens** (LeetCode #51) is **true**?
+    options:
+      - text: '`n = 1` has `1` solution (`[["Q"]]`), `n = 2` and `n = 3` have `0` solutions (`[]`), and `n = 4` has `2` solutions.'
+        correct: true
+        why: On a 2x2 or 3x3 board, every queen placement leaves at least one row completely attacked, whereas `n = 1` trivially succeeds and `n = 4` has two mirror-symmetric solutions.
+      - text: Every integer $n \ge 1$ has at least one valid N-Queens solution.
+        correct: false
+        why: '`n = 2` and `n = 3` are the only two positive integers with zero N-Queens solutions.'
+      - text: '`n = 4` has `4` solutions—one starting in each column of row 0.'
+        correct: false
+        why: Starting at corner `(0, 0)` or `(0, 3)` yields zero valid completions for `n = 4`; only columns `1` and `2` succeed.
+      - text: '`n = 1` returns `[]` because a queen cannot have an empty board around it.'
+        correct: false
+        why: A single queen on a 1x1 board has no other queen to attack, so `solve_n_queens(1) == [["Q"]]`.
+    explanation: |
+      The sequence `1, 0, 0, 2, 10` for `n = 1..5` is the fastest sanity check for any N-Queens implementation.
+
+  - id: cue-n-queens
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #51):** Place $n$ non-attacking queens on an $n \times n$ board ($1 \le n \le 9$) and return all valid board layouts. What is the optimal pattern and invariant?
+    back: |
+      **Pattern:** **Row-by-Row Backtracking DFS** with $O(1)$ constraint sets: `cols` (`c`), `pos_diag` (`r + c`), and `neg_diag` (`r - c`).
+
+      **Complexity:** **$O(n!)$ search time** (+ $O(S \cdot n^2)$ board formatting), **$O(n)$ auxiliary space** with a column-index list (or **$O(n^2)$** with a mutable `board` grid).
+    hint: N non-attacking queens on n x n (n <= 9) -> row-by-row backtracking with cols, r + c, r - c sets.
+
+  - id: edge-cases-n-queens
+    type: basic
+    front: |
+      List the 5 critical **edge cases** to verify before finishing **N-Queens** (LeetCode #51).
+    back: |
+      1. **`n = 1`:** Returns `[["Q"]]`.
+      2. **`n = 2` and `n = 3`:** Return `[]` (no valid placements).
+      3. **`n = 4`:** Returns exactly `2` boards (starting at `(0, 1)` and `(0, 2)`, never corners).
+      4. **Row allocation:** Use `[["."] * n for _ in range(n)]` (never `[["."] * n] * n`).
+      5. **Output snapshot:** Materialize `["".join(row) for row in board]` at `r == n` so backtracking resets to `"."` do not corrupt saved boards.
+
+  - id: followup-n-queens
+    type: basic
+    front: |
+      How do you optimize **N-Queens** (#51) for **N-Queens II (#52 — count only)** and **horizontal symmetry pruning**?
+    back: |
+      1. **N-Queens II (`#52`):** Drop board construction completely and use **3 integer bitmasks** (`cols`, `pos`, `neg`), returning `1` at `r == n` and summing recursive counts in $O(n)$ total space.
+      2. **Vertical-axis symmetry pruning:** Every valid board has a left-right mirror image. For $n \ge 2$, try only columns `0 .. n // 2 - 1` in row `0` and multiply those solutions by `2` (or append each board + its horizontal mirror), then handle the single center column `n // 2` separately when $n$ is odd—cutting runtime nearly in half!
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **N-Queens** (LeetCode #51): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Is $n$ bounded around 9, and should each solution be a list of $n$ strings of `'Q'` and `'.'` in any order?"* (Yes, $1 \le n \le 9$.)
+      2. **Baseline:** *"Choosing $n$ cells from $n^2$ is $\binom{n^2}{n}$—way too slow. Placing one queen per row eliminates row conflicts immediately ($O(n!)$), and scanning upward on the board takes $O(n)$ per check ($O(n! \cdot n)$)."*
+      3. **Optimize:** *"Every anti-diagonal `/` has constant `r + c` and every main diagonal `\` has constant `r - c`. Maintaining `cols`, `pos_diag`, and `neg_diag` sets makes every conflict check $O(1)$, giving $O(n!)$ search time and $O(n)$ auxiliary space with a column-index list ($O(n^2)$ with a mutable board, plus $O(S \cdot n^2)$ to format $S$ valid boards). If we only needed the count (#52), I'd use 3 integer bitmasks."*
+      4. **Verify:** *"I'll dry-run `n = 1` (`[["Q"]]`), `n = 3` (`[]`), and `n = 4` (2 mirror-symmetric boards), checking that all three sets remove their entries symmetrically on backtrack."*

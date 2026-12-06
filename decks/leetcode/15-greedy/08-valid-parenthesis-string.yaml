@@ -1,0 +1,666 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #678: Valid Parenthesis String (Greedy #08).
+# Covers 3-way recursion, O(n^2) memoized DP, O(n)/O(n) two-stack index matching, and optimal O(n)/O(1) [left_min, left_max] range-tracking greedy.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0678
+  name: "08. Valid Parenthesis String"
+  summary: Validate a parenthesis string containing wildcard '*' in O(n) time and O(1) space by tracking the feasible range [left_min, left_max] of open '(' counts.
+  problem:
+    number: 678
+    title: Valid Parenthesis String
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/valid-parenthesis-string/
+    statement: >-
+      Given a string s containing only three types of characters: '(', ')' and '*', return true if
+      s is valid. Any left parenthesis '(' must have a corresponding right parenthesis ')', any
+      right parenthesis ')' must have a corresponding left parenthesis '(', left parenthesis '('
+      must go before the corresponding right parenthesis ')', and '*' could be treated as a single
+      right parenthesis ')', a single left parenthesis '(', or an empty string "".
+      Constraints: 1 <= s.length <= 100, s[i] is '(', ')' or '*'.
+    io_examples:
+      - input: 's = "()"'
+        output: "True"
+        explanation: Standard matched pair without wildcards.
+      - input: 's = "(*)"'
+        output: "True"
+        explanation: Treating '*' as empty string "" yields valid "()".
+      - input: 's = "(*))"'
+        output: "True"
+        explanation: Treating '*' as '(' yields valid "(())".
+  tags:
+    - greedy
+    - stack
+    - dynamic-programming
+    - range-tracking
+  sources:
+    - https://leetcode.com/problems/valid-parenthesis-string/
+  related:
+    - lc.greedy.overview
+    - lc.0020
+    - lc.0022
+    - lc.0763
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - greedy
+      - range-tracking
+      - stack
+    hint: 'Maintain the feasible interval `[left_min, left_max]` of unmatched `''(''` counts: `''(''` shifts both `+1`, `'')''` shifts both `-1`, `''*''` widens to `[left_min - 1, left_max + 1]`; immediately fail if `left_max < 0`, clamp `left_min = max(0, left_min)`, and check `left_min == 0` at the end.'
+    intuition: |
+      Because each `'*'` can change the open-parenthesis balance by `-1`, `0`, or `+1`, the set of all reachable valid open counts after prefix `s[:i]` is always a **contiguous integer interval `[left_min, left_max]`**!
+
+      **Constraints:** $1 \le n \le 100$, characters in `{'(', ')', '*'}`. Wildcard branching makes naive recursion $O(3^n)$ (TLE), while tracking `[left_min, left_max]` solves it in **$O(n)$ time and $O(1)$ space**.
+
+      **Core invariant (`[left_min, left_max]`):**
+      - `'('`: `left_min += 1`, `left_max += 1`.
+      - `')'`: `left_min -= 1`, `left_max -= 1`.
+      - `'*'`: `left_min -= 1` (treat as `')'`), `left_max += 1` (treat as `'('`).
+      - **Immediate failure:** If `left_max < 0`, even turning every `'*'` into `'('` still has excess `')'` -> return `False`.
+      - **Clamp invalid negative counts:** If `left_min < 0`, reset `left_min = 0` (we simply wouldn't choose `'*'` as `')'` when balance is already `0`).
+      - **End check:** Valid iff `0` lies in `[left_min, left_max]`, i.e., **`left_min == 0`**.
+    approaches:
+      - name: Brute Force 3-Way Recursion
+        time: O(3^n)
+        space: O(n)
+        notes: Branches 3 ways on every '*' (+1, 0, -1); exponential blowup TLEs around n = 20.
+        implementations:
+          - lang: python
+            title: Exponential Wildcard Branching
+            code: |
+              def check_valid_string(s: str) -> bool:
+                  def dfs(i: int, opens: int) -> bool:
+                      if opens < 0:
+                          return False
+                      if i == len(s):
+                          return opens == 0
+                      if s[i] == "(":
+                          return dfs(i + 1, opens + 1)
+                      if s[i] == ")":
+                          return dfs(i + 1, opens - 1)
+                      return dfs(i + 1, opens + 1) or dfs(i + 1, opens) or dfs(i + 1, opens - 1)
+
+                  return dfs(0, 0)
+            notes: Establishes exact validity semantics; overlapping (i, opens) states motivate DP or greedy range tracking.
+      - name: Top-Down Memoized DP `(index, opens)`
+        time: O(n^2)
+        space: O(n^2)
+        notes: Caches at most n^2 (i, opens) states via @functools.cache; passes n <= 100 easily, but O(n^2) time and space.
+        implementations:
+          - lang: python
+            title: Memoized DFS
+            code: |
+              from functools import cache
+
+
+              def check_valid_string(s: str) -> bool:
+                  @cache
+                  def dfs(i: int, opens: int) -> bool:
+                      if opens < 0:
+                          return False
+                      if i == len(s):
+                          return opens == 0
+                      if s[i] == "(":
+                          return dfs(i + 1, opens + 1)
+                      if s[i] == ")":
+                          return dfs(i + 1, opens - 1)
+                      return dfs(i + 1, opens + 1) or dfs(i + 1, opens) or dfs(i + 1, opens - 1)
+
+                  return dfs(0, 0)
+            notes: Clean DP fallback; still O(n^2) time and space vs O(n)/O(1) greedy.
+      - name: Two Stacks (Open Indices + Star Indices)
+        time: O(n)
+        space: O(n)
+        notes: Matches ')' with open_stack first (saving '*' for later), else star_stack; afterward pairs remaining '(' with '*' strictly to its right (open_idx < star_idx).
+        implementations:
+          - lang: python
+            title: Two-Stack Index Matching
+            code: |
+              def check_valid_string(s: str) -> bool:
+                  opens: list[int] = []
+                  stars: list[int] = []
+                  for i, ch in enumerate(s):
+                      if ch == "(":
+                          opens.append(i)
+                      elif ch == "*":
+                          stars.append(i)
+                      else:
+                          if opens:
+                              opens.pop()
+                          elif stars:
+                              stars.pop()
+                          else:
+                              return False
+                  while opens and stars:
+                      if opens[-1] > stars[-1]:
+                          return False
+                      opens.pop()
+                      stars.pop()
+                  return not opens
+            notes: Intuitive O(n) solution; storing indices (not just counts) is mandatory to enforce '(' appearing BEFORE '*'.
+      - name: Greedy Open-Count Range `[left_min, left_max]` (Optimal)
+        time: O(n)
+        space: O(1)
+        notes: Tracks the contiguous feasible interval [left_min, left_max] of open '(' counts in a single pass with O(1) auxiliary space.
+        implementations:
+          - lang: python
+            title: O(1)-Space Range-Tracking Greedy
+            code: |
+              def check_valid_string(s: str) -> bool:
+                  left_min = left_max = 0
+                  for ch in s:
+                      if ch == "(":
+                          left_min += 1
+                          left_max += 1
+                      elif ch == ")":
+                          left_min -= 1
+                          left_max -= 1
+                      else:
+                          left_min -= 1
+                          left_max += 1
+                      if left_max < 0:
+                          return False
+                      if left_min < 0:
+                          left_min = 0
+                  return left_min == 0
+            notes: Optimal O(n) time, O(1) space; clamping left_min = 0 discards impossible negative branches while keeping all valid counts in [left_min, left_max].
+    edge_cases:
+      - Wildcard before open paren ("*(") must return False (a '*' to the left of '(' cannot close it!).
+      - Inverted pair (")(") must return False (caught immediately by `left_max < 0` on index 0).
+      - All wildcards ("***") returns True (all treated as empty string "").
+      - 'Single characters: "*" -> True, "(" -> False, ")" -> False.'
+      - Excess stars on right ("(*)*") -> clamping `left_min = 0` keeps `left_min == 0` -> True.
+    pitfalls:
+      - 'Forgetting `if left_min < 0: left_min = 0` lets `left_min` go negative on `"(*)"` (`-1`), wrongly returning `False`!'
+      - 'Forgetting `if left_max < 0: return False` allows invalid prefix `")"` or `")(*"` to end with `left_min == 0` and wrongly return `True`!'
+      - In the Two-Stack approach, comparing `len(opens) <= len(stars)` without checking `opens[-1] < stars[-1]` wrongly returns `True` on `"*("`.
+      - Matching `')'` with `star_stack` BEFORE `open_stack` wastes versatile `'*'` wildcards while leaving `'('` unmatched later.
+    follow_ups:
+      - "Valid Parentheses (LeetCode #20): multiple bracket types `()[]{}` with no wildcards -> single stack in O(n) time / O(n) space."
+      - "Two-pass left-to-right & right-to-left balance check: treat all `'*'` as `'('` left-to-right (never `< 0`) AND treat all `'*'` as `')'` right-to-left (never `< 0`)—also O(n) time and O(1) space!"
+      - "Minimum removals to make valid with wildcards: return `left_min` (plus count of forced `left_max < 0` skips)."
+    extra: |
+      **Why `[left_min, left_max]` has no gaps:** Each `'*'` adds `{-1, 0, +1}` (3 consecutive integers), so by induction the reachable set of valid open counts is ALWAYS a contiguous interval `[left_min, left_max]` with zero holes!
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #678):** Validate a parenthesis string containing `'('`, `')'`, and wildcard `'*'` (which can be `'('`, `')'`, or `""`) in **$O(n)$ time and $O(1)$ space**. What is the optimal pattern?
+    back: |
+      **Pattern:** **Greedy Open-Count Range Tracking (`[left_min, left_max]`)** — shift both on `'('`/`')'`, widen `[left_min - 1, left_max + 1]` on `'*'`, return `False` immediately if `left_max < 0`, clamp `left_min = max(0, left_min)`, and return `left_min == 0`.
+
+      **Complexity:** $O(n)$ time, $O(1)$ auxiliary space.
+    hint: Parenthesis validation with wildcard `'*'` -> track feasible open-count interval `[left_min, left_max]`.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Valid Parenthesis String** (LeetCode #678), what do `1 <= n <= 100` and the 3-character alphabet `{'(', ')', '*'}` imply?
+    back: |
+      **Constraints:** $1 \le n \le 100$, `s[i]` $\in \{\text{'('}, \text{')'}, \text{'*'}\}$.
+
+      - **Rules out $O(3^n)$:** Even $n = 25$ gives $3^{25} \approx 8.5 \times 10^{11}$ branches -> TLE.
+      - **DP vs. Greedy:** $O(n^2)$ memoized DP passes $n = 100$ ($10^4$ states), but interviewers expect the **$O(n)$ Two-Stack** or **$O(n)$ time / $O(1)$ space `[left_min, left_max]` Greedy**!
+      - **Single bracket type `'()'`:** Unlike `#20` Valid Parentheses (3 bracket types requiring a stack), a single bracket type reduces validity purely to **non-negative running balance ending at `0`**, enabling $O(1)$-space range tracking.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      Why does naive 3-way recursion blow up on **Valid Parenthesis String** (#678), and what makes the `(i, opens)` DP state $O(n^2)$?
+    back: |
+      - **Brute force ($O(3^n)$):** Every `'*'` forks into 3 recursive calls (`opens + 1`, `opens`, `opens - 1`).
+      - **DP compression ($O(n^2)$):** Regardless of *how* earlier wildcards were resolved, future validity depends only on `(i, opens)` where $0 \le i \le n$ and $0 \le \text{opens} \le n$. Caching `(i, opens)` caps total states at $O(n^2)$.
+      - **Why we can do even better ($O(n)/O(1)$):** At any index `i`, the set of reachable valid `opens` values isn't an arbitrary subset of `0..n`—it's always a **single contiguous interval** `[left_min, left_max]`!
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      For **Valid Parenthesis String** (#678), naive 3-way recursion takes {{c1::$O(3^n)$::brute time}} time, memoizing `(i, opens)` drops time and space to {{c2::$O(n^2)$::DP complexity}}, and tracking `[left_min, left_max]` drops it to {{c3::$O(n)$ time, $O(1)$ space::optimal}}.
+    extra: |
+      Recognizing that a set of DP states collapses to a contiguous `[min, max]` interval is one of the coolest DP-to-Greedy optimizations!
+
+  - id: approach-twostack-intuition
+    type: basic
+    front: |
+      Explain how the **$O(n)$ Two-Stack** approach (`opens`, `stars`) solves **Valid Parenthesis String** (#678), and why it MUST store **indices** instead of counts.
+    back: |
+      Maintain two stacks of **indices**: `opens` (unmatched `'('` indices) and `stars` (unused `'*'` indices).
+      1. **Forward pass:**
+         - `'('` -> `opens.append(i)`; `'*'` -> `stars.append(i)`.
+         - `')'` -> greedily pop from `opens` first (never waste a flexible `'*'` if an exact `'('` is available!), else pop from `stars`, else return `False`.
+      2. **Cleanup pass (`while opens and stars:`):**
+         - Remaining `'('` must be closed by a `'*'` acting as `')'`—which is ONLY valid if the `'*'` appears **after** the `'('` (`opens[-1] < stars[-1]`)!
+         - If `opens[-1] > stars[-1]`, return `False`. At the end, return `not opens`.
+
+  - id: approach-twostack-complexity
+    type: cloze
+    text: |
+      The **Two-Stack** solution to **Valid Parenthesis String** (#678) pushes and pops each index at most once for {{c1::$O(n)$::time}} time and {{c2::$O(n)$::space}} space, and during cleanup enforces {{c3::`opens[-1] < stars[-1]`::order invariant}} so every closing `'*'` lies to the right of its `'('`.
+    extra: |
+      Popping the rightmost `opens[-1]` against the rightmost `stars[-1]` is greedy-optimal: if the rightmost `'*'` cannot close the rightmost `'('`, no earlier `'*'` can either!
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the **`[left_min, left_max]` range-tracking** intuition for **Valid Parenthesis String** (#678), especially why `left_min` is clamped to `0` while `left_max < 0` returns `False`.
+    back: |
+      `[left_min, left_max]` tracks the exact minimum and maximum number of unmatched `'('` possible across all **valid** interpretations of the prefix so far:
+      - **`left_max < 0` -> immediate `False`:** Even under the most optimistic choices (every `'*'` = `'('`), we still have more `')'` than `'('` in this prefix—no valid interpretation exists!
+      - **`left_min < 0` -> clamp `left_min = 0`:** `left_min` only drops to `-1` when `left_min == 0` and we see `'*'` (or `')'` while `left_max >= 0`). Because negative balances are illegal, we simply discard the `-1` branch (e.g., treat `'*'` as `""` instead of `')'`) and keep the valid interval starting at `0`!
+      - **Final check:** At the end of `s`, `0` is a valid final balance iff `left_min <= 0 <= left_max` — since `left_min >= 0` and `left_max >= 0`, this simplifies to **`left_min == 0`**.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove by induction that the set of all reachable valid open-parenthesis counts after prefix `s[:i]` is ALWAYS the contiguous integer interval `[left_min, left_max]` (with no gaps).
+    back: |
+      **Base case (`i = 0`):** Empty prefix has reachable set `{0} = [0, 0]`.
+
+      **Inductive step:** Assume the valid reachable set after `s[:i]` is the non-empty contiguous interval `[a, b]` ($0 \le a \le b$):
+      - If `s[i] == '('`: every count shifts `+1` -> `[a + 1, b + 1]` (contiguous, $\ge 1$).
+      - If `s[i] == ')'`: every count shifts `-1` -> `[a - 1, b - 1]`. Intersecting with $\mathbb{Z}_{\ge 0}$ (valid non-negative balances): empty iff `b - 1 < 0` (returns `False`), otherwise `[max(0, a - 1), b - 1]` (still contiguous!).
+      - If `s[i] == '*'`: each $x \in [a, b]$ maps to $\{x - 1, x, x + 1\}$, whose union is `[a - 1, b + 1]` (still contiguous!). Intersecting with $\mathbb{Z}_{\ge 0}$ gives `[max(0, a - 1), b + 1]`.
+
+      At `i = n`, `0` is reachable iff `0 in [left_min, left_max]` iff **`left_min == 0`**. Time: **$O(n)$**; space: **$O(1)$**.
+
+  - id: invariant-range-tracking
+    type: cloze
+    text: |
+      In the $O(1)$-space `[left_min, left_max]` greedy for **Valid Parenthesis String** (#678):
+      - On `'*'`: update `left_min -= 1` and {{c1::`left_max += 1`::max update}}.
+      - Immediate failure condition: {{c2::`if left_max < 0: return False`::fail guard}}.
+      - Clamp invalid negative counts: {{c3::`if left_min < 0: left_min = 0`::clamp}}.
+      - Final return expression: {{c4::`return left_min == 0`::end check}}.
+    extra: |
+      Notice the order: check `left_max < 0` first (so `left_max` is guaranteed $\ge 0$ whenever we clamp `left_min = 0`).
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexities across the four approaches to **Valid Parenthesis String** (#678):
+
+      - **3-Way Recursion:** {{c1::$O(3^n)$ time, $O(n)$ space}}
+      - **Memoized DP `(i, opens)`:** {{c2::$O(n^2)$ time, $O(n^2)$ space}}
+      - **Two Stacks (`opens`, `stars`):** {{c3::$O(n)$ time, $O(n)$ space}}
+      - **Greedy `[left_min, left_max]` (Optimal):** {{c4::$O(n)$ time, $O(1)$ space}}
+    extra: |
+      The Two-Pass balance trick (left-to-right treating `'*'` as `'('`, right-to-left treating `'*'` as `')'`) is another $O(n)$ / $O(1)$ equivalent!
+
+  - id: cloze-code-optimal
+    type: cloze
+    text: |
+      Complete the optimal $O(n)$ / $O(1)$ **Valid Parenthesis String** solution:
+
+      ```python
+      def check_valid_string(s: str) -> bool:
+          left_min = left_max = 0
+          for ch in s:
+              if ch == "(":
+                  left_min, left_max = left_min + 1, left_max + 1
+              elif ch == ")":
+                  left_min, left_max = left_min - 1, left_max - 1
+              else:
+                  left_min, left_max = {{c1::left_min - 1, left_max + 1}}
+              if {{c2::left_max < 0}}:
+                  return False
+              left_min = {{c3::max(0, left_min)}}
+          return {{c4::left_min == 0}}
+      ```
+    extra: |
+      Every character updates two integers in $O(1)$—zero stacks, zero recursion, zero extra memory.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace `[left_min, left_max]` on `s = "(*))"`, logging `(ch, left_min, left_max)` after each character and the final boolean. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_valid(s: str) -> bool:
+            left_min = left_max = 0
+            log = []
+            for ch in s:
+                if ch == "(":
+                    left_min += 1
+                    left_max += 1
+                elif ch == ")":
+                    left_min -= 1
+                    left_max -= 1
+                else:
+                    left_min -= 1
+                    left_max += 1
+                if left_max < 0:
+                    print(log, False)
+                    return False
+                left_min = max(0, left_min)
+                log.append((ch, left_min, left_max))
+            ans = left_min == 0
+            print(log, ans)
+            return ans
+
+        trace_valid("(*))")
+    output: "[('(', 1, 1), ('*', 0, 2), (')', 0, 1), (')', 0, 0)] True"
+    explanation: |
+      - `'('`: `[1, 1]`.
+      - `'*'`: `[0, 2]` (representing `""`, `"("`, or `"(("`).
+      - `')'`: `[-1, 1]` -> clamped to `[0, 1]`.
+      - `')'`: `[-1, 0]` -> clamped to `[0, 0]`.
+      - End: `left_min == 0` -> `True`!
+    gotcha: |
+      Notice how clamping `left_min` from `-1` to `0` at both `')'` characters discards the invalid choices (`'*'` = `')'` or `""`) while preserving the valid choice (`'*'` = `'('`)!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run optimal `check_valid_string` on four tricky edge strings: `"*("`, `")("`, `"(*)"`, and `"***"`. What does it print?
+    code:
+      lang: python
+      code: |
+        def check_valid_string(s: str) -> bool:
+            left_min = left_max = 0
+            for ch in s:
+                if ch == "(":
+                    left_min += 1
+                    left_max += 1
+                elif ch == ")":
+                    left_min -= 1
+                    left_max -= 1
+                else:
+                    left_min -= 1
+                    left_max += 1
+                if left_max < 0:
+                    return False
+                left_min = max(0, left_min)
+            return left_min == 0
+
+        print(
+            check_valid_string("*("),
+            check_valid_string(")("),
+            check_valid_string("(*)"),
+            check_valid_string("***"),
+        )
+    output: "False False True True"
+    explanation: |
+      - `"*("`: `'*'` -> `[0, 1]`, `'('` -> `[1, 2]` -> `left_min == 1 != 0` -> `False`.
+      - `")("`: `')'` -> `left_max == -1 < 0` -> immediate `False`.
+      - `"(*)"`: `'('` -> `[1, 1]`, `'*'` -> `[0, 2]`, `')'` -> `[0, 1]` -> `left_min == 0` -> `True`.
+      - `"***"`: `[0, 3]` -> `left_min == 0` -> `True`.
+    gotcha: |
+      On `"*("`, `left_min` is clamped to `0` after `'*'`, so `'('` raises it to `1`—automatically catching that a `'*'` to the left of `'('` can never close it!
+
+  - id: bug-not-clamping-left-min
+    type: bug-hunt
+    prompt: |
+      This range-tracking `check_valid_string` forgets to clamp `left_min = max(0, left_min)`, wrongly returning `False` on `"(*)"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def check_valid_string(s: str) -> bool:
+            left_min = left_max = 0
+            for ch in s:
+                if ch == "(":
+                    left_min += 1
+                    left_max += 1
+                elif ch == ")":
+                    left_min -= 1
+                    left_max -= 1
+                else:
+                    left_min -= 1
+                    left_max += 1
+                if left_max < 0:
+                    return False
+            return left_min == 0
+    good_code:
+      lang: python
+      code: |
+        def check_valid_string(s: str) -> bool:
+            left_min = left_max = 0
+            for ch in s:
+                if ch == "(":
+                    left_min += 1
+                    left_max += 1
+                elif ch == ")":
+                    left_min -= 1
+                    left_max -= 1
+                else:
+                    left_min -= 1
+                    left_max += 1
+                if left_max < 0:
+                    return False
+                left_min = max(0, left_min)
+            return left_min == 0
+    bug: |
+      Without clamping `left_min = max(0, left_min)`, `"(*)"` drives `left_min` to `-1` (treating `'*'` as `')'` followed by `')'`), so `left_min == 0` evaluates to `False` instead of `True` (and on `"*("` it would even turn `-1 + 1 = 0` and falsely return `True`!).
+    explanation: |
+      Clamping `left_min = max(0, left_min)` prunes illegal negative balances on every step—fixing BOTH false negatives (`"(*)"`) and false positives (`"*("`)!
+
+  - id: bug-not-checking-left-max-negative
+    type: bug-hunt
+    prompt: |
+      This `check_valid_string` omits `if left_max < 0: return False`, wrongly returning `True` on `")"` and `")(*"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def check_valid_string(s: str) -> bool:
+            left_min = left_max = 0
+            for ch in s:
+                if ch == "(":
+                    left_min += 1
+                    left_max += 1
+                elif ch == ")":
+                    left_min -= 1
+                    left_max -= 1
+                else:
+                    left_min -= 1
+                    left_max += 1
+                left_min = max(0, left_min)
+            return left_min == 0
+    good_code:
+      lang: python
+      code: |
+        def check_valid_string(s: str) -> bool:
+            left_min = left_max = 0
+            for ch in s:
+                if ch == "(":
+                    left_min += 1
+                    left_max += 1
+                elif ch == ")":
+                    left_min -= 1
+                    left_max -= 1
+                else:
+                    left_min -= 1
+                    left_max += 1
+                if left_max < 0:
+                    return False
+                left_min = max(0, left_min)
+            return left_min == 0
+    bug: |
+      Without `if left_max < 0: return False`, an unmatched leading `')'` (e.g., `")(*"` or `")"`) is clamped back to `left_min = 0` and never rejected, wrongly returning `True` on `")"` and `")(*"`!
+    explanation: |
+      `left_max < 0` detects an unrecoverable excess of `')'` in the current prefix—you must return `False` immediately before clamping `left_min`.
+
+  - id: bug-two-stacks-ignoring-index-order
+    type: bug-hunt
+    prompt: |
+      This Two-Stack `check_valid_string` only compares stack lengths (`len(opens) <= len(stars)`) at the end instead of checking `opens[-1] < stars[-1]`, wrongly returning `True` on `"*("`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def check_valid_string(s: str) -> bool:
+            opens: list[int] = []
+            stars: list[int] = []
+            for i, ch in enumerate(s):
+                if ch == "(":
+                    opens.append(i)
+                elif ch == "*":
+                    stars.append(i)
+                else:
+                    if opens:
+                        opens.pop()
+                    elif stars:
+                        stars.pop()
+                    else:
+                        return False
+            return len(opens) <= len(stars)
+    good_code:
+      lang: python
+      code: |
+        def check_valid_string(s: str) -> bool:
+            opens: list[int] = []
+            stars: list[int] = []
+            for i, ch in enumerate(s):
+                if ch == "(":
+                    opens.append(i)
+                elif ch == "*":
+                    stars.append(i)
+                else:
+                    if opens:
+                        opens.pop()
+                    elif stars:
+                        stars.pop()
+                    else:
+                        return False
+            while opens and stars:
+                if opens[-1] > stars[-1]:
+                    return False
+                opens.pop()
+                stars.pop()
+            return not opens
+    bug: |
+      Checking `len(opens) <= len(stars)` ignores **position order**: on `"*("`, `stars = [0]` and `opens = [1]` have equal length `1`, yet the `'*'` at index `0` comes *before* `'('` at index `1` and cannot close it!
+    explanation: |
+      Every remaining `'('` must be paired with a `'*'` at a **strictly greater index** (`opens[-1] < stars[-1]`).
+
+  - id: api-two-pass-balance-alternative
+    type: api
+    symbol: "Two-Pass Wildcard Balance Check (L->R & R->L)"
+    signature: "scan L->R ('*' as '(') and R->L ('*' as ')')"
+    summary: Alternative $O(n)$-time, $O(1)$-space validation that checks `'('` + `'*'` never dips below `')'` left-to-right AND `')'` + `'*'` never dips below `'('` right-to-left.
+    when_to_use:
+      - Clean alternative to `[left_min, left_max]` when you want two symmetric 4-line balance checks (`open_bal >= 0` forward and `close_bal >= 0` backward).
+    code_examples:
+      - lang: python
+        title: Symmetric Two-Pass O(1)-Space Validation
+        code: |
+          def check_valid_string(s: str) -> bool:
+              bal = 0
+              for ch in s:
+                  bal += -1 if ch == ")" else 1
+                  if bal < 0:
+                      return False
+              bal = 0
+              for ch in reversed(s):
+                  bal += -1 if ch == "(" else 1
+                  if bal < 0:
+                      return False
+              return True
+
+          print(check_valid_string("(*))"), check_valid_string("*("))
+    alternatives:
+      - name: Single-pass `[left_min, left_max]` range tracking
+        difference: Runs in a single streaming pass (no `reversed(s)` needed) with the same $O(n)$ time and $O(1)$ space.
+    bidirectional: true
+    extra: |
+      If you ever forget the clamping step of `[left_min, left_max]`, the two-pass balance check is mathematically equivalent and almost impossible to mess up!
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the four approaches to Valid Parenthesis String (LeetCode #678).'
+    items:
+      - 3-Way Recursion
+      - Memoized DP `(i, opens)`
+      - Two Stacks (Indices)
+      - Range Greedy `[left_min, left_max]`
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(3^n)$'
+          - '$O(n^2)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n)$'
+          - '$O(n^2)$'
+          - '$O(n)$'
+          - '$O(1)$'
+      - aspect: Single-Pass Streaming?
+        values:
+          - "No"
+          - "No"
+          - "No (cleanup pass)"
+          - "Yes"
+      - aspect: When to Pick
+        values:
+          - Baseline only
+          - DP fallback
+          - Intuitive linear alternative
+          - Optimal interview solution
+    explanation: |
+      **`[left_min, left_max]` Range Tracking** is strictly optimal: single-pass $O(n)$ time and $O(1)$ auxiliary space.
+
+  - id: trap-why-clamp-left-min-fixes-star-open
+    type: mcq
+    prompt: |
+      In `[left_min, left_max]` greedy for **Valid Parenthesis String (`#678`)**, what happens on `s = "*("` if you **forget** to clamp `left_min = max(0, left_min)`?
+    options:
+      - text: 'After `''*''`, `left_min` becomes `-1` (an illegal negative balance); then `''(''` increments `left_min` from `-1` to `0`, causing `return left_min == 0` to **falsely return `True`** on invalid `"*("`!'
+        correct: true
+        why: 'Allowing `left_min` to dip to `-1` pretends `''*''` acted as a leading `'')''` that got cancelled by a *later* `''(''`—which violates parenthesis ordering!'
+      - text: 'Nothing changes on `"*("` because `left_max` catches it.'
+        correct: false
+        why: 'On `"*("`, `left_max` goes `0 -> 1 -> 2` (never negative), so ONLY clamping `left_min = max(0, left_min)` catches `"*("`!'
+      - text: 'It raises a `ValueError` in Python.'
+        correct: false
+        why: 'Python integers happily go negative—it silently returns the wrong boolean `True`.'
+      - text: 'It makes `"*("` return `False` while breaking only strings of length $> 10$.'
+        correct: false
+        why: 'It immediately breaks 2-character `"*("` (false positive) AND 3-character `"(*)"` (false negative).'
+    explanation: |
+      Clamping `left_min = max(0, left_min)` enforces the exact parenthesis rule that open balance may **never** go negative at any prefix!
+
+  - id: trap-why-two-stacks-pop-open-first
+    type: mcq
+    prompt: |
+      In the **Two-Stack** solution to **Valid Parenthesis String (`#678`)**, when encountering `')'`, why must you pop from `opens` **before** popping from `stars`?
+    options:
+      - text: 'Because `opens` (`''(''`) can ONLY match a `'')''`, whereas `stars` (`''*''`) are more flexible (can act as `""`, `''(''`, or `'')''` later)—saving `''*''` strictly preserves more valid completions.'
+        correct: true
+        why: 'Counterexample `"((*)"`: if `'')''` popped `''*''` instead of `''(''`, you would be left with two unmatched `''(''` and zero `''*''` -> wrongly returning `False`!'
+      - text: 'Because popping from `stars` takes $O(n)$ time.'
+        correct: false
+        why: '`list.pop()` is $O(1)$ on both stacks.'
+      - text: 'Because `stars` is always empty whenever `opens` is non-empty.'
+        correct: false
+        why: 'On `"((*)"`, both `opens = [0, 1]` and `stars = [2]` are non-empty when `'')''` arrives at index `3`.'
+      - text: 'Because `opens` stores characters while `stars` stores indices.'
+        correct: false
+        why: 'Both stacks store integer indices.'
+    explanation: |
+      Classic greedy dominance: always spend the **more constrained** resource (`'('`) before the **more versatile** resource (`'*'`).
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **Valid Parenthesis String** (LeetCode #678)?
+    back: |
+      **Edge cases:** `"*(" -> False` (position order), `")(" -> False` (prefix dip), `"(*)" -> True` (clamp `left_min`), `"***" -> True`, `"*" -> True`, `"(" -> False`, `")" -> False`.
+
+      **Follow-ups:**
+      1. **Two-pass $O(1)$-space alternative:** Forward pass (`'*'` as `'('`, `bal >= 0`) + backward pass (`'*'` as `')'`, `bal >= 0`).
+      2. **Check if a Parentheses String Can Be Valid (`#2116` — `locked[i] == '0'` acts as wildcard that MUST be `'('` or `')'`, NOT `""`):** Same `[left_min, left_max]` greedy, except first check `len(s) % 2 == 0` and on unlocked `'*'` update `left_min` / `left_max` by `±1` (parity stays intact!).
+      3. **Multiple bracket types (`()[]{}`) with wildcards:** Single-counter range tracking no longer works because bracket types must match in LIFO order -> requires $O(n^3)$ interval DP.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Valid Parenthesis String** (LeetCode #678): clarify -> baseline -> optimize -> verify.
+    back: |
+      1. **Clarify:** *"Can `'*'` become `'('`, `')'`, OR empty `""`? Are `'('`, `')'`, and `'*'` the only characters?"* (Yes, $1 \le n \le 100$.)
+      2. **Baseline:** *"3-way recursion is $O(3^n)$; memoizing `(i, opens)` is $O(n^2)$ time/space; two index stacks (`opens`, `stars`) achieve $O(n)$ time and $O(n)$ space."*
+      3. **Optimize:** *"Because `'*'` shifts open balance by `{-1, 0, +1}`, the reachable valid open counts always form a contiguous interval `[left_min, left_max]`. Shift both `+1` on `'('`, `-1` on `')'`, and `(-1, +1)` on `'*'`. Return `False` if `left_max < 0`, clamp `left_min = max(0, left_min)`, and return `left_min == 0`. Total: $O(n)$ time, $O(1)$ space."*
+      4. **Verify:** *"Dry-run `"(*))"` -> `True`, `"*("` -> `False` (clamping `left_min = 0` catches it), and `")("` -> `False` (`left_max < 0` catches it immediately)."*

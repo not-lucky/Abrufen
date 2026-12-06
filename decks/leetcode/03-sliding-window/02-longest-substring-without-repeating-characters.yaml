@@ -1,0 +1,549 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #3: Longest Substring Without Repeating Characters (Sliding Window #02).
+# Covers variable-size sliding window, hash-set shrink vs. last-seen index jump, and amortized O(n) proof.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0003
+  name: "02. Longest Substring Without Repeating Characters"
+  summary: Find the longest contiguous duplicate-free substring in O(n) time and O(min(n, |Sigma|)) space using a variable sliding window with a last-seen index map.
+  problem:
+    number: 3
+    title: Longest Substring Without Repeating Characters
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/longest-substring-without-repeating-characters/
+    statement: >-
+      Given a string s, find the length of the longest substring without duplicate characters.
+      Constraints: 0 <= len(s) <= 5 * 10^4; s consists of English letters, digits, symbols,
+      and spaces.
+    io_examples:
+      - input: 's = "abcabcbb"'
+        output: "3"
+        explanation: The answer is "abc", with length 3 (also "bca" and "cab").
+      - input: 's = "bbbbb"'
+        output: "1"
+        explanation: The answer is "b", with length 1.
+      - input: 's = "pwwkew"'
+        output: "3"
+        explanation: The answer is "wke", with length 3. "pwke" is a subsequence, not a contiguous substring.
+  tags:
+    - sliding-window
+    - hash-map
+    - hash-set
+    - string
+  sources:
+    - https://leetcode.com/problems/longest-substring-without-repeating-characters/
+  related:
+    - lc.sliding-window.overview
+    - lc.0121
+    - lc.0424
+    - lc.0567
+    - lc.0076
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - sliding-window
+      - variable-window
+      - hash-map
+    hint: Maintain a duplicate-free window `s[left..right]`; when `s[right]` was last seen at `idx >= left`, jump `left = idx + 1` (or `left = max(left, last_seen[ch] + 1)`).
+    intuition: |
+      We want the longest **contiguous** window `s[left..right]` containing all distinct characters. Because uniqueness is **monotonic** under shrinking (removing characters from a duplicate-free window keeps it duplicate-free), we can expand `right` one character at a time and only move `left` rightward when a duplicate enters.
+
+      **Constraints:** $0 \le n \le 5 \times 10^4$; `s` may be empty and contains **English letters, digits, symbols, and spaces** (full printable ASCII, not just 26 lowercase letters).
+
+      **Core invariant:** After processing index `right`, the active window `s[left..right]` contains zero duplicate characters, and `left` is the smallest valid start index for a duplicate-free substring ending at `right`. Using `last_seen: dict[str, int]`, jumping `left = max(left, last_seen[ch] + 1)` advances `left` in $O(1)$ without deleting stale entries to the left of `left`.
+    approaches:
+      - name: Brute Force Incremental Set per Start Index
+        time: O(n^2)
+        space: O(min(n, |Sigma|))
+        notes: Fixes each start index i and extends j until a repeat hits; avoids the O(n^3) naive substring re-check, but still quadratic worst-case (capped at O(n * |Sigma|)).
+        implementations:
+          - lang: python
+            title: Pairwise Start Expansion
+            code: |
+              def length_of_longest_substring(s: str) -> int:
+                  n = len(s)
+                  best = 0
+                  for i in range(n):
+                      seen: set[str] = set()
+                      for j in range(i, n):
+                          if s[j] in seen:
+                              break
+                          seen.add(s[j])
+                          best = max(best, j - i + 1)
+                  return best
+            notes: Re-scans the duplicate-free interior s[i+1..j-1] from scratch for each new start index i.
+      - name: Variable Sliding Window with Hash Set
+        time: O(n)
+        space: O(min(n, |Sigma|))
+        notes: Expands right and shrinks left one step at a time while s[right] is in the window set; each character enters and leaves the set at most once (<= 2n operations).
+        implementations:
+          - lang: python
+            title: Hash-Set Shrink-Until-Valid Window
+            code: |
+              def length_of_longest_substring(s: str) -> int:
+                  window: set[str] = set()
+                  left = 0
+                  best = 0
+                  for right, ch in enumerate(s):
+                      while ch in window:
+                          window.remove(s[left])
+                          left += 1
+                      window.add(ch)
+                      best = max(best, right - left + 1)
+                  return best
+            notes: Canonical longest-valid sliding-window template; easy to adapt to At-Most-K Distinct (#340) or frequency constraints.
+      - name: Variable Sliding Window with Last-Seen Index Map (Optimal)
+        time: O(n)
+        space: O(min(n, |Sigma|))
+        notes: Jumps left directly past the previous occurrence of s[right] in O(1) per character—strictly one pass of n iterations with no inner while loop.
+        implementations:
+          - lang: python
+            title: Last-Seen Index Jump
+            code: |
+              def length_of_longest_substring(s: str) -> int:
+                  last_seen: dict[str, int] = {}
+                  left = 0
+                  best = 0
+                  for right, ch in enumerate(s):
+                      if ch in last_seen and last_seen[ch] >= left:
+                          left = last_seen[ch] + 1
+                      last_seen[ch] = right
+                      best = max(best, right - left + 1)
+                  return best
+            notes: Guarding last_seen[ch] >= left (or using left = max(left, last_seen[ch] + 1)) ensures stale entries before left never pull left backward.
+    edge_cases:
+      - Empty string "" must return 0.
+      - Single character or single space " " must return 1.
+      - All identical characters "bbbbb" must return 1.
+      - All unique characters "abcdef" must return len(s) = 6.
+      - Stale-entry palindrome "abba" must return 2 (second 'a' has last_seen['a'] = 0 < left = 2 and must not move left backward).
+      - Non-lowercase ASCII characters such as digits, uppercase, symbols, and spaces ("a1! A1!") must work without IndexError.
+    pitfalls:
+      - Setting left = last_seen[ch] + 1 without max(left, ...) or last_seen[ch] >= left jumps left backward on "abba", wrongly returning 3.
+      - Updating best = max(best, right - left + 1) before shrinking the duplicate in the hash-set template counts invalid windows containing a repeat.
+      - Allocating a 26-element array indexed by ord(ch) - ord('a') crashes on spaces, digits, uppercase letters, and punctuation allowed by the constraints.
+      - Confusing contiguous substring with subsequence ("pwwkew" -> "wke" length 3, not "pwke" length 4).
+    follow_ups:
+      - "Return the actual longest substring (not just its length): track (best_left, best_len) and slice s[best_left : best_left + best_len] once at the end to keep O(n) time."
+      - "Longest Substring with At Most K Distinct Characters (LeetCode #340): replace the set with a frequency dict and shrink while len(freq) > k."
+      - "Longest Repeating Character Replacement (LeetCode #424): allow up to k replacements inside the window using lazy max_freq in O(n) time."
+      - "Streaming / very large Unicode text: dict[str, int] handles arbitrary Unicode code points in O(min(n, |Sigma|)) space."
+    extra: |
+      **Alphabet bound:** Because `s` consists of printable ASCII ($|\Sigma| \le 128$), the hash map holds at most $\min(n, 128)$ entries—effectively $O(1)$ space for ASCII, or $O(\min(n, |\Sigma|))$ for a general alphabet $\Sigma$.
+
+  - id: cue-longest-unique-substring
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #3):** String of length $n \le 5 \times 10^4$ over full ASCII; find the length of the **longest contiguous substring** with all distinct characters. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Variable-Size Sliding Window (Longest-Valid Template)** with a **last-seen index map** (`last_seen: dict[str, int]`), jumping `left = max(left, last_seen[ch] + 1)` on repeats.
+
+      **Complexity:** $O(n)$ time, $O(\min(n, |\Sigma|))$ auxiliary space ($O(1)$ for fixed ASCII).
+    hint: Longest contiguous substring + monotonic validity (uniqueness) -> variable sliding window.
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Longest Substring Without Repeating Characters** (LeetCode #3), what do the constraints $0 \le n \le 5 \times 10^4$ and *"English letters, digits, symbols, and spaces"* dictate for algorithm and data-structure design?
+    back: |
+      - **Time target:** At $n = 5 \times 10^4$, an $O(n^2)$ scan can hit $\approx 1.25 \times 10^9$ operations (TLE in Python), so we need **$O(n)$** sliding window.
+      - **Empty input (`n = 0`):** `""` is valid $\Rightarrow$ initialize `best = 0` and avoid indexing `s[0]`.
+      - **Character set (`|Sigma|`):** `s` is **not** restricted to 26 lowercase letters—it includes uppercase, digits, symbols, and spaces. Never use `[0] * 26` with `ord(ch) - ord('a')`; use a **`dict[str, int]`** (works for arbitrary Unicode too) or a 128-entry ASCII table.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      Compare the naive $O(n^3)$ brute force and the incremental-set $O(n^2)$ brute force for **Longest Substring Without Repeating Characters** (LeetCode #3), and identify the exact redundant work eliminated by a sliding window.
+    back: |
+      - **Naive $O(n^3)$:** Enumerate all $\frac{n(n+1)}{2}$ substrings `s[i..j]` and test each for uniqueness in $O(j - i)$ time.
+      - **Incremental-set $O(n^2)$:** Fix `i`, expand `j` rightward while adding to a `seen` set, and `break` on the first duplicate.
+      - **Redundant work:** When `s[j]` repeats an earlier character `s[p]` (`i <= p < j`), we already know `s[p + 1..j - 1]` has **zero duplicates**. Restarting from `i + 1` throws away that knowledge and re-checks the entire interior—whereas a sliding window preserves it and jumps `left` straight to `p + 1`.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      In **Longest Substring Without Repeating Characters**, the incremental-set brute force runs in {{c1::$O(n^2)$ worst-case time}}—more tightly {{c2::$O(n \cdot \min(n, |\Sigma|))$}} because the inner loop breaks after at most $|\Sigma|$ distinct characters—and uses {{c3::$O(\min(n, |\Sigma|))$}} auxiliary space.
+
+  - id: approach-set-window-intuition
+    type: basic
+    front: |
+      How does the **Hash-Set Sliding Window** solve **Longest Substring Without Repeating Characters** (LeetCode #3), and why does its nested `while` loop still run in $O(n)$ time?
+    back: |
+      **Template (Longest-Valid Window):**
+      1. Expand `right` across `0..n - 1`.
+      2. `while s[right] in window:` remove `s[left]` and increment `left += 1` (shrink until valid).
+      3. Add `s[right]` to `window` and update `best = max(best, right - left + 1)` **after** the `while` loop.
+
+      **Amortized $O(n)$ proof:** Both `left` and `right` start at `0` and move **strictly rightward** up to `n`. Each character is added to `window` once (when `right` visits it) and removed at most once (when `left` passes it) $\Rightarrow$ at most **$2n$** set operations total, so $O(n)$ amortized time.
+
+  - id: approach-set-window-complexity
+    type: cloze
+    text: |
+      In the hash-set sliding window for LeetCode #3, although there is a `while` loop nested inside a `for` loop, total pointer advances are bounded by {{c1::$\le 2n$}} because each character is added once and removed at most once, giving {{c2::$O(n)$ amortized time}} and {{c3::$O(\min(n, |\Sigma|))$ auxiliary space}}.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      How does the **Last-Seen Index Map** optimize the sliding window for **Longest Substring Without Repeating Characters** (LeetCode #3) compared to the hash-set approach?
+    back: |
+      **Key upgrade:** Instead of shrinking `left` one character at a time while deleting from a set, store `last_seen[ch] = index`. When `ch` repeats inside the active window (`last_seen[ch] >= left`), jump **`left = last_seen[ch] + 1`** in a single $O(1)$ step.
+
+      **Why stale entries don't need deletion:** Any entry with `last_seen[ch] < left` lies strictly outside the active window `s[left..right]`. Checking `last_seen[ch] >= left` (or `left = max(left, last_seen[ch] + 1)`) ignores stale entries automatically, cutting the worst-case $2n$ steps down to strictly **$n$ single-pass iterations**.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove the correctness and complexity of the **Last-Seen Index Map** sliding window for **Longest Substring Without Repeating Characters** (LeetCode #3).
+    back: |
+      **Loop invariant:** At the end of iteration `right`, `left` is the **smallest** index in `[0..right]` such that `s[left..right]` has all distinct characters, and `last_seen[c]` holds the largest index $\le \text{right}$ where `c` appeared.
+      - **Inductive step:** When appending `ch = s[right]`, if `ch` has no occurrence in `[left..right - 1]`, then `s[left..right]` remains duplicate-free and `left` is still minimal. If `ch` last occurred at `p >= left`, no duplicate-free window ending at `right` can start at $\le p$ (it would contain both `s[p]` and `s[right]`), while `s[p + 1..right]` is guaranteed duplicate-free because `s[left..right - 1]` had no duplicates. Thus `left = p + 1` is exact.
+      - **Complexity:** Exactly $n$ iterations $\times$ $O(1)$ average dict lookup/update = **$O(n)$ average time** ($O(n^2)$ theoretical hash-collision worst case; $O(n)$ strict worst case with a 128-slot ASCII array). Auxiliary space is **$O(\min(n, |\Sigma|))$**.
+
+  - id: invariant-monotonic-left
+    type: cloze
+    text: |
+      In the last-seen index sliding window for LeetCode #3, when `ch` is already in `last_seen`, we must update `left` via {{c1::`left = max(left, last_seen[ch] + 1)`}} (or guard `if last_seen[ch] >= left:`) so that stale entries strictly before `left` can never {{c2::move `left` backward}} into an earlier duplicate.
+    extra: |
+      Classic counterexample: `s = "abba"`. At index 3 (`'a'`), `last_seen['a'] + 1 == 1 < left == 2`.
+
+  - id: formula-window-length
+    type: cloze
+    text: |
+      For an inclusive sliding window `s[left..right]`, the current window length is {{c1::`right - left + 1`}}, and the auxiliary space of `last_seen` is {{c2::$O(\min(n, |\Sigma|))$}}, which simplifies to {{c3::$O(1)$}} for a fixed 128-character ASCII alphabet.
+
+  - id: code-optimal-last-seen
+    type: cloze
+    text: |
+      Complete the optimal single-pass **Last-Seen Index Map** solution for **Longest Substring Without Repeating Characters**:
+
+      ```python
+      def length_of_longest_substring(s: str) -> int:
+          last_seen: dict[str, int] = {}
+          left = 0
+          best = 0
+          for right, ch in enumerate(s):
+              if {{c1::ch in last_seen and last_seen[ch] >= left}}:
+                  left = {{c2::last_seen[ch] + 1}}
+              last_seen[ch] = right
+              best = {{c3::max(best, right - left + 1)}}
+          return best
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace the optimal last-seen sliding window on `s = "pwwkew"`, logging `(right, ch, left, best)` at each step. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_longest(s: str) -> int:
+            last_seen: dict[str, int] = {}
+            left = 0
+            best = 0
+            steps: list[tuple[int, str, int, int]] = []
+            for right, ch in enumerate(s):
+                if ch in last_seen and last_seen[ch] >= left:
+                    left = last_seen[ch] + 1
+                last_seen[ch] = right
+                best = max(best, right - left + 1)
+                steps.append((right, ch, left, best))
+            print("STEPS:", steps, "ANS:", best)
+            return best
+
+        trace_longest("pwwkew")
+    output: "STEPS: [(0, 'p', 0, 1), (1, 'w', 0, 2), (2, 'w', 2, 2), (3, 'k', 2, 2), (4, 'e', 2, 3), (5, 'w', 3, 3)] ANS: 3"
+    explanation: |
+      - `right = 0 ('p')`: `left = 0`, window `"p"`, `best = 1`.
+      - `right = 1 ('w')`: `left = 0`, window `"pw"`, `best = 2`.
+      - `right = 2 ('w')`: duplicate `'w'` at `1 >= 0` -> jump `left = 2`, window `"w"`, `best = 2`.
+      - `right = 3 ('k')`: `left = 2`, window `"wk"`, `best = 2`.
+      - `right = 4 ('e')`: `left = 2`, window `"wke"`, `best = 3`.
+      - `right = 5 ('w')`: duplicate `'w'` at `2 >= 2` -> jump `left = 3`, window `"kew"`, `best = 3`.
+    gotcha: |
+      Notice how `'w'` at index 2 jumps `left` past both `'p'` and the first `'w'` in one step (`left = 2`), and `'w'` at index 5 shifts the window from `"wke"` to `"kew"`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace the optimal last-seen sliding window on the stale-entry trap `"abba"`, empty string `""`, and single space `" "`. What does it print?
+    code:
+      lang: python
+      code: |
+        def length_of_longest_substring(s: str) -> int:
+            last_seen: dict[str, int] = {}
+            left = 0
+            best = 0
+            for right, ch in enumerate(s):
+                if ch in last_seen and last_seen[ch] >= left:
+                    left = last_seen[ch] + 1
+                last_seen[ch] = right
+                best = max(best, right - left + 1)
+            return best
+
+        print(
+            length_of_longest_substring("abba"),
+            length_of_longest_substring(""),
+            length_of_longest_substring(" "),
+        )
+    output: "2 0 1"
+    explanation: |
+      1. `"abba"`:
+         - `r=0 ('a')`: `l=0`, `last_seen={'a':0}`, `best=1`
+         - `r=1 ('b')`: `l=0`, `last_seen={'a':0,'b':1}`, `best=2`
+         - `r=2 ('b')`: `last_seen['b']=1 >= 0` -> `l=2`, `last_seen={'a':0,'b':2}`, `best=2`
+         - `r=3 ('a')`: `last_seen['a']=0 < l=2` -> ignored! `l` stays `2`, window `"ba"`, `best=2`.
+      2. `""`: loop runs 0 times -> returns `0`.
+      3. `" "`: space is a valid character -> window `" "`, length `1`.
+    gotcha: |
+      On `"abba"` at index `3`, `'a'` IS in `last_seen`, but its index `0` is stale (`0 < left = 2`), so `left` must stay at `2`.
+
+  - id: bug-backward-jump
+    type: bug-hunt
+    prompt: |
+      This last-seen sliding window passes `"abcabcbb"` and `"pwwkew"`, but wrongly returns `3` instead of `2` on `"abba"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def length_of_longest_substring(s: str) -> int:
+            last_seen: dict[str, int] = {}
+            left = 0
+            best = 0
+            for right, ch in enumerate(s):
+                if ch in last_seen:
+                    left = last_seen[ch] + 1
+                last_seen[ch] = right
+                best = max(best, right - left + 1)
+            return best
+    good_code:
+      lang: python
+      code: |
+        def length_of_longest_substring(s: str) -> int:
+            last_seen: dict[str, int] = {}
+            left = 0
+            best = 0
+            for right, ch in enumerate(s):
+                if ch in last_seen and last_seen[ch] >= left:
+                    left = last_seen[ch] + 1
+                last_seen[ch] = right
+                best = max(best, right - left + 1)
+            return best
+    bug: |
+      Missing the monotonic guard `last_seen[ch] >= left` (or `left = max(left, last_seen[ch] + 1)`). On `"abba"`, at `right = 3 ('a')`, `last_seen['a'] + 1 == 1 < left == 2`, pulling `left` **backward** to `1` so the window `"bba"` wrongly includes duplicate `'b'`s and returns `3`.
+    explanation: |
+      Because `last_seen` retains characters from before `left`, `left` must only move **forward**. Checking `last_seen[ch] >= left` (or using `max(left, last_seen[ch] + 1)`) guarantees monotonicity.
+
+  - id: bug-update-before-shrink
+    type: bug-hunt
+    prompt: |
+      This hash-set sliding window returns `2` instead of `1` on `"bbbbb"` and `4` instead of `3` on `"abcabcbb"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def length_of_longest_substring(s: str) -> int:
+            window: set[str] = set()
+            left = 0
+            best = 0
+            for right, ch in enumerate(s):
+                best = max(best, right - left + 1)
+                while ch in window:
+                    window.remove(s[left])
+                    left += 1
+                window.add(ch)
+            return best
+    good_code:
+      lang: python
+      code: |
+        def length_of_longest_substring(s: str) -> int:
+            window: set[str] = set()
+            left = 0
+            best = 0
+            for right, ch in enumerate(s):
+                while ch in window:
+                    window.remove(s[left])
+                    left += 1
+                window.add(ch)
+                best = max(best, right - left + 1)
+            return best
+    bug: |
+      Updating `best = max(best, right - left + 1)` **before** shrinking the duplicate out of `window` measures an **invalid** window that still contains two copies of `ch` (e.g., `"bb"` of length `2` on `"bbbbb"`).
+    explanation: |
+      In the **Longest-Valid Sliding Window** template, you must restore validity inside the `while` loop first, add the new element, and update `best` **after** the window is guaranteed valid.
+
+  - id: bug-fixed-26-array
+    type: bug-hunt
+    prompt: |
+      This array-backed sliding window works on `"abcabcbb"`, but crashes with `IndexError` on `"a b"` and `"A1!"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def length_of_longest_substring(s: str) -> int:
+            last_seen = [-1] * 26
+            left = 0
+            best = 0
+            for right, ch in enumerate(s):
+                idx = ord(ch) - ord("a")
+                if last_seen[idx] >= left:
+                    left = last_seen[idx] + 1
+                last_seen[idx] = right
+                best = max(best, right - left + 1)
+            return best
+    good_code:
+      lang: python
+      code: |
+        def length_of_longest_substring(s: str) -> int:
+            last_seen: dict[str, int] = {}
+            left = 0
+            best = 0
+            for right, ch in enumerate(s):
+                if ch in last_seen and last_seen[ch] >= left:
+                    left = last_seen[ch] + 1
+                last_seen[ch] = right
+                best = max(best, right - left + 1)
+            return best
+    bug: |
+      Indexing `[-1] * 26` with `ord(ch) - ord("a")` assumes `s` contains only lowercase `'a'..'z'`. LeetCode #3 explicitly allows uppercase letters, digits, symbols, and spaces (`ord(' ') - ord('a') == -65`), causing an `IndexError` (or silent negative-index wrap-around bugs!).
+    explanation: |
+      Note the extra Python trap: `ord('A') - ord('a') == -32` raises `IndexError`, while `ord('P') - ord('a') == -17` silently indexes `last_seen[-17]` (the slot for `'j'`)! Use `dict[str, int]` (arbitrary ASCII/Unicode) or `[-1] * 128` with `ord(ch)` if strictly ASCII.
+
+  - id: api-dict-get-enumerate
+    type: api
+    symbol: "dict[str, int] + enumerate(s)"
+    signature: "enumerate(s) -> Iterator[tuple[int, str]]; d.get(ch, -1) -> int"
+    summary: Clean Python idiom for index-tracking sliding windows that pairs each character with its right index and retrieves its previous index with a `-1` sentinel.
+    when_to_use:
+      - 'Variable sliding windows that jump `left` using last-seen indices (LeetCode #3).'
+      - Handling full ASCII or Unicode character sets without fixed-size array assumptions.
+      - Writing compact monotonic updates like `left = max(left, last_seen.get(ch, -1) + 1)`.
+    code_examples:
+      - lang: python
+        title: Concise Last-Seen Jump with dict.get
+        code: |
+          def length_of_longest_substring(s: str) -> int:
+              last_seen: dict[str, int] = {}
+              left = 0
+              best = 0
+              for right, ch in enumerate(s):
+                  left = max(left, last_seen.get(ch, -1) + 1)
+                  last_seen[ch] = right
+                  best = max(best, right - left + 1)
+              return best
+    alternatives:
+      - name: "set[str] with while ch in window"
+        difference: Slightly simpler to reason about when you also need to maintain aggregate window state (e.g., sum or frequency counts), at the cost of up to 2n steps instead of n.
+      - name: "[-1] * 128 with ord(ch)"
+        difference: Guarantees worst-case O(1) lookup without hashing overhead, but only works for 7-bit ASCII (fails on non-ASCII Unicode).
+    bidirectional: true
+    extra: |
+      Using `-1` as the default in `last_seen.get(ch, -1) + 1` evaluates to `0` for unseen characters, so `max(left, 0)` cleanly leaves `left` unchanged without an `if` branch.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the four approaches for Longest Substring Without Repeating Characters (LeetCode #3).'
+    items:
+      - Brute Force (Incremental Set)
+      - Sliding Window + Hash Set
+      - Sliding Window + Last-Seen Dict
+      - Sliding Window + 128-Slot ASCII Array
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n \cdot \min(n, |\Sigma|))$ (worst $O(n^2)$)'
+          - '$O(n)$ amortized ($\le 2n$ steps)'
+          - '$O(n)$ average ($n$ steps)'
+          - '$O(n)$ strict worst-case ($n$ steps)'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(\min(n, |\Sigma|))$'
+          - '$O(\min(n, |\Sigma|))$'
+          - '$O(\min(n, |\Sigma|))$'
+          - '$O(1)$ (fixed 128 ints)'
+      - aspect: Alphabet Support
+        values:
+          - Arbitrary Unicode
+          - Arbitrary Unicode
+          - Arbitrary Unicode
+          - 7-bit ASCII only
+      - aspect: Interview Pick
+        values:
+          - Baseline only
+          - Great first optimal pass
+          - Best general optimal solution
+          - Micro-optimization if ASCII-only confirmed
+    explanation: |
+      **Sliding Window + Last-Seen Dict** is the cleanest general interview solution: single pass ($n$ steps), handles arbitrary Unicode without array-bounds pitfalls, and naturally uses $O(\min(n, |\Sigma|))$ space.
+
+  - id: trap-nested-while-complexity
+    type: mcq
+    prompt: |
+      In the **Hash-Set Sliding Window** for LeetCode #3 (`for right` containing `while ch in window: left += 1`), what is the true time complexity and why?
+    options:
+      - text: '$O(n)$ amortized time, because `left` and `right` only move rightward and each character is added to and removed from `window` at most once ($\le 2n$ operations).'
+        correct: true
+        why: Even though a single iteration of `for right` can advance `left` multiple times, the sum of all `left` increments across the entire execution cannot exceed `n`.
+      - text: '$O(n^2)$ worst-case time, because a `while` loop nested inside a `for` loop multiplies their upper bounds.'
+        correct: false
+        why: Multiplying loop bounds ignores monotonicity—`left` is never reset to `0`, so the `while` loop cannot run $O(n)$ times on every iteration of `right`.
+      - text: '$O(n \log n)$ time, because `window.remove(s[left])` maintains a balanced search tree.'
+        correct: false
+        why: Python `set` is hash-table-backed with $O(1)$ average add/remove/lookup, not a balanced BST.
+      - text: '$O(n \cdot |\Sigma|)$ time, because the `while` loop scans the entire alphabet on every step.'
+        correct: false
+        why: The `while` loop only removes characters actually inside the current window, and each index is removed at most once globally.
+    explanation: |
+      A nested `while` loop that monotonically advances a second pointer `left` across `[0..n]` contributes $O(n)$ **total** work across the whole outer loop—the foundational amortized proof of all variable sliding windows.
+
+  - id: trap-space-alphabet
+    type: mcq
+    prompt: |
+      What is the tightest accurate characterization of the **auxiliary space complexity** of the optimal **Last-Seen Dict** solution for **Longest Substring Without Repeating Characters** (LeetCode #3)?
+    options:
+      - text: '$O(\min(n, |\Sigma|))$ where $|\Sigma|$ is the character set size—which is $O(1)$ under LeetCode #3''s fixed ASCII alphabet.'
+        correct: true
+        why: '`last_seen` stores at most one entry per distinct character seen in `s`, so its size cannot exceed either `n` or `|Sigma|` (at most 128 for ASCII).'
+      - text: '$O(26) = O(1)$ because `s` only contains lowercase English letters.'
+        correct: false
+        why: 'LeetCode #3 explicitly allows uppercase letters, digits, symbols, and spaces—not just 26 lowercase letters.'
+      - text: '$O(n^2)$ because all duplicate-free substrings are stored in `last_seen`.'
+        correct: false
+        why: '`last_seen` stores single characters mapped to their latest integer index, never substrings.'
+      - text: '$O(1)$ even for an unbounded Unicode alphabet with arbitrarily many distinct symbols.'
+        correct: false
+        why: If the alphabet is unbounded (`|Sigma| >= n`), `last_seen` can hold up to `n` distinct keys, requiring $O(n)$ space.
+    explanation: |
+      Always state **$O(\min(n, |\Sigma|))$** in interviews and explicitly note that it collapses to $O(1)$ when $|\Sigma|$ is a fixed constant like 128-character ASCII.
+
+  - id: edge-cases-checklist
+    type: basic
+    front: |
+      List the 6 must-test edge cases for **Longest Substring Without Repeating Characters** (LeetCode #3) and their expected outputs.
+    back: |
+      1. **Empty string (`""`):** Expected `0`.
+      2. **Single space (`" "`):** Expected `1` — spaces count as characters.
+      3. **All identical (`"bbbbb"`):** Expected `1` — `left` advances every step.
+      4. **All distinct (`"abcdef"`):** Expected `6` — `left` stays `0`, `best` reaches `len(s)`.
+      5. **Stale-entry palindrome (`"abba"`):** Expected `2` — catches missing `max(left, ...)` / `last_seen[ch] >= left` backward-jump bug.
+      6. **Mixed ASCII (`"a1! A1!"`):** Expected `5` (`"a1! A"`) — catches 26-slot lowercase array bug.
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How do you adapt **Longest Substring Without Repeating Characters** (LeetCode #3) for its four key follow-ups: **return the actual substring**, **at most $K$ distinct chars (#340)**, **at most $K$ replacements (#424)**, and **at most 2 occurrences per char**?
+    back: |
+      1. **Return the actual substring:** Track `best_left = 0` and `best_len = 0`; update both whenever `right - left + 1 > best_len`, and slice `s[best_left : best_left + best_len]` **once** at the end (avoid slicing inside the loop, which would degrade to $O(n^2)$).
+      2. **At most $K$ distinct characters (LC #340):** Use a frequency map `freq: dict[str, int]`; shrink `left` while `len(freq) > k` (deleting keys when their count hits `0`).
+      3. **At most $K$ replacements (LC #424):** Maintain `freq` and lazy `max_freq`; shrink `left` whenever `(right - left + 1) - max_freq > k`.
+      4. **At most $M$ occurrences of any character:** Use a frequency map `freq`; shrink `left` while `freq[ch] > m` (generalizes LeetCode #3 where $M = 1$).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a 45-second **interview narration script** for **Longest Substring Without Repeating Characters** (LeetCode #3): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"What's the character set—lowercase only, full ASCII, or Unicode? Can `s` be empty? Should I return just the length or the substring itself?"* (Full ASCII, `len(s) >= 0`, return length.)
+      2. **Baseline:** *"Checking every start index `i` and extending `j` with a `seen` set takes $O(n^2)$ worst-case time (tightly $O(n \cdot |\Sigma|)$), because restarting at `i + 1` re-scans characters we already proved were unique."*
+      3. **Optimize:** *"Since uniqueness is monotonic under shrinking, a variable sliding window keeps `s[left..right]` duplicate-free. With a `last_seen: dict[str, int]` map, whenever `ch` appeared at `idx >= left`, we jump `left = idx + 1` in $O(1)$ without deleting stale keys. That runs in $O(n)$ single-pass time and $O(\min(n, |\Sigma|))$ space."*
+      4. **Verify:** *"I'll dry-run `"pwwkew"` (contiguous substring vs. subsequence), `"abba"` (ensuring stale `'a'` doesn't pull `left` backward), and `""` / `" "`."*

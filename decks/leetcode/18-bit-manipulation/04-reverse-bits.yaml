@@ -1,0 +1,453 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #190: Reverse Bits (Bit Manipulation #04).
+# Covers 32-bit string reversal, 32-iteration bit-by-bit shift, and 5-step divide-and-conquer mask swap.
+schema_version: 1
+defaults:
+  difficulty: easy
+topic:
+  id: lc.0190
+  name: "04. Reverse Bits"
+  summary: Reverse all 32 bits of an unsigned 32-bit integer in O(1) time and O(1) space via a fixed 32-step shift loop or 5-stage divide-and-conquer bit-mask swapping.
+  problem:
+    number: 190
+    title: Reverse Bits
+    difficulty: easy
+    platform: leetcode
+    url: https://leetcode.com/problems/reverse-bits/
+    statement: >-
+      Reverse bits of a given 32 bits unsigned integer.
+      Constraints: The input must be a binary string of length 32 (representing an unsigned
+      32-bit integer 0 <= n <= 2^32 - 1). Follow-up: If this function is called many times, how
+      would you optimize it?
+    io_examples:
+      - input: "n = 43261596 (00000010100101000001111010011100)"
+        output: "964176192 (00111001011110000010100101000000)"
+        explanation: Reversing all 32 bit positions moves bit i to bit 31 - i.
+      - input: "n = 4294967293 (11111111111111111111111111111101)"
+        output: "3221225471 (10111111111111111111111111111111)"
+        explanation: Single 0 at bit 1 moves to bit 30.
+      - input: "n = 1 (00000000000000000000000000000001)"
+        output: "2147483648 (10000000000000000000000000000000)"
+        explanation: Leading zeros MUST be preserved across all 32 bits (bit 0 moves to bit 31).
+  tags:
+    - bit-manipulation
+    - divide-and-conquer
+    - bitmask
+  sources:
+    - https://leetcode.com/problems/reverse-bits/
+  related:
+    - lc.bit-manipulation.overview
+    - lc.0191
+    - lc.0338
+    - lc.0007
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - bit-manipulation
+      - divide-and-conquer
+    hint: Run a **fixed 32-iteration** loop (`res = (res << 1) | (n & 1); n >>= 1`)—never `while n:`—or swap 16-, 8-, 4-, 2-, and 1-bit blocks in 5 mask-swap stages.
+    intuition: |
+      **Problem reframing:** Map every bit at position `i` (`0..31`) of a 32-bit unsigned integer to position `31 - i`, preserving all leading zeros.
+
+      **Constraints:** Fixed width $W = 32$ bits ($0 \le n \le 2^{32} - 1$), making both bit-by-bit reversal (32 steps) and divide-and-conquer mask swapping ($\log_2 32 = 5$ stages) **$O(1)$ time and $O(1)$ space**.
+
+      **Core invariant:** In the 32-step shift loop, each iteration shifts `res` left by `1` to open LSB slot `0`, copies `n`'s current LSB (`n & 1`) into `res`, and shifts `n` right by `1`. Running **all 32 iterations** guarantees leading zeros of `n` become trailing zeros of `res`.
+    approaches:
+      - name: 32-Bit Zero-Padded String Reversal
+        time: O(1)
+        space: O(1)
+        notes: Formats n as a 32-character zero-padded binary string, reverses it, and parses base 2; concise in Python but allocates strings rather than using bitwise ops.
+        implementations:
+          - lang: python
+            title: Zero-Padded Binary String Reversal
+            code: |
+              def reverse_bits(n: int) -> int:
+                  return int(f"{n:032b}"[::-1], 2)
+            notes: Must use :032b (not bin(n)[2:]) so leading zeros are included in the 32-bit width.
+      - name: 32-Iteration Bit-by-Bit Shift
+        time: O(1)
+        space: O(1)
+        notes: Runs exactly 32 iterations shifting bits out of n and into res; standard clean interview solution.
+        implementations:
+          - lang: python
+            title: Fixed 32-Step Shift Loop
+            code: |
+              def reverse_bits(n: int) -> int:
+                  res = 0
+                  for _ in range(32):
+                      res = (res << 1) | (n & 1)
+                      n >>= 1
+                  return res
+            notes: 32 constant-time bit operations; O(1) time and O(1) space.
+      - name: Divide-and-Conquer Mask Swap (Optimal 5 Stages)
+        time: O(1)
+        space: O(1)
+        notes: Swaps adjacent 16-bit, 8-bit, 4-bit, 2-bit, and 1-bit blocks in parallel using 5 hex bitmasks (log2(32) = 5 steps, zero loops).
+        implementations:
+          - lang: python
+            title: 5-Stage Parallel Bit-Mask Swap
+            code: |
+              def reverse_bits(n: int) -> int:
+                  n = ((n >> 16) & 0x0000FFFF) | ((n & 0x0000FFFF) << 16)
+                  n = ((n & 0xFF00FF00) >> 8) | ((n & 0x00FF00FF) << 8)
+                  n = ((n & 0xF0F0F0F0) >> 4) | ((n & 0x0F0F0F0F) << 4)
+                  n = ((n & 0xCCCCCCCC) >> 2) | ((n & 0x33333333) << 2)
+                  n = ((n & 0xAAAAAAAA) >> 1) | ((n & 0x55555555) << 1)
+                  return n
+            notes: Masking on every stage keeps Python integers strictly within 32 unsigned bits.
+    edge_cases:
+      - n = 0 returns 0.
+      - n = 1 returns 2^31 = 2147483648 (verifies all 31 leading zeros become trailing zeros).
+      - n = 2^32 - 1 (0xFFFFFFFF) returns 0xFFFFFFFF (all 1s unchanged).
+      - Palindromic bit pattern such as 0x80000001 returns itself.
+    pitfalls:
+      - Using `while n:` instead of `for _ in range(32):` stops early once `n` hits `0`, dropping trailing zeros (returning `1` instead of `2147483648` for `n = 1`).
+      - Using `bin(n)[2:][::-1]` without 32-bit zero-padding drops leading zeros.
+      - Shifting `res <<= 1` *after* `res |= (n & 1)` overshifts by 1 extra bit on the 32nd iteration (multiplying the answer by 2!).
+      - Forgetting `& 0x0000FFFF` before `<< 16` in Python lets bits leak above bit 31 because Python ints have arbitrary precision.
+    follow_ups:
+      - "Called many times (cached byte lookup): precompute a 256-entry table reversing 8-bit bytes, then reverse 4 bytes via `table[n & 0xFF] << 24 | table[(n >> 8) & 0xFF] << 16 | table[(n >> 16) & 0xFF] << 8 | table[n >> 24]`."
+      - "64-bit unsigned integer reversal: add one initial 32-bit swap stage (6 stages total) or loop 64 times."
+    extra: |
+      **Hex mask mnemonic:** `0xF0` = `1111 0000`, `0xC` = `1100`, `0x3` = `0011`, `0xA` = `1010`, `0x5` = `0101`—each stage halves the alternating block width (`16 -> 8 -> 4 -> 2 -> 1`).
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Reverse Bits** (LeetCode #190), why are both the 32-step loop and the 5-stage mask swap **$O(1)$** time, and what does the *"called many times"* follow-up target?
+    back: |
+      - **Fixed width $W = 32$:** Because the bit width is constant (`32`), 32 iterations is $O(W) = O(1)$ time and $O(1)$ space.
+      - **Constant-factor optimization for millions of calls:**
+        1. **Divide-and-conquer mask swap:** $\log_2 32 = 5$ branchless bitwise stages (zero loop overhead).
+        2. **Byte lookup table (256 entries):** Split 32 bits into four 8-bit bytes and combine 4 $O(1)$ table lookups (`4` reads + `3` shifts/ORs).
+
+  - id: approach-string-intuition
+    type: basic
+    front: |
+      How does **32-Bit Binary String Reversal** solve **Reverse Bits** (`#190`), and why does `bin(n)[2:][::-1]` fail?
+    back: |
+      **Approach:** `int(f"{n:032b}"[::-1], 2)` formats `n` as a **zero-padded** 32-character binary string, slices `[::-1]`, and parses base `2`.
+      - **Why `bin(n)[2:]` fails:** `bin(1)[2:]` is `"1"` (length 1, stripping all 31 leading zeros), so reversing gives `"1"` (`1`) instead of `"1" + "0" * 31` (`2147483648`)!
+
+  - id: approach-string-complexity
+    type: cloze
+    text: |
+      Formatting `n` with `f"{n:032b}"[::-1]` takes {{c1::$O(1)$ (32 chars)::time}} time and {{c2::$O(1)$::space}} space, but allocates temporary strings whereas bitwise operations work purely in registers.
+
+  - id: approach-shift-intuition
+    type: basic
+    front: |
+      Explain the **shift-left-then-OR** invariant in the 32-iteration bit-by-bit solution for **Reverse Bits** (LeetCode #190).
+    back: |
+      Maintain `res = 0`. On each of **32 fixed iterations**:
+      1. `res = (res << 1) | (n & 1)`: shifts all previously copied bits one position left (opening bit `0`) and copies `n`'s current LSB (`n & 1`) into bit `0`.
+      2. `n >>= 1`: discards the consumed LSB of `n`.
+
+      After 32 iterations, original bit `0` has been shifted left `31` times (landing at bit `31`), and original bit `31` was placed on iteration 32 (landing at bit `0`).
+
+  - id: approach-shift-complexity
+    type: cloze
+    text: |
+      The 32-iteration shift loop for **Reverse Bits** (`#190`) runs in {{c1::$O(1)$ (exactly 32 steps)::time}} time and {{c2::$O(1)$::space}} space; stopping early with `while n:` is a bug because it drops {{c3::trailing zeros corresponding to `n`'s leading zeros}}.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain how **Divide-and-Conquer Mask Swapping** reverses all 32 bits in just **5 steps** with zero loops (**LeetCode #190**).
+    back: |
+      Reversing a 32-element sequence recursively splits it in half, swaps the two halves, and recursively reverses each half—which executes bottom-up/top-down in **parallel** across all bits:
+      1. **16-bit halves:** swap `[31..16]` and `[15..0]`.
+      2. **8-bit bytes:** swap adjacent bytes using `0xFF00FF00` / `0x00FF00FF`.
+      3. **4-bit nibbles:** swap adjacent nibbles using `0xF0F0F0F0` / `0x0F0F0F0F`.
+      4. **2-bit pairs:** swap adjacent pairs using `0xCCCCCCCC` / `0x33333333`.
+      5. **1-bit singles:** swap adjacent bits using `0xAAAAAAAA` / `0x55555555`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why the 5 parallel mask-swap stages move every bit `i` (`0 <= i < 32`) to exact bit `31 - i` (**LeetCode #190**).
+    back: |
+      Write bit index `i` in 5-bit binary: `i = b4 b3 b2 b1 b0`.
+      - Stage 1 (16-bit swap) flips `b4` (`i ^= 16`).
+      - Stage 2 (8-bit swap) flips `b3` (`i ^= 8`).
+      - Stage 3 (4-bit swap) flips `b2` (`i ^= 4`).
+      - Stage 4 (2-bit swap) flips `b1` (`i ^= 2`).
+      - Stage 5 (1-bit swap) flips `b0` (`i ^= 1`).
+
+      Flipping all 5 bits of `i` transforms `i` into `i ^ 31 = 31 - i`—exact bit reversal in $\log_2 32 = 5$ branchless operations!
+
+  - id: invariant-shift-loop
+    type: cloze
+    text: |
+      In the 32-step shift loop for **Reverse Bits** (`#190`):
+      - Loop exactly `for _ in range({{c1::32}}):` (never `while n:`).
+      - Update `res = {{c2::(res << 1) | (n & 1)}}` (shift `res` **before** ORing `n & 1`), then `{{c3::n >>= 1}}`.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      For **Reverse Bits** (`#190`) on a $W$-bit unsigned integer ($W = 32$):
+      - **Bit-by-Bit Shift Loop:** {{c1::$O(W) = O(1)$ (32 steps)}} time, $O(1)$ space
+      - **Divide-and-Conquer Mask Swap:** {{c2::$O(\log W) = O(1)$ (5 stages)}} time, $O(1)$ space
+      - **8-Bit Lookup Table (repeated calls):** {{c3::$O(W / 8) = O(1)$ (4 lookups)}} time, $O(2^8)$ table space
+
+  - id: cloze-code
+    type: cloze
+    text: |
+      Complete the 5-stage parallel mask swap for **Reverse Bits** (`#190`):
+
+      ```python
+      def reverse_bits(n: int) -> int:
+          n = ((n >> 16) & 0x0000FFFF) | ((n & 0x0000FFFF) << 16)
+          n = ((n & {{c1::0xFF00FF00}}) >> 8) | ((n & 0x00FF00FF) << 8)
+          n = ((n & {{c2::0xF0F0F0F0}}) >> 4) | ((n & 0x0F0F0F0F) << 4)
+          n = ((n & {{c3::0xCCCCCCCC}}) >> 2) | ((n & 0x33333333) << 2)
+          n = ((n & {{c4::0xAAAAAAAA}}) >> 1) | ((n & 0x55555555) << 1)
+          return n
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Run the 32-step `reverse_bits` on Example 1 (`43261596`) and Example 2 (`4294967293`). What does it print?
+    code:
+      lang: python
+      code: |
+        def reverse_bits(n: int) -> int:
+            res = 0
+            for _ in range(32):
+                res = (res << 1) | (n & 1)
+                n >>= 1
+            return res
+
+
+        print(reverse_bits(43261596), reverse_bits(4294967293))
+    output: "964176192 3221225471"
+    explanation: |
+      - `43261596` (`00000010100101000001111010011100`) reverses to `964176192` (`00111001011110000010100101000000`).
+      - `4294967293` (`0xFFFFFFFD`, only bit 1 is `0`) reverses to `3221225471` (`0xBFFFFFFF`, only bit 30 is `0`).
+    gotcha: |
+      Reversing `reverse_bits(n)` twice always returns the original `n` (involution).
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run the 5-stage divide-and-conquer `reverse_bits` on `0`, `1`, `0x80000000`, and `0xFFFFFFFF`. What does it print?
+    code:
+      lang: python
+      code: |
+        def reverse_bits(n: int) -> int:
+            n = ((n >> 16) & 0x0000FFFF) | ((n & 0x0000FFFF) << 16)
+            n = ((n & 0xFF00FF00) >> 8) | ((n & 0x00FF00FF) << 8)
+            n = ((n & 0xF0F0F0F0) >> 4) | ((n & 0x0F0F0F0F) << 4)
+            n = ((n & 0xCCCCCCCC) >> 2) | ((n & 0x33333333) << 2)
+            n = ((n & 0xAAAAAAAA) >> 1) | ((n & 0x55555555) << 1)
+            return n
+
+
+        print(reverse_bits(0), reverse_bits(1), reverse_bits(0x80000000), reverse_bits(0xFFFFFFFF))
+    output: "0 2147483648 1 4294967295"
+    explanation: |
+      - `0 -> 0`.
+      - `1` (bit 0) -> `2147483648` (`1 << 31`, bit 31).
+      - `0x80000000` (bit 31) -> `1` (bit 0).
+      - `0xFFFFFFFF -> 0xFFFFFFFF` (`4294967295`).
+    gotcha: |
+      Notice `(n & 0x0000FFFF) << 16` masks before shifting left so Python never produces bits above position 31.
+
+  - id: bug-while-n-loop
+    type: bug-hunt
+    prompt: |
+      This `reverse_bits` uses `while n:` instead of `for _ in range(32):`. It returns `1` instead of `2147483648` on `n = 1`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def reverse_bits(n: int) -> int:
+            res = 0
+            while n:
+                res = (res << 1) | (n & 1)
+                n >>= 1
+            return res
+    good_code:
+      lang: python
+      code: |
+        def reverse_bits(n: int) -> int:
+            res = 0
+            for _ in range(32):
+                res = (res << 1) | (n & 1)
+                n >>= 1
+            return res
+    bug: |
+      `while n:` terminates after 1 iteration on `n = 1`, omitting the 31 remaining left shifts that represent `n`'s 31 leading zeros!
+    explanation: |
+      Always iterate a fixed 32 times (`for _ in range(32):`) so every leading zero of `n` becomes a trailing zero of `res`.
+
+  - id: bug-missing-zero-pad
+    type: bug-hunt
+    prompt: |
+      This string-based `reverse_bits` uses `bin(n)[2:][::-1]` without 32-bit zero-padding. It fails on `n = 1` (returns `1` instead of `2147483648`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def reverse_bits(n: int) -> int:
+            return int(bin(n)[2:][::-1], 2)
+    good_code:
+      lang: python
+      code: |
+        def reverse_bits(n: int) -> int:
+            return int(f"{n:032b}"[::-1], 2)
+    bug: |
+      `bin(n)[2:]` strips all leading zeros, reversing only the minimal bit width instead of all 32 bits.
+    explanation: |
+      Use `f"{n:032b}"` (or `.zfill(32)`) to preserve all 32 bit positions before reversing.
+
+  - id: bug-shift-after-or
+    type: bug-hunt
+    prompt: |
+      This `reverse_bits` ORs `n & 1` *before* shifting `res <<= 1`. It returns `4294967296` (`2^32`) instead of `2147483648` (`2^31`) on `n = 1`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def reverse_bits(n: int) -> int:
+            res = 0
+            for _ in range(32):
+                res |= n & 1
+                res <<= 1
+                n >>= 1
+            return res
+    good_code:
+      lang: python
+      code: |
+        def reverse_bits(n: int) -> int:
+            res = 0
+            for _ in range(32):
+                res = (res << 1) | (n & 1)
+                n >>= 1
+            return res
+    bug: |
+      Shifting `res <<= 1` after ORing executes an extra 32nd left shift after the last bit is inserted, doubling the result and overflowing 32 bits!
+    explanation: |
+      Always shift `res << 1` **before** ORing `n & 1` so the 32nd bit stays at bit position `0`.
+
+  - id: api-bit-format
+    type: api
+    symbol: 'f"{n:032b}" & int(s, 2)'
+    signature: 'f"{n:032b}" -> str; int(binary_str, 2) -> int'
+    summary: Zero-padded 32-bit binary string formatting and base-2 integer parsing for debugging, verifying bit masks, and testing bitwise algorithms.
+    when_to_use:
+      - 'Inspecting 32-bit representations during debugging (`f"{n & 0xFFFFFFFF:032b}"`).'
+      - 'Cross-checking bitwise implementations (`#190`, `#191`, `#371`) against ground truth.'
+    code_examples:
+      - lang: python
+        title: Zero-Padded 32-Bit Inspection
+        code: |
+          bits = f"{5:08b}"
+          print(bits, int(bits[::-1], 2))
+    alternatives:
+      - name: 'Bitwise shifts & masks'
+        difference: 'Preferred in interviews and production (zero string allocation).'
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Reverse Bits (LeetCode #190).'
+    items:
+      - 32-Bit String Reversal
+      - 32-Step Shift Loop
+      - 5-Stage Mask Swap (Optimal)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(1)$ (32 chars)'
+          - '$O(1)$ (32 loops)'
+          - '$O(1)$ (5 stages)'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(1)$ (32-char str)'
+          - '$O(1)$'
+          - '$O(1)$'
+      - aspect: Pure Bitwise (No Strings)
+        values:
+          - "No"
+          - "Yes"
+          - "Yes"
+      - aspect: When to Pick
+        values:
+          - Ground-truth test verification
+          - Clean default interview code
+          - High-throughput / follow-up optimization
+    explanation: |
+      Start with the crystal-clear 32-step shift loop in an interview, then offer the **5-stage mask swap** or **256-entry byte lookup table** for the *"called many times"* follow-up.
+
+  - id: trap-why-fixed-32-iters
+    type: mcq
+    prompt: |
+      Why does `while n:` work in **Number of 1 Bits (`#191`)** (counting set bits) but **fail** in **Reverse Bits (`#190`)**?
+    options:
+      - text: 'In `#191`, leading zeros contribute `0` to the popcount so stopping when `n == 0` is safe; in `#190`, leading zeros of `n` must become trailing zeros of `res`, shifting earlier bits left to their true positions.'
+        correct: true
+        why: 'For `n = 1` (`000...001`), `#191` only needs to count the single `1`, whereas `#190` must shift that `1` left 31 times to `2^31`.'
+      - text: 'Because `while n:` causes an infinite loop on positive integers in Python.'
+        correct: false
+        why: 'Right-shifting a non-negative integer always reaches `0` in at most 32 steps.'
+      - text: 'Because `#190` operates on 64-bit signed integers.'
+        correct: false
+        why: '`#190` operates on 32-bit unsigned integers.'
+      - text: 'Because `n & 1` returns `-1` when `n == 0`.'
+        correct: false
+        why: '`0 & 1 == 0`.'
+    explanation: |
+      Fixed-width bit reversal is **position-sensitive**, so every single bit slot (`0..31`) must be processed.
+
+  - id: trap-hex-mask-meaning
+    type: mcq
+    prompt: |
+      In the 5-stage mask swap for **Reverse Bits** (`#190`), what binary pattern do the masks `0xAAAAAAAA` and `0x55555555` select?
+    options:
+      - text: '`0xAAAAAAAA` (`1010...1010`) selects all odd-indexed bits (`1, 3, ..., 31`), and `0x55555555` (`0101...0101`) selects all even-indexed bits (`0, 2, ..., 30`) so adjacent 1-bit pairs can swap.'
+        correct: true
+        why: 'In hex, `A = 10 = 1010_2` and `5 = 0101_2`; shifting `A`-masked bits right by 1 and `5`-masked bits left by 1 swaps every adjacent pair of bits.'
+      - text: '`0xAAAAAAAA` selects the upper 16 bits and `0x55555555` selects the lower 16 bits.'
+        correct: false
+        why: 'Upper/lower 16-bit halves are selected by `0xFFFF0000` and `0x0000FFFF`.'
+      - text: '`0xAAAAAAAA` selects alternating 4-bit nibbles.'
+        correct: false
+        why: 'Alternating 4-bit nibbles are `0xF0F0F0F0` and `0x0F0F0F0F`.'
+      - text: '`0xAAAAAAAA` selects alternating 2-bit pairs.'
+        correct: false
+        why: 'Alternating 2-bit pairs are `0xCCCCCCCC` (`1100`) and `0x33333333` (`0011`).'
+    explanation: |
+      Memorize the 5 hex pairs: `FFFF0000/0000FFFF` (16), `FF00FF00/00FF00FF` (8), `F0F0F0F0/0F0F0F0F` (4), `CCCCCCCC/33333333` (2), `AAAAAAAA/55555555` (1).
+
+  - id: cue-reverse-bits
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #190):** Reverse all 32 bits of a 32-bit unsigned integer (preserving leading zeros). What are the two optimal bitwise patterns?
+    back: |
+      1. **Fixed 32-Step Shift Loop:** `res = (res << 1) | (n & 1); n >>= 1` for `_ in range(32)`.
+      2. **5-Stage Divide-and-Conquer Mask Swap:** Swap 16-, 8-, 4-, 2-, and 1-bit blocks in parallel ($O(1)$ time, $O(1)$ space).
+    hint: Reverse 32 bits -> fixed 32-step shift-left-then-OR OR 5-stage hex mask swap.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **Reverse Bits** (LeetCode #190)?
+    back: |
+      **Edge Cases:**
+      - `n = 0` -> `0`; `n = 1` -> `2147483648` (`1 << 31`); `n = 0xFFFFFFFF` -> `0xFFFFFFFF`.
+      - Python arbitrary-precision trap: mask `(n & 0x0000FFFF) << 16` in the 5-stage swap so bits never leak above bit 31.
+
+      **Follow-Ups:**
+      1. **Called millions of times:** Precompute a 256-entry byte-reversal lookup table and assemble 4 byte lookups in $O(1)$ time with `256` bytes of memory.
+      2. **Reverse Integer (LeetCode #7):** Decimal digit reversal with 32-bit signed overflow checks.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Reverse Bits** (LeetCode #190).
+    back: |
+      1. **Clarify:** *"Is the input always a fixed 32-bit unsigned integer where leading zeros must become trailing zeros?"* (Yes.)
+      2. **Baseline:** *"Running a fixed 32-iteration loop doing `res = (res << 1) | (n & 1); n >>= 1` reverses all 32 bits in $O(1)$ time and $O(1)$ space (never `while n:`, which drops leading zeros)."*
+      3. **Optimize (follow-up):** *"If called millions of times, I can either use a 5-stage divide-and-conquer mask swap (16->8->4->2->1 bits, zero loops) or a 256-entry byte lookup table combining 4 lookups."*
+      4. **Verify:** *"I'll dry-run `n = 1` (`2^31 = 2147483648`) and `n = 0xFFFFFFFD` (`0xBFFFFFFF`)."*

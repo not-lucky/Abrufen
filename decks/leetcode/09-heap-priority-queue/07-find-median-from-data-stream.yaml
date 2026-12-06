@@ -1,0 +1,634 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #295: Find Median from Data Stream (Heap / Priority Queue #07).
+# Covers sort-on-read, bisect.insort, and optimal Two Heaps (max-heap small + min-heap large) in O(log n) addNum and O(1) findMedian.
+schema_version: 1
+defaults:
+  difficulty: hard
+topic:
+  id: lc.0295
+  name: "07. Find Median from Data Stream"
+  summary: Maintain a running median in O(log n) addNum and O(1) findMedian using a max-heap for the lower half and a min-heap for the upper half.
+  problem:
+    number: 295
+    title: Find Median from Data Stream
+    difficulty: hard
+    platform: leetcode
+    url: https://leetcode.com/problems/find-median-from-data-stream/
+    statement: >-
+      Implement the MedianFinder class: MedianFinder() initializes the object; addNum(int num)
+      adds the integer num from the data stream; double findMedian() returns the median of all
+      elements so far (middle value if count is odd, average of two middle values if count is even).
+      Constraints: -10^5 <= num <= 10^5, there will be at least one element before calling
+      findMedian, at most 5 * 10^4 calls will be made to addNum and findMedian.
+      Follow ups: (1) If all integers are in [0, 100], how would you optimize? (2) If 99% of all
+      integers are in [0, 100], how would you optimize?
+    io_examples:
+      - input: "addNum(1), addNum(2), findMedian(), addNum(3), findMedian()"
+        output: "1.5, 2.0"
+        explanation: After [1, 2], median is (1 + 2) / 2 = 1.5; after [1, 2, 3], median is 2.0.
+      - input: "addNum(-1), findMedian(), addNum(-2), findMedian(), addNum(-3), findMedian()"
+        output: "-1.0, -1.5, -2.0"
+        explanation: Handles negative numbers cleanly with float division (/ 2.0).
+  tags:
+    - heap
+    - two-heaps
+    - max-heap
+    - min-heap
+    - design
+  sources:
+    - https://leetcode.com/problems/find-median-from-data-stream/
+  related:
+    - lc.heap-priority-queue.overview
+    - lc.0215
+    - lc.0703
+    - lc.0004
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - two-heaps
+      - max-heap
+      - min-heap
+      - design
+    hint: Split the stream into a **max-heap `small`** (lower half, negated) and a **min-heap `large`** (upper half) maintaining `max(small) <= min(large)` and `len(large) <= len(small) <= len(large) + 1`.
+    intuition: |
+      To find the median in $O(1)$, we do **not** need the entire stream sorted—we only need instant access to the **maximum of the lower half** and the **minimum of the upper half**!
+
+      **Constraints:** $-10^5 \le \text{num} \le 10^5$, at most $5 \times 10^4$ calls total. An $O(n)$ `addNum` (e.g., `bisect.insort`) or $O(n \log n)$ `findMedian` risks $O(n^2)$ TLE ($2.5 \times 10^9$ ops), demanding $O(\log n)$ `addNum` and $O(1)$ `findMedian`.
+
+      **Two invariants (Two Heaps):**
+      1. **Order invariant:** Every element in `small` (max-heap, stored negated) is $\le$ every element in `large` (min-heap): `-small[0] <= large[0]`.
+      2. **Size invariant:** `len(large) <= len(small) <= len(large) + 1` (so on odd counts, `small` holds the extra element and the median is `-small[0]`; on even counts, the median is `(-small[0] + large[0]) / 2.0`).
+
+      **Cleanest push-through `addNum(num)`:** Always push `-num` into `small`, pop `small`'s max into `large` (guarantees order invariant!), then if `len(large) > len(small)` pop `large`'s min back into `small` (guarantees size invariant!).
+    approaches:
+      - name: Unsorted List + Sort on findMedian (Baseline)
+        time: O(1) addNum; O(n log n) findMedian
+        space: O(n)
+        notes: Appends in O(1) and sorts on every findMedian; TLEs when findMedian is called frequently (O(n^2 log n) total).
+        implementations:
+          - lang: python
+            title: Sort on Read
+            code: |
+              class MedianFinder:
+                  def __init__(self) -> None:
+                      self.nums: list[int] = []
+
+                  def addNum(self, num: int) -> None:
+                      self.nums.append(num)
+
+                  def findMedian(self) -> float:
+                      self.nums.sort()
+                      n = len(self.nums)
+                      mid = n // 2
+                      if n % 2 == 1:
+                          return float(self.nums[mid])
+                      return (self.nums[mid - 1] + self.nums[mid]) / 2.0
+            notes: Only acceptable if findMedian is called once at the very end; fails streaming workloads.
+      - name: Sorted List + bisect.insort
+        time: O(n) addNum; O(1) findMedian
+        space: O(n)
+        notes: Binary search finds insertion point in O(log n), but list.insert shifts O(n) elements; O(n^2) total across 5*10^4 inserts.
+        implementations:
+          - lang: python
+            title: Binary Search Insertion
+            code: |
+              import bisect
+
+
+              class MedianFinder:
+                  def __init__(self) -> None:
+                      self.nums: list[int] = []
+
+                  def addNum(self, num: int) -> None:
+                      bisect.insort(self.nums, num)
+
+                  def findMedian(self) -> float:
+                      n = len(self.nums)
+                      mid = n // 2
+                      if n % 2 == 1:
+                          return float(self.nums[mid])
+                      return (self.nums[mid - 1] + self.nums[mid]) / 2.0
+            notes: Often passes in CPython due to C-level memmove, but asymptotically O(n) per addNum—interviewers expect O(log n) Two Heaps.
+      - name: Two Heaps — Max-Heap small + Min-Heap large (Optimal)
+        time: O(log n) addNum; O(1) findMedian
+        space: O(n)
+        notes: Maintains order and size invariants via push-through rebalancing in at most 3 heap operations per addNum and O(1) findMedian.
+        implementations:
+          - lang: python
+            title: Two-Heap Push-Through MedianFinder
+            code: |
+              import heapq
+
+
+              class MedianFinder:
+                  def __init__(self) -> None:
+                      self.small: list[int] = []  # max-heap (negated values)
+                      self.large: list[int] = []  # min-heap
+
+                  def addNum(self, num: int) -> None:
+                      heapq.heappush(self.small, -num)
+                      heapq.heappush(self.large, -heapq.heappop(self.small))
+                      if len(self.large) > len(self.small):
+                          heapq.heappush(self.small, -heapq.heappop(self.large))
+
+                  def findMedian(self) -> float:
+                      if len(self.small) > len(self.large):
+                          return float(-self.small[0])
+                      return (-self.small[0] + self.large[0]) / 2.0
+            notes: Only 5 lines in addNum and 3 lines in findMedian; zero branch bugs and handles negatives/duplicates seamlessly.
+    edge_cases:
+      - Single element in stream (addNum(5), findMedian() -> 5.0) returns float(-small[0]).
+      - Negative numbers ([-1, -2, -3]) require careful double negation when transferring between small and large.
+      - Duplicate values ([5, 5, 5]) maintain both order (<=) and size invariants naturally.
+      - Strictly increasing or decreasing stream (worst-case for naive rebalancing without push-through).
+      - Even-length average must use float division (/ 2.0), never floor division (// 2), so (1 + 2) / 2.0 == 1.5.
+    pitfalls:
+      - Pushing directly into `small` or `large` based only on heap lengths violates the order invariant `max(small) <= min(large)`.
+      - Forgetting the leading minus sign on `-self.small[0]` in `findMedian` returns a negated median.
+      - Using integer division `// 2` instead of `/ 2.0` truncates `.5` medians (e.g., returns `1` instead of `1.5`).
+      - Claiming `bisect.insort` is $O(\log n)$ forgets the $O(n)$ array shift inside `list.insert`.
+    follow_ups:
+      - "Follow-up 1 (all numbers in [0, 100]): use a 101-element frequency array + total count; addNum is O(1), findMedian scans at most 101 buckets in O(1) time and O(1) space!"
+      - "Follow-up 2 (99% of numbers in [0, 100]): keep the 101-element array plus `below_count` (< 0) and `above_count` (> 100) (or tiny sorted lists for rare outliers if median ever lands outside [0, 100])."
+      - "Sliding Window Median (LeetCode #480): same Two Heaps + a `delayed: Counter` hash map for **lazy deletion** when elements expire out of the window."
+    extra: |
+      **Why push-through beats `if/elif` branching:** Always routing `num -> small -> large` (and rebalancing `large -> small` if needed) eliminates every `if self.large and num > self.large[0]:` edge case in 3 clean lines!
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #295):** Maintain the **running median** of a dynamic integer stream (up to $5 \times 10^4$ calls) with fast inserts and $O(1)$ median queries. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Two Heaps** — a **max-heap `small`** (lower half, negated) and a **min-heap `large`** (upper half), maintaining `max(small) <= min(large)` and `len(large) <= len(small) <= len(large) + 1`.
+
+      **Complexity:** $O(\log n)$ `addNum`, $O(1)$ `findMedian`, $O(n)$ space.
+    hint: Dynamic running median -> max-heap for lower half + min-heap for upper half.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Find Median from Data Stream** (LeetCode #295), what do the constraints (`-10^5 <= num <= 10^5`, `<= 5 * 10^4` calls) imply about `addNum` and `findMedian`?
+    back: |
+      **Constraints:** $-10^5 \le \text{num} \le 10^5$, $\le 5 \times 10^4$ total calls, at least 1 element before `findMedian`.
+
+      - **Why $O(n)$ `addNum` or $O(n \log n)$ `findMedian` fails:** Across $5 \times 10^4$ interleaved calls, $O(n)$ per call totals $2.5 \times 10^9$ operations (quadratic TLE).
+      - **Target complexity:** $O(\log n)$ `addNum` and $O(1)$ `findMedian` -> $O(n \log n)$ total across all calls!
+      - **Negative numbers:** `num` can be negative down to `-10^5`, so double-check negations when using a negated max-heap in Python.
+
+  - id: approach-sort-intuition
+    type: basic
+    front: |
+      Why is the **Unsorted List + Sort on `findMedian`** baseline inefficient for **Find Median from Data Stream** (#295)?
+    back: |
+      Appending to a list takes $O(1)$, but calling `self.nums.sort()` on every `findMedian` costs $O(n \log n)$ per query (even with Timsort, inserting random elements forces $O(n \log n)$ re-sorting).
+      - Across $q$ interleaved `addNum` and `findMedian` calls, total time blows up to $O(n^2 \log n)$.
+      - We never need the whole array sorted—only the 1 or 2 **middle** elements!
+
+  - id: approach-sort-complexity
+    type: cloze
+    text: |
+      Sorting an array on every `findMedian` call takes {{c1::$O(1)$::addNum}} for `addNum`, {{c2::$O(n \log n)$::findMedian}} for `findMedian`, and {{c3::$O(n)$::space}} total space.
+    extra: |
+      Even calling `quickselect` on every `findMedian` still takes $O(n)$ per query ($O(n^2)$ total).
+
+  - id: approach-insort-intuition
+    type: basic
+    front: |
+      How does maintaining a sorted array via **`bisect.insort`** work for **Find Median from Data Stream** (#295), and what is its hidden complexity trap?
+    back: |
+      **Approach:** Keep `self.nums` sorted at all times via `bisect.insort(self.nums, num)`, allowing `findMedian` to index `self.nums[n // 2]` in **$O(1)$**.
+
+      - **Hidden trap:** Finding the insertion index via binary search is $O(\log n)$, **but** `list.insert` shifts all trailing elements right in **$O(n)$ time**! Thus `addNum` is $O(n)$ (not $O(\log n)$), making $n$ insertions $O(n^2)$ asymptotically.
+
+  - id: approach-insort-complexity
+    type: cloze
+    text: |
+      Using `bisect.insort` for **Find Median from Data Stream** (#295) takes {{c1::$O(n)$::addNum time}} for `addNum` ($O(\log n)$ binary search + $O(n)$ array shift) and {{c2::$O(1)$::findMedian time}} for `findMedian`.
+    extra: |
+      To get true $O(\log n)$ insertion, you need a tree-shaped structure: either **Two Heaps** (standard) or a balanced order-statistic BST (e.g., `SortedList`).
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the **Two Heaps** mental model for **Find Median from Data Stream** (LeetCode #295) and state its two invariants.
+    back: |
+      Picture the sorted stream cut cleanly in half:
+      - **Left half (`small`):** stored in a **max-heap** (negated in Python) so its largest element (`-small[0]`) is immediately accessible in $O(1)$.
+      - **Right half (`large`):** stored in a **min-heap** so its smallest element (`large[0]`) is immediately accessible in $O(1)$.
+
+      **Two invariants:**
+      1. **Order invariant:** `-small[0] <= large[0]` (every lower-half value $\le$ every upper-half value).
+      2. **Size invariant:** `len(large) <= len(small) <= len(large) + 1`.
+
+      Then `findMedian()` is $O(1)$: return `-small[0]` if `len(small) > len(large)`, else `(-small[0] + large[0]) / 2.0`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why the 3-line **push-through `addNum(num)`** (`small -> large -> rebalance to small`) always preserves **both** the order invariant and the size invariant in **Find Median from Data Stream** (#295).
+    back: |
+      Suppose before `addNum(num)`, `max(small) <= min(large)` and `len(small) in {len(large), len(large) + 1}`:
+
+      1. **`heappush(small, -num)` then `x = -heappop(small); heappush(large, x)`:**
+         - `x = max(old_small ∪ {num})`. Every element remaining in `small` is $\le x$.
+         - Every element in `old_large` was $\ge \max(\text{old\_small})$, and `x` is now in `large`, so `max(small) <= min(large)` **holds unconditionally**!
+         - Sizes: `small` stayed the same size, `large` grew by `+1`, so now `len(large) in {len(small), len(small) + 1}`.
+      2. **`if len(large) > len(small): heappush(small, -heappop(large))`:**
+         - Only runs when `len(large) == len(small) + 1`. Moving `min(large)` into `small` preserves `max(small) <= min(large)` (since `min(large)` was $\le$ all remaining elements in `large`) and sets `len(small) == len(large) + 1`!
+      3. **Complexity:** At most 3 heap pushes and 2 heap pops -> **$O(\log n)$ time**; `findMedian` reads roots only -> **$O(1)$ time**; total space **$O(n)$**.
+
+  - id: invariant-two-heaps
+    type: cloze
+    text: |
+      The two invariants of **Two-Heap MedianFinder** (#295):
+      - **Order invariant:** {{c1::`max(small) <= min(large)`::order}} (in Python with negated `small`: `-small[0] <= large[0]`).
+      - **Size invariant:** {{c2::`len(large) <= len(small) <= len(large) + 1`::size}}.
+      - **Median formula:** If `len(small) > len(large)` return {{c3::`float(-small[0])`::odd}}; else return {{c4::`(-small[0] + large[0]) / 2.0`::even}}.
+    extra: |
+      You can equivalently let `large` hold the extra element on odd counts—just keep `addNum` and `findMedian` consistent!
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexities across the three approaches to **Find Median from Data Stream** (#295):
+
+      - **Sort on `findMedian`:** {{c1::$O(1)$ `addNum`, $O(n \log n)$ `findMedian`}}
+      - **Sorted List (`bisect.insort`):** {{c2::$O(n)$ `addNum`, $O(1)$ `findMedian`}}
+      - **Two Heaps (Optimal):** {{c3::$O(\log n)$ `addNum`, $O(1)$ `findMedian`, $O(n)$ space}}
+    extra: |
+      Two Heaps is optimal for comparison-based streaming medians; bounded-domain `[0, 100]` drops both operations to $O(1)$ time and $O(1)$ space!
+
+  - id: cloze-code-addnum
+    type: cloze
+    text: |
+      Complete the 3-line push-through `addNum` for **Two-Heap MedianFinder**:
+
+      ```python
+      def addNum(self, num: int) -> None:
+          heapq.heappush(self.small, {{c1::-num}})
+          heapq.heappush(self.large, {{c2::-heapq.heappop(self.small)}})
+          if {{c3::len(self.large) > len(self.small)}}:
+              heapq.heappush(self.small, -heapq.heappop(self.large))
+      ```
+    extra: |
+      Count the minus signs carefully: entering `small` negates (`-num`, `-heappop(large)`), leaving `small` negates back (`-heappop(small)`).
+
+  - id: cloze-code-findmedian
+    type: cloze
+    text: |
+      Complete `findMedian` for **Two-Heap MedianFinder**:
+
+      ```python
+      def findMedian(self) -> float:
+          if {{c1::len(self.small) > len(self.large)}}:
+              return float({{c2::-self.small[0]}})
+          return {{c3::(-self.small[0] + self.large[0]) / 2.0}}
+      ```
+    extra: |
+      Always use `/ 2.0` (never `// 2`) so even-count medians preserve `.5`!
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace `MedianFinder` on `addNum(1), addNum(2), findMedian(), addNum(3), findMedian()`, printing the logical `(small, large)` contents and median after each `addNum`. What does it print?
+    code:
+      lang: python
+      code: |
+        import heapq
+
+        class MedianFinder:
+            def __init__(self) -> None:
+                self.small: list[int] = []
+                self.large: list[int] = []
+
+            def addNum(self, num: int) -> None:
+                heapq.heappush(self.small, -num)
+                heapq.heappush(self.large, -heapq.heappop(self.small))
+                if len(self.large) > len(self.small):
+                    heapq.heappush(self.small, -heapq.heappop(self.large))
+
+            def findMedian(self) -> float:
+                if len(self.small) > len(self.large):
+                    return float(-self.small[0])
+                return (-self.small[0] + self.large[0]) / 2.0
+
+        mf = MedianFinder()
+        out = []
+        for x in [1, 2, 3]:
+            mf.addNum(x)
+            out.append((sorted(-v for v in mf.small), sorted(mf.large), mf.findMedian()))
+        print(out)
+    output: "[([1], [], 1.0), ([1], [2], 1.5), ([1, 2], [3], 2.0)]"
+    explanation: |
+      - `addNum(1)`: `small=[-1]` -> move `1` to `large=[1]` -> `len(large) > len(small)` -> move `1` back to `small=[-1]`. Median = `1.0`.
+      - `addNum(2)`: `small=[-2, -1]` -> move `2` to `large=[2]`. Sizes equal (`1 == 1`). Median = `(1 + 2) / 2.0 = 1.5`.
+      - `addNum(3)`: `small=[-3, -1]` -> move `3` to `large=[2, 3]` -> `len(large) (2) > len(small) (1)` -> move `2` to `small=[-2, -1]`. Median = `2.0`.
+    gotcha: |
+      Notice that `addNum(2)` stays balanced after the first transfer, whereas `addNum(1)` and `addNum(3)` trigger the `if len(large) > len(small)` rebalance.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `MedianFinder` on a negative descending stream `[-1, -2, -3, -4]` and a duplicate stream `[5, 5, 5]`. What does it print?
+    code:
+      lang: python
+      code: |
+        import heapq
+
+        class MedianFinder:
+            def __init__(self) -> None:
+                self.small: list[int] = []
+                self.large: list[int] = []
+
+            def addNum(self, num: int) -> None:
+                heapq.heappush(self.small, -num)
+                heapq.heappush(self.large, -heapq.heappop(self.small))
+                if len(self.large) > len(self.small):
+                    heapq.heappush(self.small, -heapq.heappop(self.large))
+
+            def findMedian(self) -> float:
+                if len(self.small) > len(self.large):
+                    return float(-self.small[0])
+                return (-self.small[0] + self.large[0]) / 2.0
+
+        mf1, mf2 = MedianFinder(), MedianFinder()
+        r1 = [mf1.addNum(x) or mf1.findMedian() for x in [-1, -2, -3, -4]]
+        r2 = [mf2.addNum(x) or mf2.findMedian() for x in [5, 5, 5]]
+        print(r1, r2)
+    output: "[-1.0, -1.5, -2.0, -2.5] [5.0, 5.0, 5.0]"
+    explanation: |
+      - Negatives `[-1, -2, -3, -4]`: `-(-1) = +1`, `-(-2) = +2`, so Python's min-heap puts `+1` (representing `-1`, the largest of `small`) at `small[0]` -> medians `[-1.0, -1.5, -2.0, -2.5]`.
+      - Duplicates `[5, 5, 5]`: `small` and `large` split `5`s cleanly -> `[5.0, 5.0, 5.0]`.
+    gotcha: |
+      Double negation works identically for negative numbers: `-(-2) = 2 > -(-1) = 1`, so `-1` (larger) stays at the root of `small`!
+
+  - id: bug-order-invariant-violated
+    type: bug-hunt
+    prompt: |
+      This `MedianFinder.addNum` balances heap sizes without enforcing `max(small) <= min(large)`, returning `10.0` instead of `5.0` on `[5, 1, 10]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import heapq
+
+        class MedianFinder:
+            def __init__(self) -> None:
+                self.small: list[int] = []
+                self.large: list[int] = []
+
+            def addNum(self, num: int) -> None:
+                if len(self.small) <= len(self.large):
+                    heapq.heappush(self.small, -num)
+                else:
+                    heapq.heappush(self.large, num)
+
+            def findMedian(self) -> float:
+                if len(self.small) > len(self.large):
+                    return float(-self.small[0])
+                return (-self.small[0] + self.large[0]) / 2.0
+    good_code:
+      lang: python
+      code: |
+        import heapq
+
+        class MedianFinder:
+            def __init__(self) -> None:
+                self.small: list[int] = []
+                self.large: list[int] = []
+
+            def addNum(self, num: int) -> None:
+                heapq.heappush(self.small, -num)
+                heapq.heappush(self.large, -heapq.heappop(self.small))
+                if len(self.large) > len(self.small):
+                    heapq.heappush(self.small, -heapq.heappop(self.large))
+
+            def findMedian(self) -> float:
+                if len(self.small) > len(self.large):
+                    return float(-self.small[0])
+                return (-self.small[0] + self.large[0]) / 2.0
+    bug: |
+      Alternating pushes purely by heap length puts `5` into `small`, `1` into `large`, and `10` into `small` (`small = [5, 10]`, `large = [1]`), violating `max(small) <= min(large)` and returning `10.0` instead of `5.0`.
+    explanation: |
+      Both the **size** invariant AND the **order** invariant (`max(small) <= min(large)`) must be preserved on every `addNum` via push-through rebalancing.
+
+  - id: bug-integer-division-median
+    type: bug-hunt
+    prompt: |
+      This `MedianFinder.findMedian` uses floor division `// 2` instead of `/ 2.0`, returning `1` instead of `1.5` after `addNum(1), addNum(2)`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import heapq
+
+        class MedianFinder:
+            def __init__(self) -> None:
+                self.small: list[int] = []
+                self.large: list[int] = []
+
+            def addNum(self, num: int) -> None:
+                heapq.heappush(self.small, -num)
+                heapq.heappush(self.large, -heapq.heappop(self.small))
+                if len(self.large) > len(self.small):
+                    heapq.heappush(self.small, -heapq.heappop(self.large))
+
+            def findMedian(self) -> float:
+                if len(self.small) > len(self.large):
+                    return float(-self.small[0])
+                return (-self.small[0] + self.large[0]) // 2
+    good_code:
+      lang: python
+      code: |
+        import heapq
+
+        class MedianFinder:
+            def __init__(self) -> None:
+                self.small: list[int] = []
+                self.large: list[int] = []
+
+            def addNum(self, num: int) -> None:
+                heapq.heappush(self.small, -num)
+                heapq.heappush(self.large, -heapq.heappop(self.small))
+                if len(self.large) > len(self.small):
+                    heapq.heappush(self.small, -heapq.heappop(self.large))
+
+            def findMedian(self) -> float:
+                if len(self.small) > len(self.large):
+                    return float(-self.small[0])
+                return (-self.small[0] + self.large[0]) / 2.0
+    bug: |
+      `// 2` performs integer floor division, truncating `(1 + 2) // 2` to `1` instead of `1.5` (and on `[-1, -2]`, `(-3) // 2` floors to `-2` instead of `-1.5`).
+    explanation: |
+      Always use true float division `/ 2.0` when computing the even-length median.
+
+  - id: bug-missing-negation-on-small-root
+    type: bug-hunt
+    prompt: |
+      This `MedianFinder.findMedian` forgets to negate `self.small[0]`, returning `-2.0` instead of `2.0` after `addNum(1), addNum(2), addNum(3)`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import heapq
+
+        class MedianFinder:
+            def __init__(self) -> None:
+                self.small: list[int] = []
+                self.large: list[int] = []
+
+            def addNum(self, num: int) -> None:
+                heapq.heappush(self.small, -num)
+                heapq.heappush(self.large, -heapq.heappop(self.small))
+                if len(self.large) > len(self.small):
+                    heapq.heappush(self.small, -heapq.heappop(self.large))
+
+            def findMedian(self) -> float:
+                if len(self.small) > len(self.large):
+                    return float(self.small[0])
+                return (self.small[0] + self.large[0]) / 2.0
+    good_code:
+      lang: python
+      code: |
+        import heapq
+
+        class MedianFinder:
+            def __init__(self) -> None:
+                self.small: list[int] = []
+                self.large: list[int] = []
+
+            def addNum(self, num: int) -> None:
+                heapq.heappush(self.small, -num)
+                heapq.heappush(self.large, -heapq.heappop(self.small))
+                if len(self.large) > len(self.small):
+                    heapq.heappush(self.small, -heapq.heappop(self.large))
+
+            def findMedian(self) -> float:
+                if len(self.small) > len(self.large):
+                    return float(-self.small[0])
+                return (-self.small[0] + self.large[0]) / 2.0
+    bug: |
+      Because `self.small` stores **negated** values to simulate a max-heap, reading `self.small[0]` directly returns `-2.0` instead of `2.0` on `[1, 2, 3]` (and `(-1 + 2) / 2.0 = 0.5` instead of `1.5` on `[1, 2]`).
+    explanation: |
+      Always negate `-self.small[0]` whenever reading the logical maximum out of `self.small`.
+
+  - id: api-bisect-insort-vs-heapq
+    type: api
+    symbol: "bisect.insort vs heapq Two Heaps"
+    signature: "bisect.insort(a, x) -> None (O(n)); heapq.heappush/heappop -> O(log n)"
+    summary: '`bisect.insort` maintains a sorted list in $O(n)$ per insert (due to array shifting), whereas two `heapq` heaps maintain the running median in $O(\log n)$ per insert and $O(1)$ per query.'
+    when_to_use:
+      - Use Two Heaps (`heapq`) for streaming median (`#295`), IPO (`#502`), and Sliding Window Median (`#480`).
+      - Never assume `bisect.insort` is $O(\log n)$—only `bisect_left`/`bisect_right` is $O(\log n)$; the underlying `list.insert` is $O(n)$.
+    code_examples:
+      - lang: python
+        title: Push-Through Two-Heap Pattern
+        code: |
+          import heapq
+
+          small: list[int] = []
+          large: list[int] = []
+          for x in [10, 2, 5]:
+              heapq.heappush(small, -x)
+              heapq.heappush(large, -heapq.heappop(small))
+              if len(large) > len(small):
+                  heapq.heappush(small, -heapq.heappop(large))
+          print(-small[0], large[0])
+    alternatives:
+      - name: sortedcontainers.SortedList (third-party)
+        difference: B-tree-like structure giving $O(\log n)$ add, remove, and index access—not in Python's standard library, so always know Two Heaps natively.
+    bidirectional: true
+    extra: |
+      Python's standard library has no built-in balanced BST (`TreeMap`/`multiset`), making **Two Heaps** the idiomatic stdlib solution.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches to Find Median from Data Stream (LeetCode #295).'
+    items:
+      - Sort on findMedian
+      - bisect.insort
+      - Two Heaps (Optimal)
+    criteria:
+      - aspect: '`addNum` Time'
+        values:
+          - '$O(1)$'
+          - '$O(n)$ (list shift)'
+          - '$O(\log n)$'
+      - aspect: '`findMedian` Time'
+        values:
+          - '$O(n \log n)$'
+          - '$O(1)$'
+          - '$O(1)$'
+      - aspect: Space Complexity
+        values:
+          - '$O(n)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: When to Pick
+        values:
+          - Write-only stream, single final query
+          - Tiny streams only
+          - Optimal general streaming solution
+    explanation: |
+      **Two Heaps** balances both operations optimally at $O(\log n)$ `addNum` and $O(1)$ `findMedian`.
+
+  - id: trap-why-push-through-works
+    type: mcq
+    prompt: |
+      In Two-Heap `addNum(num)`, why does pushing `-num` into `small`, popping `small`'s max into `large`, and moving `large`'s min back to `small` if `len(large) > len(small)` work for **every** incoming value `num`?
+    options:
+      - text: 'Because routing `num` through `small` into `large` guarantees `max(small) <= min(large)` even if `num` belongs in the upper half, and the conditional pop back restores `len(large) <= len(small) <= len(large) + 1`.'
+        correct: true
+        why: 'If `num` is huge, it immediately pops right back out of `small` into `large`; if `num` is tiny, `small`''s previous max moves to `large` instead—always keeping both halves strictly partitioned.'
+      - text: 'Because `num` is always smaller than every element currently in `large`.'
+        correct: false
+        why: '`num` can be arbitrarily larger than `large[0]`; pushing it into `small` first simply causes `heappop(small)` to immediately forward `num` to `large`.'
+      - text: 'Because `heapq.heappush` sorts the entire `small` array in $O(1)$.'
+        correct: false
+        why: 'Heaps only maintain partial order (root is the extremum) in $O(\log n)$ per push/pop.'
+      - text: 'Because `small` and `large` always have the exact same length after every `addNum`.'
+        correct: false
+        why: 'On odd total counts, `len(small) == len(large) + 1`.'
+    explanation: |
+      The push-through idiom turns a tricky multi-branch rebalancing function into 3 bug-proof lines!
+
+  - id: trap-followup-0-to-100-domain
+    type: mcq
+    prompt: |
+      **Official LeetCode #295 Follow-Up 1:** If all integer numbers from the stream are guaranteed to be in **`[0, 100]`**, how can you optimize `MedianFinder` beyond Two Heaps?
+    options:
+      - text: 'Maintain a 101-element frequency array `counts = [0] * 101` and `total`: `addNum` increments `counts[num]` in $O(1)$ time, and `findMedian` scans `0..100` to find the middle rank(s) in $O(101) = O(1)$ time and $O(1)$ space.'
+        correct: true
+        why: 'A bounded 101-bucket histogram eliminates $O(n)$ storage and $O(\log n)$ heap sifts completely—both operations and memory become $O(1)$!'
+      - text: 'Still use Two Heaps because no algorithm can beat $O(\log n)$ `addNum`.'
+        correct: false
+        why: 'The $\Omega(\log n)$ lower bound applies only to comparison-based structures on unbounded domains; bounded `[0, 100]` unlocks $O(1)$ counting buckets.'
+      - text: 'Store all numbers in a hash set of size at most 101.'
+        correct: false
+        why: 'A `set` drops duplicate multiplicities, which completely changes the median.'
+      - text: 'Sort the stream after every `addNum` in $O(1)$ time.'
+        correct: false
+        why: 'Sorting $n$ elements takes $O(n \log n)$, not $O(1)$.'
+    explanation: |
+      For **Follow-Up 2 (99% in `[0, 100]`)**: keep `counts = [0] * 101` plus `less_count` (numbers `< 0`) and `greater_count` (numbers `> 100`)—since 99% lie in `[0, 100]`, the median virtually always falls inside `[0, 100]` (and you can keep tiny sorted overflow lists just in case an adversarial stream puts the median outside).
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      Summarize the key **edge cases** and **three major follow-ups** for **Find Median from Data Stream** (LeetCode #295).
+    back: |
+      **Edge cases:**
+      - Single element (`[5] -> 5.0`), two elements (`[1, 2] -> 1.5`), all negatives (`[-1, -2, -3] -> -2.0`), all duplicates (`[5, 5, 5] -> 5.0`), out-of-order inputs (`[5, 1, 10] -> 5.0`).
+
+      **Follow-ups:**
+      1. **All integers in `[0, 100]`:** 101-bucket frequency array + `total` -> $O(1)$ `addNum`, $O(1)$ `findMedian`, $O(1)$ space.
+      2. **99% of integers in `[0, 100]`:** 101-bucket array + `below`/`above` counters (with small overflow structures if median ever falls outside `[0, 100]`).
+      3. **Sliding Window Median (`#480`):** Two Heaps + a `delayed: Counter` hash map for **lazy deletion** of elements leaving the window, pruning expired roots before reading `small[0]` / `large[0]` ($O(n \log k)$ time).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Find Median from Data Stream** (LeetCode #295): clarify -> baseline -> optimize -> verify.
+    back: |
+      1. **Clarify:** *"Are values signed integers? Can `findMedian` be called on an empty stream? Are `addNum` and `findMedian` interleaved frequently?"* (`[-10^5, 10^5]`, non-empty on query, up to $5 \times 10^4$ interleaved calls.)
+      2. **Baseline:** *"Sorting on `findMedian` is $O(n \log n)$ per query; `bisect.insort` gives $O(1)$ `findMedian` but $O(n)$ `addNum` due to array shifting."*
+      3. **Optimize:** *"Use **Two Heaps**: a max-heap `small` (negated) for the lower half and a min-heap `large` for the upper half, maintaining `max(small) <= min(large)` and `len(large) <= len(small) <= len(large) + 1`. On `addNum(num)`, push `-num` into `small`, move `-heappop(small)` to `large`, and if `len(large) > len(small)` move `-heappop(large)` back to `small`. That gives $O(\log n)$ `addNum`, $O(1)$ `findMedian`, and $O(n)$ space."*
+      4. **Verify:** *"Dry-run `addNum(1), addNum(2) -> 1.5, addNum(3) -> 2.0`, plus negatives `[-1, -2]` -> `-1.5` (confirming `/ 2.0`, not `// 2`) and `[5, 1, 10] -> 5.0`."*

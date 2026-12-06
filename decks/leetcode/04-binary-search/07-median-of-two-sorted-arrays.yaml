@@ -1,0 +1,680 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #4: Median of Two Sorted Arrays (Binary Search #07).
+# Covers brute-force sort, two-pointer halfway merge, and O(log(min(m, n))) partition binary search.
+schema_version: 1
+defaults:
+  difficulty: hard
+topic:
+  id: lc.0004
+  name: "07. Median of Two Sorted Arrays"
+  summary: Find the median of two sorted arrays in O(log(min(m, n))) time and O(1) space by binary searching a valid partition cut on the smaller array.
+  problem:
+    number: 4
+    title: Median of Two Sorted Arrays
+    difficulty: hard
+    platform: leetcode
+    url: https://leetcode.com/problems/median-of-two-sorted-arrays/
+    statement: >-
+      Given two sorted arrays nums1 and nums2 of size m and n respectively, return the median of
+      the two sorted arrays. The overall run time complexity should be O(log(m + n)).
+      Constraints: nums1.length == m, nums2.length == n, 0 <= m <= 1000, 0 <= n <= 1000,
+      1 <= m + n <= 2000, -10^6 <= nums1[i], nums2[i] <= 10^6.
+    io_examples:
+      - input: "nums1 = [1, 3], nums2 = [2]"
+        output: "2.0"
+        explanation: Merged array is [1, 2, 3]; odd length 3 has median 2.0.
+      - input: "nums1 = [1, 2], nums2 = [3, 4]"
+        output: "2.5"
+        explanation: Merged array is [1, 2, 3, 4]; even length 4 has median (2 + 3) / 2 = 2.5.
+      - input: "nums1 = [], nums2 = [1]"
+        output: "1.0"
+        explanation: One array may be empty (m = 0); median is the single element 1.0.
+  tags:
+    - binary-search
+    - partition-search
+    - divide-and-conquer
+  sources:
+    - https://leetcode.com/problems/median-of-two-sorted-arrays/
+  related:
+    - lc.binary-search.overview
+    - lc.0704
+    - lc.0153
+    - lc.0033
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - binary-search
+      - partition-search
+    hint: Swap so `len(A) <= len(B)`, binary search the number of elements `i` taken from `A` in `[0, m]`, set `j = (m + n + 1) // 2 - i`, and check `a_left <= b_right and b_left <= a_right`.
+    intuition: |
+      Finding the median of two sorted arrays is equivalent to partitioning both arrays into a **combined left half** of size `half = (m + n + 1) // 2` and a **combined right half** of size `(m + n) - half` such that every element on the left is $\le$ every element on the right.
+
+      **Constraints:** $0 \le m, n \le 1000$, $1 \le m + n \le 2000$, values in $[-10^6, 10^6]$, and an explicit **$O(\log(m + n))$** runtime requirement that rules out merging ($O(m + n)$).
+
+      **Core invariant:** Always binary search the cut `i` $\in [0, m]$ on the **smaller** array `A` (`m <= n`), forcing `j = half - i` to stay in $[0, n]$. Because `A` and `B` are individually sorted, the partition is valid iff the two cross-boundary checks hold: `a_left <= b_right` and `b_left <= a_right` (using $-\infty$ / $+\infty$ sentinels when a cut hits an array edge).
+    approaches:
+      - name: Brute Force Concatenate & Sort
+        time: O((m + n) log(m + n))
+        space: O(m + n)
+        notes: Concatenates both arrays and sorts them from scratch, ignoring that both inputs are already sorted.
+        implementations:
+          - lang: python
+            title: Concatenate and Sort
+            code: |
+              def find_median_sorted_arrays(nums1: list[int], nums2: list[int]) -> float:
+                  merged = sorted(nums1 + nums2)
+                  total = len(merged)
+                  mid = total // 2
+                  if total % 2 == 1:
+                      return float(merged[mid])
+                  return (merged[mid - 1] + merged[mid]) / 2.0
+            notes: Trivial baseline; wastes O((m + n) log(m + n)) time and O(m + n) auxiliary space.
+      - name: Two-Pointer Halfway Merge
+        time: O(m + n)
+        space: O(1)
+        notes: Simulates merge-sort's merge step up to index (m + n) // 2 while tracking only the last two elements seen (prev, curr).
+        implementations:
+          - lang: python
+            title: Constant-Space Halfway Merge
+            code: |
+              def find_median_sorted_arrays(nums1: list[int], nums2: list[int]) -> float:
+                  m, n = len(nums1), len(nums2)
+                  total = m + n
+                  i = j = 0
+                  prev = curr = 0
+                  for _ in range(total // 2 + 1):
+                      prev = curr
+                      if i < m and (j >= n or nums1[i] <= nums2[j]):
+                          curr = nums1[i]
+                          i += 1
+                      else:
+                          curr = nums2[j]
+                          j += 1
+                  if total % 2 == 1:
+                      return float(curr)
+                  return (prev + curr) / 2.0
+            notes: Eliminates the O(m + n) merged array, but linear time still fails the O(log(m + n)) requirement.
+      - name: Binary Search on Smaller Array Partition (Optimal)
+        time: O(log(min(m, n)))
+        space: O(1)
+        notes: Binary searches the partition cut i in [0, m] on the smaller array A so j = half - i is always in [0, n].
+        implementations:
+          - lang: python
+            title: Partition Binary Search
+            code: |
+              def find_median_sorted_arrays(nums1: list[int], nums2: list[int]) -> float:
+                  a, b = nums1, nums2
+                  if len(a) > len(b):
+                      a, b = b, a
+                  m, n = len(a), len(b)
+                  total = m + n
+                  half = (total + 1) // 2
+
+                  lo, hi = 0, m
+                  while lo <= hi:
+                      i = lo + (hi - lo) // 2
+                      j = half - i
+
+                      a_left = a[i - 1] if i > 0 else float("-inf")
+                      a_right = a[i] if i < m else float("inf")
+                      b_left = b[j - 1] if j > 0 else float("-inf")
+                      b_right = b[j] if j < n else float("inf")
+
+                      if a_left <= b_right and b_left <= a_right:
+                          if total % 2 == 1:
+                              return float(max(a_left, b_left))
+                          return (max(a_left, b_left) + min(a_right, b_right)) / 2.0
+                      if a_left > b_right:
+                          hi = i - 1
+                      else:
+                          lo = i + 1
+                  raise ValueError("Input arrays must be sorted")
+            notes: Uses half = (total + 1) // 2 so the left partition holds the extra element on odd total lengths.
+    edge_cases:
+      - One array is empty (e.g., nums1 = [], nums2 = [1] or nums1 = [], nums2 = [2, 3]).
+      - Disjoint value ranges where the optimal cut takes 0 or all m elements of A (e.g., [1, 2] and [3, 4]).
+      - All negative numbers (e.g., [-5, -3] and [-2, -1]), which breaks naive 0 sentinels.
+      - All duplicate values across both arrays (e.g., [2, 2, 2] and [2, 2]).
+      - Extreme length imbalance (e.g., m = 1, n = 1000), where searching the smaller array finishes in 2 steps.
+    pitfalls:
+      - Forgetting to swap so len(a) <= len(b) lets j = half - i become negative or exceed len(b), causing IndexError.
+      - Initializing hi = m - 1 instead of hi = m forbids taking all m elements of A into the left half, failing on [1, 2] and [3, 4].
+      - Using 0 or -1 instead of float("-inf") / float("inf") as edge sentinels fails when arrays contain negative values.
+      - Mixing up odd-length median (max(a_left, b_left) when half = (m + n + 1) // 2 vs. min(a_right, b_right) when half = (m + n) // 2).
+    follow_ups:
+      - "Find the k-th smallest element of two sorted arrays in O(log(min(m, n))): replace half with k and clamp lo = max(0, k - n), hi = min(m, k)."
+      - "Find the median of a live integer stream (LeetCode #295): maintain a max-heap for the lower half and min-heap for the upper half in O(log n) insert and O(1) median."
+      - "Median of K sorted arrays: binary search over the value range [min_val, max_val] using bisect_right on each array in O(K log N log(max - min))."
+    extra: |
+      **Why $O(\log(\min(m, n)))$ beats the prompt's $O(\log(m + n))$ target:** Since $\min(m, n) \le \frac{m + n}{2} < m + n$, we always have $\log(\min(m, n)) < \log(m + n)$, and when one array is tiny (e.g., $m = 1, n = 10^6$), it finishes in $O(1)$ iterations.
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Median of Two Sorted Arrays** (LeetCode #4), what are the exact constraints, and why does the prompt force a partition binary search even though $m, n \le 1000$?
+    back: |
+      **Constraints:** $0 \le m, n \le 1000$, $1 \le m + n \le 2000$, $-10^6 \le \text{nums1}[i], \text{nums2}[i] \le 10^6$, and **overall runtime must be $O(\log(m + n))$**.
+
+      - **Why $m, n \le 1000$ is a trap:** In terms of raw TLE limits, $O(m + n)$ or even $O((m + n) \log(m + n))$ would pass easily—but the problem statement and every interviewer explicitly require **$O(\log(m + n))$** time.
+      - **What $O(\log(m + n))$ rules out:** You cannot touch every element, so both concatenating/sorting ($O((m + n) \log(m + n))$) and two-pointer merging ($O(m + n)$) are disqualified.
+      - **What it implies:** You must discard half of a search space on every step without building the merged array $\implies$ **binary search on the partition cut** of the smaller array in $O(\log(\min(m, n)))$ time.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      What is the brute-force approach for **Median of Two Sorted Arrays** (LeetCode #4), and what redundant work makes it suboptimal?
+    back: |
+      **Approach:** Concatenate `nums1 + nums2` into a new list, sort the combined array of length $N = m + n$, and read `merged[N // 2]` (odd $N$) or `(merged[N // 2 - 1] + merged[N // 2]) / 2.0` (even $N$).
+
+      - **Why it works:** By definition, the median is the middle element (or average of the two middle elements) of the sorted union.
+      - **Redundant work:**
+        1. It throws away the fact that `nums1` and `nums2` are **already sorted**, paying an unnecessary $\log(m + n)$ comparison-sort factor.
+        2. It computes the exact sorted position of **all** $m + n$ elements even though the median only depends on the 1 or 2 elements at the halfway boundary.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Concatenating and sorting `nums1 + nums2` for **Median of Two Sorted Arrays** takes {{c1::$O((m + n) \log(m + n))$::time}} time and {{c2::$O(m + n)$::auxiliary space}} auxiliary space because it allocates a merged list and ignores the existing sorted order.
+    extra: |
+      In Python, `sorted(nums1 + nums2)` uses Timsort, which actually detects the two already-sorted runs and merges them in $O(m + n)$ time in practice, though the general comparison-sort bound is $O((m + n) \log(m + n))$ and space is still $O(m + n)$.
+
+  - id: approach-merge-intuition
+    type: basic
+    front: |
+      How does the **Two-Pointer Halfway Merge** improve on brute force for **Median of Two Sorted Arrays** (LeetCode #4), and why does it need only $O(1)$ space?
+    back: |
+      **Approach:** Run the standard merge-sort merge loop with pointers `i = 0`, `j = 0`, stopping after `(m + n) // 2 + 1` steps instead of exhausting both arrays.
+
+      - **Why $O(1)$ space:** Rather than appending to a merged list, keep only two scalars: `prev` (the value from step `k - 1`) and `curr` (the value from step `k`).
+      - **Result:** After `(m + n) // 2 + 1` steps, `curr` is the element at index `(m + n) // 2` and `prev` is the element at index `(m + n) // 2 - 1`:
+        - Odd `total`: return `float(curr)`.
+        - Even `total`: return `(prev + curr) / 2.0`.
+      - **Remaining bottleneck:** Advancing one element per iteration still takes $\Theta(m + n)$ time, failing the $O(\log(m + n))$ requirement.
+
+  - id: approach-merge-complexity
+    type: cloze
+    text: |
+      The **Two-Pointer Halfway Merge** for **Median of Two Sorted Arrays** runs in {{c1::$O(m + n)$::time}} time (performing $\lfloor (m + n)/2 \rfloor + 1$ pointer advances) and {{c2::$O(1)$::auxiliary space}} auxiliary space by tracking only `prev` and `curr`, but still misses the required {{c3::$O(\log(m + n))$::target time}} runtime.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the **partition mental model** behind the optimal $O(\log(\min(m, n)))$ solution to **Median of Two Sorted Arrays** (LeetCode #4).
+    back: |
+      **Reframing:** Instead of merging elements, cut `A` (the smaller array, length $m$) after `i` elements and `B` (length $n$) after `j` elements so the combined left partition has exact size `half = (m + n + 1) // 2`:
+      - **Left partition:** `A[0..i-1]` and `B[0..j-1]` (total `i + j == half` elements).
+      - **Right partition:** `A[i..m-1]` and `B[j..n-1]` (total `m + n - half` elements).
+
+      **Valid partition condition:** Every left element must be $\le$ every right element. Because `A` and `B` are already sorted (`a_left <= a_right` and `b_left <= b_right` automatically), we only need the two cross-comparisons:
+      - `a_left <= b_right` **and** `b_left <= a_right`.
+
+      **Binary search direction:**
+      - If `a_left > b_right`: `A`'s left half has values that are too large $\implies$ take **fewer** elements from `A` (`hi = i - 1`).
+      - Else (`b_left > a_right`): `A`'s right half has values that are too small $\implies$ take **more** elements from `A` (`lo = i + 1`).
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why binary searching the partition cut `i` on the **smaller** array `A` ($m \le n$) guarantees both **index safety** (`0 <= j <= n`) and **$O(\log(\min(m, n)))$ convergence**.
+    back: |
+      1. **Index safety ($0 \le j \le n$):** With $m \le n$, `half = (m + n + 1) // 2`, and `0 <= i <= m`:
+         - **Lower bound:** $j = \lfloor \frac{m + n + 1}{2} \rfloor - i \ge \lfloor \frac{m + n + 1}{2} \rfloor - m = \lfloor \frac{n - m + 1}{2} \rfloor \ge 0$ (since $n \ge m$).
+         - **Upper bound:** $j \le \lfloor \frac{m + n + 1}{2} \rfloor \le \lfloor \frac{2n + 1}{2} \rfloor = n$ (since $m \le n$).
+         Thus `j` can never underflow below `0` or overflow above `n`.
+      2. **Monotonicity & convergence:** As `i` increases by 1, `j = half - i` decreases by 1, so `a_left` non-decreases while `b_right` non-increases. Therefore `a_left <= b_right` is a monotonic predicate (`True, ..., True, False, ..., False`), and the exact transition point where `a_left <= b_right` and `b_left <= a_right` is guaranteed to exist (a sorted union always has a valid median cut).
+      3. **Complexity:** The search interval `[0, m]` has $m + 1$ candidate cuts and halves on every iteration $\implies$ at most $\lfloor \log_2(m + 1) \rfloor + 1 = O(\log(\min(m, n)))$ iterations, $O(1)$ work per step, and $O(1)$ auxiliary space.
+
+  - id: invariant-partition
+    type: cloze
+    text: |
+      In **Median of Two Sorted Arrays** (`len(a) <= len(b)`), choosing `half = {{c1::(m + n + 1) // 2::left partition size}}` and `j = {{c2::half - i::cut in b}}` ensures the partition is valid if and only if `{{c3::a_left <= b_right and b_left <= a_right::cross-boundary condition}}`.
+    extra: |
+      Because `a` and `b` are individually sorted, `a_left <= a_right` and `b_left <= b_right` hold automatically; only the two cross-array inequalities need checking.
+
+  - id: formula-median-sentinels
+    type: cloze
+    text: |
+      When a partition cut hits an array edge in **Median of Two Sorted Arrays**:
+      - Empty left side (`i == 0` or `j == 0`) uses sentinel `{{c1::float("-inf")::left sentinel}}`; empty right side (`i == m` or `j == n`) uses sentinel `{{c2::float("inf")::right sentinel}}`.
+      - With `half = (m + n + 1) // 2`, an **odd** total length returns `{{c3::float(max(a_left, b_left))::odd median}}`, and an **even** total length returns `{{c4::(max(a_left, b_left) + min(a_right, b_right)) / 2.0::even median}}`.
+    extra: |
+      `-inf` is the identity for `max(...)` and always satisfies `<= b_right`, while `+inf` is the identity for `min(...)` and always satisfies `>= b_left`.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity progression for **Median of Two Sorted Arrays** (LeetCode #4):
+      - **Concatenate & Sort:** {{c1::$O((m + n) \log(m + n))$ time, $O(m + n)$ space}}
+      - **Two-Pointer Halfway Merge:** {{c2::$O(m + n)$ time, $O(1)$ space}}
+      - **Binary Search on Smaller Partition (Optimal):** {{c3::$O(\log(\min(m, n)))$ time, $O(1)$ space}}
+    extra: |
+      Since $\min(m, n) \le (m + n) / 2$, $O(\log(\min(m, n)))$ strictly satisfies the prompt's $O(\log(m + n))$ requirement.
+
+  - id: cloze-code
+    type: cloze
+    text: |
+      Complete the binary search loop for **Median of Two Sorted Arrays** (`a` is the smaller array of length `m`):
+
+      ```python
+      lo, hi = 0, {{c1::m}}
+      while lo <= hi:
+          i = lo + (hi - lo) // 2
+          j = {{c2::half - i}}
+          a_left = a[i - 1] if i > 0 else float("-inf")
+          a_right = a[i] if i < m else float("inf")
+          b_left = b[j - 1] if j > 0 else float("-inf")
+          b_right = b[j] if j < n else float("inf")
+          if a_left <= b_right and b_left <= a_right:
+              return float(max(a_left, b_left)) if total % 2 else (max(a_left, b_left) + min(a_right, b_right)) / 2.0
+          if a_left > b_right:
+              {{c3::hi = i - 1}}
+          else:
+              {{c4::lo = i + 1}}
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace partition binary search on `nums1 = [1, 3, 8]` and `nums2 = [7, 9, 10, 11]`, recording each `(i, j)` cut tested and the returned median. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_median(nums1: list[int], nums2: list[int]) -> float:
+            a, b = (nums1, nums2) if len(nums1) <= len(nums2) else (nums2, nums1)
+            m, n = len(a), len(b)
+            total = m + n
+            half = (total + 1) // 2
+            lo, hi = 0, m
+            cuts: list[tuple[int, int]] = []
+            while lo <= hi:
+                i = lo + (hi - lo) // 2
+                j = half - i
+                cuts.append((i, j))
+                a_left = a[i - 1] if i > 0 else float("-inf")
+                a_right = a[i] if i < m else float("inf")
+                b_left = b[j - 1] if j > 0 else float("-inf")
+                b_right = b[j] if j < n else float("inf")
+                if a_left <= b_right and b_left <= a_right:
+                    ans = float(max(a_left, b_left)) if total % 2 else (max(a_left, b_left) + min(a_right, b_right)) / 2.0
+                    print("CUTS:", cuts, "MEDIAN:", ans)
+                    return ans
+                if a_left > b_right:
+                    hi = i - 1
+                else:
+                    lo = i + 1
+            return 0.0
+
+        trace_median([1, 3, 8], [7, 9, 10, 11])
+    output: "CUTS: [(1, 3), (2, 2), (3, 1)] MEDIAN: 8.0"
+    explanation: |
+      `m = 3, n = 4, total = 7, half = 4`:
+      - **Step 1:** `lo = 0, hi = 3` -> `i = 1, j = 3`. `a_left = 1, a_right = 3`, `b_left = 10, b_right = 11`. `b_left (10) > a_right (3)` -> move cut right (`lo = 2`).
+      - **Step 2:** `lo = 2, hi = 3` -> `i = 2, j = 2`. `a_left = 3, a_right = 8`, `b_left = 9, b_right = 10`. `b_left (9) > a_right (8)` -> move cut right (`lo = 3`).
+      - **Step 3:** `lo = 3, hi = 3` -> `i = 3, j = 1`. `a_left = 8, a_right = inf`, `b_left = 7, b_right = 9`. Both `8 <= 9` and `7 <= inf` hold! Odd total -> `max(8, 7) = 8.0`.
+    gotcha: |
+      Notice that `i = 3 == m` takes **all** elements of `a` into the left partition, which is why `hi` must start at `m` (not `m - 1`).
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace the optimal partition binary search on three boundary cases: an empty array `([], [2, 3])`, disjoint arrays `([1, 2], [3, 4])`, and all-negative duplicates `([-5, -5], [-5, -1])`. What does it print?
+    code:
+      lang: python
+      code: |
+        def find_median(nums1: list[int], nums2: list[int]) -> float:
+            a, b = (nums1, nums2) if len(nums1) <= len(nums2) else (nums2, nums1)
+            m, n = len(a), len(b)
+            total = m + n
+            half = (total + 1) // 2
+            lo, hi = 0, m
+            while lo <= hi:
+                i = lo + (hi - lo) // 2
+                j = half - i
+                a_left = a[i - 1] if i > 0 else float("-inf")
+                a_right = a[i] if i < m else float("inf")
+                b_left = b[j - 1] if j > 0 else float("-inf")
+                b_right = b[j] if j < n else float("inf")
+                if a_left <= b_right and b_left <= a_right:
+                    if total % 2 == 1:
+                        return float(max(a_left, b_left))
+                    return (max(a_left, b_left) + min(a_right, b_right)) / 2.0
+                if a_left > b_right:
+                    hi = i - 1
+                else:
+                    lo = i + 1
+            return 0.0
+
+        print(find_median([], [2, 3]), find_median([1, 2], [3, 4]), find_median([-5, -5], [-5, -1]))
+    output: "2.5 2.5 -5.0"
+    explanation: |
+      1. `([], [2, 3])`: `m = 0, n = 2, half = 1`. Single iteration `i = 0, j = 1` gives `a_left = -inf, a_right = inf, b_left = 2, b_right = 3`. Valid -> `(max(-inf, 2) + min(inf, 3)) / 2 = 2.5`.
+      2. `([1, 2], [3, 4])`: `m = 2, n = 2, half = 2`. `i = 1, j = 1` has `b_left (3) > a_right (2)` -> `lo = 2`; `i = 2, j = 0` gives `a_left = 2, a_right = inf, b_left = -inf, b_right = 3` -> `(2 + 3) / 2 = 2.5`.
+      3. `([-5, -5], [-5, -1])`: `i = 1, j = 1` gives `a_left = -5 <= b_right = -1` and `b_left = -5 <= a_right = -5` -> `(-5 + -5) / 2 = -5.0`.
+    gotcha: |
+      With `float("-inf")` and `float("inf")` sentinels, empty arrays (`m = 0`), disjoint arrays (`i = 0` or `i = m`), and negative numbers require **zero** extra `if` branches.
+
+  - id: bug-no-swap-smaller
+    type: bug-hunt
+    prompt: |
+      This partition binary search skips swapping `nums1` and `nums2` to enforce `len(a) <= len(b)`. It returns the wrong median `4.5` on `nums1 = [1, 2, 3, 4, 5], nums2 = [6]` (and raises `IndexError` on `nums1 = [10, 20, 30, 40, 50], nums2 = [1, 2, 3]`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def find_median(nums1: list[int], nums2: list[int]) -> float:
+            a, b = nums1, nums2
+            m, n = len(a), len(b)
+            total = m + n
+            half = (total + 1) // 2
+            lo, hi = 0, m
+            while lo <= hi:
+                i = lo + (hi - lo) // 2
+                j = half - i
+                a_left = a[i - 1] if i > 0 else float("-inf")
+                a_right = a[i] if i < m else float("inf")
+                b_left = b[j - 1] if j > 0 else float("-inf")
+                b_right = b[j] if j < n else float("inf")
+                if a_left <= b_right and b_left <= a_right:
+                    if total % 2 == 1:
+                        return float(max(a_left, b_left))
+                    return (max(a_left, b_left) + min(a_right, b_right)) / 2.0
+                if a_left > b_right:
+                    hi = i - 1
+                else:
+                    lo = i + 1
+            return 0.0
+    good_code:
+      lang: python
+      code: |
+        def find_median(nums1: list[int], nums2: list[int]) -> float:
+            a, b = nums1, nums2
+            if len(a) > len(b):
+                a, b = b, a
+            m, n = len(a), len(b)
+            total = m + n
+            half = (total + 1) // 2
+            lo, hi = 0, m
+            while lo <= hi:
+                i = lo + (hi - lo) // 2
+                j = half - i
+                a_left = a[i - 1] if i > 0 else float("-inf")
+                a_right = a[i] if i < m else float("inf")
+                b_left = b[j - 1] if j > 0 else float("-inf")
+                b_right = b[j] if j < n else float("inf")
+                if a_left <= b_right and b_left <= a_right:
+                    if total % 2 == 1:
+                        return float(max(a_left, b_left))
+                    return (max(a_left, b_left) + min(a_right, b_right)) / 2.0
+                if a_left > b_right:
+                    hi = i - 1
+                else:
+                    lo = i + 1
+            return 0.0
+    bug: |
+      Without ensuring `len(a) <= len(b)`, `j = half - i` can fall outside `[0, n]`. On `nums1 = [1, 2, 3, 4, 5], nums2 = [6]` (`m = 5, n = 1, half = 3`), `i = 4` yields `j = -1`, silently indexing `b[-1]` and returning `4.5` instead of `3.5`; on `nums1 = [10, 20, 30, 40, 50], nums2 = [1, 2, 3]` (`m = 5, n = 3, half = 4`), `i = 2, j = 2` shifts left to `i = 0, j = 4 > n = 3` and raises `IndexError` on `b[3]`.
+    explanation: |
+      Swapping so `m <= n` guarantees `0 <= half - m <= j <= half <= n` for every `i` in `[0, m]`, simultaneously preventing out-of-bounds access on `b` and tightening runtime to $O(\log(\min(m, n)))$.
+
+  - id: bug-hi-m-minus-1
+    type: bug-hunt
+    prompt: |
+      This partition binary search initializes `hi = m - 1` (like textbook index search) instead of `hi = m`. It fails on disjoint arrays `nums1 = [1, 2], nums2 = [3, 4]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def find_median(nums1: list[int], nums2: list[int]) -> float:
+            a, b = (nums1, nums2) if len(nums1) <= len(nums2) else (nums2, nums1)
+            m, n = len(a), len(b)
+            total = m + n
+            half = (total + 1) // 2
+            lo, hi = 0, m - 1
+            while lo <= hi:
+                i = lo + (hi - lo) // 2
+                j = half - i
+                a_left = a[i - 1] if i > 0 else float("-inf")
+                a_right = a[i] if i < m else float("inf")
+                b_left = b[j - 1] if j > 0 else float("-inf")
+                b_right = b[j] if j < n else float("inf")
+                if a_left <= b_right and b_left <= a_right:
+                    if total % 2 == 1:
+                        return float(max(a_left, b_left))
+                    return (max(a_left, b_left) + min(a_right, b_right)) / 2.0
+                if a_left > b_right:
+                    hi = i - 1
+                else:
+                    lo = i + 1
+            return 0.0
+    good_code:
+      lang: python
+      code: |
+        def find_median(nums1: list[int], nums2: list[int]) -> float:
+            a, b = (nums1, nums2) if len(nums1) <= len(nums2) else (nums2, nums1)
+            m, n = len(a), len(b)
+            total = m + n
+            half = (total + 1) // 2
+            lo, hi = 0, m
+            while lo <= hi:
+                i = lo + (hi - lo) // 2
+                j = half - i
+                a_left = a[i - 1] if i > 0 else float("-inf")
+                a_right = a[i] if i < m else float("inf")
+                b_left = b[j - 1] if j > 0 else float("-inf")
+                b_right = b[j] if j < n else float("inf")
+                if a_left <= b_right and b_left <= a_right:
+                    if total % 2 == 1:
+                        return float(max(a_left, b_left))
+                    return (max(a_left, b_left) + min(a_right, b_right)) / 2.0
+                if a_left > b_right:
+                    hi = i - 1
+                else:
+                    lo = i + 1
+            return 0.0
+    bug: |
+      `hi = m - 1` excludes `i = m` (taking all `m` elements of `a` into the left partition) and breaks when `a` is empty (`m = 0 -> hi = -1`, loop never runs!). On `nums1 = [1, 2], nums2 = [3, 4]`, the only valid cut is `i = 2, j = 0`, so the loop exits and returns `0.0` instead of `2.5`.
+    explanation: |
+      In partition binary search, `i` is a **count of elements** (a cut position between elements), not an array index. An array of length `m` has `m + 1` possible cuts: `0, 1, ..., m`, so the search range must be `[0, m]`.
+
+  - id: bug-wrong-sentinel
+    type: bug-hunt
+    prompt: |
+      This partition binary search uses `0` and `10**6` as edge sentinels instead of `-inf` and `+inf`. It fails on negative inputs like `nums1 = [-5, -3], nums2 = [-2, -1]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def find_median(nums1: list[int], nums2: list[int]) -> float:
+            a, b = (nums1, nums2) if len(nums1) <= len(nums2) else (nums2, nums1)
+            m, n = len(a), len(b)
+            total = m + n
+            half = (total + 1) // 2
+            lo, hi = 0, m
+            while lo <= hi:
+                i = lo + (hi - lo) // 2
+                j = half - i
+                a_left = a[i - 1] if i > 0 else 0
+                a_right = a[i] if i < m else 10**6
+                b_left = b[j - 1] if j > 0 else 0
+                b_right = b[j] if j < n else 10**6
+                if a_left <= b_right and b_left <= a_right:
+                    if total % 2 == 1:
+                        return float(max(a_left, b_left))
+                    return (max(a_left, b_left) + min(a_right, b_right)) / 2.0
+                if a_left > b_right:
+                    hi = i - 1
+                else:
+                    lo = i + 1
+            return 0.0
+    good_code:
+      lang: python
+      code: |
+        def find_median(nums1: list[int], nums2: list[int]) -> float:
+            a, b = (nums1, nums2) if len(nums1) <= len(nums2) else (nums2, nums1)
+            m, n = len(a), len(b)
+            total = m + n
+            half = (total + 1) // 2
+            lo, hi = 0, m
+            while lo <= hi:
+                i = lo + (hi - lo) // 2
+                j = half - i
+                a_left = a[i - 1] if i > 0 else float("-inf")
+                a_right = a[i] if i < m else float("inf")
+                b_left = b[j - 1] if j > 0 else float("-inf")
+                b_right = b[j] if j < n else float("inf")
+                if a_left <= b_right and b_left <= a_right:
+                    if total % 2 == 1:
+                        return float(max(a_left, b_left))
+                    return (max(a_left, b_left) + min(a_right, b_right)) / 2.0
+                if a_left > b_right:
+                    hi = i - 1
+                else:
+                    lo = i + 1
+            return 0.0
+    bug: |
+      Using `0` as the left sentinel corrupts negative arrays: at the valid cut `i = 2, j = 0` on `[-5, -3]` and `[-2, -1]`, `b_left` becomes `0 > -3`, so `max(a_left, b_left)` computes `max(-3, 0) = 0` and returns `-1.0` instead of `-2.5`. Hardcoding `10**6` is also brittle if input constraints ever exceed `10**6`.
+    explanation: |
+      Sentinels must lie strictly outside the entire value domain `[-10^6, 10^6]`. `float("-inf")` and `float("inf")` are guaranteed strictly smaller/larger than every finite number and act as algebraic identities for `max` and `min`.
+
+  - id: api-float-inf
+    type: api
+    symbol: 'float("-inf") / float("inf")'
+    signature: 'float("-inf") -> float; float("inf") -> float (or math.inf / -math.inf)'
+    summary: IEEE-754 negative and positive infinity sentinels acting as exact identities for `max`/`min` and out-of-bounds partition comparisons without domain assumptions.
+    when_to_use:
+      - Guarding out-of-bounds partition edges (`i == 0`, `i == m`, `j == 0`, `j == n`) in Median of Two Sorted Arrays (`#4`).
+      - Initializing running minimums (`best = float("inf")`) or maximums (`best = float("-inf")`) when inputs may contain arbitrary negative or large integers.
+      - Avoiding brittle magic constants like `-10**9` or `0` that break when constraints change.
+    code_examples:
+      - lang: python
+        title: Boundary Sentinel Pattern in Partition Binary Search
+        code: |
+          a = [-5, -3]
+          i, m = 2, len(a)
+          a_left = a[i - 1] if i > 0 else float("-inf")
+          a_right = a[i] if i < m else float("inf")
+          print(a_left, a_right, max(a_left, float("-inf")), min(a_right, -2))
+    alternatives:
+      - name: math.inf / -math.inf
+        difference: Identical IEEE-754 values (`math.inf == float("inf")`), slightly faster to access without a `float()` call, requires `import math`.
+      - name: Explicit nested `if` branches for `i == 0` / `i == m`
+        difference: Avoids mixing `float` and `int`, but explodes into error-prone casework across 4 boundary combinations.
+    bidirectional: true
+    extra: |
+      In Python, `int` compares seamlessly with `float("inf")` and `float("-inf")` regardless of how large the `int` is (no overflow).
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three main approaches for Median of Two Sorted Arrays (LeetCode #4).'
+    items:
+      - Concatenate & Sort
+      - Two-Pointer Halfway Merge
+      - Partition Binary Search (Optimal)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O((m + n) \log(m + n))$'
+          - '$O(m + n)$'
+          - '$O(\log(\min(m, n)))$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(m + n)$'
+          - '$O(1)$'
+          - '$O(1)$'
+      - aspect: Meets Prompt Requirement
+        values:
+          - "No"
+          - "No"
+          - "Yes"
+      - aspect: Implementation Risk
+        values:
+          - Trivial (3 lines)
+          - Low (two-pointer bounds)
+          - High (cut range `[0, m]`, swap, sentinels)
+      - aspect: When to Pick
+        values:
+          - Quick baseline to verify test cases
+          - Intermediate step in interview narration
+          - Final interview solution
+    explanation: |
+      Partition binary search is the only approach meeting the $O(\log(m + n))$ requirement—achieving an even tighter **$O(\log(\min(m, n)))$** time with **$O(1)$** auxiliary space.
+
+  - id: trap-search-space-m
+    type: mcq
+    prompt: |
+      In the optimal partition binary search for **Median of Two Sorted Arrays** (`len(a) == m`), why must the search interval be `lo, hi = 0, m` instead of `0, m - 1`?
+    options:
+      - text: 'Because `i` represents how many elements of `a` go into the left partition, which has `m + 1` valid cuts (`0` through `m` inclusive, including taking all `m` elements of `a`).'
+        correct: true
+        why: 'When all elements of `a` are smaller than the median (e.g., `a = [1, 2], b = [3, 4]`), the unique valid partition requires `i = m = 2` elements from `a`.'
+      - text: Because `a[m]` holds the median sentinel value appended to the end of `a`.
+        correct: false
+        why: '`a` is never mutated or extended; `a_right = float("inf")` is computed conditionally when `i == m`.'
+      - text: Because `lo <= hi` only terminates when `hi` is initialized to an even number.
+        correct: false
+        why: '`m` can be odd or even; termination depends on strictly narrowing `[lo, hi]` with `hi = i - 1` and `lo = i + 1`, not parity.'
+      - text: Because `j = half - i` is always negative unless `hi == m`.
+        correct: false
+        why: 'Increasing `i` makes `j = half - i` smaller, not larger; `j >= 0` is guaranteed by `m <= n`.'
+    explanation: |
+      Always distinguish **element-index binary search** (`[0, m - 1]`) from **partition-cut binary search** (`[0, m]`): an array of length $m$ has $m + 1$ gaps where a cut can fall.
+
+  - id: trap-log-min-vs-sum
+    type: mcq
+    prompt: |
+      Why is swapping `a, b = b, a` whenever `len(a) > len(b)` **mandatory** (not merely a micro-optimization) in partition binary search for **Median of Two Sorted Arrays**?
+    options:
+      - text: 'It guarantees `0 <= j <= n` for every `i` in `[0, m]` (preventing `IndexError` on `b`) while also tightening runtime to $O(\log(\min(m, n)))$.'
+        correct: true
+        why: 'If `m > n`, `i = m` makes `j = (m + n + 1) // 2 - m < 0` and `i = 0` makes `j = (m + n + 1) // 2 > n`, crashing or silently using negative Python indexing on `b`.'
+      - text: Because Python binary search only converges when the search array has fewer than 1000 elements.
+        correct: false
+        why: Binary search converges for any array size; the swap is about the relative lengths $m \le n$.
+      - text: Because `total % 2 == 1` only places the median in `max(a_left, b_left)` when `len(a) <= len(b)`.
+        correct: false
+        why: 'Placing the median at `max(a_left, b_left)` depends only on `half = (total + 1) // 2`, not on which array is shorter.'
+      - text: 'Because without swapping, the time complexity degrades to $O(m + n)$.'
+        correct: false
+        why: 'Binary searching the longer array would be $O(\log(\max(m, n)))$ if clamped properly, not $O(m + n)$—the immediate failure without clamping is out-of-bounds `j`.'
+    explanation: |
+      Swapping to enforce $m \le n$ is a classic two-for-one invariant: it makes `0 <= j <= n` an unconditional algebraic guarantee and gives the optimal $O(\log(\min(m, n)))$ bound.
+
+  - id: cue-partition-binary-search
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #4):** Two individually sorted arrays of lengths $m, n$; find the **median** (or $k$-th smallest element) in **$O(\log(m + n))$** time without merging. What is the optimal pattern and invariant?
+    back: |
+      **Pattern:** **Partition Binary Search on the Smaller Array** (`len(a) <= len(b)`), searching `i` $\in [0, m]$ with `j = (m + n + 1) // 2 - i`.
+
+      **Invariant:** Valid cut iff `a_left <= b_right and b_left <= a_right` (with `±inf` edge sentinels), achieving $O(\log(\min(m, n)))$ time and $O(1)$ space.
+    hint: Sorted + sorted + median/k-th in log time -> binary search the cut on the shorter array.
+
+  - id: edge-cases
+    type: basic
+    front: |
+      What are the **five critical edge cases** to verify on **Median of Two Sorted Arrays** (LeetCode #4)?
+    back: |
+      1. **One array empty (`m = 0`):** e.g., `[], [1]` -> `1.0` or `[], [2, 3]` -> `2.5`. Works with zero special cases because `lo = hi = 0` runs one iteration with `a_left = -inf, a_right = +inf`.
+      2. **Disjoint arrays (`i = 0` or `i = m`):** e.g., `[1, 2], [3, 4]` -> `2.5` (requires `hi = m` inclusive) or `[3, 4], [1, 2]` -> `2.5` (takes `i = 0`).
+      3. **Single total element (`m + n = 1`):** e.g., `[7], []` -> after swap `a = [], b = [7]`, `half = 1, i = 0, j = 1` -> `max(-inf, 7) = 7.0`.
+      4. **All negative values:** e.g., `[-5, -3], [-2, -1]` -> `-2.5`. Verifies that `float("-inf")` is used instead of `0`.
+      5. **All duplicates:** e.g., `[2, 2], [2, 2, 2]` -> `2.0`. Verifies `<=` (not `<`) in `a_left <= b_right and b_left <= a_right`.
+
+  - id: followup-kth-element
+    type: basic
+    front: |
+      How do you generalize **Median of Two Sorted Arrays** (LeetCode #4) to find the **$k$-th smallest element** (1-indexed) of two sorted arrays in $O(\log(\min(m, n)))$ time?
+    back: |
+      Replace `half` with `k` and **clamp the search bounds** for `i` so both `0 <= i <= m` and `0 <= k - i <= n` hold:
+      - `lo = max(0, k - n)` (cannot take more than `n` elements from `b`).
+      - `hi = min(m, k)` (cannot take more than `k` elements total or more than `m` from `a`).
+      - Binary search `i` in `[lo, hi]` with `j = k - i` until `a_left <= b_right and b_left <= a_right`, then return `max(a_left, b_left)`.
+
+      **Why clamping is needed here:** Unlike median (where `half = (m + n + 1) // 2` automatically satisfies `0 <= half - i <= n` whenever `m <= n`), an arbitrary `k` can be smaller than `m` or larger than `n`, so `[max(0, k - n), min(m, k)]` is required to keep `j` in bounds.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Median of Two Sorted Arrays** (LeetCode #4).
+    back: |
+      1. **Clarify:** *"Can one of the arrays be empty? Can values be negative or duplicated? And should I return a float for both odd and even total lengths?"* (Yes to all; $m + n \ge 1$.)
+      2. **Baseline:** *"Concatenating and sorting is $O((m + n) \log(m + n))$ time and $O(m + n)$ space. A two-pointer merge stopping halfway drops space to $O(1)$ and time to $O(m + n)$, but we need $O(\log(m + n))$."*
+      3. **Optimize:** *"Instead of merging, binary search the partition cut `i` $\in [0, m]$ on the **smaller** array `a` (`m <= n`) and set `j = (m + n + 1) // 2 - i`. Using `±inf` sentinels at array edges, a cut is valid iff `a_left <= b_right` and `b_left <= a_right`; otherwise shift `hi = i - 1` or `lo = i + 1`. That gives $O(\log(\min(m, n)))$ time and $O(1)$ space."*
+      4. **Verify:** *"I'll dry-run `nums1 = [1, 2], nums2 = [3, 4]` (tests `i = m` and even total) and `nums1 = [], nums2 = [1]` (tests empty array and `±inf` sentinels)."*

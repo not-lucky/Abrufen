@@ -1,0 +1,645 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #743: Network Delay Time (Advanced Graphs #03).
+# Covers Dijkstra's algorithm with lazy stale skip, O(V^2) array Dijkstra, Bellman-Ford comparison, and 1-indexed reachability.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0743
+  name: "03. Network Delay Time"
+  summary: Find the time for a signal from node k to reach all n nodes in a directed non-negative weighted graph in O((V + E) log V) time using Dijkstra's algorithm.
+  problem:
+    number: 743
+    title: Network Delay Time
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/network-delay-time/
+    statement: >-
+      You are given a network of n nodes, labeled from 1 to n. You are also given times, a list
+      of travel times as directed edges times[i] = (u_i, v_i, w_i), where u_i is the source node,
+      v_i is the target node, and w_i is the time it takes for a signal to travel from source to
+      target. We will send a signal from a given node k. Return the minimum time it takes for all
+      the n nodes to receive the signal. If it is impossible for all the n nodes to receive the
+      signal, return -1.
+      Constraints: 1 <= k <= n <= 100; 1 <= len(times) <= 6000; times[i] = (u_i, v_i, w_i);
+      1 <= u_i, v_i <= n; u_i != v_i; 0 <= w_i <= 100; all pairs (u_i, v_i) are unique.
+    io_examples:
+      - input: "times = [[2,1,1],[2,3,1],[3,4,1]], n = 4, k = 2"
+        output: "2"
+        explanation: "Shortest times from 2 are {2: 0, 1: 1, 3: 1, 4: 2}; max is 2."
+      - input: "times = [[1,2,1]], n = 2, k = 1"
+        output: "1"
+        explanation: Signal reaches node 2 at time 1.
+      - input: "times = [[1,2,1]], n = 2, k = 2"
+        output: "-1"
+        explanation: Edge is directed 1 -> 2, so node 1 never receives the signal from 2.
+  tags:
+    - graphs
+    - dijkstra
+    - shortest-path
+    - heap
+  sources:
+    - https://leetcode.com/problems/network-delay-time/
+  related:
+    - lc.advanced-graphs.overview
+    - lc.0778
+    - lc.0787
+    - lc.1584
+    - lc.graphs.overview
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - graphs
+      - dijkstra
+      - heap
+    hint: "Run **Dijkstra's algorithm** from `k` using `heapq`, discard stale entries with `if d > dist[u]: continue`, and return `max(dist[1:])` (or `-1` if any node in `1..n` remains `inf`)."
+    intuition: |
+      The signal reaches every node `v` at its **shortest-path distance** `dist[v]` from source `k`. Therefore, all `n` nodes have received the signal at `max(dist[1..n])`—or `-1` if any node is unreachable (`dist[v] == inf`).
+
+      **Constraints:** $1 \le k \le n \le 100$, $1 \le E \le 6000$, directed edges with **non-negative** weights $0 \le w_i \le 100$, **1-indexed** nodes `1..n`.
+
+      **Core invariant (Dijkstra's Greedy Optimality):** Because all edge weights are $w_i \ge 0$, the very first time a node `u` is popped from the min-heap with distance `d == dist[u]`, no future path can ever reach `u` faster. Pushing `(d + w, v)` whenever `d + w < dist[v]` and skipping stale pops (`if d > dist[u]: continue`) finds all shortest paths in $O((V + E) \log V)$ time.
+    approaches:
+      - name: Bellman-Ford Relaxation (Baseline)
+        time: O(V * E)
+        space: O(V)
+        notes: Relaxes all E edges up to n - 1 times (early-breaking if no edge relaxes in a pass); works even with negative weights, but slower than Dijkstra when w >= 0.
+        implementations:
+          - lang: python
+            title: Bellman-Ford Shortest Paths
+            code: |
+              def network_delay_time(times: list[list[int]], n: int, k: int) -> int:
+                  inf = float("inf")
+                  dist = [inf] * (n + 1)
+                  dist[k] = 0
+                  for _ in range(n - 1):
+                      updated = False
+                      for u, v, w in times:
+                          if dist[u] + w < dist[v]:
+                              dist[v] = dist[u] + w
+                              updated = True
+                      if not updated:
+                          break
+                  ans = max(dist[1:])
+                  return -1 if ans == inf else int(ans)
+            notes: Clean O(V) space without building an adjacency list, but O(V * E) worst-case time.
+      - name: Array-Based Dijkstra's (Dense Graph Variant)
+        time: O(V^2 + E)
+        space: O(V + E)
+        notes: Picks the closest unvisited vertex in O(V) per iteration without a heap; strong when E approaches V^2 (e.g., n = 100, E = 6000).
+        implementations:
+          - lang: python
+            title: Array-Based Dijkstra
+            code: |
+              def network_delay_time(times: list[list[int]], n: int, k: int) -> int:
+                  adj: list[list[tuple[int, int]]] = [[] for _ in range(n + 1)]
+                  for u, v, w in times:
+                      adj[u].append((v, w))
+
+                  inf = float("inf")
+                  dist = [inf] * (n + 1)
+                  dist[k] = 0
+                  visited = [False] * (n + 1)
+
+                  for _ in range(n):
+                      u = -1
+                      best = inf
+                      for i in range(1, n + 1):
+                          if not visited[i] and dist[i] < best:
+                              best = dist[i]
+                              u = i
+                      if u == -1:
+                          break
+                      visited[u] = True
+                      for v, w in adj[u]:
+                          if best + w < dist[v]:
+                              dist[v] = best + w
+
+                  ans = max(dist[1:])
+                  return -1 if ans == inf else int(ans)
+            notes: Avoids heap overhead completely; optimal when E = Theta(V^2).
+      - name: Binary-Heap Dijkstra's with Lazy Stale Skip (Optimal Standard)
+        time: O((V + E) log V)
+        space: O(V + E)
+        notes: "Canonical interview solution for non-negative weighted shortest paths; skips stale heap entries via if d > dist[u]: continue."
+        implementations:
+          - lang: python
+            title: Heap Dijkstra with Lazy Deletion
+            code: |
+              import heapq
+
+
+              def network_delay_time(times: list[list[int]], n: int, k: int) -> int:
+                  adj: list[list[tuple[int, int]]] = [[] for _ in range(n + 1)]
+                  for u, v, w in times:
+                      adj[u].append((v, w))
+
+                  inf = float("inf")
+                  dist = [inf] * (n + 1)
+                  dist[k] = 0
+                  pq: list[tuple[int, int]] = [(0, k)]
+
+                  while pq:
+                      d, u = heapq.heappop(pq)
+                      if d > dist[u]:
+                          continue
+                      for v, w in adj[u]:
+                          nd = d + w
+                          if nd < dist[v]:
+                              dist[v] = nd
+                              heapq.heappush(pq, (nd, v))
+
+                  ans = max(dist[1:])
+                  return -1 if ans == inf else int(ans)
+            notes: Scales cleanly to sparse graphs with large V and E; remembers 1-indexed slice dist[1:].
+    edge_cases:
+      - 'Disconnected / unreachable node ([[1,2,1]], n = 2, k = 2): dist[1] stays inf -> returns -1.'
+      - 'Zero-weight edges (w_i == 0): non-negative (0 >= 0), so Dijkstra handles zero weights cleanly.'
+      - 'Single node defensive case (n = 1, k = 1, times = []): dist[1] = 0 -> returns 0 (note: LC #743 constraints 1 <= len(times) and u_i != v_i imply n >= 2 in judge inputs).'
+      - 'Shorter multi-hop path beating a direct edge ([[1,2,5],[1,3,1],[3,2,1]], n = 3, k = 1): returns 2 (not 5), exercising lazy stale skip.'
+      - '1-indexed nodes (1..n): dist[0] stays inf, so you MUST take max(dist[1:]), never max(dist).'
+    pitfalls:
+      - 'Overwriting `dist[u] = d` on pop without checking `if d > dist[u]: continue` lets stale heap entries clobber optimal distances!'
+      - Taking `max(dist)` instead of `max(dist[1:])` includes unused `dist[0] == inf` and wrongly returns `-1` on every valid graph.
+      - Using plain unweighted BFS (`deque` + `visited` on enqueue) ignores edge weights and fails whenever a 2-hop path is cheaper than a 1-hop edge.
+      - Assuming Dijkstra works if a follow-up introduces negative edge weights (it breaks!).
+    follow_ups:
+      - 'Negative edge weights: switch to Bellman-Ford ($O(V \cdot E)$), checking a $V$-th pass to detect negative-weight cycles.'
+      - 'At most $k$ stops (Cheapest Flights #787): use $k + 1$-round Bellman-Ford with `tmp = dist[:]` in $O((k + 1)(V + E))$.'
+      - 'Reconstruct the actual shortest path: store `parent[v] = u` whenever `nd < dist[v]`.'
+    extra: |
+      **Constraints to remember:** $1 \le k \le n \le 100$, $E \le 6000$, directed, $0 \le w_i \le 100$ (non-negative, including `0`), **1-indexed** `1..n`.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Network Delay Time** (LeetCode #743), what do the constraints ($n \le 100$, $E \le 6000$, $0 \le w_i \le 100$, 1-indexed) imply?
+    back: |
+      - **$w_i \ge 0$ (non-negative weights, including `0`):** Directly satisfies Dijkstra's precondition!
+      - **Directed edges + 1-indexed nodes `1..n`:** Build a directed adjacency list of size `n + 1`, and inspect `dist[1:]` (ignoring index `0`) for the final `max` / `-1` check.
+      - **Scale ($n \le 100, E \le 6000$):** Both Heap Dijkstra ($O((V + E) \log V)$) and Array Dijkstra ($O(V^2 + E)$) are instant; Bellman-Ford ($O(V \cdot E) \le 6 \times 10^5$) also passes as a baseline.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does **Bellman-Ford** solve **Network Delay Time** (#743), and when would you prefer it over Dijkstra?
+    back: |
+      **Mechanism:** Initialize `dist = [inf] * (n + 1)` with `dist[k] = 0`. Repeat up to `n - 1` times: iterate over every edge `(u, v, w)` and relax `dist[v] = min(dist[v], dist[u] + w)` (stopping early if an entire pass makes no update).
+
+      **When to pick:** Bellman-Ford takes $O(V \cdot E)$ (slower than Dijkstra's $O((V + E) \log V)$ when $w \ge 0$), so use Dijkstra for `#743`—switch to Bellman-Ford only when **negative edge weights** or **hop limits** (`#787`) appear.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      **Bellman-Ford** relaxes all $E$ edges up to {{c1::$V - 1$}} times (because any simple shortest path has at most $V - 1$ edges), taking {{c2::$O(V \cdot E)$}} time and {{c3::$O(V)$}} auxiliary space. On non-negative graphs, **Heap Dijkstra** improves this to {{c4::$O((V + E) \log V)$}} time.
+    extra: |
+      Bellman-Ford does not even need an adjacency list—it iterates directly over the `times` edge list!
+
+  - id: approach-array-dijkstra-intuition
+    type: basic
+    front: |
+      When does **Array-Based Dijkstra ($O(V^2 + E)$)** outperform **Heap-Based Dijkstra ($O((V + E) \log V)$)**?
+    back: |
+      On **dense graphs** where $E = \Theta(V^2)$ (for example, $n = 100, E = 6000$ in `#743`), Heap Dijkstra performs $O(V^2 \log V)$ heap operations, whereas Array Dijkstra scans `dist[1..n]` in $O(V)$ per vertex for $O(V^2)$ total time with zero heap overhead. On **sparse graphs** ($E = O(V)$), Heap Dijkstra wins decisively at $O(V \log V)$ vs $O(V^2)$.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain how **Binary-Heap Dijkstra with Lazy Stale Skip** works in Python for **Network Delay Time** (#743).
+    back: |
+      1. Build directed adjacency list `adj[u].append((v, w))`.
+      2. Initialize `dist = [inf] * (n + 1)`, `dist[k] = 0`, `pq = [(0, k)]`.
+      3. While `pq`: pop `(d, u)`. If `d > dist[u]`, `continue` (stale entry). Otherwise relax every neighbor `(v, w)`: if `d + w < dist[v]`, set `dist[v] = d + w` and `heappush(pq, (d + w, v))`.
+      4. Compute `ans = max(dist[1:])`; return `-1` if `ans == inf` else `int(ans)`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove **Dijkstra's greedy optimality invariant** (why the first pop of `u` is final) and derive its **$O((V + E) \log V)$** time complexity.
+    back: |
+      **Greedy Optimality Proof (by contradiction):**
+      Suppose `u` is the **first** vertex popped from `pq` whose popped distance `d` is strictly greater than its true shortest distance $\delta(k, u)$. Follow the true shortest path $k \leadsto x \to y \leadsto u$, where `x` is the last already-finalized vertex on that path and `y` is the first unfinalized vertex. Since `x` was finalized with exact $\delta(k, x)$ and relaxed edge `(x, y)`, `pq` already contains `(d_y, y)` with $d_y = \delta(k, y)$. Because all edge weights are **$\ge 0$**, $\delta(k, y) \le \delta(k, u) < d$, so `y` would have popped **before** `u`—contradiction!
+
+      **Time Complexity:** Each edge triggers at most 1 `heappush` (so $\le E$ pushes and pops), each costing $O(\log E) = O(\log V)$ since $E \le V^2$ -> **$O((V + E) \log V)$**. Space is **$O(V + E)$**.
+
+  - id: invariant-dijkstra-stale
+    type: cloze
+    text: |
+      In Python's **Heap Dijkstra** (`#743`):
+      - Immediately after `d, u = heapq.heappop(pq)`, skip outdated entries with {{c1::`if d > dist[u]: continue`}}.
+      - Relax neighbor `(v, w)` and push `(d + w, v)` only when {{c2::`d + w < dist[v]`}}.
+      - Because nodes are **1-indexed** (`1..n`), compute the final answer over {{c3::`dist[1:]`}} and return `-1` if `max(dist[1:]) == inf`.
+    extra: |
+      Checking `d + w < dist[v]` (strict `<`, never `<=`) prevents pushing useless duplicate entries on zero-weight ties!
+
+  - id: formula-log-e-equals-log-v
+    type: cloze
+    text: |
+      In a simple directed graph with $V$ vertices and $E$ edges, $E \le$ {{c1::$V(V - 1) < V^2$}}, so $\log_2 E <$ {{c2::$2 \log_2 V$}}. Therefore, Heap Dijkstra's $O((V + E) \log E)$ runtime simplifies cleanly to {{c3::$O((V + E) \log V)$}}.
+    extra: |
+      With a Fibonacci heap (theoretical), Dijkstra runs in $O(E + V \log V)$, though binary `heapq` is faster in practice.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Network Delay Time** (LeetCode #743):
+      - **Bellman-Ford:** {{c1::$O(V \cdot E)$ time, $O(V)$ space}}
+      - **Array-Based Dijkstra:** {{c2::$O(V^2 + E)$ time, $O(V + E)$ space}}
+      - **Binary-Heap Dijkstra (Optimal Standard):** {{c3::$O((V + E) \log V)$ time, $O(V + E)$ space}}
+    extra: |
+      Always mention that Dijkstra requires **non-negative** edge weights ($w_i \ge 0$).
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the optimal **Heap Dijkstra** loop for **Network Delay Time** (`#743`):
+
+      ```python
+      dist = [float("inf")] * (n + 1)
+      dist[k] = 0
+      pq = [(0, k)]
+      while pq:
+          d, u = heapq.heappop(pq)
+          if {{c1::d > dist[u]}}:
+              continue
+          for v, w in adj[u]:
+              if {{c2::d + w < dist[v]}}:
+                  dist[v] = d + w
+                  heapq.heappush(pq, ({{c3::d + w, v}}))
+      ans = max({{c4::dist[1:]}})
+      return -1 if ans == float("inf") else int(ans)
+      ```
+    extra: |
+      Put distance **first** in the tuple `(d + w, v)` so `heapq` orders by minimum distance, not vertex ID!
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace optimal Heap Dijkstra on `times = [[2,1,1],[2,3,1],[3,4,1]], n = 4, k = 2`, printing `dist[1:]` and the final answer. What does it print?
+    code:
+      lang: python
+      code: |
+        import heapq
+
+        def trace_delay(times: list[list[int]], n: int, k: int) -> int:
+            adj: list[list[tuple[int, int]]] = [[] for _ in range(n + 1)]
+            for u, v, w in times:
+                adj[u].append((v, w))
+            inf = float("inf")
+            dist = [inf] * (n + 1)
+            dist[k] = 0
+            pq: list[tuple[int, int]] = [(0, k)]
+            while pq:
+                d, u = heapq.heappop(pq)
+                if d > dist[u]:
+                    continue
+                for v, w in adj[u]:
+                    if d + w < dist[v]:
+                        dist[v] = d + w
+                        heapq.heappush(pq, (d + w, v))
+            ans = -1 if max(dist[1:]) == inf else int(max(dist[1:]))
+            print("DIST:", dist[1:], "ANS:", ans)
+            return ans
+
+        trace_delay([[2, 1, 1], [2, 3, 1], [3, 4, 1]], 4, 2)
+    output: "DIST: [1, 0, 1, 2] ANS: 2"
+    explanation: |
+      - Pop `(0, 2)`: relaxes `1 -> 1` and `3 -> 1`.
+      - Pop `(1, 1)`: no outgoing edges.
+      - Pop `(1, 3)`: relaxes `4 -> 2`.
+      - Pop `(2, 4)`: no outgoing edges. `dist[1:] = [1, 0, 1, 2]`, max is `2`.
+    gotcha: |
+      Notice the answer is `max(dist[1:])` (the *last* node to receive the signal), NOT the sum of all distances!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `network_delay_time` on three edge cases: multi-hop shortcut `([[1,2,5],[1,3,1],[3,2,1]], 3, 1)`, unreachable `([[1,2,1]], 2, 2)`, and zero-weight edge `([[1,2,0]], 2, 1)`. What does it print?
+    code:
+      lang: python
+      code: |
+        import heapq
+
+        def network_delay_time(times: list[list[int]], n: int, k: int) -> int:
+            adj: list[list[tuple[int, int]]] = [[] for _ in range(n + 1)]
+            for u, v, w in times:
+                adj[u].append((v, w))
+            inf = float("inf")
+            dist = [inf] * (n + 1)
+            dist[k] = 0
+            pq: list[tuple[int, int]] = [(0, k)]
+            while pq:
+                d, u = heapq.heappop(pq)
+                if d > dist[u]:
+                    continue
+                for v, w in adj[u]:
+                    if d + w < dist[v]:
+                        dist[v] = d + w
+                        heapq.heappush(pq, (d + w, v))
+            ans = max(dist[1:])
+            return -1 if ans == inf else int(ans)
+
+        print(
+            network_delay_time([[1, 2, 5], [1, 3, 1], [3, 2, 1]], 3, 1),
+            network_delay_time([[1, 2, 1]], 2, 2),
+            network_delay_time([[1, 2, 0]], 2, 1),
+        )
+    output: "2 -1 0"
+    explanation: |
+      1. `1->3->2` has weight `2 < 5`; stale `(5, 2)` is skipped -> `2`.
+      2. Node `1` unreachable from `2` -> `-1`.
+      3. Zero-weight edge `1->2 (0)` reaches node `2` at time `0` -> `0`.
+    gotcha: |
+      Because `0 <= w_i <= 100`, `0` is a valid answer (don't confuse `0` with falsy/unreachable!).
+
+  - id: bug-stale-overwrites-dist
+    type: bug-hunt
+    prompt: |
+      This Dijkstra implementation sets `dist[u] = d` on pop without guarding `if d > dist[u]: continue`, returning `5` instead of `2` on `times = [[1,2,5],[1,3,1],[3,2,1]], n = 3, k = 1`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import heapq
+
+        def network_delay_time(times: list[list[int]], n: int, k: int) -> int:
+            adj: list[list[tuple[int, int]]] = [[] for _ in range(n + 1)]
+            for u, v, w in times:
+                adj[u].append((v, w))
+            inf = float("inf")
+            dist = [inf] * (n + 1)
+            pq: list[tuple[int, int]] = [(0, k)]
+            while pq:
+                d, u = heapq.heappop(pq)
+                dist[u] = d
+                for v, w in adj[u]:
+                    if d + w < dist[v]:
+                        heapq.heappush(pq, (d + w, v))
+            ans = max(dist[1:])
+            return -1 if ans == inf else int(ans)
+    good_code:
+      lang: python
+      code: |
+        import heapq
+
+        def network_delay_time(times: list[list[int]], n: int, k: int) -> int:
+            adj: list[list[tuple[int, int]]] = [[] for _ in range(n + 1)]
+            for u, v, w in times:
+                adj[u].append((v, w))
+            inf = float("inf")
+            dist = [inf] * (n + 1)
+            dist[k] = 0
+            pq: list[tuple[int, int]] = [(0, k)]
+            while pq:
+                d, u = heapq.heappop(pq)
+                if d > dist[u]:
+                    continue
+                for v, w in adj[u]:
+                    if d + w < dist[v]:
+                        dist[v] = d + w
+                        heapq.heappush(pq, (d + w, v))
+            ans = max(dist[1:])
+            return -1 if ans == inf else int(ans)
+    bug: |
+      Popping stale `(5, 2)` after `(2, 2)` unconditionally overwrites `dist[2] = 5`, corrupting the optimal distance `2` to `5`.
+    explanation: |
+      Update `dist[v] = d + w` upon push (relaxation) and skip stale pops via `if d > dist[u]: continue` immediately after `heappop`.
+
+  - id: bug-unweighted-bfs
+    type: bug-hunt
+    prompt: |
+      This attempt uses unweighted `deque` BFS marking `visited` on enqueue, returning `5` instead of `2` on `times = [[1,2,5],[1,3,1],[3,2,1]], n = 3, k = 1`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import deque
+
+        def network_delay_time(times: list[list[int]], n: int, k: int) -> int:
+            adj: list[list[tuple[int, int]]] = [[] for _ in range(n + 1)]
+            for u, v, w in times:
+                adj[u].append((v, w))
+            visited = {k}
+            q: deque[tuple[int, int]] = deque([(k, 0)])
+            best = 0
+            while q:
+                u, d = q.popleft()
+                best = max(best, d)
+                for v, w in adj[u]:
+                    if v not in visited:
+                        visited.add(v)
+                        q.append((v, d + w))
+            return best if len(visited) == n else -1
+    good_code:
+      lang: python
+      code: |
+        import heapq
+
+        def network_delay_time(times: list[list[int]], n: int, k: int) -> int:
+            adj: list[list[tuple[int, int]]] = [[] for _ in range(n + 1)]
+            for u, v, w in times:
+                adj[u].append((v, w))
+            inf = float("inf")
+            dist = [inf] * (n + 1)
+            dist[k] = 0
+            pq: list[tuple[int, int]] = [(0, k)]
+            while pq:
+                d, u = heapq.heappop(pq)
+                if d > dist[u]:
+                    continue
+                for v, w in adj[u]:
+                    if d + w < dist[v]:
+                        dist[v] = d + w
+                        heapq.heappush(pq, (d + w, v))
+            ans = max(dist[1:])
+            return -1 if ans == inf else int(ans)
+    bug: |
+      FIFO BFS discovers nodes in **hop-count** order, locking in the 1-hop edge `1->2 (5)` and never allowing the cheaper 2-hop path `1->3->2 (2)` to update node `2`.
+    explanation: |
+      Weighted graphs require a **min-heap** (`heapq`) ordered by cumulative distance `d` (Dijkstra), not a FIFO `deque`.
+
+  - id: bug-zero-indexed-max
+    type: bug-hunt
+    prompt: |
+      This Dijkstra allocates `dist = [float("inf")] * (n + 1)` for 1-indexed nodes, but checks `max(dist)` instead of `max(dist[1:])`, returning `-1` on every valid graph including `[[1,2,1]], n = 2, k = 1`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import heapq
+
+        def network_delay_time(times: list[list[int]], n: int, k: int) -> int:
+            adj: list[list[tuple[int, int]]] = [[] for _ in range(n + 1)]
+            for u, v, w in times:
+                adj[u].append((v, w))
+            inf = float("inf")
+            dist = [inf] * (n + 1)
+            dist[k] = 0
+            pq: list[tuple[int, int]] = [(0, k)]
+            while pq:
+                d, u = heapq.heappop(pq)
+                if d > dist[u]:
+                    continue
+                for v, w in adj[u]:
+                    if d + w < dist[v]:
+                        dist[v] = d + w
+                        heapq.heappush(pq, (d + w, v))
+            ans = max(dist)
+            return -1 if ans == inf else int(ans)
+    good_code:
+      lang: python
+      code: |
+        import heapq
+
+        def network_delay_time(times: list[list[int]], n: int, k: int) -> int:
+            adj: list[list[tuple[int, int]]] = [[] for _ in range(n + 1)]
+            for u, v, w in times:
+                adj[u].append((v, w))
+            inf = float("inf")
+            dist = [inf] * (n + 1)
+            dist[k] = 0
+            pq: list[tuple[int, int]] = [(0, k)]
+            while pq:
+                d, u = heapq.heappop(pq)
+                if d > dist[u]:
+                    continue
+                for v, w in adj[u]:
+                    if d + w < dist[v]:
+                        dist[v] = d + w
+                        heapq.heappush(pq, (d + w, v))
+            ans = max(dist[1:])
+            return -1 if ans == inf else int(ans)
+    bug: |
+      Because nodes are labeled `1..n`, `dist[0]` is never relaxed and permanently remains `float("inf")`, so `max(dist)` always evaluates to `inf` and returns `-1`.
+    explanation: |
+      Slice `dist[1:]` (or initialize `dist[0] = 0` / use a `dict` of reached nodes checking `len(dist) == n`).
+
+  - id: api-heapq-tuple-order
+    type: api
+    symbol: "heapq tuple priority (dist, node)"
+    signature: "heapq.heappush(pq, (dist, node)); d, u = heapq.heappop(pq)"
+    summary: Python `heapq` compares tuples lexicographically from element `0`, so placing `dist` first ensures the smallest-distance vertex always pops first in $O(\log E)$.
+    when_to_use:
+      - Dijkstra (`#743`, `#778`), Heap Prim (`#1584`), and A* search.
+    code_examples:
+      - lang: python
+        title: Distance-First Priority Tuple
+        code: |
+          import heapq
+
+          pq: list[tuple[int, int]] = []
+          heapq.heappush(pq, (5, 2))
+          heapq.heappush(pq, (1, 3))
+          heapq.heappush(pq, (2, 2))
+          print([heapq.heappop(pq) for _ in range(3)])
+    alternatives:
+      - name: "(node, dist) tuple"
+        difference: '**Bug!** Orders by smallest vertex ID instead of smallest distance, breaking Dijkstra completely.'
+    bidirectional: true
+    extra: |
+      If `node` is a custom unorderable object (like `TreeNode`), insert a tie-breaker counter `(dist, tie_id, node)` so `heapq` never compares two `node` objects when distances tie.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Network Delay Time (LeetCode #743).'
+    items:
+      - Bellman-Ford
+      - Array Dijkstra
+      - Heap Dijkstra (Lazy Skip)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(V \cdot E)$'
+          - '$O(V^2 + E)$'
+          - '$O((V + E) \log V)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(V)$'
+          - '$O(V + E)$'
+          - '$O(V + E)$'
+      - aspect: Handles Negative Weights?
+        values:
+          - "Yes"
+          - "No"
+          - "No"
+      - aspect: When to Pick
+        values:
+          - Negative weights or hop limits (`#787`)
+          - Dense non-negative graphs ($E \approx V^2$)
+          - Default optimal interview solution (`#743`)
+    explanation: |
+      **Heap Dijkstra** is the canonical optimal solution for `#743`; mention **Array Dijkstra** for dense graphs and **Bellman-Ford** if negative edges were allowed.
+
+  - id: trap-zero-weight-dijkstra
+    type: mcq
+    prompt: |
+      In **Network Delay Time (`#743`)**, edge weights can be **`0`** (`0 <= w_i <= 100`). Does Dijkstra's algorithm still work with zero-weight edges?
+    options:
+      - text: Yes — Dijkstra only requires non-negative weights ($w_i \ge 0$) so `d + w >= d` holds; using strict `d + w < dist[v]` prevents infinite loops on zero-weight cycles.
+        correct: true
+        why: Zero weights preserve monotonicity (`d + 0 == d >= d`), and strict `<` guarantees a zero-weight cycle never re-relaxes an already-reached node.
+      - text: No — Dijkstra requires strictly positive weights ($w_i > 0$) and fails on `w_i == 0`.
+        correct: false
+        why: '`0 >= 0` preserves Dijkstra''s greedy optimality proof completely.'
+      - text: 'Only if you replace `if d + w < dist[v]:` with `if d + w <= dist[v]:`.'
+        correct: false
+        why: Using `<=` on a zero-weight cycle causes an **infinite loop**! Always use strict `<`.
+      - text: Zero-weight edges require switching to Bellman-Ford.
+        correct: false
+        why: Only **negative** weights ($w_i < 0$) require Bellman-Ford.
+    explanation: |
+      Strict inequality `d + w < dist[v]` is essential whenever `w_i == 0` is allowed, preventing zero-weight cycles from looping forever.
+
+  - id: trap-max-not-sum
+    type: mcq
+    prompt: |
+      After computing shortest distances `dist[1..n]` from source `k` in **Network Delay Time (`#743`)**, why is the answer **`max(dist[1:])`** rather than `sum(dist[1:])`?
+    options:
+      - text: Because the signal propagates along all outgoing edges **in parallel**, so all nodes have received it the moment the **farthest** node receives it (`max(dist[1:])`).
+        correct: true
+        why: In Example 1 (`2->1 (1), 2->3 (1), 3->4 (1)`), nodes `1` and `3` receive the signal simultaneously at `t = 1`, and node `4` at `t = 2`, so total time is `max(1, 0, 1, 2) = 2` (not `1 + 0 + 1 + 2 = 4`).
+      - text: Because `sum(dist[1:])` would overflow 64-bit integers for $n = 100$.
+        correct: false
+        why: Even the sum is at most $100 \times 10000 = 10^6$; `max` is required by the **parallel broadcast** semantics of the problem.
+      - text: Because `dist[k]` is `inf` and would make `sum` infinite.
+        correct: false
+        why: '`dist[k]` is initialized to `0`, not `inf`.'
+      - text: Because only the single longest edge in `times` determines the answer.
+        correct: false
+        why: Multi-hop paths sum edge weights along the path (`dist[4] = 1 + 1 = 2`), then we take the maximum across all vertices.
+    explanation: |
+      Broadcast delay = maximum shortest-path distance from `k` across all $n$ nodes (or `-1` if any node has distance `inf`).
+
+  - id: cue-network-delay
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #743):** Given a directed graph with **non-negative** edge weights ($0 \le w_i \le 100$), find the time for a signal from node `k` to reach all `n` nodes (or `-1` if impossible). What is the optimal algorithm and complexity?
+    back: |
+      **Pattern:** **Binary-Heap Dijkstra's Algorithm** with lazy stale skip (`if d > dist[u]: continue`), returning `max(dist[1:])` (or `-1` if `inf`).
+
+      **Complexity:** **$O((V + E) \log V)$ time**, **$O(V + E)$ space**.
+    hint: Shortest paths with non-negative weights -> Dijkstra's min-heap + lazy stale skip.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **Network Delay Time** (LeetCode #743)?
+    back: |
+      **Edge Cases:**
+      - Unreachable node -> return `-1` (`max(dist[1:]) == inf`).
+      - Zero-weight edges (`w_i == 0`) -> works cleanly with strict `d + w < dist[v]`.
+      - 1-indexed nodes `1..n` -> slice `dist[1:]` (never `max(dist)`).
+      - Multi-hop shortcut beating a direct edge (tests lazy stale skip).
+
+      **Follow-Ups:**
+      1. **Negative edge weights:** Use Bellman-Ford ($O(V \cdot E)$) with a $V$-th pass for negative-cycle detection.
+      2. **Hop-bounded shortest path (Cheapest Flights #787):** $k + 1$-round Bellman-Ford with `tmp = dist[:]` in $O((k + 1)(V + E))$.
+      3. **Minimax path (Swim in Rising Water #778):** Keep Dijkstra's exact skeleton, replacing `d + w` with `max(d, grid[nr][nc])`.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Network Delay Time** (LeetCode #743): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Edges are directed with non-negative weights ($0 \le w_i \le 100$), nodes are 1-indexed `1..n`, and we return `-1` if any node is unreachable—correct?"*
+      2. **Baseline:** *"Since the signal broadcasts in parallel, the answer is `max(dist[1..n])` from source `k`. Unweighted BFS ignores weights, and Bellman-Ford takes $O(V \cdot E)$."*
+      3. **Optimize:** *"Because all weights are $\ge 0$, I'll run **Dijkstra's algorithm** with Python's `heapq`: push `(0, k)`, pop `(d, u)`, skip stale entries with `if d > dist[u]: continue`, and relax neighbors when `d + w < dist[v]`. That runs in $O((V + E) \log V)$ time and $O(V + E)$ space."*
+      4. **Verify:** *"I'll trace `[[1,2,5],[1,3,1],[3,2,1]], n = 3, k = 1` (stale `(5, 2)` skipped -> `2`), `[[1,2,1]], n = 2, k = 2` (unreachable -> `-1`), and double-check `dist[1:]` for 1-indexing."*

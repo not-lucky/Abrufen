@@ -1,0 +1,691 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #15: 3Sum (Two Pointers #03).
+# Covers sorting + anchor + converging two pointers, three-point duplicate skipping, and kSum generalization.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0015
+  name: "03. 3Sum"
+  summary: Find all unique triplets summing to zero in O(n^2) time by sorting and running converging two pointers with duplicate skipping.
+  problem:
+    number: 15
+    title: 3Sum
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/3sum/
+    statement: >-
+      Given an integer array nums, return all the triplets [nums[i], nums[j], nums[k]] such that
+      i != j, i != k, and j != k, and nums[i] + nums[j] + nums[k] == 0. Notice that the solution
+      set must not contain duplicate triplets.
+      Constraints: 3 <= len(nums) <= 3000, -10^5 <= nums[i] <= 10^5.
+    io_examples:
+      - input: "nums = [-1, 0, 1, 2, -1, -4]"
+        output: "[[-1, -1, 2], [-1, 0, 1]]"
+        explanation: Distinct triplets summing to 0 are [-1, -1, 2] and [-1, 0, 1]; order of triplets and elements does not matter.
+      - input: "nums = [0, 1, 1]"
+        output: "[]"
+        explanation: The only possible triplet sums to 2 != 0.
+      - input: "nums = [0, 0, 0]"
+        output: "[[0, 0, 0]]"
+        explanation: All three distinct indices hold 0, forming the single valid triplet [0, 0, 0].
+  tags:
+    - two-pointers
+    - sorting
+    - duplicate-skipping
+  sources:
+    - https://leetcode.com/problems/3sum/
+  related:
+    - lc.two-pointers.overview
+    - lc.0001
+    - lc.0167
+    - lc.0011
+    - lc.0042
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - two-pointers
+      - sorting
+      - duplicate-skipping
+    hint: Sort `nums`, fix an anchor `nums[i]` (breaking when `nums[i] > 0` and skipping `nums[i] == nums[i - 1]`), then run converging two pointers for `-nums[i]` while skipping duplicate inner values.
+    intuition: |
+      Finding all unique triplets `a + b + c == 0` reduces to fixing the smallest element `a = nums[i]` and solving sorted **Two Sum II** for `b + c == -a` on the suffix `nums[i + 1:]`.
+
+      **Constraints:** $3 \le n \le 3000$, $-10^5 \le \text{nums}[i] \le 10^5$, distinct indices `i, j, k`, and **no duplicate value triplets** in the result.
+
+      **Core invariant:** Sorting `nums` first puts equal values adjacent and gives monotonic pair sums. For each anchor `i` with `nums[i] <= 0`, skip repeated anchors (`i > 0 and nums[i] == nums[i - 1]`), converge `l = i + 1` and `r = n - 1` toward `-nums[i]`, and after recording a match advance `l` past duplicate values so every unique triplet is emitted **exactly once**.
+    approaches:
+      - name: Brute Force Triple Nested Loops + Canonical Set
+        time: O(n^3)
+        space: O(k) auxiliary (up to O(n^2) unique triplets in dedup set)
+        notes: Checks all C(n, 3) index triples and deduplicates by inserting sorted 3-tuples into a set; times out for n = 3000.
+        implementations:
+          - lang: python
+            title: Triple Loop with Set Deduplication
+            code: |
+              def three_sum(nums: list[int]) -> list[list[int]]:
+                  n = len(nums)
+                  seen: set[tuple[int, int, int]] = set()
+                  for i in range(n):
+                      for j in range(i + 1, n):
+                          for k in range(j + 1, n):
+                              if nums[i] + nums[j] + nums[k] == 0:
+                                  triplet = tuple(sorted((nums[i], nums[j], nums[k])))
+                                  seen.add(triplet)
+                  return [list(t) for t in sorted(seen)]
+            notes: Establishes correctness and motivates eliminating the innermost O(n) scan.
+      - name: No-Sort Hash Set (Anchor + Per-Iteration Seen Map)
+        time: O(n^2) average
+        space: O(n + k) auxiliary (O(n) for dups/seen + O(k) dedup set, up to O(n^2))
+        notes: Avoids sorting nums by deduplicating anchors in a dups set and tagging inner seen values with iteration index i; higher constant factor and requires sorting each found triplet.
+        implementations:
+          - lang: python
+            title: Hash-Set 3Sum Without Sorting
+            code: |
+              def three_sum(nums: list[int]) -> list[list[int]]:
+                  res: set[tuple[int, int, int]] = set()
+                  dups: set[int] = set()
+                  seen: dict[int, int] = {}
+                  for i, val1 in enumerate(nums):
+                      if val1 in dups:
+                          continue
+                      dups.add(val1)
+                      for j in range(i + 1, len(nums)):
+                          val2 = nums[j]
+                          complement = -val1 - val2
+                          if seen.get(complement) == i:
+                              res.add(tuple(sorted((val1, val2, complement))))
+                          seen[val2] = i
+                  return [list(t) for t in res]
+            notes: Tagging seen[val2] = i avoids allocating a fresh set on every outer iteration, keeping dups/seen at O(n) (total O(n + k) with the res dedup set).
+      - name: Sort + Anchor + Opposite-Ends Two Pointers (Optimal)
+        time: O(n^2)
+        space: O(1) to O(n) auxiliary depending on sort (Timsort uses O(n); output is O(n^2) worst case)
+        notes: Sorting costs O(n log n), dominated by n linear two-pointer scans; clean three-point duplicate skipping avoids any hash set.
+        implementations:
+          - lang: python
+            title: Sorted Two Pointers with Duplicate Skipping
+            code: |
+              def three_sum(nums: list[int]) -> list[list[int]]:
+                  nums.sort()
+                  n = len(nums)
+                  res: list[list[int]] = []
+                  for i in range(n - 2):
+                      if nums[i] > 0:
+                          break
+                      if i > 0 and nums[i] == nums[i - 1]:
+                          continue
+                      l, r = i + 1, n - 1
+                      while l < r:
+                          total = nums[i] + nums[l] + nums[r]
+                          if total < 0:
+                              l += 1
+                          elif total > 0:
+                              r -= 1
+                          else:
+                              res.append([nums[i], nums[l], nums[r]])
+                              l += 1
+                              r -= 1
+                              while l < r and nums[l] == nums[l - 1]:
+                                  l += 1
+                  return res
+            notes: Skipping duplicates on l alone after advancing both l and r is sufficient because any repeat of nums[r] will push total > 0 and decrement r automatically.
+    edge_cases:
+      - All zeros such as [0, 0, 0] or [0, 0, 0, 0] must return [[0, 0, 0]] exactly once (so early break must be nums[i] > 0, never >= 0).
+      - Repeated anchor needed inside the triplet such as [-1, -1, 2] requires skipping i > 0 and nums[i] == nums[i - 1], never nums[i] == nums[i + 1].
+      - Repeated inner values after a match such as [-2, 0, 0, 2, 2] must emit [-2, 0, 2] only once.
+      - All positive [1, 2, 3] or all negative [-3, -2, -1] arrays return [].
+      - Minimum length array of 3 elements such as [0, 1, 1] -> [] or [-1, 0, 1] -> [[-1, 0, 1]].
+      - Multiple distinct triplets sharing the same anchor such as [-2, 0, 1, 1, 2] -> [[-2, 0, 2], [-2, 1, 1]].
+    pitfalls:
+      - Skipping with nums[i] == nums[i + 1] instead of nums[i] == nums[i - 1] skips the first -1 in [-1, -1, 2] and misses the valid triplet.
+      - Using if nums[i] >= 0 as the early-exit condition breaks [0, 0, 0] by returning [].
+      - Recording a match without advancing l and r causes an infinite loop; advancing without skipping duplicates emits repeated triplets.
+      - Thinking optimal 3Sum is O(n log n) because of sorting—the n inner two-pointer scans dominate at O(n^2).
+    follow_ups:
+      - "4Sum / generic kSum (LeetCode 18): sort once, recursively fix outer anchors with duplicate skipping and min/max pruning, and reduce k = 2 to two pointers in O(n^(k-1)) time."
+      - "3Sum Closest (LeetCode 16): same sort + two pointers, tracking the sum with minimum |total - target| without needing duplicate-triplet output storage."
+      - "3Sum Smaller (LeetCode 259): when nums[i] + nums[l] + nums[r] < target, all pairs (l, l+1..r) qualify, so add (r - l) to count and increment l."
+      - "Do not mutate input: either sort a copy (sorted(nums), O(n) space) or use the no-sort Hash-Set approach."
+    extra: |
+      **Constraints to remember:** $3 \le n \le 3000$, $-10^5 \le \text{nums}[i] \le 10^5$, **no duplicate triplets**.
+
+      **Why skipping duplicates on `l` alone suffices after a match:** Once `l += 1` and `r -= 1` run and `l` skips past any value equal to the old `nums[l]`, `nums[l]` is strictly larger than before. If the new `nums[r]` equals the old `nums[r]`, `total > 0` forces `r -= 1` on the next iteration automatically without emitting a duplicate.
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **3Sum** (LeetCode #15), what are the exact constraints, what time complexity ceiling do they imply, and what do the value bounds tell you?
+    back: |
+      **Constraints:** $3 \le n \le 3000$, $-10^5 \le \text{nums}[i] \le 10^5$, distinct indices `i, j, k`, and **no duplicate triplets** in the output.
+
+      - **Target time complexity:** $n \le 3000 \Rightarrow$ **$O(n^2)$** ($\approx 4.5 \times 10^6$ inner steps) passes comfortably, while brute-force **$O(n^3)$** ($\approx 4.5 \times 10^9$ triples) times out.
+      - **Value bounds:** Sum of any 3 elements lies in $[-3 \times 10^5, 3 \times 10^5]$, so 32-bit signed integer overflow cannot occur even in C++/Java.
+      - **Output bound:** An array of length $n$ can have up to $\Theta(n^2)$ unique zero-sum triplets, so no algorithm can beat $\Omega(n^2)$ worst-case time when enumerating all triplets.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does the **Brute Force** approach solve **3Sum** (LeetCode #15), why is it correct, and what redundant work motivates optimizing it?
+    back: |
+      **Approach:** Enumerate every strictly increasing index triple `0 <= i < j < k < n`. Whenever `nums[i] + nums[j] + nums[k] == 0`, sort the 3 values into a canonical tuple `tuple(sorted((nums[i], nums[j], nums[k])))` and insert it into a `set` to eliminate duplicate triplets.
+
+      - **Why it is correct:** `i < j < k` guarantees three distinct indices, testing all $\binom{n}{3}$ combinations guarantees completeness, and sorting each 3-tuple into a set guarantees uniqueness.
+      - **Redundant work:** For each fixed pair `(i, j)`, the innermost loop performs an $O(n)$ linear scan for `-(nums[i] + nums[j])` and repeatedly rediscovers identical value triplets from duplicate elements.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Brute-force **3Sum** checks every index triple `0 <= i < j < k < n`, performing exactly {{c1::$\binom{n}{3} = \frac{n(n-1)(n-2)}{6} = \Theta(n^3)$}} sum checks. For $n = 3000$, that is roughly {{c2::$4.5 \times 10^9$}} operations (TLE), with {{c3::$O(k)$}} auxiliary space for the deduplication set (up to $O(n^2)$ unique triplets).
+    extra: |
+      Replacing the innermost linear search with either a hash lookup or a sorted opposite-ends scan drops time from $O(n^3)$ to $O(n^2)$.
+
+  - id: approach-hashset-intuition
+    type: basic
+    front: |
+      How does the **No-Sort Hash-Set** approach solve **3Sum** (LeetCode #15) in $O(n^2)$ time without sorting `nums`, and how does it avoid allocating a new hash set per outer iteration?
+    back: |
+      **Approach:**
+      1. Maintain a `dups: set[int]` of outer anchor values `val1` already processed so duplicate anchors are skipped in $O(1)$.
+      2. Maintain a single `seen: dict[int, int]` mapping `value -> outer_index i`.
+      3. For each inner element `val2 = nums[j]` (`j > i`), compute `comp = -val1 - val2`. If `seen.get(comp) == i`, `comp` appeared earlier in the **same** outer iteration `i`, so add `tuple(sorted((val1, val2, comp)))` to `res: set`. Then set `seen[val2] = i`.
+
+      **Why tag with `i`:** Checking `seen.get(comp) == i` reuses one dictionary across all $n$ outer loops instead of clearing or allocating $n$ separate sets, keeping `dups`/`seen` space at $O(n)$ (total $O(n + k)$ with the `res` dedup set).
+
+  - id: approach-hashset-complexity
+    type: cloze
+    text: |
+      The **No-Sort Hash-Set** approach to **3Sum** runs in {{c1::$O(n^2)$ average}} time and uses {{c2::$O(n + k)$}} auxiliary space ($O(n)$ for `dups` and `seen`, plus $O(k)$ up to $O(n^2)$ for the `res` deduplication set). Compared to sorted two pointers, it avoids mutating `nums` but has a higher constant factor because every matching triplet must be {{c3::sorted and hashed into a deduplication set}}.
+    extra: |
+      Mentioning this approach in an interview is a strong answer to *"What if you aren't allowed to sort or modify the input array?"*
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the **Sort + Anchor + Opposite-Ends Two Pointers** strategy for **3Sum** (LeetCode #15) and its three duplicate/pruning rules.
+    back: |
+      **Strategy:** Sort `nums` in ascending order, then fix each index `i` from `0` to `n - 3` as the smallest element of the triplet and search `nums[i + 1..n - 1]` with converging pointers `l = i + 1` and `r = n - 1`:
+      - If `nums[i] + nums[l] + nums[r] < 0`: `l += 1` (need a larger sum).
+      - If `nums[i] + nums[l] + nums[r] > 0`: `r -= 1` (need a smaller sum).
+      - If equal to `0`: record `[nums[i], nums[l], nums[r]]`, then advance `l += 1`, `r -= 1`.
+
+      **Three critical rules:**
+      1. **Early exit:** `if nums[i] > 0: break` (sorted suffix cannot sum to `0`).
+      2. **Outer dedup:** `if i > 0 and nums[i] == nums[i - 1]: continue` (all triplets starting with this value were already found).
+      3. **Inner dedup:** After a match and `l += 1; r -= 1`, advance `while l < r and nums[l] == nums[l - 1]: l += 1`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove both **correctness** (completeness + zero duplicates) and **time/space complexity** for optimal sorted two-pointer **3Sum** (LeetCode #15).
+    back: |
+      **Correctness:**
+      - **Completeness:** Any valid triplet has a canonical sorted order `a <= b <= c`. When `i` reaches the **first** occurrence of `a`, `b` and `c` both lie in `nums[i + 1..n - 1]`. Because the suffix is sorted, converging two pointers never skips a valid pair summing to `-a`: if `nums[l] + nums[r] < -a`, every pair `(l, k)` with `k < r` is even smaller, so `l` is safely discarded (symmetrically for `> -a`).
+      - **Early exit (`nums[i] > 0`):** Every remaining element is `>= nums[i] > 0`, so no triplet can sum to `0`.
+      - **Zero duplicates:** Skipping `nums[i] == nums[i - 1]` ensures each first value `a` is anchored once; skipping repeated `nums[l]` after a match ensures each `(a, b)` pair (and hence `c = -a - b`) is emitted once.
+
+      **Complexity:**
+      - **Time:** $O(n \log n)$ sort + $\sum_{i=0}^{n-3} (n - 2 - i) = \frac{(n-1)(n-2)}{2} = \Theta(n^2)$ pointer steps -> **$O(n^2)$ total**.
+      - **Space:** $O(1)$–$O(n)$ auxiliary depending on the sort ($O(n)$ for Python Timsort, $O(\log n)$ for introsort), plus $O(n^2)$ worst-case output space.
+
+  - id: invariant-duplicate-skips
+    type: cloze
+    text: |
+      In optimal **3Sum** on a sorted array, the three critical guards are:
+      1. Early termination: `if {{c1::nums[i] > 0}}: break`
+      2. Outer anchor dedup: `if {{c2::i > 0 and nums[i] == nums[i - 1]}}: continue`
+      3. Inner pointer dedup after a match (`l += 1; r -= 1`): `while {{c3::l < r and nums[l] == nums[l - 1]}}: l += 1`
+    extra: |
+      Never compare `nums[i] == nums[i + 1]` (misses `[-1, -1, 2]`), and never break on `nums[i] >= 0` (misses `[0, 0, 0]`).
+
+  - id: formula-complexity-3sum
+    type: cloze
+    text: |
+      In optimal **3Sum**, sorting takes {{c1::$O(n \log n)$}}, and the nested two-pointer scans take at most $\sum_{i=0}^{n-3} (n - 2 - i) = \frac{(n-1)(n-2)}{2} =$ {{c2::$\Theta(n^2)$}}, so total time is {{c3::$O(n^2)$}}. Auxiliary space is {{c4::$O(n)$ in Python Timsort ($O(\log n)$ for introsort)}}, while worst-case output size is $O(n^2)$ triplets.
+    extra: |
+      Even though sorting is $O(n \log n)$, the $n$ linear opposite-ends scans dominate asymptotically.
+
+  - id: code-optimal-3sum
+    type: cloze
+    text: |
+      Complete the core loop of optimal **3Sum**:
+
+      ```python
+      nums.sort()
+      res: list[list[int]] = []
+      for i in range(len(nums) - 2):
+          if nums[i] > 0:
+              break
+          if {{c1::i > 0 and nums[i] == nums[i - 1]}}:
+              continue
+          l, r = i + 1, len(nums) - 1
+          while l < r:
+              total = nums[i] + nums[l] + nums[r]
+              if total < 0:
+                  l += 1
+              elif total > 0:
+                  r -= 1
+              else:
+                  res.append([nums[i], nums[l], nums[r]])
+                  {{c2::l += 1; r -= 1}}
+                  while {{c3::l < r and nums[l] == nums[l - 1]}}:
+                      l += 1
+      ```
+    extra: |
+      Always guard the inner `while` with `l < r` before indexing `nums[l]` so `l` never runs past `r`.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace optimal sorted two-pointer `three_sum` on `nums = [-1, 0, 1, 2, -1, -4]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def three_sum(nums: list[int]) -> list[list[int]]:
+            nums.sort()
+            n = len(nums)
+            res: list[list[int]] = []
+            for i in range(n - 2):
+                if nums[i] > 0:
+                    break
+                if i > 0 and nums[i] == nums[i - 1]:
+                    continue
+                l, r = i + 1, n - 1
+                while l < r:
+                    total = nums[i] + nums[l] + nums[r]
+                    if total < 0:
+                        l += 1
+                    elif total > 0:
+                        r -= 1
+                    else:
+                        res.append([nums[i], nums[l], nums[r]])
+                        l += 1
+                        r -= 1
+                        while l < r and nums[l] == nums[l - 1]:
+                            l += 1
+            return res
+
+        print(three_sum([-1, 0, 1, 2, -1, -4]))
+    output: "[[-1, -1, 2], [-1, 0, 1]]"
+    explanation: |
+      Sorted `nums = [-4, -1, -1, 0, 1, 2]`:
+      - `i = 0 (nums[0] = -4)`: `l = 1 (-1), r = 5 (2)` -> max sum `-4 + 1 + 2 = -1 < 0`; `l` advances to `5`, no match.
+      - `i = 1 (nums[1] = -1)`:
+        - `l = 2 (-1), r = 5 (2)` -> sum `0` -> record `[-1, -1, 2]`; `l = 3 (0), r = 4 (1)`.
+        - `l = 3 (0), r = 4 (1)` -> sum `0` -> record `[-1, 0, 1]`; `l = 4, r = 3` (loop ends).
+      - `i = 2 (nums[2] = -1)`: `nums[2] == nums[1]` -> skipped by outer dedup!
+      - `i = 3 (nums[3] = 0)`: `l = 4 (1), r = 5 (2)` -> sum `3 > 0`, `r = 4` (loop ends).
+    gotcha: |
+      Notice that `i = 1` uses the second `-1` at `l = 2` to emit `[-1, -1, 2]`, and then `i = 2` skips the second `-1` as an anchor so `[-1, 0, 1]` is not emitted twice.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace optimal `three_sum` on two duplicate-heavy edge inputs: `[0, 0, 0, 0]` and `[-2, 0, 0, 2, 2]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def three_sum(nums: list[int]) -> list[list[int]]:
+            nums.sort()
+            n = len(nums)
+            res: list[list[int]] = []
+            for i in range(n - 2):
+                if nums[i] > 0:
+                    break
+                if i > 0 and nums[i] == nums[i - 1]:
+                    continue
+                l, r = i + 1, n - 1
+                while l < r:
+                    total = nums[i] + nums[l] + nums[r]
+                    if total < 0:
+                        l += 1
+                    elif total > 0:
+                        r -= 1
+                    else:
+                        res.append([nums[i], nums[l], nums[r]])
+                        l += 1
+                        r -= 1
+                        while l < r and nums[l] == nums[l - 1]:
+                            l += 1
+            return res
+
+        print(three_sum([0, 0, 0, 0]), three_sum([-2, 0, 0, 2, 2]))
+    output: "[[0, 0, 0]] [[-2, 0, 2]]"
+    explanation: |
+      1. On `[0, 0, 0, 0]`:
+         - `i = 0 (0)`: `nums[0] > 0` is `False`; `l = 1, r = 3` -> sum `0` -> record `[0, 0, 0]`; `l = 2, r = 2` (loop ends).
+         - `i = 1 (0)`: `nums[1] == nums[0]` -> skipped.
+      2. On `[-2, 0, 0, 2, 2]`:
+         - `i = 0 (-2)`: `l = 1 (0), r = 4 (2)` -> sum `0` -> record `[-2, 0, 2]`; `l = 2 (0), r = 3 (2)`.
+         - Inner dedup sees `nums[2] == nums[1] == 0` -> advances `l` to `3`; now `l < r` is `False` (loop ends).
+         - `i = 1 (0)`: `l = 2 (0), r = 4 (2)` -> sums stay `> 0`, no match.
+    gotcha: |
+      Without the inner `while l < r and nums[l] == nums[l - 1]: l += 1`, `[-2, 0, 0, 2, 2]` would emit `[-2, 0, 2]` twice!
+
+  - id: bug-skip-next-anchor
+    type: bug-hunt
+    prompt: |
+      This `three_sum` deduplicates outer anchors by comparing `nums[i]` with `nums[i + 1]`. It fails on `[-1, -1, 2]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def three_sum(nums: list[int]) -> list[list[int]]:
+            nums.sort()
+            n = len(nums)
+            res: list[list[int]] = []
+            for i in range(n - 2):
+                if nums[i] > 0:
+                    break
+                if nums[i] == nums[i + 1]:
+                    continue
+                l, r = i + 1, n - 1
+                while l < r:
+                    total = nums[i] + nums[l] + nums[r]
+                    if total < 0:
+                        l += 1
+                    elif total > 0:
+                        r -= 1
+                    else:
+                        res.append([nums[i], nums[l], nums[r]])
+                        l += 1
+                        r -= 1
+                        while l < r and nums[l] == nums[l - 1]:
+                            l += 1
+            return res
+    good_code:
+      lang: python
+      code: |
+        def three_sum(nums: list[int]) -> list[list[int]]:
+            nums.sort()
+            n = len(nums)
+            res: list[list[int]] = []
+            for i in range(n - 2):
+                if nums[i] > 0:
+                    break
+                if i > 0 and nums[i] == nums[i - 1]:
+                    continue
+                l, r = i + 1, n - 1
+                while l < r:
+                    total = nums[i] + nums[l] + nums[r]
+                    if total < 0:
+                        l += 1
+                    elif total > 0:
+                        r -= 1
+                    else:
+                        res.append([nums[i], nums[l], nums[r]])
+                        l += 1
+                        r -= 1
+                        while l < r and nums[l] == nums[l - 1]:
+                            l += 1
+            return res
+    bug: |
+      Comparing `nums[i] == nums[i + 1]` skips the **first** copy of a duplicated value instead of subsequent copies, so on `[-1, -1, 2]` it skips `i = 0` and exits the loop (`range(1)`), wrongly returning `[]` instead of `[[-1, -1, 2]]`.
+    explanation: |
+      You must process the **first** occurrence of each anchor value so its duplicate at `i + 1` remains available in the right suffix `nums[i + 1:]` for triplets like `[-1, -1, 2]`. Checking `i > 0 and nums[i] == nums[i - 1]` skips only after the first occurrence has already been fully searched.
+
+  - id: bug-missing-inner-dedup
+    type: bug-hunt
+    prompt: |
+      This `three_sum` skips duplicate outer anchors and advances `l` and `r` on a match, yet returns duplicate triplets on `[-2, 0, 0, 2, 2]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def three_sum(nums: list[int]) -> list[list[int]]:
+            nums.sort()
+            n = len(nums)
+            res: list[list[int]] = []
+            for i in range(n - 2):
+                if nums[i] > 0:
+                    break
+                if i > 0 and nums[i] == nums[i - 1]:
+                    continue
+                l, r = i + 1, n - 1
+                while l < r:
+                    total = nums[i] + nums[l] + nums[r]
+                    if total < 0:
+                        l += 1
+                    elif total > 0:
+                        r -= 1
+                    else:
+                        res.append([nums[i], nums[l], nums[r]])
+                        l += 1
+                        r -= 1
+            return res
+    good_code:
+      lang: python
+      code: |
+        def three_sum(nums: list[int]) -> list[list[int]]:
+            nums.sort()
+            n = len(nums)
+            res: list[list[int]] = []
+            for i in range(n - 2):
+                if nums[i] > 0:
+                    break
+                if i > 0 and nums[i] == nums[i - 1]:
+                    continue
+                l, r = i + 1, n - 1
+                while l < r:
+                    total = nums[i] + nums[l] + nums[r]
+                    if total < 0:
+                        l += 1
+                    elif total > 0:
+                        r -= 1
+                    else:
+                        res.append([nums[i], nums[l], nums[r]])
+                        l += 1
+                        r -= 1
+                        while l < r and nums[l] == nums[l - 1]:
+                            l += 1
+            return res
+    bug: |
+      Missing inner duplicate skipping after recording a match. On `[-2, 0, 0, 2, 2]` with `i = 0`, `(l=1, r=4)` emits `[-2, 0, 2]`, then `(l=2, r=3)` sees `0` and `2` again and wrongly returns `[[-2, 0, 2], [-2, 0, 2]]`.
+    explanation: |
+      Outer anchor deduplication only prevents reusing the same `nums[i]`. Within a single anchor `i`, repeated inner values `(nums[l], nums[r])` can still form identical triplets unless you advance `l` past consecutive duplicates (`while l < r and nums[l] == nums[l - 1]: l += 1`).
+
+  - id: bug-early-break-zero
+    type: bug-hunt
+    prompt: |
+      This `three_sum` adds an early-termination check `if nums[i] >= 0: break` to prune non-negative anchors, but fails on `[0, 0, 0]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def three_sum(nums: list[int]) -> list[list[int]]:
+            nums.sort()
+            n = len(nums)
+            res: list[list[int]] = []
+            for i in range(n - 2):
+                if nums[i] >= 0:
+                    break
+                if i > 0 and nums[i] == nums[i - 1]:
+                    continue
+                l, r = i + 1, n - 1
+                while l < r:
+                    total = nums[i] + nums[l] + nums[r]
+                    if total < 0:
+                        l += 1
+                    elif total > 0:
+                        r -= 1
+                    else:
+                        res.append([nums[i], nums[l], nums[r]])
+                        l += 1
+                        r -= 1
+                        while l < r and nums[l] == nums[l - 1]:
+                            l += 1
+            return res
+    good_code:
+      lang: python
+      code: |
+        def three_sum(nums: list[int]) -> list[list[int]]:
+            nums.sort()
+            n = len(nums)
+            res: list[list[int]] = []
+            for i in range(n - 2):
+                if nums[i] > 0:
+                    break
+                if i > 0 and nums[i] == nums[i - 1]:
+                    continue
+                l, r = i + 1, n - 1
+                while l < r:
+                    total = nums[i] + nums[l] + nums[r]
+                    if total < 0:
+                        l += 1
+                    elif total > 0:
+                        r -= 1
+                    else:
+                        res.append([nums[i], nums[l], nums[r]])
+                        l += 1
+                        r -= 1
+                        while l < r and nums[l] == nums[l - 1]:
+                            l += 1
+            return res
+    bug: |
+      Breaking on `nums[i] >= 0` prematurely excludes the valid triplet `[0, 0, 0]` (where `nums[i] == 0`), wrongly returning `[]` on `[0, 0, 0]` and `[-1, 0, 0, 0]`.
+    explanation: |
+      In a sorted array, `nums[i] == 0` can still form `[0, 0, 0]` when at least three zeros exist. Only when `nums[i] > 0` are all remaining elements strictly positive and guaranteed to have a positive sum.
+
+  - id: api-list-sort-timsort
+    type: api
+    symbol: "list.sort() vs sorted()"
+    signature: "list.sort(*, key=None, reverse=False) -> None; sorted(iterable, *, key=None, reverse=False) -> list[T]"
+    summary: Python's Timsort sorting primitives—$O(n \log n)$ worst-case time, $O(n)$ best-case on nearly sorted data, and $O(n)$ worst-case auxiliary space.
+    when_to_use:
+      - Use `nums.sort()` when in-place mutation is allowed (like 3Sum) to avoid allocating a full duplicate list.
+      - Use `sorted(nums)` when the caller's list must remain unmodified or when sorting a non-list iterable.
+      - Use `tuple(sorted((a, b, c)))` to build a hashable canonical key when deduplicating unsorted triplets in a `set`.
+    code_examples:
+      - lang: python
+        title: In-Place Sort vs Non-Mutating Copy
+        code: |
+          nums = [-1, 0, 1, 2, -1, -4]
+          copy_sorted = sorted(nums)  # original nums untouched
+          nums.sort()                 # sorts in place, returns None
+          print(nums == copy_sorted)
+    alternatives:
+      - name: "heapq.nsmallest / nlargest"
+        difference: Better ($O(n \log k)$) only when you need the top $k \ll n$ elements rather than a full sorted order.
+      - name: "Counting / Bucket Sort"
+        difference: Runs in $O(n + U)$ when value range $U$ is tiny; here $U = 2 \times 10^5$ is larger than $n \le 3000$, so comparison sort is faster.
+    bidirectional: true
+    extra: |
+      Never write `nums = nums.sort()`—`list.sort()` returns `None`! Also remember in interviews that Python's Timsort uses up to $O(n)$ auxiliary merge-buffer space even when sorting in place.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three main approaches for 3Sum (LeetCode #15).'
+    items:
+      - Brute Force + Set
+      - No-Sort Hash Set
+      - Sort + Two Pointers
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^3)$'
+          - '$O(n^2)$ average'
+          - '$O(n^2)$ worst-case'
+      - aspect: Auxiliary Space (excl. output)
+        values:
+          - '$O(k)$ dedup set (up to $O(n^2)$)'
+          - '$O(n + k)$ (`dups` + `seen` + dedup set, up to $O(n^2)$)'
+          - '$O(1)$–$O(n)$ (sort stack/buffer)'
+      - aspect: Mutates Input?
+        values:
+          - "No"
+          - "No"
+          - "Yes"
+      - aspect: Duplicate Handling
+        values:
+          - Sort each triplet into `set`
+          - '`dups` set + sorted tuple `set`'
+          - Three-point adjacent skip (no `set`)
+      - aspect: When to Pick
+        values:
+          - Baseline derivation only
+          - When input cannot be sorted/mutated
+          - Default optimal interview solution
+    explanation: |
+      **Sort + Two Pointers** is the canonical optimal solution: it guarantees worst-case $O(n^2)$ time without hashing overhead, avoids deduplication sets, and generalizes directly to **4Sum** and **kSum**.
+
+  - id: trap-time-complexity
+    type: mcq
+    prompt: |
+      In the optimal **Sort + Two Pointers** solution to **3Sum** (LeetCode #15), why is the overall time complexity $O(n^2)$ rather than $O(n \log n)$?
+    options:
+      - text: Sorting takes $O(n \log n)$, but the outer anchor loop runs up to $n - 2$ times and each inner two-pointer scan takes $O(n)$, contributing $\Theta(n^2)$ which dominates $O(n \log n)$.
+        correct: true
+        why: Total work is $O(n \log n) + \sum_{i=0}^{n-3} (n - 2 - i) = O(n \log n) + \Theta(n^2) = O(n^2)$.
+      - text: Because Python's `list.sort()` takes $O(n^2)$ worst-case time on arrays with duplicates.
+        correct: false
+        why: Python's Timsort is guaranteed $O(n \log n)$ worst-case and is actually faster ($O(n)$) on runs of duplicates.
+      - text: 'Because the inner `while l < r and nums[l] == nums[l - 1]: l += 1` loop makes each two-pointer scan $O(n^2)$.'
+        correct: false
+        why: Both `l` and `r` move strictly monotonically toward each other, so each inner scan performs at most $n - 2 - i = O(n)$ total pointer moves regardless of the nested `while`.
+      - text: Because checking `nums[i] > 0` forces a linear re-scan of the prefix on every iteration.
+        correct: false
+        why: '`nums[i] > 0` is a single $O(1)$ comparison.'
+    explanation: |
+      Sorting is only a one-time $O(n \log n)$ preprocessing step. The dominant cost is running $O(n)$ opposite-ends two-pointer scans for each of the $O(n)$ anchors, yielding $O(n^2)$.
+
+  - id: trap-output-space
+    type: mcq
+    prompt: |
+      What is the worst-case number of **unique valid triplets** (output space) that **3Sum** (LeetCode #15) can return for an array of length $n$?
+    options:
+      - text: '$\Theta(n^2)$ unique triplets.'
+        correct: true
+        why: Choosing any two elements `a, b` uniquely determines `c = -(a + b)`, capping unique triplets at $O(n^2)$; an array like `[-m, ..., -1, 0, 1, ..., m]` realizes $\Theta(n^2)$ distinct zero-sum triplets.
+      - text: '$\Theta(n)$ unique triplets.'
+        correct: false
+        why: Each anchor `a` can participate in $\Theta(n)$ distinct pairs `(b, c)` summing to `-a`, producing $\Theta(n^2)$ total triplets.
+      - text: '$\Theta(n^3)$ unique triplets.'
+        correct: false
+        why: Because `c` is forced to equal `-(a + b)` once `a` and `b` are fixed, there cannot be more than $\binom{n}{2} = O(n^2)$ distinct value triplets.
+      - text: '$O(1)$ unique triplets because duplicate triplets are removed.'
+        correct: false
+        why: Deduplication removes repeated value combinations, not distinct valid triplets.
+    explanation: |
+      Since fixing `(a, b)` uniquely fixes `c = -(a + b)`, the output contains at most $O(n^2)$ unique triplets—which also explains why $O(n^2)$ time is output-optimal in the worst case.
+
+  - id: cue-sorted-3sum
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #15):** Unsorted integer array ($n \le 3000$); return all **unique triplets** (or $k$-tuples) summing to `0` (or `target`) without duplicate value combinations. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Sort + Anchor + Opposite-Ends Two Pointers + Three-Point Duplicate Skipping** (`nums[i] > 0` break, `nums[i] == nums[i - 1]` skip, inner `nums[l] == nums[l - 1]` skip).
+
+      **Complexity:** $O(n^2)$ time ($O(n^{k-1})$ for $k$-Sum), $O(1)$–$O(n)$ auxiliary space (sort buffer), $O(n^2)$ worst-case output space.
+    hint: Unique k-tuples summing to target -> sort + anchor + converging two pointers + duplicate skipping.
+
+  - id: edge-cases-3sum
+    type: basic
+    front: |
+      List the **6 must-test edge cases** for **3Sum** (LeetCode #15) and the exact bug each one catches.
+    back: |
+      1. **`[0, 0, 0]` and `[0, 0, 0, 0]`:** Catches `if nums[i] >= 0: break` (must be `> 0`) and catches missing outer/inner duplicate skipping.
+      2. **`[-1, -1, 2]`:** Catches comparing `nums[i] == nums[i + 1]` instead of `nums[i] == nums[i - 1]` (must keep the first `-1` as anchor).
+      3. **`[-2, 0, 0, 2, 2]`:** Catches missing inner pointer duplicate skip after recording a match.
+      4. **`[1, 2, 3]` and `[-3, -2, -1]`:** All-positive (triggers immediate `nums[i] > 0` break) and all-negative -> both return `[]`.
+      5. **`[0, 1, 1]` (length 3, no match):** Verifies minimum-length boundary `range(n - 2)` runs cleanly for `i = 0` and returns `[]`.
+      6. **`[-2, 0, 1, 1, 2]`:** Single anchor `-2` produces **two** distinct triplets (`[-2, 0, 2]` and `[-2, 1, 1]`), catching bugs that `break` after the first match for an anchor.
+
+  - id: followup-ksum-and-closest
+    type: basic
+    front: |
+      How do you adapt **3Sum** (LeetCode #15) for **4Sum / generic kSum** (#18), **3Sum Closest** (#16), **3Sum Smaller** (#259), and **immutable input**?
+    back: |
+      1. **4Sum / kSum (LeetCode #18):** Sort once; write `k_sum(start, k, target)`:
+         - Base case `k == 2`: sorted converging two pointers with duplicate skipping.
+         - Recursive case `k > 2`: loop `i` from `start` to `n - k`, skip `i > start and nums[i] == nums[i - 1]`, prune when `nums[i] * k > target` or `nums[-1] * k < target`, and recurse on `(i + 1, k - 1, target - nums[i])`. Runs in **$O(n^{k-1})$** time.
+      2. **3Sum Closest (LeetCode #16):** Same sort + two pointers; update `best` whenever `abs(total - target) < abs(best - target)` and return immediately if `total == target`.
+      3. **3Sum Smaller (LeetCode #259):** When `nums[i] + nums[l] + nums[r] < target`, every index `k` in `[l + 1..r]` also satisfies `< target`, so add **`r - l`** to `count` in $O(1)$ and increment `l += 1`.
+      4. **Immutable input:** Either sort a copy `arr = sorted(nums)` ($O(n)$ extra space) or use the **No-Sort Hash-Set** approach ($O(n^2)$ average time, $O(n + k)$ auxiliary space, up to $O(n^2)$ with the dedup set).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **3Sum** (LeetCode #15): clarify -> baseline -> optimize -> verify.
+    back: |
+      1. **Clarify:** *"Can I modify/sort `nums` in place? Are duplicates allowed in `nums`, and should output triplets be unique regardless of order?"* (Duplicates allowed, return unique value triplets in any order; in-place sort is usually fine.)
+      2. **Baseline:** *"Three nested loops checking all `i < j < k` with a sorted-tuple set take $O(n^3)$ time—for $n = 3000$ that's $4.5 \times 10^9$ operations and will TLE. The bottleneck is linearly searching for the third element."*
+      3. **Optimize:** *"Sorting `nums` in $O(n \log n)$ lets us fix anchor `nums[i]` and run converging two pointers `l = i + 1, r = n - 1` for `-nums[i]`. We break when `nums[i] > 0`, skip `i > 0 and nums[i] == nums[i - 1]`, and after a match advance `l, r` and skip duplicate `nums[l]`. That gives $O(n^2)$ time and $O(n)$ auxiliary space for Timsort ($O(1)$ extra beyond sort)."*
+      4. **Verify:** *"I'll dry-run `[-1, -1, 2]` (confirming `i - 1` anchor dedup keeps the first `-1`) and `[0, 0, 0, 0]` / `[-2, 0, 0, 2, 2]` (confirming `nums[i] > 0` and inner dedup)."*

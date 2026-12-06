@@ -1,0 +1,633 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #332: Reconstruct Itinerary (Advanced Graphs #01).
+# Covers Hierholzer's post-order Eulerian path (recursive & iterative), dead-end trap, reverse-sort O(1) pop, and O(E log E) analysis.
+schema_version: 1
+defaults:
+  difficulty: hard
+topic:
+  id: lc.0332
+  name: "01. Reconstruct Itinerary"
+  summary: Reconstruct the lexicographically smallest Eulerian path starting at "JFK" using every flight ticket once in O(E log E) time via Hierholzer's post-order algorithm.
+  problem:
+    number: 332
+    title: Reconstruct Itinerary
+    difficulty: hard
+    platform: leetcode
+    url: https://leetcode.com/problems/reconstruct-itinerary/
+    statement: >-
+      You are given a list of airline tickets where tickets[i] = [from_i, to_i] represent the
+      departure and the arrival airports of one flight. Reconstruct the itinerary in order and
+      return it. All of the tickets belong to a man who departs from "JFK", thus the itinerary
+      must begin with "JFK". If there are multiple valid itineraries, you should return the
+      itinerary that has the smallest lexical order when read as a single string. You may assume
+      all tickets form at least one valid itinerary. You must use all the tickets once and only
+      once.
+      Constraints: 1 <= len(tickets) <= 300; len(tickets[i]) == 2; len(from_i) == len(to_i) == 3;
+      from_i and to_i consist of uppercase English letters; from_i != to_i.
+    io_examples:
+      - input: 'tickets = [["MUC","LHR"],["JFK","MUC"],["SFO","SJC"],["LHR","SFO"]]'
+        output: '["JFK", "MUC", "LHR", "SFO", "SJC"]'
+        explanation: Unique directed chain using all 4 tickets starting from "JFK".
+      - input: 'tickets = [["JFK","SFO"],["JFK","ATL"],["SFO","ATL"],["ATL","JFK"],["ATL","SFO"]]'
+        output: '["JFK", "ATL", "JFK", "SFO", "ATL", "SFO"]'
+        explanation: Two valid itineraries exist; choosing "ATL" before "SFO" at "JFK" is lexicographically smaller.
+      - input: 'tickets = [["JFK","KUL"],["JFK","NRT"],["NRT","JFK"]]'
+        output: '["JFK", "NRT", "JFK", "KUL"]'
+        explanation: '"KUL" is a dead end even though "KUL" < "NRT"; Hierholzer post-order places "KUL" last.'
+  tags:
+    - graphs
+    - eulerian-path
+    - hierholzer
+    - dfs
+  sources:
+    - https://leetcode.com/problems/reconstruct-itinerary/
+  related:
+    - lc.advanced-graphs.overview
+    - lc.1584
+    - lc.0743
+    - lc.graphs.overview
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - graphs
+      - eulerian-path
+      - dfs
+    hint: Sort each airport's destinations in **reverse** alphabetical order so `.pop()` gives the smallest destination in $O(1)$, exhaust all outgoing edges via DFS or an explicit stack, append each airport in **post-order**, and return `route[::-1]`.
+    intuition: |
+      Using every directed ticket **exactly once** starting at `"JFK"` is the exact definition of a **directed Eulerian path** (visiting every *edge* once, not every vertex once).
+
+      **Constraints:** $1 \le E \le 300$, 3-letter uppercase airport codes, duplicate tickets between the same pair of airports ARE allowed, at least one valid itinerary is guaranteed, and ties break lexicographically.
+
+      **Core invariant (Hierholzer's Algorithm):** A directed graph with an Eulerian path has at most **one** sink (dead-end vertex with `out_deg = in_deg - 1`). Whenever DFS greedily pops the lexicographically smallest unused edge, the very first vertex that gets stuck with zero remaining outgoing edges **must** be the final destination! Appending airports in **post-order** (after all their outgoing edges are consumed) builds the valid path in exact reverse, so `route[::-1]` yields the lexicographically smallest Eulerian path in $O(E \log E)$ time.
+    approaches:
+      - name: Backtracking DFS Over Sorted Edges (Baseline)
+        time: O(d^E) / O(E!) exponential worst-case (d = max out-degree)
+        space: O(E)
+        notes: Sorts destinations ascending and backtracks when hitting a dead end; passes small inputs, but TLEs on adversarial multi-cycle graphs with E = 300.
+        implementations:
+          - lang: python
+            title: Sorted Backtracking Baseline
+            code: |
+              from collections import defaultdict
+
+
+              def find_itinerary(tickets: list[list[str]]) -> list[str]:
+                  adj: defaultdict[str, list[str]] = defaultdict(list)
+                  for src, dst in tickets:
+                      adj[src].append(dst)
+                  for src in adj:
+                      adj[src].sort()
+
+                  target_len = len(tickets) + 1
+                  route = ["JFK"]
+
+                  def dfs(curr: str) -> bool:
+                      if len(route) == target_len:
+                          return True
+                      dests = adj[curr]
+                      for i in range(len(dests)):
+                          nxt = dests.pop(i)
+                          route.append(nxt)
+                          if dfs(nxt):
+                              return True
+                          route.pop()
+                          dests.insert(i, nxt)
+                      return False
+
+                  dfs("JFK")
+                  return route
+            notes: Repeatedly explores failed cycles before backing out; Hierholzer avoids backtracking completely.
+      - name: Recursive Hierholzer's Algorithm (Eulerian Path)
+        time: O(E log E)
+        space: O(E)
+        notes: Reverse-sorts each adjacency list so pop() takes the smallest destination in O(1); appends airport in post-order and reverses route at the end.
+        implementations:
+          - lang: python
+            title: Recursive Hierholzer Post-Order DFS
+            code: |
+              from collections import defaultdict
+
+
+              def find_itinerary(tickets: list[list[str]]) -> list[str]:
+                  adj: defaultdict[str, list[str]] = defaultdict(list)
+                  for src, dst in tickets:
+                      adj[src].append(dst)
+                  for src in adj:
+                      adj[src].sort(reverse=True)
+
+                  route: list[str] = []
+
+                  def dfs(airport: str) -> None:
+                      dests = adj[airport]
+                      while dests:
+                          dfs(dests.pop())
+                      route.append(airport)
+
+                  dfs("JFK")
+                  return route[::-1]
+            notes: Clean 10-line optimal solution; each ticket is popped exactly once after O(E log E) sorting.
+      - name: Iterative Hierholzer's Algorithm (Explicit Stack, Optimal)
+        time: O(E log E)
+        space: O(E)
+        notes: Uses an explicit stack instead of recursion, achieving O(E log E) time and O(E) space with zero recursion-depth risk even if E scales beyond 1000.
+        implementations:
+          - lang: python
+            title: Iterative Hierholzer Explicit Stack
+            code: |
+              from collections import defaultdict
+
+
+              def find_itinerary(tickets: list[list[str]]) -> list[str]:
+                  adj: defaultdict[str, list[str]] = defaultdict(list)
+                  for src, dst in tickets:
+                      adj[src].append(dst)
+                  for src in adj:
+                      adj[src].sort(reverse=True)
+
+                  stack = ["JFK"]
+                  route: list[str] = []
+                  while stack:
+                      while adj[stack[-1]]:
+                          stack.append(adj[stack[-1]].pop())
+                      route.append(stack.pop())
+                  return route[::-1]
+            notes: Production-grade iterative Hierholzer; handles arbitrary E without RecursionError.
+    edge_cases:
+      - 'Dead-end lexicographical trap ([["JFK","KUL"],["JFK","NRT"],["NRT","JFK"]]): "KUL" < "NRT" but is a dead end; must return ["JFK","NRT","JFK","KUL"].'
+      - 'Duplicate identical tickets ([["JFK","ATL"],["ATL","JFK"],["JFK","ATL"]]): adjacency list must be a list (multigraph), NEVER a set!'
+      - 'Single ticket ([["JFK","SFO"]]): returns ["JFK","SFO"].'
+      - 'Eulerian circuit (starts and ends at "JFK", e.g., [["JFK","A"],["A","JFK"]]): returns ["JFK","A","JFK"].'
+    pitfalls:
+      - Appending `airport` in **pre-order** instead of **post-order** traps the itinerary in dead ends like `"KUL"`.
+      - Sorting `adj[src]` **ascending** and calling `.pop()` consumes the lexicographically **largest** destination instead of the smallest!
+      - Forgetting to reverse `route[::-1]` returns the itinerary backward.
+      - Storing neighbors in a `set` instead of a `list` drops duplicate tickets between the same two airports.
+    follow_ups:
+      - 'Valid Arrangement of Pairs (LeetCode #2097): general directed Eulerian path where start node is NOT fixed—find the vertex with `out_deg - in_deg == 1` (or any vertex with `out_deg > 0` for a circuit) and run the exact same Hierholzer algorithm!'
+      - 'Verify whether an Eulerian path even exists: check connectivity of edges plus degree conditions (at most one start with `out - in == 1`, at most one end with `in - out == 1`, all others `in == out`).'
+    extra: |
+      **Constraints to remember:** $1 \le E \le 300$, must start at `"JFK"`, use every ticket once, duplicate tickets allowed, lexicographically smallest valid path.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Reconstruct Itinerary** (LeetCode #332), why does $E \le 300$ with duplicate tickets still break naive backtracking, and what signals **Hierholzer's algorithm**?
+    back: |
+      - **Signal:** *"Use every directed edge exactly once"* = **Eulerian Path** (unlike Hamiltonian Path, which visits every vertex once and is NP-complete, Eulerian Path is linear $O(E)$ after sorting!).
+      - **Why naive backtracking TLEs at $E = 300$:** A graph with many nested self-loops/cycles can force backtracking to explore exponential dead-end permutations before finding the unique exit edge.
+      - **Hierholzer's complexity:** Sorting adjacency lists takes $O(E \log E)$ ($300 \log 300 \approx 2500$ ops), and the post-order walk touches every edge **once** in $O(E)$!
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does **Sorted Backtracking DFS** solve **Reconstruct Itinerary** (#332), and why does it TLE on adversarial test cases?
+    back: |
+      **Approach:** Sort each airport's outgoing edges alphabetically, greedily try the smallest unused ticket, and backtrack (`dests.insert(i, nxt)`) whenever you get stuck before using all $E$ tickets.
+
+      **Why it TLEs:** On a star-like graph where `"JFK"` has many cycles plus one lexicographically small dead end, backtracking repeatedly enters and backs out of cycles in exponential $O(d^E)$ (worst-case $O(E!)$, where $d$ is max out-degree) time—whereas Hierholzer's algorithm never backtracks an edge!
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Naive backtracking over sorted tickets can take {{c1::exponential}} time on cycle-heavy graphs because it un-does and retries edges. **Hierholzer's algorithm** consumes every edge exactly once without backtracking, running in {{c2::$O(E \log E)$}} time (for sorting) and {{c3::$O(E)$}} space.
+    extra: |
+      Even though $E \le 300$ looks small, LeetCode #332 includes adversarial test cases specifically designed to TLE backtracking solutions!
+
+  - id: approach-recursive-hierholzer-intuition
+    type: basic
+    front: |
+      Explain how **Recursive Hierholzer's Algorithm** handles dead ends and cycles simultaneously in **Reconstruct Itinerary** (#332).
+    back: |
+      1. Build `adj[src]` as a `list[str]` (allowing duplicate tickets) and sort each list in **reverse** order (`sort(reverse=True)`).
+      2. Run `dfs(airport)`: `while adj[airport]: dfs(adj[airport].pop())`, then `route.append(airport)`.
+      3. Return `route[::-1]`.
+
+      **Why it handles dead ends:** The first time `while adj[airport]` is empty, `airport` is the dead-end sink—so it is appended **first** to `route` (becoming the **last** stop after reversing). Recursion then unwinds to the branching airport, consumes its remaining cycles, and prepends them before the dead end!
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      How does the **Iterative Explicit-Stack Hierholzer's Algorithm** mirror recursive post-order DFS in **Reconstruct Itinerary** (#332)?
+    back: |
+      Maintain `stack = ["JFK"]` and `route = []`:
+      - While `stack` is non-empty:
+        - Follow unused smallest edges greedily: `while adj[stack[-1]]: stack.append(adj[stack[-1]].pop())`.
+        - Once `stack[-1]` has **zero** remaining outgoing edges, it is stuck (finished in post-order): `route.append(stack.pop())`.
+      - Return `route[::-1]`.
+
+      Every edge is pushed onto `stack` once and popped once into `route`, running in $O(E)$ after $O(E \log E)$ sorting with zero recursion-limit risk.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why **Hierholzer's Algorithm** produces the **lexicographically smallest** valid Eulerian path in **$O(E \log E)$ time** and **$O(E)$ space**.
+    back: |
+      **Correctness & Lexicographical Optimality:**
+      - A directed graph with an Eulerian path from `"JFK"` decomposes into one main trail from `"JFK"` to the unique sink (where `in_deg = out_deg + 1`, or `"JFK"` itself for a circuit) plus edge-disjoint directed cycles attached along the trail.
+      - Because we always pop the **lexicographically smallest** unused outgoing edge, any cycle visited *before* the dead-end edge is ordered lexicographically smallest, and any dead-end edge popped earlier is deferred by post-order to the very end of the final reversed route (where it *must* go, since no edge leaves it).
+      - Thus at every decision point, we take the smallest edge that can still complete an Eulerian path.
+
+      **Complexity:**
+      - Sorting all adjacency lists: $\sum_u d_u \log d_u \le E \log E = O(E \log E)$.
+      - Walk: each of the $E$ edges is pushed and popped once -> $O(E)$ time.
+      - Space: `adj`, `stack`, and `route` hold $O(E)$ items total.
+
+  - id: invariant-hierholzer-postorder
+    type: cloze
+    text: |
+      In **Hierholzer's Algorithm** for **Reconstruct Itinerary** (`#332`):
+      - Sort each `adj[src]` in {{c1::reverse (`reverse=True`)}} so `adj[src].pop()` extracts the lexicographically smallest destination in $O(1)$.
+      - Append `airport` to `route` only {{c2::after `adj[airport]` becomes empty (post-order)}}.
+      - Return {{c3::`list(reversed(route))`}} because post-order records the final destination first and `"JFK"` last.
+    extra: |
+      The itinerary always has length `len(tickets) + 1` (since $E$ edges connect $E + 1$ stops).
+
+  - id: formula-eulerian-degrees
+    type: cloze
+    text: |
+      A directed graph (with all edges in one weakly connected component) has a directed **Eulerian path** from `start` to `end` (`start != end`) iff:
+      - `start` has {{c1::`out_deg - in_deg == 1`}},
+      - `end` has {{c2::`in_deg - out_deg == 1`}}, and
+      - every other vertex has {{c3::`in_deg == out_deg`}}.
+      If every vertex has `in_deg == out_deg`, it has an **Eulerian circuit** (starts and ends at the same vertex).
+    extra: |
+      In LeetCode #332, `"JFK"` is guaranteed to be `start`; in LeetCode #2097 (Valid Arrangement of Pairs), you use this degree rule to find `start` yourself!
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Reconstruct Itinerary** (LeetCode #332, $E$ = number of tickets):
+      - **Sorted Backtracking DFS:** {{c1::Exponential worst-case time, $O(E)$ space (TLEs on cycle-heavy graphs)}}.
+      - **Hierholzer's Algorithm (Recursive or Iterative):** {{c2::$O(E \log E)$ time (sorting) + $O(E)$ traversal, $O(E)$ space}}.
+    extra: |
+      If lexicographical order were NOT required, Hierholzer's runs in pure $O(E)$ linear time without sorting!
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the iterative **Hierholzer's Algorithm** for **Reconstruct Itinerary** (`#332`):
+
+      ```python
+      adj: defaultdict[str, list[str]] = defaultdict(list)
+      for src, dst in tickets:
+          adj[src].append(dst)
+      for src in adj:
+          adj[src].sort({{c1::reverse=True}})
+
+      stack = ["JFK"]
+      route: list[str] = []
+      while stack:
+          while {{c2::adj[stack[-1]]}}:
+              stack.append(adj[stack[-1]].{{c3::pop()}})
+          route.append(stack.pop())
+      return {{c4::list(reversed(route))}}
+      ```
+    extra: |
+      Notice how `stack[-1]` stays on the stack until ALL its outgoing edges are drained, then gets popped into `route`.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace iterative Hierholzer's algorithm on the dead-end trap `[["JFK","KUL"],["JFK","NRT"],["NRT","JFK"]]`, printing `route` BEFORE reversing and the final returned itinerary. What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import defaultdict
+
+        def trace_itinerary(tickets: list[list[str]]) -> list[str]:
+            adj: defaultdict[str, list[str]] = defaultdict(list)
+            for src, dst in tickets:
+                adj[src].append(dst)
+            for src in adj:
+                adj[src].sort(reverse=True)
+
+            stack = ["JFK"]
+            route: list[str] = []
+            while stack:
+                while adj[stack[-1]]:
+                    stack.append(adj[stack[-1]].pop())
+                route.append(stack.pop())
+            print("POST:", route, "FINAL:", route[::-1])
+            return route[::-1]
+
+        trace_itinerary([["JFK", "KUL"], ["JFK", "NRT"], ["NRT", "JFK"]])
+    output: "POST: ['KUL', 'JFK', 'NRT', 'JFK'] FINAL: ['JFK', 'NRT', 'JFK', 'KUL']"
+    explanation: |
+      - `adj["JFK"] = ["NRT", "KUL"]`, `adj["NRT"] = ["JFK"]`.
+      - Start `stack = ["JFK"]`: pops `"KUL"` -> `stack = ["JFK", "KUL"]`.
+      - `adj["KUL"]` is empty -> pop `"KUL"` into `route = ["KUL"]`.
+      - Back at `stack[-1] == "JFK"`: pops `"NRT"` -> pops `"JFK"` -> `stack = ["JFK", "NRT", "JFK"]`.
+      - Now all outgoing edges are empty -> pops `"JFK"`, `"NRT"`, `"JFK"` into `route = ['KUL', 'JFK', 'NRT', 'JFK']`.
+      - Reversing yields `['JFK', 'NRT', 'JFK', 'KUL']`!
+    gotcha: |
+      Even though `"KUL"` was explored first, post-order automatically places it at the **end** of the final itinerary!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run optimal `find_itinerary` on Example 2 and on duplicate tickets `[["JFK","ATL"],["ATL","JFK"],["JFK","ATL"]]`. What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import defaultdict
+
+        def find_itinerary(tickets: list[list[str]]) -> list[str]:
+            adj: defaultdict[str, list[str]] = defaultdict(list)
+            for src, dst in tickets:
+                adj[src].append(dst)
+            for src in adj:
+                adj[src].sort(reverse=True)
+            stack = ["JFK"]
+            route: list[str] = []
+            while stack:
+                while adj[stack[-1]]:
+                    stack.append(adj[stack[-1]].pop())
+                route.append(stack.pop())
+            return route[::-1]
+
+        ex2 = [["JFK", "SFO"], ["JFK", "ATL"], ["SFO", "ATL"], ["ATL", "JFK"], ["ATL", "SFO"]]
+        dups = [["JFK", "ATL"], ["ATL", "JFK"], ["JFK", "ATL"]]
+        print(find_itinerary(ex2), find_itinerary(dups))
+    output: "['JFK', 'ATL', 'JFK', 'SFO', 'ATL', 'SFO'] ['JFK', 'ATL', 'JFK', 'ATL']"
+    explanation: |
+      1. Example 2: `adj["JFK"] = ["SFO", "ATL"]`, so `"ATL"` pops before `"SFO"`, producing the lexicographically smallest itinerary.
+      2. Duplicate tickets: `adj["JFK"] = ["ATL", "ATL"]` preserves both copies, traversing `"JFK->ATL->JFK->ATL"`.
+    gotcha: |
+      A `set` for `adj[src]` would collapse `["ATL", "ATL"]` into one edge and lose the second ticket!
+
+  - id: bug-preorder-dead-end
+    type: bug-hunt
+    prompt: |
+      This `find_itinerary` appends airports in **pre-order** instead of post-order, returning `['JFK', 'KUL', 'NRT', 'JFK']` (impossible flight `KUL -> NRT`!) on `[["JFK","KUL"],["JFK","NRT"],["NRT","JFK"]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import defaultdict
+
+        def find_itinerary(tickets: list[list[str]]) -> list[str]:
+            adj: defaultdict[str, list[str]] = defaultdict(list)
+            for src, dst in tickets:
+                adj[src].append(dst)
+            for src in adj:
+                adj[src].sort(reverse=True)
+
+            route: list[str] = []
+
+            def dfs(airport: str) -> None:
+                route.append(airport)
+                while adj[airport]:
+                    dfs(adj[airport].pop())
+
+            dfs("JFK")
+            return route
+    good_code:
+      lang: python
+      code: |
+        from collections import defaultdict
+
+        def find_itinerary(tickets: list[list[str]]) -> list[str]:
+            adj: defaultdict[str, list[str]] = defaultdict(list)
+            for src, dst in tickets:
+                adj[src].append(dst)
+            for src in adj:
+                adj[src].sort(reverse=True)
+
+            route: list[str] = []
+
+            def dfs(airport: str) -> None:
+                while adj[airport]:
+                    dfs(adj[airport].pop())
+                route.append(airport)
+
+            dfs("JFK")
+            return route[::-1]
+    bug: |
+      Appending `airport` **before** the `while adj[airport]` loop records `"KUL"` immediately as the second stop, producing the invalid itinerary `['JFK', 'KUL', 'NRT', 'JFK']` (no ticket exists from `"KUL"` to `"NRT"`).
+    explanation: |
+      Hierholzer's algorithm must append `airport` **after** exhausting `adj[airport]` (post-order) and return `route[::-1]`.
+
+  - id: bug-sort-ascending-pop
+    type: bug-hunt
+    prompt: |
+      This Hierholzer implementation sorts `adj[src]` **ascending** and calls `.pop()`, returning `['JFK', 'SFO', 'ATL', 'JFK', 'ATL', 'SFO']` (not lexicographically smallest) on Example 2. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import defaultdict
+
+        def find_itinerary(tickets: list[list[str]]) -> list[str]:
+            adj: defaultdict[str, list[str]] = defaultdict(list)
+            for src, dst in tickets:
+                adj[src].append(dst)
+            for src in adj:
+                adj[src].sort()
+
+            stack = ["JFK"]
+            route: list[str] = []
+            while stack:
+                while adj[stack[-1]]:
+                    stack.append(adj[stack[-1]].pop())
+                route.append(stack.pop())
+            return route[::-1]
+    good_code:
+      lang: python
+      code: |
+        from collections import defaultdict
+
+        def find_itinerary(tickets: list[list[str]]) -> list[str]:
+            adj: defaultdict[str, list[str]] = defaultdict(list)
+            for src, dst in tickets:
+                adj[src].append(dst)
+            for src in adj:
+                adj[src].sort(reverse=True)
+
+            stack = ["JFK"]
+            route: list[str] = []
+            while stack:
+                while adj[stack[-1]]:
+                    stack.append(adj[stack[-1]].pop())
+                route.append(stack.pop())
+            return route[::-1]
+    bug: |
+      `list.pop()` removes from the **end** of the list. Sorting ascending puts `"SFO"` at the end and `"ATL"` at index `0`, so `.pop()` greedily picks `"SFO"` instead of `"ATL"`.
+    explanation: |
+      Sort with `reverse=True` so the lexicographically smallest destination sits at the end for $O(1)$ `.pop()`.
+
+  - id: bug-forgetting-reverse
+    type: bug-hunt
+    prompt: |
+      This Hierholzer implementation forgets to reverse `route` at the end, returning `['SJC', 'SFO', 'LHR', 'MUC', 'JFK']` on Example 1. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import defaultdict
+
+        def find_itinerary(tickets: list[list[str]]) -> list[str]:
+            adj: defaultdict[str, list[str]] = defaultdict(list)
+            for src, dst in tickets:
+                adj[src].append(dst)
+            for src in adj:
+                adj[src].sort(reverse=True)
+
+            stack = ["JFK"]
+            route: list[str] = []
+            while stack:
+                while adj[stack[-1]]:
+                    stack.append(adj[stack[-1]].pop())
+                route.append(stack.pop())
+            return route
+    good_code:
+      lang: python
+      code: |
+        from collections import defaultdict
+
+        def find_itinerary(tickets: list[list[str]]) -> list[str]:
+            adj: defaultdict[str, list[str]] = defaultdict(list)
+            for src, dst in tickets:
+                adj[src].append(dst)
+            for src in adj:
+                adj[src].sort(reverse=True)
+
+            stack = ["JFK"]
+            route: list[str] = []
+            while stack:
+                while adj[stack[-1]]:
+                    stack.append(adj[stack[-1]].pop())
+                route.append(stack.pop())
+            return route[::-1]
+    bug: |
+      Post-order pops the final destination (`"SJC"`) first and `"JFK"` last, so returning `route` unreversed outputs the entire itinerary backward.
+    explanation: |
+      Return `route[::-1]` (or `route.reverse(); return route`) to restore forward departure-to-arrival order.
+
+  - id: api-defaultdict-reverse-sort
+    type: api
+    symbol: "defaultdict(list) + sort(reverse=True)"
+    signature: "adj = defaultdict(list); adj[u].sort(reverse=True); nxt = adj[u].pop()"
+    summary: Multigraph adjacency list preserving duplicate edges and enabling $O(1)$ lexicographically smallest edge extraction via `pop()`.
+    when_to_use:
+      - Directed Eulerian paths (`#332`) where duplicate edges are allowed and smallest-edge-first consumption is needed.
+    code_examples:
+      - lang: python
+        title: Multigraph Reverse-Sorted Edges
+        code: |
+          from collections import defaultdict
+
+          adj: defaultdict[str, list[str]] = defaultdict(list)
+          for u, v in [("JFK", "SFO"), ("JFK", "ATL"), ("JFK", "ATL")]:
+              adj[u].append(v)
+          adj["JFK"].sort(reverse=True)
+          print([adj["JFK"].pop() for _ in range(3)])
+    alternatives:
+      - name: "defaultdict(list) + heapq.heappush / heappop"
+        difference: Avoids a separate sort pass, at $O(\log \text{deg})$ per pop instead of $O(1)$.
+    bidirectional: true
+    extra: |
+      Always use `list` (never `set`) for `adj[u]` in `#332` because identical tickets can appear multiple times.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Reconstruct Itinerary (LeetCode #332).'
+    items:
+      - Sorted Backtracking DFS
+      - Recursive Hierholzer
+      - Iterative Hierholzer (Stack)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - 'Exponential worst-case'
+          - '$O(E \log E)$'
+          - '$O(E \log E)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(E)$'
+          - '$O(E)$ (call stack)'
+          - '$O(E)$ (heap stack)'
+      - aspect: Backtracks Edges?
+        values:
+          - "Yes (can TLE)"
+          - "No (each edge popped once)"
+          - "No (each edge popped once)"
+      - aspect: When to Pick
+        values:
+          - Never on large cycle graphs
+          - Cleanest 10-line interview code
+          - Production & large-$E$ safe optimal
+    explanation: |
+      Both recursive and iterative **Hierholzer's algorithm** run in $O(E \log E)$ time without backtracking; iterative Hierholzer avoids recursion limits if $E$ scales past 1000.
+
+  - id: trap-duplicate-tickets-multigraph
+    type: mcq
+    prompt: |
+      Why must `adj[src]` in **Reconstruct Itinerary (`#332`)** be a `list` (or min-heap) rather than a `set`?
+    options:
+      - text: Because `tickets` can contain duplicate flights between the same pair of airports (e.g., two `["JFK", "ATL"]` tickets), and every ticket must be used once.
+        correct: true
+        why: A `set` deduplicates parallel edges, silently dropping tickets and producing an incomplete itinerary.
+      - text: Because Python `set` cannot store 3-letter uppercase strings.
+        correct: false
+        why: Strings are hashable and work in a `set`; the bug is collapsing parallel edges in a multigraph.
+      - text: Because `set.pop()` always returns the lexicographically smallest string in Python.
+        correct: false
+        why: '`set.pop()` returns an arbitrary element, not the minimum.'
+      - text: Because `set` lookup takes $O(E)$ time.
+        correct: false
+        why: '`set` lookup is $O(1)$ average; it fails here because `#332` is a **multigraph**.'
+    explanation: |
+      Always check whether parallel edges (duplicate tickets) are permitted before choosing `set` vs `list` for an adjacency structure.
+
+  - id: trap-eulerian-vs-hamiltonian
+    type: mcq
+    prompt: |
+      Why is **Reconstruct Itinerary (`#332`)** solvable in polynomial $O(E \log E)$ time, even though finding a path visiting every *city* once is NP-complete?
+    options:
+      - text: '`#332` asks for an **Eulerian path** (use every *edge* once, revisiting cities freely), which is solvable in $O(E)$ via Hierholzer''s algorithm—not a Hamiltonian path (visit every *vertex* once).'
+        correct: true
+        why: Revisiting airports like `"JFK"` multiple times is allowed and expected; edge-once traversal has a simple linear-time algorithm.
+      - text: Because $E \le 300$ makes NP-complete Hamiltonian path polynomial.
+        correct: false
+        why: Even $n = 30$ is already intractable for exact Hamiltonian path; polynomial solvability comes from the problem being Eulerian, not $E \le 300$.
+      - text: Because the flight graph is always a DAG with zero cycles.
+        correct: false
+        why: Example 2 (`JFK -> ATL -> JFK`) explicitly contains cycles.
+      - text: Because every airport has out-degree at most 1.
+        correct: false
+        why: Airports routinely have multiple outgoing tickets (e.g., `"JFK"` has 2 in Examples 2 and 3).
+    explanation: |
+      Distinguishing **Eulerian** (every *edge* once -> $O(E)$ Hierholzer) from **Hamiltonian** (every *vertex* once -> NP-complete / $O(n^2 2^n)$ bitmask DP) is a classic graph-theory distinction.
+
+  - id: cue-reconstruct-itinerary
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #332):** Given directed flight tickets ($E \le 300$, duplicate edges allowed), use **every ticket exactly once** starting at `"JFK"` in lexicographically smallest order. What is the optimal algorithm and complexity?
+    back: |
+      **Pattern:** **Hierholzer's Algorithm** (Directed Eulerian Path) — reverse-sort each `adj[u]`, consume edges via `.pop()` in DFS / explicit stack, append airports in **post-order**, and return `route[::-1]`.
+
+      **Complexity:** $O(E \log E)$ time, $O(E)$ space.
+    hint: Use every directed edge once in lexical order -> Hierholzer's post-order Eulerian path + reverse.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **Reconstruct Itinerary** (LeetCode #332)?
+    back: |
+      **Edge Cases:**
+      - Dead-end sink smaller than cycle edge (`[["JFK","KUL"],["JFK","NRT"],["NRT","JFK"]]` -> `["JFK","NRT","JFK","KUL"]`).
+      - Duplicate tickets (`["JFK","ATL"]` twice -> must use `list`, not `set`).
+      - Eulerian circuit returning to `"JFK"` vs. Eulerian path ending at a different sink.
+      - Single ticket (`[["JFK","SFO"]]`).
+
+      **Follow-Ups:**
+      1. **Unknown start node (Valid Arrangement of Pairs, LeetCode #2097):** Find the unique node with `out_deg - in_deg == 1` (or any node with `out_deg > 0` if all `in_deg == out_deg`), then run the exact same Hierholzer algorithm in $O(E)$ (no sorting needed!).
+      2. **Validate whether a valid itinerary exists:** Verify `len(route) == len(tickets) + 1` (and check Eulerian degree conditions upfront).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Reconstruct Itinerary** (LeetCode #332): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"We must use every ticket exactly once starting at `'JFK'`, duplicate tickets are allowed, a valid itinerary always exists, and we break ties lexicographically—correct?"*
+      2. **Baseline:** *"Naive backtracking over sorted edges can hit exponential time on cycle-heavy graphs because it retries failed cycles."*
+      3. **Optimize:** *"Since we want a directed **Eulerian path**, I'll use **Hierholzer's algorithm**: build a multigraph `adj` with each destination list sorted in reverse so `.pop()` grabs the smallest airport in $O(1)$, walk iteratively with `stack = ['JFK']`, append airports to `route` in post-order once stuck, and return `route[::-1]`. Every edge is popped once -> $O(E \log E)$ time (sorting) and $O(E)$ space."*
+      4. **Verify:** *"I'll trace `[['JFK','KUL'],['JFK','NRT'],['NRT','JFK']]` to confirm post-order places dead-end `'KUL'` last -> `['JFK','NRT','JFK','KUL']`."*

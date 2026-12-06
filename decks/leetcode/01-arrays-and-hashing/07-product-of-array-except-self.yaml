@@ -1,0 +1,618 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #238: Product of Array Except Self (Arrays & Hashing #07).
+# Covers no-division prefix/suffix products, O(1) extra space optimization, and zero-handling invariants.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0238
+  name: "07. Product of Array Except Self"
+  summary: Compute the product of all elements except nums[i] for every index in O(n) time and O(1) extra space without using division.
+  problem:
+    number: 238
+    title: Product of Array Except Self
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/product-of-array-except-self/
+    statement: >-
+      Given an integer array nums, return an array answer such that answer[i] is equal to the
+      product of all the elements of nums except nums[i]. The product of any prefix or suffix of
+      nums is guaranteed to fit in a 32-bit signed integer. You must write an algorithm that runs
+      in O(n) time and without using the division operation. Constraints: 2 <= nums.length <= 10^5,
+      -30 <= nums[i] <= 30. Follow-up: Can you solve the problem in O(1) extra space complexity?
+      (The output array does not count as extra space for space complexity analysis.)
+    io_examples:
+      - input: "nums = [1, 2, 3, 4]"
+        output: "[24, 12, 8, 6]"
+        explanation: "Each answer[i] = prefix(left of i) * suffix(right of i): [1*24, 1*12, 2*4, 6*1]."
+      - input: "nums = [-1, 1, 0, -3, 3]"
+        output: "[0, 0, 9, 0, 0]"
+        explanation: "Only index 2 (where 0 sits) has a non-zero product (-1 * 1 * -3 * 3 = 9); every other index multiplies by 0."
+      - input: "nums = [0, 4, 0]"
+        output: "[0, 0, 0]"
+        explanation: "With two or more zeros, every index still has at least one 0 outside itself."
+  tags:
+    - prefix-product
+    - suffix-product
+    - array-in-place
+  sources:
+    - https://leetcode.com/problems/product-of-array-except-self/
+  related:
+    - lc.arrays-hashing.overview
+    - lc.0001
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - prefix-suffix-product
+      - two-pass-array
+    hint: |
+      Split "every element except `nums[i]`" into two disjoint halves: everything strictly to the **left** (prefix product) and everything strictly to the **right** (suffix product). Can you store prefixes directly in the output array and fold suffixes in with a single scalar?
+    intuition: |
+      The product of every element except `nums[i]` decomposes cleanly into two independent halves:
+      $$\text{answer}[i] = \underbrace{\left(\prod_{j=0}^{i-1} \text{nums}[j]\right)}_{\text{prefix}[i]} \times \underbrace{\left(\prod_{j=i+1}^{n-1} \text{nums}[j]\right)}_{\text{suffix}[i]}$$
+
+      **Constraints:** $2 \le n \le 10^5$, $-30 \le \text{nums}[i] \le 30$, **strictly no division**, $O(n)$ time, and $O(1)$ extra space (the output array `answer` does not count as extra space).
+
+      **O(1)-extra-space trick:** Store the exclusive prefix products directly into `res` during a left-to-right pass, then sweep right-to-left with a single running scalar `suffix = 1`, multiplying `res[i] *= suffix` **before** updating `suffix *= nums[i]`. Zeros and negatives are handled automatically with zero special-case branches.
+    approaches:
+      - name: Brute Force Nested Loops
+        time: O(n^2)
+        space: O(1)
+        notes: Recomputes the product of all j != i from scratch for every index i; exceeds time limit when n reaches 100,000 (~10^10 multiplications).
+        implementations:
+          - lang: python
+            title: Pairwise Product Loop
+            code: |
+              def product_except_self(nums: list[int]) -> list[int]:
+                  n = len(nums)
+                  res = [1] * n
+                  for i in range(n):
+                      prod = 1
+                      for j in range(n):
+                          if i != j:
+                              prod *= nums[j]
+                      res[i] = prod
+                  return res
+            notes: Baseline showing why reusing overlapping prefix and suffix products removes redundant work.
+      - name: Separate Prefix and Suffix Arrays
+        time: O(n)
+        space: O(n)
+        notes: Precomputes exclusive prefix[i] and suffix[i] in two auxiliary arrays, then multiplies them element-wise; easy to verify before eliminating auxiliary arrays.
+        implementations:
+          - lang: python
+            title: Explicit Prefix and Suffix Arrays
+            code: |
+              def product_except_self(nums: list[int]) -> list[int]:
+                  n = len(nums)
+                  prefix = [1] * n
+                  suffix = [1] * n
+                  for i in range(1, n):
+                      prefix[i] = prefix[i - 1] * nums[i - 1]
+                  for i in range(n - 2, -1, -1):
+                      suffix[i] = suffix[i + 1] * nums[i + 1]
+                  return [prefix[i] * suffix[i] for i in range(n)]
+            notes: Satisfies O(n) time and no division, but allocates O(n) extra space beyond the output array.
+      - name: Output Array + Running Suffix Scalar (Optimal)
+        time: O(n)
+        space: O(1)
+        notes: Reuses the output array for exclusive prefix products and folds exclusive suffix products in a reverse pass using one scalar variable; O(1) auxiliary space excluding output.
+        implementations:
+          - lang: python
+            title: Two-Pass Prefix and Running Suffix
+            code: |
+              def product_except_self(nums: list[int]) -> list[int]:
+                  n = len(nums)
+                  res = [1] * n
+
+                  prefix = 1
+                  for i in range(n):
+                      res[i] = prefix
+                      prefix *= nums[i]
+
+                  suffix = 1
+                  for i in range(n - 1, -1, -1):
+                      res[i] *= suffix
+                      suffix *= nums[i]
+
+                  return res
+            notes: Handles 0, multiple 0s, and negative numbers naturally without any branching.
+    edge_cases:
+      - Exactly one zero in nums such as [-1, 1, 0, -3, 3] yields 0 everywhere except at the zero's index (9).
+      - Two or more zeros in nums such as [0, 4, 0] yields all zeros [0, 0, 0].
+      - Negative numbers with even or odd counts such as [-1, -2, -3, -4] produce alternating or uniform signs automatically.
+      - Minimum length array with two elements such as [5, 7] returns [7, 5].
+      - All ones [1, 1, 1, 1] returns [1, 1, 1, 1]; all zeros [0, 0] returns [0, 0].
+    pitfalls:
+      - Using total_product // nums[i] violates the explicit no-division rule and crashes with ZeroDivisionError when nums contains 0.
+      - Multiplying prefix *= nums[i] before writing res[i] = prefix accidentally includes nums[i] in its own product.
+      - Overwriting res[i] = suffix instead of res[i] *= suffix during the right-to-left pass wipes out the prefix products.
+      - Initializing prefix or suffix to 0 instead of 1 zeroes out the entire output array.
+    follow_ups:
+      - "What if division WERE allowed? Count zeros: if >= 2 zeros return all 0s; if 1 zero only that index gets the product of non-zeros; if 0 zeros return total_prod // nums[i]."
+      - "Why does the problem guarantee 32-bit integer fit? So fixed-width integer languages (C++, Java, Rust) do not overflow intermediate prefix/suffix accumulators."
+      - "Trapping Rain Water (LeetCode 42): applies the exact same prefix/suffix precomputation pattern using running maximums instead of products."
+    extra: |
+      **Constraints to remember:** $2 \le n \le 10^5$, $-30 \le \text{nums}[i] \le 30$, **no division allowed**, $O(n)$ time, $O(1)$ extra space (output array excluded).
+
+      **Order-of-operations invariant:** In both passes, **write/multiply `res[i]` BEFORE updating `prefix`/`suffix` with `nums[i]`** so `nums[i]` is strictly excluded from `res[i]`.
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (#238):** For every index `i`, compute the product of all elements except `nums[i]` in $O(n)$ time **without division** and in $O(1)$ extra space (output excluded).
+    back: |
+      **Pattern:** **Exclusive Prefix $\times$ Exclusive Suffix** (Two-Pass Output Reuse)
+      - Forward pass writes $\prod_{j < i} \text{nums}[j]$ directly into `res[i]`.
+      - Reverse pass folds $\prod_{j > i} \text{nums}[j]$ via one running scalar `suffix` (`res[i] *= suffix`, then `suffix *= nums[i]`).
+      - **Complexity:** $O(n)$ time, $O(1)$ auxiliary space ($O(n)$ total including `res`).
+
+  - id: constraints-and-signals
+    type: basic
+    front: |
+      What are the exact constraints of **Product of Array Except Self (LeetCode #238)**, and what algorithmic cues do they immediately signal?
+    back: |
+      **Constraints:**
+      - $2 \le n \le 10^5$ (at least 2 elements; empty/1-element arrays are impossible).
+      - $-30 \le \text{nums}[i] \le 30$ (**zeros and negatives** are possible).
+      - Every prefix and suffix product fits in a signed **32-bit integer**.
+      - Must run in **$O(n)$ time** and **without using division**.
+      - Follow-up: **$O(1)$ extra space** (excluding the output array).
+
+      **Recognition cues:**
+      - $n \le 10^5$ + $O(n)$ rules out $O(n^2)$ nested loops.
+      - **"Without division"** + **"except self"** is the canonical signal for **exclusive prefix $\times$ exclusive suffix** decomposition.
+      - **"$O(1)$ extra space (output excluded)"** signals writing prefixes directly into `res` and folding suffixes with a single running scalar in a reverse pass.
+
+  - id: brute-force
+    type: basic
+    front: |
+      How does the **brute-force** approach to Product of Array Except Self (#238) work, what is its exact complexity, and why does it bottleneck?
+    back: |
+      **Intuition:** For each index `i` from `0` to `n - 1`, initialize `prod = 1`, loop `j` from `0` to `n - 1`, multiply `prod *= nums[j]` whenever `j != i`, and store `res[i] = prod`.
+
+      **Complexity:**
+      - **Time:** $O(n^2)$ — $n$ outer iterations $\times (n - 1)$ multiplications $= n(n - 1)$ operations. At $n = 10^5$, that is $\approx 10^{10}$ multiplications (guaranteed TLE).
+      - **Space:** $O(1)$ extra space (excluding the $O(n)$ output array).
+
+      **Why it bottlenecks:** Adjacent indices `i` and `i + 1` share almost the exact same left prefix and right suffix, yet brute force recomputes every shared product from scratch on every iteration.
+
+  - id: intermediate-approach
+    type: basic
+    front: |
+      How does the **intermediate** explicit `prefix[]` + `suffix[]` array approach work for Product of Array Except Self (#238), and what are its trade-offs?
+    back: |
+      **Intuition:** Precompute two length-$n$ arrays initialized to `1`:
+      - `prefix[i] = prefix[i - 1] * nums[i - 1]` for `i = 1 .. n - 1` (product strictly left of `i`).
+      - `suffix[i] = suffix[i + 1] * nums[i + 1]` for `i = n - 2 .. 0` (product strictly right of `i`).
+      - Combine: `res[i] = prefix[i] * suffix[i]`.
+
+      **Complexity:**
+      - **Time:** $O(n)$ (three linear passes).
+      - **Space:** $O(n)$ extra space for the two auxiliary arrays (beyond the $O(n)$ output array).
+
+      **Trade-off:** Cleanest mental stepping stone in an interview (proves $O(n)$ time without division immediately), but fails the $O(1)$ extra-space follow-up because `prefix[]` can live directly in `res` and `suffix[i]` only ever depends on `suffix[i + 1]`.
+
+  - id: optimal-intuition
+    type: basic
+    front: |
+      Explain the **optimal $O(1)$ extra-space** mental model, loop invariants, and complexity proof for Product of Array Except Self (#238).
+    back: |
+      **Mental model:** Because `res` is required anyway and excluded from extra space, reuse `res` to store exclusive prefixes, then fold exclusive suffixes in-place during a reverse sweep using one scalar `suffix`.
+
+      **Loop invariants:**
+      1. **Forward pass (`i = 0 .. n - 1`):** Before `prefix *= nums[i]`, `prefix` equals $\prod_{j=0}^{i-1} \text{nums}[j]$ (with the empty product at `i = 0` equal to `1`). Setting `res[i] = prefix` stores the exact exclusive prefix.
+      2. **Reverse pass (`i = n - 1 .. 0`):** Before `suffix *= nums[i]`, `suffix` equals $\prod_{j=i+1}^{n-1} \text{nums}[j]$ (with the empty product at `i = n - 1` equal to `1`). Multiplying `res[i] *= suffix` yields $\text{prefix}[i] \times \text{suffix}[i]$.
+
+      **Complexity:**
+      - **Time:** $O(n)$ — two linear passes, $2n$ loop iterations total.
+      - **Space:** $O(1)$ auxiliary space (only scalars `n`, `prefix`, `suffix`, `i`; output `res` is $O(n)$).
+
+  - id: time-complexity-proof
+    type: basic
+    front: |
+      Derive the exact **time complexity** (operation counts) for all three no-division approaches to Product of Array Except Self (#238).
+    back: |
+      Let $n = \text{len}(\text{nums})$ ($2 \le n \le 10^5$):
+
+      1. **Brute Force Nested Loops — $\Theta(n^2)$:**
+         - Outer loop runs $n$ times; inner loop visits all $n$ indices and multiplies on $n - 1$ of them.
+         - Exact multiplications: $n(n - 1) = n^2 - n = \Theta(n^2)$ ($\approx 10^{10}$ ops at $n = 10^5$ $\implies$ TLE).
+      2. **Separate `prefix[]` + `suffix[]` Arrays — $\Theta(n)$:**
+         - Pass 1 (`prefix`): $n - 1$ multiplications.
+         - Pass 2 (`suffix`): $n - 1$ multiplications.
+         - Pass 3 (`prefix[i] * suffix[i]`): $n$ multiplications.
+         - Total: $3n - 2 = \Theta(n)$ multiplications across 3 passes.
+      3. **Two-Pass Output Reuse + Running Suffix — $\Theta(n)$ (Optimal):**
+         - Forward pass: $n$ assignments (`res[i] = prefix`) + $n$ multiplications (`prefix *= nums[i]`).
+         - Reverse pass: $n$ multiplications (`res[i] *= suffix`) + $n$ multiplications (`suffix *= nums[i]`).
+         - Total: $3n$ multiplications across 2 cache-friendly sequential passes $= \Theta(n)$ ($\approx 3 \times 10^5$ ops at $n = 10^5$).
+
+  - id: space-complexity-analysis
+    type: basic
+    front: |
+      Break down **auxiliary (extra) space vs. total space** for Product of Array Except Self (#238), and explain why `nums` cannot be overwritten in-place to save even the output array.
+    back: |
+      **1. Auxiliary vs. Total Space:**
+      - **Output array `res`:** Always requires $n$ integers ($O(n)$ total space). LeetCode #238 explicitly states *"the output array does not count as extra space for space complexity analysis."*
+      - **Separate `prefix[]` + `suffix[]`:** Allocates $2n$ auxiliary integers beyond `res` $\implies$ **$O(n)$ extra space** ($3n$ total).
+      - **Two-Pass Output + Suffix Scalar:** Allocates only 4 scalar variables (`n`, `prefix`, `suffix`, `i`) beyond `res` $\implies$ **$O(1)$ extra space** ($O(n)$ total).
+
+      **2. Why you cannot mutate `nums` in-place during the forward pass:**
+      - Overwriting `nums[i] = prefix` destroys the original `nums[i]` values needed by the reverse pass to compute `suffix *= nums[i]`.
+      - Because `res` is already a separate required output list, writing prefixes into `res` leaves `nums` untouched and achieves $O(1)$ auxiliary space cleanly.
+
+  - id: cloze-invariant
+    type: cloze
+    text: |
+      In Product of Array Except Self (#238), every output entry factors into two exclusive halves:
+      $$\text{answer}[i] = {{c1::\prod_{j=0}^{i-1} \text{nums}[j]::exclusive prefix}} \times {{c2::\prod_{j=i+1}^{n-1} \text{nums}[j]::exclusive suffix}}$$
+      In both passes, you must write/multiply `res[i]` {{c3::before::before or after?}} updating `prefix`/`suffix` with `nums[i]` so that `nums[i]` is strictly excluded.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexities for Product of Array Except Self (#238) (excluding the $O(n)$ output array):
+      - Brute-force nested loops: {{c1::$O(n^2)$::time}} time, $O(1)$ extra space.
+      - Explicit `prefix[]` and `suffix[]` arrays: $O(n)$ time, {{c2::$O(n)$::extra space}} extra space.
+      - Two-pass output reuse + running suffix scalar: {{c3::$O(n)$::time}} time, {{c4::$O(1)$::extra space}} extra space.
+
+  - id: cloze-code
+    type: cloze
+    text: |
+      Complete the two-pass $O(1)$ extra-space implementation of Product of Array Except Self (#238):
+      ```python
+      def product_except_self(nums: list[int]) -> list[int]:
+          n = len(nums)
+          res = [1] * n
+          prefix = 1
+          for i in range(n):
+              {{c1::res[i] = prefix}}
+              prefix *= nums[i]
+          suffix = 1
+          for i in range(n - 1, -1, -1):
+              {{c2::res[i] *= suffix}}
+              {{c3::suffix *= nums[i]}}
+          return res
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace both passes of the optimal two-pass algorithm on the canonical non-zero input `nums = [2, 3, 4, 5]`. What does this snippet print?
+    code:
+      lang: python
+      code: |
+        nums = [2, 3, 4, 5]
+        n = len(nums)
+        res = [1] * n
+
+        prefix = 1
+        for i in range(n):
+            res[i] = prefix
+            prefix *= nums[i]
+        after_prefix = list(res)
+
+        suffix = 1
+        reverse_steps = []
+        for i in range(n - 1, -1, -1):
+            res[i] *= suffix
+            reverse_steps.append((i, suffix, res[i]))
+            suffix *= nums[i]
+
+        print("after_prefix:", after_prefix)
+        print("reverse_steps:", reverse_steps)
+        print("final:", res)
+    output: |
+      after_prefix: [1, 2, 6, 24]
+      reverse_steps: [(3, 1, 24), (2, 5, 30), (1, 20, 40), (0, 60, 60)]
+      final: [60, 40, 30, 24]
+    explanation: |
+      - **Forward pass:** `res` receives exclusive left products `[1, 2, 2*3=6, 2*3*4=24]`.
+      - **Reverse pass `(i, suffix_used, new_res[i])`:**
+        - `i=3`: `res[3] = 24 * 1 = 24`, then `suffix = 1 * 5 = 5`
+        - `i=2`: `res[2] = 6 * 5 = 30`, then `suffix = 5 * 4 = 20`
+        - `i=1`: `res[1] = 2 * 20 = 40`, then `suffix = 20 * 3 = 60`
+        - `i=0`: `res[0] = 1 * 60 = 60`, then `suffix = 60 * 2 = 120`
+    gotcha: |
+      At index `0`, `res[0]` starts as `1` (the empty prefix product) and ends as `60` (`3 * 4 * 5`); at index `3`, `suffix` starts as `1` (the empty suffix product) so `res[3]` stays `24` (`2 * 3 * 4`).
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace both passes of the optimal two-pass algorithm on `nums = [-1, 1, 0, -3, 3]`. What does this snippet print?
+    code:
+      lang: python
+      code: |
+        nums = [-1, 1, 0, -3, 3]
+        n = len(nums)
+        res = [1] * n
+
+        prefix = 1
+        for i in range(n):
+            res[i] = prefix
+            prefix *= nums[i]
+        after_prefix = list(res)
+
+        suffix = 1
+        for i in range(n - 1, -1, -1):
+            res[i] *= suffix
+            suffix *= nums[i]
+
+        print("after_prefix:", after_prefix)
+        print("final:", res)
+    output: |
+      after_prefix: [1, -1, -1, 0, 0]
+      final: [0, 0, 9, 0, 0]
+    explanation: |
+      - **Forward pass:** `i=0`: `res[0]=1`, `prefix=-1`; `i=1`: `res[1]=-1`, `prefix=-1`; `i=2`: `res[2]=-1`, `prefix=0`; `i=3`: `res[3]=0`, `prefix=0`; `i=4`: `res[4]=0`, `prefix=0`.
+      - **Reverse pass:**
+        - `i=4`: `res[4] = 0 * 1 = 0`, `suffix = 3`
+        - `i=3`: `res[3] = 0 * 3 = 0`, `suffix = -9`
+        - `i=2`: `res[2] = -1 * -9 = 9`, `suffix = 0`
+        - `i=1`: `res[1] = -1 * 0 = 0`, `suffix = 0`
+        - `i=0`: `res[0] = 1 * 0 = 0`, `suffix = 0`
+    gotcha: |
+      Notice that `prefix` becomes `0` **after** writing `res[2] = -1`, and `suffix` becomes `0` **after** multiplying `res[2] *= -9`. That is why the single zero's index automatically survives with the exact product of all non-zero elements (`9`).
+
+  - id: bug-hunt-1
+    type: bug-hunt
+    prompt: |
+      This `product_except_self` implementation runs in $O(n)$ time and $O(1)$ extra space, but returns `[24, 12, 4, 1]` instead of `[24, 12, 8, 6]` on `[1, 2, 3, 4]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def product_except_self(nums: list[int]) -> list[int]:
+            n = len(nums)
+            res = [1] * n
+            prefix = 1
+            for i in range(n):
+                res[i] = prefix
+                prefix *= nums[i]
+            suffix = 1
+            for i in range(n - 1, -1, -1):
+                res[i] = suffix
+                suffix *= nums[i]
+            return res
+    good_code:
+      lang: python
+      code: |
+        def product_except_self(nums: list[int]) -> list[int]:
+            n = len(nums)
+            res = [1] * n
+            prefix = 1
+            for i in range(n):
+                res[i] = prefix
+                prefix *= nums[i]
+            suffix = 1
+            for i in range(n - 1, -1, -1):
+                res[i] *= suffix
+                suffix *= nums[i]
+            return res
+    bug: |
+      The reverse pass assigns `res[i] = suffix` instead of multiplying `res[i] *= suffix`, completely overwriting the prefix products computed in the first pass.
+    explanation: |
+      After the forward pass, `res[i]` holds $\prod_{j < i} \text{nums}[j]$. The reverse pass must **multiply** `res[i]` by the running suffix product (`res[i] *= suffix`) to combine both halves into $\text{prefix}[i] \times \text{suffix}[i]$.
+
+  - id: bug-hunt-2
+    type: bug-hunt
+    prompt: |
+      This `product_except_self` implementation returns `[24, 24, 24, 24]` instead of `[24, 12, 8, 6]` on `[1, 2, 3, 4]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def product_except_self(nums: list[int]) -> list[int]:
+            n = len(nums)
+            res = [1] * n
+            prefix = 1
+            for i in range(n):
+                prefix *= nums[i]
+                res[i] = prefix
+            suffix = 1
+            for i in range(n - 1, -1, -1):
+                res[i] *= suffix
+                suffix *= nums[i]
+            return res
+    good_code:
+      lang: python
+      code: |
+        def product_except_self(nums: list[int]) -> list[int]:
+            n = len(nums)
+            res = [1] * n
+            prefix = 1
+            for i in range(n):
+                res[i] = prefix
+                prefix *= nums[i]
+            suffix = 1
+            for i in range(n - 1, -1, -1):
+                res[i] *= suffix
+                suffix *= nums[i]
+            return res
+    bug: |
+      The forward pass executes `prefix *= nums[i]` **before** `res[i] = prefix`, storing the *inclusive* prefix product $\prod_{j \le i} \text{nums}[j]$ instead of the *exclusive* prefix product $\prod_{j < i} \text{nums}[j]$.
+    explanation: |
+      Multiplying an inclusive prefix by an exclusive suffix includes `nums[i]` itself, producing the full array product (`24`) at every index. Always write `res[i] = prefix` **before** updating `prefix *= nums[i]`.
+
+  - id: bug-hunt-3
+    type: bug-hunt
+    prompt: |
+      This `product_except_self` implementation returns `[24, 12, 8, 6]` on `[1, 2, 3, 4]`, but crashes with `ZeroDivisionError` on `[-1, 1, 0, -3, 3]` and violates the problem constraints. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def product_except_self(nums: list[int]) -> list[int]:
+            total = 1
+            for x in nums:
+                total *= x
+            return [total // x for x in nums]
+    good_code:
+      lang: python
+      code: |
+        def product_except_self(nums: list[int]) -> list[int]:
+            n = len(nums)
+            res = [1] * n
+            prefix = 1
+            for i in range(n):
+                res[i] = prefix
+                prefix *= nums[i]
+            suffix = 1
+            for i in range(n - 1, -1, -1):
+                res[i] *= suffix
+                suffix *= nums[i]
+            return res
+    bug: |
+      Computing `total // x` violates the explicit **no-division** rule and raises `ZeroDivisionError` whenever `nums` contains `0` (allowed since $-30 \le \text{nums}[i] \le 30$).
+    explanation: |
+      The two-pass exclusive prefix/suffix algorithm avoids division completely and handles zero, multiple zeros, and negative numbers naturally without special-case branches.
+
+  - id: stdlib-api
+    type: api
+    symbol: range(n - 1, -1, -1)
+    signature: range(start, stop, step)
+    summary: Lazy $O(1)$-space reverse index iterator over `n - 1, n - 2, ..., 0`, ideal for right-to-left suffix sweeps that update an output array in-place.
+    when_to_use:
+      - Reverse-sweeping an array by index (`n - 1` down to `0`) when you need `i` to read `nums[i]` and update `res[i]` simultaneously.
+      - Avoiding the $O(n)$ slice allocation of `nums[::-1]` while preserving $O(1)$ auxiliary space.
+    code_examples:
+      - lang: python
+        title: Right-to-Left Exclusive Suffix Pass
+        code: |
+          nums = [1, 2, 3, 4]
+          res = [1, 1, 2, 6]
+          suffix = 1
+          for i in range(len(nums) - 1, -1, -1):
+              res[i] *= suffix
+              suffix *= nums[i]
+          assert res == [24, 12, 8, 6]
+    alternatives:
+      - name: reversed(range(n))
+        difference: Equivalent $O(1)$-space reverse index iterator (`n - 1` down to `0`) that avoids the `-1` stop-bound off-by-one mistake.
+      - name: nums[::-1]
+        difference: Allocates an $O(n)$ reversed copy of the list and loses the original forward index `i`, breaking $O(1)$ extra space.
+    bidirectional: true
+    extra: |
+      Remember `range`'s `stop` argument is **exclusive**: stopping at `0` skips index `0`, so you must pass `-1` as the stop bound (`range(n - 1, -1, -1)`).
+
+  - id: tradeoff
+    type: comparison
+    prompt: 'Compare the main approaches for Product of Array Except Self (LeetCode #238).'
+    items:
+      - Brute Force Nested Loops
+      - Prefix & Suffix Arrays
+      - Output + Suffix Scalar
+      - Total Product / Division
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^2)$'
+          - '$O(n)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Extra Space (excl. output)
+        values:
+          - '$O(1)$'
+          - '$O(n)$'
+          - '$O(1)$'
+          - '$O(1)$'
+      - aspect: Allowed by Problem Rules
+        values:
+          - "No (TLE at n = 10^5)"
+          - "Yes"
+          - "Yes (optimal)"
+          - "No (division forbidden)"
+      - aspect: Zero Handling
+        values:
+          - Automatic (no branches)
+          - Automatic (no branches)
+          - Automatic (no branches)
+          - Manual 0 / 1 / 2+ zero cases
+    explanation: |
+      The **two-pass output + suffix scalar** approach satisfies every constraint (no division, $O(n)$ time, $O(1)$ extra space) and handles zeros cleanly without branching.
+
+  - id: complexity-trap
+    type: mcq
+    prompt: |
+      Why is the two-pass output-array + running-suffix solution for Product of Array Except Self (#238) classified as **$O(1)$ extra space** even though it allocates `res = [1] * n`?
+    options:
+      - text: The problem explicitly excludes the required output array from extra space, and the algorithm only allocates a constant number of scalar variables (`prefix`, `suffix`, `n`, `i`) beyond `res`.
+        correct: true
+        why: Auxiliary (extra) space measures working memory beyond the input and required output; here only $O(1)$ scalars are used.
+      - text: Python's `[1] * n` list uses copy-on-write lazy allocation, so it consumes $O(1)$ memory in RAM.
+        correct: false
+        why: '`[1] * n` eagerly allocates an $n$-element pointer array in $O(n)$ total memory; it is excluded by the problem''s extra-space definition, not lazy allocation.'
+      - text: The input array `nums` is mutated in-place, so no output list is allocated at all.
+        correct: false
+        why: The optimal algorithm keeps `nums` unmodified and writes prefixes into `res` (mutating `nums` in-place would destroy values needed for the reverse suffix pass).
+      - text: Because $-30 \le \text{nums}[i] \le 30$, the array length $n$ is bounded by a constant.
+        correct: false
+        why: Value range is bounded ($[-30, 30]$), but array length $n$ grows up to $10^5$, so total output size is $O(n)$, not $O(1)$.
+    explanation: |
+      In interviews, always distinguish **auxiliary (extra) space = $O(1)$** from **total space including output = $O(n)$**. Note also that you cannot overwrite `nums` during the forward pass because the reverse pass still needs the original `nums[i]` values.
+
+  - id: edge-cases-drill
+    type: mcq
+    prompt: |
+      What does the two-pass prefix/suffix algorithm return for `nums = [0, 4, 0]` and why?
+    options:
+      - text: '`[0, 0, 0]`, because every index has at least one `0` either in its prefix or in its suffix.'
+        correct: true
+        why: At index `0` the suffix contains `0`; at index `1` both prefix and suffix contain `0`; at index `2` the prefix contains `0`.
+      - text: '`[0, 16, 0]`, because index `1` skips both zeros.'
+        correct: false
+        why: Index `1` excludes `nums[1] = 4`, so its product is `nums[0] * nums[2] = 0 * 0 = 0`.
+      - text: It raises `ZeroDivisionError` on the second pass.
+        correct: false
+        why: The prefix/suffix algorithm uses only multiplication, never division.
+      - text: '`[1, 0, 1]`, because `prefix` and `suffix` start at `1`.'
+        correct: false
+        why: '`res[0]` is multiplied by `suffix = 4 * 0 = 0` and `res[2]` receives `prefix = 0 * 4 = 0`.'
+    explanation: |
+      Zero-count behavior is a classic edge-case check: **0 zeros** $\implies$ all entries non-zero (signs follow parity of negatives); **1 zero** $\implies$ only that zero's index is non-zero; **2+ zeros** $\implies$ entire output is all zeros.
+
+  - id: follow-up-deep-dive
+    type: mcq
+    prompt: |
+      In an interview follow-up where **division IS allowed**, how should an $O(n)$ time, $O(1)$ extra-space solution handle zeros across `nums = [-2, 0, 3, -4]` and `nums = [0, 5, 0, 2]`?
+    options:
+      - text: 'Count `zero_count` and multiply all non-zero values into `non_zero_prod`: if `zero_count >= 2` return `[0] * n`; if `zero_count == 1` put `non_zero_prod` only at the zero''s index (and `0` elsewhere); if `zero_count == 0` return `[non_zero_prod // x for x in nums]`.'
+        correct: true
+        why: Gives `[0, 24, 0, 0]` for `[-2, 0, 3, -4]` and `[0, 0, 0, 0]` for `[0, 5, 0, 2]` with zero division-by-zero errors.
+      - text: Compute `total = prod(nums)` and return `[total // x if x != 0 else total for x in nums]`.
+        correct: false
+        why: Whenever at least one `0` exists, `total` is `0`, so this wrongly returns `[0, 0, 0, 0]` for `[-2, 0, 3, -4]` instead of `[0, 24, 0, 0]`.
+      - text: Replace every `0` with `1` before computing `total`, then divide `total // x` at every index.
+        correct: false
+        why: Replacing `0` with `1` gives non-zero outputs at indices whose complement actually contains a `0`, failing both single-zero and multi-zero inputs.
+      - text: Use floating-point division `total / x` and convert `inf` to `0`.
+        correct: false
+        why: Still fails with `ZeroDivisionError` in Python (`0 / 0`), loses integer precision for large products, and produces `0` at the single zero's index.
+    explanation: |
+      Zero-counting cleanly partitions the division follow-up into three cases (`0`, `1`, or `>= 2` zeros). Note that in Python, `//` is exact for signed integers whenever `x` divides `non_zero_prod` evenly (no truncation ambiguity since the remainder is `0`).
+
+  - id: follow-ups-drill
+    type: basic
+    front: |
+      What are the two most common interview **follow-ups** for Product of Array Except Self (#238): (1) if division **were** allowed, and (2) which classic hard problem reuses this exact prefix/suffix pattern?
+    back: |
+      **1. If division WERE allowed (zero-counting approach):**
+      - Count `zero_count` and compute `non_zero_prod` over all `x != 0`:
+        - `zero_count >= 2`: return `[0] * n`.
+        - `zero_count == 1`: return `[non_zero_prod if x == 0 else 0 for x in nums]`.
+        - `zero_count == 0`: return `[non_zero_prod // x for x in nums]`.
+      - Runs in $O(n)$ time and $O(1)$ extra space, but requires explicit zero-branching and risks overflow in fixed-width languages if the full product exceeds 32 bits.
+
+      **2. Related classic — Trapping Rain Water (LeetCode #42):**
+      - Replaces prefix/suffix **products** with prefix/suffix **maximums**: water at index `i` is $\max(0, \min(\text{left\_max}[i], \text{right\_max}[i]) - \text{height}[i])$.
+      - Just like #238, it starts as an $O(n)$ space prefix/suffix-array solution and optimizes to $O(1)$ extra space (via two pointers for #42, or output-reuse + scalar for #238).
+
+  - id: interview-progression
+    type: basic
+    front: |
+      Give the concise **60-second interview narration script** for Product of Array Except Self (LeetCode #238) from clarification to edge-case walkthrough.
+    back: |
+      1. **Clarify (5s):** Confirm $n \ge 2$, zeros and negatives can appear, division is forbidden, and `res` does not count toward extra space.
+      2. **Brute force & bottleneck (10s):** Multiplying all `j != i` for each `i` is $O(n^2)$ (TLE at $n = 10^5$) because adjacent indices recompute overlapping left and right products.
+      3. **Intermediate insight (10s):** Factor `answer[i]` into `exclusive_prefix[i] * exclusive_suffix[i]`; two arrays give $O(n)$ time and $O(n)$ extra space with no division.
+      4. **Optimal $O(1)$ extra space (15s):** Store exclusive prefixes directly in `res` during a left-to-right pass, then sweep right-to-left with a single scalar `suffix = 1`, updating `res[i] *= suffix` **before** `suffix *= nums[i]`.
+      5. **Complexity (10s):** $O(n)$ time (two linear passes), $O(1)$ auxiliary space ($O(n)$ total including output).
+      6. **Edge-case dry run (10s):** Walk `[-1, 1, 0, -3, 3]` (single zero $\implies$ `[0, 0, 9, 0, 0]`) and `[0, 4, 0]` (two zeros $\implies$ `[0, 0, 0]`) to prove zero-branching is unnecessary.

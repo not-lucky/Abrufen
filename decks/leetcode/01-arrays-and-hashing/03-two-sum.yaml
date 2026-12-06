@@ -1,0 +1,579 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #1: Two Sum (Arrays & Hashing #03).
+# Covers one-pass complement hash map, no-self-reuse invariant, and sorting vs hashing trade-offs.
+schema_version: 1
+defaults:
+  difficulty: easy
+topic:
+  id: lc.0001
+  name: "03. Two Sum"
+  summary: Find the indices of two numbers that add up to target in O(n) time using a one-pass complement hash map.
+  problem:
+    number: 1
+    title: Two Sum
+    difficulty: easy
+    platform: leetcode
+    url: https://leetcode.com/problems/two-sum/
+    statement: >-
+      Given an array of integers nums and an integer target, return indices of the two numbers
+      such that they add up to target. You may assume that each input would have exactly one
+      solution, and you may not use the same element twice. You can return the answer in any order.
+      Constraints: 2 <= len(nums) <= 10^4, -10^9 <= nums[i], target <= 10^9.
+    io_examples:
+      - input: "nums = [2, 7, 11, 15], target = 9"
+        output: "[0, 1]"
+        explanation: nums[0] + nums[1] == 2 + 7 == 9, so return [0, 1].
+      - input: "nums = [3, 2, 4], target = 6"
+        output: "[1, 2]"
+        explanation: Must not reuse index 0 (3 + 3); the only valid distinct-index pair is [1, 2].
+      - input: "nums = [3, 3], target = 6"
+        output: "[0, 1]"
+        explanation: Two distinct indices hold the same value 3, and 3 + 3 == 6.
+  tags:
+    - hash-map
+    - complement-lookup
+  sources:
+    - https://leetcode.com/problems/two-sum/
+  related:
+    - lc.arrays-hashing.overview
+    - lc.0217
+    - lc.0242
+    - lc.0128
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - hash-map
+      - complement-lookup
+    hint: For each `num` at index `i`, check if `target - num` is already in `seen` **before** storing `seen[num] = i`.
+    intuition: |
+      Searching for `a + b == target` is equivalent to fixing `b = nums[i]` and asking *"have I already seen `complement = target - nums[i]` at some earlier index `j < i`?"*
+
+      **Constraints:** $2 \le n \le 10^4$, $-10^9 \le \text{nums}[i], \text{target} \le 10^9$, **exactly one valid solution**, and **cannot use the same element twice**.
+
+      **Core invariant:** Maintain `seen: dict[int, int]` mapping `value -> index` for elements strictly **before** index `i`. Look up `target - num` *before* inserting `seen[num] = i` so an element can never match itself (e.g., `3` when `target = 6`), while duplicate values at distinct indices (`[3, 3], target = 6`) match cleanly on the second occurrence.
+    approaches:
+      - name: Brute Force Nested Loops
+        time: O(n^2)
+        space: O(1)
+        notes: Checks every pair (i, j) with j > i; no extra memory, but quadratic time.
+        implementations:
+          - lang: python
+            title: Pairwise Search
+            code: |
+              def two_sum(nums: list[int], target: int) -> list[int]:
+                  n = len(nums)
+                  for i in range(n):
+                      for j in range(i + 1, n):
+                          if nums[i] + nums[j] == target:
+                              return [i, j]
+                  return []
+            notes: Useful only as a baseline to motivate replacing the inner linear scan with an O(1) hash lookup.
+      - name: Sort with Original Indices + Two Pointers
+        time: O(n log n)
+        space: O(n)
+        notes: Sorting loses original indices, so you must pair each value with its index first; slower than hashing and still O(n) space.
+        implementations:
+          - lang: python
+            title: Indexed Sort and Two Pointers
+            code: |
+              def two_sum(nums: list[int], target: int) -> list[int]:
+                  indexed = sorted((val, idx) for idx, val in enumerate(nums))
+                  left, right = 0, len(indexed) - 1
+                  while left < right:
+                      total = indexed[left][0] + indexed[right][0]
+                      if total == target:
+                          return [indexed[left][1], indexed[right][1]]
+                      if total < target:
+                          left += 1
+                      else:
+                          right -= 1
+                  return []
+            notes: Becomes optimal O(n) time / O(1) space only when the input is already sorted (Two Sum II).
+      - name: Two-Pass Hash Map
+        time: O(n)
+        space: O(n)
+        notes: Pre-populates value -> index in pass 1, then checks complement in pass 2 with explicit index guard seen[comp] != i.
+        implementations:
+          - lang: python
+            title: Two-Pass Complement Lookup
+            code: |
+              def two_sum(nums: list[int], target: int) -> list[int]:
+                  index_of = {num: i for i, num in enumerate(nums)}
+                  for i, num in enumerate(nums):
+                      complement = target - num
+                      if complement in index_of and index_of[complement] != i:
+                          return [i, index_of[complement]]
+                  return []
+            notes: Works on [3, 3] because pass 1 stores the last index (1) and pass 2 visits index 0 first (1 != 0); still inferior to one-pass.
+      - name: One-Pass Complement Hash Map (Optimal)
+        time: O(n)
+        space: O(n)
+        notes: Checks complement before inserting current index, guaranteeing distinct indices and single-pass O(n) average time.
+        implementations:
+          - lang: python
+            title: One-Pass Hash Map
+            code: |
+              def two_sum(nums: list[int], target: int) -> list[int]:
+                  seen: dict[int, int] = {}
+                  for i, num in enumerate(nums):
+                      complement = target - num
+                      if complement in seen:
+                          return [seen[complement], i]
+                      seen[num] = i
+                  return []
+            notes: Check before insert prevents self-pairing on target == 2 * num while handling duplicate values like [3, 3].
+    edge_cases:
+      - Duplicate values forming the target such as nums = [3, 3], target = 6 must return [0, 1].
+      - Single element equal to half of target such as nums = [3, 2, 4], target = 6 must not return [0, 0].
+      - Negative numbers and negative targets such as nums = [-3, 4, 3, 90], target = 0 must return [0, 2].
+      - Zero values such as nums = [0, 4, 3, 0], target = 0 must return [0, 3].
+      - Minimum length array with two elements such as nums = [5, -5], target = 0.
+      - Large boundary values such as nums = [-10^9, 10^9], target = 0 (watch 32-bit overflow in C++/Java; safe in Python).
+    pitfalls:
+      - Inserting seen[num] = i before checking if complement in seen causes nums = [3, 2, 4], target = 6 to wrongly return [0, 0].
+      - Pre-populating a value-to-index map in a two-pass loop without checking index_of[complement] != i also causes self-pairing bugs.
+      - Sorting nums directly without saving original indices destroys the required return indices.
+      - Overwriting duplicate keys in seen is safe only because the problem guarantees a unique solution (if two duplicates are the answer, the second one triggers a match before overwriting).
+    follow_ups:
+      - "Two Sum II (LeetCode 167, sorted input): use two pointers from both ends in O(n) time and O(1) space."
+      - "Return all unique value pairs instead of one index pair: sort + two pointers while skipping duplicate values, or track used pairs in a set."
+      - "3Sum / kSum (LeetCode 15, 18): sort the array, fix outer elements, and reduce the innermost layer to sorted two-pointer Two Sum."
+      - "Streaming / data-structure design (LeetCode 170 Two Sum III): choose between O(1) add + O(n) find (frequency map) or O(n) add + O(1) find (precomputed sums set) based on read/write ratio."
+    extra: |
+      **Constraints to remember:** $2 \le n \le 10^4$, values in $[-10^9, 10^9]$, exactly one solution, **no reusing the same index**.
+
+      **Why overwriting `seen[num] = i` never breaks correctness:** If a duplicated value `v` is *part* of the unique answer (`v + v == target`), the second occurrence finds `v` in `seen` and returns immediately. If `v` is *not* paired with itself, at most one occurrence can appear in the unique answer, so keeping any single index of `v` suffices.
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #1):** Unsorted integer array ($n \le 10^4$, signed values up to $\pm 10^9$); return the **original indices** of the unique pair summing to `target` without reusing the same element. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **One-Pass Complement Hash Map** (`seen: dict[int, int]` mapping `value -> index`), checking `if (target - num) in seen` **before** inserting `seen[num] = i`.
+
+      **Complexity:** $O(n)$ average time ($O(1)$ best case when indices `0` and `1` match), $O(n)$ worst-case auxiliary space.
+    hint: Unsorted array + fixed sum target + original indices -> value-to-index complement hash map.
+
+  - id: constraints-and-signals
+    type: basic
+    front: |
+      For **Two Sum** (LeetCode #1), what are the exact constraints, what complexity do they imply, and what cues point to a complement hash map over two pointers?
+    back: |
+      **Constraints:** $2 \le n \le 10^4$, $-10^9 \le \text{nums}[i], \text{target} \le 10^9$, **exactly one valid solution**, and **cannot reuse the same index**.
+
+      - **Target complexity:** $O(n)$ time (follow-up explicitly asks for better than $O(n^2)$).
+      - **Why hash map over two pointers:** The array is **unsorted** and the problem asks for **original indices**. Sorting costs $O(n \log n)$ and still needs $O(n)$ extra space to preserve indices, whereas a hash map achieves $O(n)$ time with the same $O(n)$ space.
+      - **Recognition signals:** Fixed target sum + unsorted array + return original indices -> **value-to-index complement hash map**.
+
+  - id: brute-force
+    type: basic
+    front: |
+      What is the brute-force approach for **Two Sum** (LeetCode #1), its exact complexity derivation, and why does it bottleneck?
+    back: |
+      **Approach:** Test every unordered index pair `(i, j)` with `0 <= i < j < n` and return `[i, j]` as soon as `nums[i] + nums[j] == target`.
+
+      - **Time complexity:** Up to $\sum_{i=0}^{n-1} (n - 1 - i) = \frac{n(n - 1)}{2} = \Theta(n^2)$ additions and comparisons (for $n = 10^4$, up to $\approx 5 \times 10^7$ checks).
+      - **Space complexity:** $O(1)$ auxiliary space.
+      - **Bottleneck:** For each `nums[i]`, the inner loop performs an $O(n)$ linear search for `target - nums[i]` instead of looking it up in $O(1)$ via a hash map.
+
+  - id: intermediate-approach
+    type: basic
+    front: |
+      How does the **Sort + Two Pointers** approach solve **Two Sum** (LeetCode #1), what are its time and space complexities, and how does it compare to the one-pass hash map?
+    back: |
+      **Approach:** Pair each value with its original index `(val, idx)`, sort by `val`, and place pointers `left = 0`, `right = n - 1`:
+      - If `sum == target`, return `[indexed[left][1], indexed[right][1]]`.
+      - If `sum < target`, increment `left` (need a larger sum).
+      - If `sum > target`, decrement `right` (need a smaller sum).
+
+      **Complexity:** $O(n \log n)$ time (dominated by sorting) and $O(n)$ extra space (required to preserve original indices).
+
+      **Trade-off vs. one-pass hash map:** Strictly dominated on unsorted Two Sum ($O(n \log n)$ vs $O(n)$ time with the *same* $O(n)$ space). Two pointers only wins when the input is **already sorted** (Two Sum II -> $O(n)$ time, $O(1)$ space) or when enumerating **all unique value pairs** (3Sum / kSum).
+
+  - id: optimal-intuition
+    type: basic
+    front: |
+      Explain the mental model, loop invariant, and amortized vs. worst-case complexity of the optimal **one-pass hash map** solution for **Two Sum** (LeetCode #1).
+    back: |
+      **Mental model:** Rewrite `nums[j] + nums[i] == target` as `nums[j] == target - nums[i]`. As `i` scans left to right, ask whether the needed complement appeared at any earlier index `j < i`.
+
+      **Loop invariant:** At the start of iteration `i`, `seen` maps every value in `nums[0..i - 1]` to an index strictly less than `i`, and no pair within `nums[0..i - 1]` sums to `target`. Checking `complement in seen` *before* `seen[num] = i` guarantees `seen[complement] < i`, making self-pairing impossible.
+
+      **Complexity proof:**
+      - **Average / amortized time:** $O(n)$ — each iteration performs one hash lookup and at most one hash insert, both amortized $O(1)$.
+      - **Worst-case time:** $O(n^2)$ theoretically under adversarial hash collisions, though $O(n)$ in practice.
+      - **Space:** $O(n)$ worst case to store up to $n - 1$ prior elements in `seen`.
+
+  - id: time-complexity-proof
+    type: basic
+    front: |
+      Derive the **best, average/amortized, and worst-case time complexity** across all four approaches for **Two Sum** (LeetCode #1).
+    back: |
+      1. **Brute Force Nested Loops:**
+         - **Best case:** $O(1)$ when `nums[0] + nums[1] == target`.
+         - **Worst case:** Pair sits at `(n - 2, n - 1)` -> $\frac{n(n-1)}{2} = \Theta(n^2)$ additions/comparisons.
+      2. **Indexed Sort + Two Pointers:**
+         - **Best / average / worst:** $O(n)$ to build `(val, idx)` pairs + $O(n \log n)$ Timsort + $O(n)$ converging two-pointer scan = $\Theta(n \log n)$ (except $O(n)$ on already-sorted input under Timsort).
+      3. **Two-Pass Hash Map:**
+         - **Best case:** $\Theta(n)$ — pass 1 always hashes all $n$ elements before pass 2 can find a match.
+         - **Average / amortized:** $O(n)$ across $n$ inserts + up to $n$ lookups; **theoretical worst case:** $O(n^2)$ under hash collisions.
+      4. **One-Pass Complement Hash Map (Optimal):**
+         - **Best case:** $O(1)$ when indices `0` and `1` form the answer (exits on iteration `i = 1`).
+         - **Average / amortized:** Each of at most $n$ iterations does 1 lookup + 1 insert with geometric table resizing ($\sum 2^j = O(n)$) -> **$O(n)$ total**.
+         - **Theoretical worst case:** $O(n^2)$ under adversarial hash collisions.
+
+  - id: space-complexity-analysis
+    type: basic
+    front: |
+      Break down the **auxiliary vs. total space** complexity of all **Two Sum** (LeetCode #1) approaches, explaining why sorting still costs $O(n)$ space here unlike in Two Sum II.
+    back: |
+      Total space includes the $O(n)$ input array `nums` and the $O(1)$ 2-element return list. Auxiliary space breakdown:
+
+      - **Brute Force:** **$O(1)$** auxiliary (only loop indices `i, j`).
+      - **Indexed Sort + Two Pointers:** **$O(n)$** auxiliary — because LeetCode #1 requires **original indices**, you must allocate an $n$-element list of `(val, idx)` tuples *before* sorting (plus Timsort's $O(n)$ merge buffer). Unlike **Two Sum II** (already sorted), sorting cannot achieve $O(1)$ space here.
+      - **Two-Pass Hash Map:** Always stores all $n$ (or distinct) keys in pass 1 -> **$O(n)$** auxiliary even when `nums[0] + nums[1] == target`.
+      - **One-Pass Hash Map:** Stores at most $k$ entries where $k$ is the index of the second element in the solution ($k \le n - 1$) -> **$O(k)$ early-exit**, **$O(n)$ worst-case** auxiliary space (with CPython `dict` load factor $\le 2/3$ overhead).
+
+  - id: cloze-invariant
+    type: cloze
+    text: |
+      In one-pass **Two Sum**, looking up `target - num` in `seen` {{c1::before inserting `seen[num] = i`}} guarantees that any matched index satisfies `seen[complement] < i` (preventing self-pairing), and overwriting duplicate keys is safe because {{c2::the problem guarantees exactly one valid solution}}.
+    extra: |
+      If two equal values form the unique solution (e.g., `[3, 3], target = 6`), the second occurrence matches before any overwrite occurs.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      For **Two Sum** (LeetCode #1):
+      - **Brute Force:** {{c1::$O(n^2)$ time, $O(1)$ auxiliary space}}
+      - **Indexed Sort + Two Pointers:** {{c2::$O(n \log n)$ time, $O(n)$ space (needed to preserve original indices)}}
+      - **One-Pass Hash Map (Optimal):** {{c3::$O(n)$ average time ($O(1)$ best case), $O(n)$ worst-case space}}
+    extra: |
+      Sorting only drops to $O(1)$ space when the input is **already sorted** (Two Sum II, LeetCode #167).
+
+  - id: cloze-code
+    type: cloze
+    text: |
+      Complete the optimal one-pass **Two Sum** implementation:
+
+      ```python
+      def two_sum(nums: list[int], target: int) -> list[int]:
+          seen: dict[int, int] = {}
+          for i, num in enumerate(nums):
+              complement = {{c1::target - num}}
+              if complement in seen:
+                  return {{c2::[seen[complement], i]}}
+              seen[num] = i
+          return []
+      ```
+    extra: |
+      Returning `[seen[complement], i]` preserves ascending index order automatically since `seen[complement] < i`.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace the one-pass hash map on `nums = [11, 15, 2, 7], target = 9`, logging each `(i, num, complement)` checked before returning. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_two_sum(nums: list[int], target: int) -> list[int]:
+            seen: dict[int, int] = {}
+            steps: list[tuple[int, int, int]] = []
+            for i, num in enumerate(nums):
+                comp = target - num
+                steps.append((i, num, comp))
+                if comp in seen:
+                    print("STEPS:", steps, "ANS:", [seen[comp], i])
+                    return [seen[comp], i]
+                seen[num] = i
+            return []
+
+        trace_two_sum([11, 15, 2, 7], 9)
+    output: "STEPS: [(0, 11, -2), (1, 15, -6), (2, 2, 7), (3, 7, 2)] ANS: [2, 3]"
+    explanation: |
+      - `i = 0, num = 11`: `comp = -2` not in `{}` -> `seen = {11: 0}`.
+      - `i = 1, num = 15`: `comp = -6` not in `{11: 0}` -> `seen = {11: 0, 15: 1}`.
+      - `i = 2, num = 2`: `comp = 7` not in `{11: 0, 15: 1}` -> `seen = {11: 0, 15: 1, 2: 2}`.
+      - `i = 3, num = 7`: `comp = 2` IS in `seen` (`seen[2] == 2`) -> returns `[2, 3]`.
+    gotcha: |
+      Negative complements (`-2`, `-6`) occur naturally whenever `num > target` and require no special handling in Python dicts.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace the optimal one-pass `two_sum` on both the half-target trap `[3, 2, 4], target = 6` and the duplicate-pair case `[3, 3], target = 6`. What does it print?
+    code:
+      lang: python
+      code: |
+        def two_sum(nums: list[int], target: int) -> list[int]:
+            seen: dict[int, int] = {}
+            for i, num in enumerate(nums):
+                complement = target - num
+                if complement in seen:
+                    return [seen[complement], i]
+                seen[num] = i
+            return []
+
+        print(two_sum([3, 2, 4], 6), two_sum([3, 3], 6))
+    output: "[1, 2] [0, 1]"
+    explanation: |
+      1. On `[3, 2, 4], target = 6`:
+         - `i = 0, num = 3`: `complement = 3` not in `{}` -> `seen = {3: 0}`.
+         - `i = 1, num = 2`: `complement = 4` not in `{3: 0}` -> `seen = {3: 0, 2: 1}`.
+         - `i = 2, num = 4`: `complement = 2` IS in `seen` (`seen[2] == 1`) -> returns `[1, 2]`.
+      2. On `[3, 3], target = 6`:
+         - `i = 0, num = 3`: `complement = 3` not in `{}` -> `seen = {3: 0}`.
+         - `i = 1, num = 3`: `complement = 3` IS in `seen` (`seen[3] == 0`) -> returns `[0, 1]` before overwriting `seen[3]`.
+    gotcha: |
+      The exact same check-before-insert order simultaneously blocks self-pairing on `[3, 2, 4]` and allows genuine duplicate pairs on `[3, 3]`.
+
+  - id: bug-hunt-1
+    type: bug-hunt
+    prompt: |
+      This one-pass `two_sum` works on `[2, 7, 11, 15], target = 9`, but fails on `[3, 2, 4], target = 6`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def two_sum(nums: list[int], target: int) -> list[int]:
+            seen: dict[int, int] = {}
+            for i, num in enumerate(nums):
+                seen[num] = i
+                complement = target - num
+                if complement in seen:
+                    return [seen[complement], i]
+            return []
+    good_code:
+      lang: python
+      code: |
+        def two_sum(nums: list[int], target: int) -> list[int]:
+            seen: dict[int, int] = {}
+            for i, num in enumerate(nums):
+                complement = target - num
+                if complement in seen:
+                    return [seen[complement], i]
+                seen[num] = i
+            return []
+    bug: |
+      Inserting `seen[num] = i` **before** checking `complement in seen` allows an element to pair with itself when `2 * num == target`, returning `[0, 0]` on `[3, 2, 4], target = 6`.
+    explanation: |
+      The one-pass invariant requires `seen` to contain only indices strictly earlier than `i` during lookup. Checking `complement in seen` before `seen[num] = i` guarantees `seen[complement] < i` (distinct indices) while still returning `[0, 1]` on `[3, 3], target = 6`.
+
+  - id: bug-hunt-2
+    type: bug-hunt
+    prompt: |
+      This two-pass `two_sum` pre-populates `index_of` to avoid ordering subtleties, yet still fails on `[3, 2, 4], target = 6`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def two_sum(nums: list[int], target: int) -> list[int]:
+            index_of = {num: i for i, num in enumerate(nums)}
+            for i, num in enumerate(nums):
+                complement = target - num
+                if complement in index_of:
+                    return [i, index_of[complement]]
+            return []
+    good_code:
+      lang: python
+      code: |
+        def two_sum(nums: list[int], target: int) -> list[int]:
+            index_of = {num: i for i, num in enumerate(nums)}
+            for i, num in enumerate(nums):
+                complement = target - num
+                if complement in index_of and index_of[complement] != i:
+                    return [i, index_of[complement]]
+            return []
+    bug: |
+      Missing the distinct-index guard `index_of[complement] != i`. At `i = 0, num = 3`, `complement = 3` is already in `index_of` pointing to index `0`, so it wrongly returns `[0, 0]`.
+    explanation: |
+      Because pass 1 populates every element into `index_of`, any element equal to `target / 2` finds itself unless you explicitly assert `index_of[complement] != i`. Adding that guard fixes `[3, 2, 4]` and still handles `[3, 3]` because `index_of[3] == 1 != 0`.
+
+  - id: bug-hunt-3
+    type: bug-hunt
+    prompt: |
+      This two-pointer `two_sum` passes `[2, 7, 11, 15], target = 9`, but returns the wrong indices `[0, 2]` on `[3, 2, 4], target = 6` (and mutates the caller's list). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def two_sum(nums: list[int], target: int) -> list[int]:
+            nums.sort()
+            left, right = 0, len(nums) - 1
+            while left < right:
+                total = nums[left] + nums[right]
+                if total == target:
+                    return [left, right]
+                if total < target:
+                    left += 1
+                else:
+                    right -= 1
+            return []
+    good_code:
+      lang: python
+      code: |
+        def two_sum(nums: list[int], target: int) -> list[int]:
+            indexed = sorted((val, idx) for idx, val in enumerate(nums))
+            left, right = 0, len(indexed) - 1
+            while left < right:
+                total = indexed[left][0] + indexed[right][0]
+                if total == target:
+                    return [indexed[left][1], indexed[right][1]]
+                if total < target:
+                    left += 1
+                else:
+                    right -= 1
+            return []
+    bug: |
+      `nums.sort()` reorders the array in place (`[3, 2, 4]` -> `[2, 3, 4]`), destroying the original indices so `[left, right]` returns `[0, 2]` (sorted positions) instead of `[1, 2]` (original positions).
+    explanation: |
+      When returning original indices with two pointers, you must first attach each element's original index (`(val, idx)`) before sorting—which is why sorting still requires $O(n)$ space and is dominated by the $O(n)$-time one-pass hash map on unsorted input.
+
+  - id: stdlib-api
+    type: api
+    symbol: "enumerate + dict (in / [key])"
+    signature: "enumerate(iterable, start=0) -> Iterator[tuple[int, T]]; key in d -> bool; d.get(key, default)"
+    summary: Idiomatic single-pass Python pattern pairing each element with its index while performing amortized $O(1)$ hash-map lookups (`in` / `dict.get`).
+    when_to_use:
+      - Problems needing both an element's value and its original index in one pass (Two Sum, subarray prefix sums, sliding windows).
+      - Avoiding error-prone manual index counters or `range(len(nums))` indexing.
+      - Checking membership (`if comp in seen`) or fetching with a fallback (`seen.get(comp)`) in amortized $O(1)$ time.
+    code_examples:
+      - lang: python
+        title: One-Pass Complement Lookup
+        code: |
+          nums, target = [3, 2, 4], 6
+          seen: dict[int, int] = {}
+          for i, num in enumerate(nums):
+              if (idx := seen.get(target - num)) is not None:
+                  print([idx, i])
+                  break
+              seen[num] = i
+    alternatives:
+      - name: "range(len(nums))"
+        difference: Requires repeated `nums[i]` indexing and is less Pythonic than unpacking `for i, num in enumerate(nums)`.
+      - name: "list.index(complement)"
+        difference: Performs an $O(n)$ linear scan on every iteration, degrading Two Sum to $O(n^2)$ time.
+      - name: "collections.defaultdict(list)"
+        difference: Needed when storing *all* indices of duplicate values (e.g., returning all index pairs instead of a unique solution).
+    bidirectional: true
+    extra: |
+      When using `seen.get(comp)` with integer indices, always test `is not None`—never `if seen.get(comp):`, because index `0` is falsy in Python!
+
+  - id: tradeoff
+    type: comparison
+    prompt: 'Compare the four main approaches for Two Sum (LeetCode #1).'
+    items:
+      - Brute Force
+      - Indexed Sort + Two Pointers
+      - Two-Pass Hash Map
+      - One-Pass Hash Map
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^2)$'
+          - '$O(n \log n)$'
+          - '$O(n)$ average'
+          - '$O(n)$ average'
+      - aspect: Extra Space
+        values:
+          - '$O(1)$'
+          - '$O(n)$ (to preserve indices)'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Preserves Original Indices
+        values:
+          - Directly via loop indices
+          - Must store `(val, idx)` tuples first
+          - Directly via `value -> index` map
+          - Directly via `value -> index` map
+      - aspect: Self-Reuse Guard
+        values:
+          - '`j = i + 1` loop bound'
+          - '`left < right` pointer invariant'
+          - 'Explicit `index_of[comp] != i`'
+          - Implicit via check-before-insert
+    explanation: |
+      For unsorted input requiring **original indices**, the **one-pass hash map** dominates sorting in time ($O(n)$ vs $O(n \log n)$) and beats two-pass hashing in both latency (early exit on pass 1) and cleanliness (no explicit index inequality check needed).
+
+  - id: complexity-trap
+    type: mcq
+    prompt: |
+      In one-pass **Two Sum** (`seen[num] = i`), why is overwriting an earlier index when `nums` contains duplicate values guaranteed never to break correctness?
+    options:
+      - text: Because the problem guarantees exactly one valid solution—if two copies of `v` are the answer, the second copy matches before overwriting; otherwise `v` cannot be part of a unique solution.
+        correct: true
+        why: If `v + v == target`, the second `v` triggers `return [seen[v], i]` before `seen[v] = i` runs. If `v + w == target` (`v != w`), two copies of `v` would produce two valid index pairs, contradicting uniqueness.
+      - text: Because Python dictionaries automatically store duplicate keys in a list instead of overwriting them.
+        correct: false
+        why: Python `dict` keys are unique; assigning `seen[num] = i` always overwrites the previous value for that key.
+      - text: 'Because LeetCode #1 guarantees that all elements in `nums` are distinct.'
+        correct: false
+        why: '`nums` may contain duplicates—Example 3 is literally `nums = [3, 3], target = 6`.'
+      - text: Because the problem asks for the values of the pair rather than their indices.
+        correct: false
+        why: 'LeetCode #1 requires returning the **indices** of the two numbers, not their values.'
+    explanation: |
+      Overwriting `seen[num] = i` relies directly on the **unique-solution** constraint. If a variant asks for **all** valid index pairs, `seen` must map `value -> list[int]` instead of a single index.
+
+  - id: edge-cases-drill
+    type: mcq
+    prompt: |
+      Which edge-case behavior is **true** for the optimal one-pass hash map solution to **Two Sum** (LeetCode #1)?
+    options:
+      - text: It handles negative numbers, zeros, and duplicate target halves (e.g., `[-3, 4, 3, 90], target = 0` and `[0, 4, 3, 0], target = 0`) without any special-case branches.
+        correct: true
+        why: Subtraction `target - num` and dictionary hashing work identically for negative, zero, and positive integers in Python.
+      - text: It requires sorting `nums` first when `target` is negative or zero.
+        correct: false
+        why: Complement lookup does not depend on element ordering or sign.
+      - text: It fails on two-element arrays like `[5, -5], target = 0` because `seen` is initially empty.
+        correct: false
+        why: Index 0 inserts `seen[5] = 0`, and index 1 finds `0 - (-5) = 5` in `seen` and returns `[0, 1]`.
+      - text: It overflows 32-bit integers in Python when `nums = [-10**9, 10**9], target = 0`.
+        correct: false
+        why: Python `int` has arbitrary precision; overflow is a concern in fixed-width 32-bit types (e.g., `int` in C++/Java when computing `target - num` near `INT_MIN`/`INT_MAX`), not in Python.
+    explanation: |
+      The one-pass hash map naturally handles negatives, zeros, two-element arrays, and duplicate values cleanly. In statically typed languages like C++/Java, still check whether `target - num` can overflow 32-bit signed `int` (use 64-bit `long`).
+
+  - id: follow-up-deep-dive
+    type: mcq
+    prompt: |
+      **Follow-Up (Two Sum II, LeetCode #167):** The input array `numbers` is already **sorted in non-decreasing order**, and you must use only **$O(1)$ auxiliary space**. Which approach is optimal?
+    options:
+      - text: Converging two pointers (`left = 0`, `right = n - 1`), incrementing `left` when `total < target` and decrementing `right` when `total > target`, in $O(n)$ time and $O(1)$ space.
+        correct: true
+        why: Sorted order guarantees that incrementing `left` strictly increases (or preserves) the sum and decrementing `right` strictly decreases (or preserves) it, ruling out an entire row/column of the pair matrix per step.
+      - text: 'One-pass complement hash map `seen: dict[int, int]` in $O(n)$ time and $O(1)$ space.'
+        correct: false
+        why: A hash map requires $O(n)$ auxiliary space, violating the $O(1)$-space constraint.
+      - text: Binary search for `target - numbers[i]` on subarray bounds `[i + 1, n - 1]` (using `lo=i + 1`, without slicing) for every `i`, in $O(n)$ time and $O(1)$ space.
+        correct: false
+        why: Binary search per element uses $O(1)$ space, but its time complexity is $O(n \log n)$, which is asymptotically slower than $O(n)$ two pointers.
+      - text: Copy `(val, idx)` tuples and sort them before scanning with two pointers.
+        correct: false
+        why: The array is already sorted—copying tuples wastes both $O(n \log n)$ time and $O(n)$ space.
+    explanation: |
+      Sorted order unlocks $O(1)$-space **converging two pointers** in $O(n)$ time—the exact same inner engine used inside **3Sum** (LeetCode #15) and **4Sum** (LeetCode #18).
+
+  - id: follow-ups-drill
+    type: basic
+    front: |
+      How do you adapt **Two Sum** (LeetCode #1) for its four classic interview follow-ups: **Two Sum II (sorted)**, **all unique value pairs**, **3Sum / kSum**, and **Two Sum III (streaming)**?
+    back: |
+      1. **Two Sum II (LeetCode #167 — sorted input):** Use converging two pointers (`left = 0`, `right = n - 1`) in $O(n)$ time and $O(1)$ auxiliary space.
+      2. **All unique value pairs:** Sort `nums` ($O(n \log n)$) and run two pointers while skipping consecutive duplicate values after each match (`while left < right and nums[left] == nums[left - 1]: left += 1`), or use a `seen` set + `output` set of canonical `(min, max)` pairs in $O(n)$ time/space.
+      3. **3Sum / kSum (LeetCode #15, #18):** Sort `nums`, recursively fix the outermost element (skipping duplicates), and reduce the base case $k = 2$ to sorted two-pointer Two Sum — $O(n^{k-1})$ time ($O(n^2)$ for 3Sum, $O(n^3)$ for 4Sum).
+      4. **Two Sum III (LeetCode #170 — streaming `add(x)` / `find(target)`):**
+         - **Write-heavy:** Store a frequency map (`dict[int, int]`) -> $O(1)$ `add`, $O(n)$ `find` (handle `comp == num` via `freq[num] >= 2`).
+         - **Read-heavy:** Maintain `nums` + a set of all pairwise sums -> $O(n)$ `add`, $O(1)$ `find`, $O(n^2)$ space.
+
+  - id: interview-progression
+    type: basic
+    front: |
+      Give a concise 60-second **interview narration script** for **Two Sum** (LeetCode #1): clarifying questions -> brute force -> bottleneck -> optimal -> complexity -> edge-case walkthrough.
+    back: |
+      1. **Clarify:** *"Is the array sorted? Are negative numbers or duplicates allowed? Is a unique solution guaranteed, and should I return indices or values?"* (Unsorted, negatives/duplicates allowed, exactly one solution, return indices.)
+      2. **Brute force:** *"Nested loops checking every `(i, j)` with `j > i` take $O(n^2)$ time and $O(1)$ space."*
+      3. **Bottleneck & pivot:** *"For each `num`, we linearly search for `target - num`. Sorting + two pointers is $O(n \log n)$ and still needs $O(n)$ space to preserve original indices, so a hash map strictly dominates it."*
+      4. **Optimal design:** *"Maintain `seen: dict[int, int]` mapping `value -> index`. Loop `for i, num in enumerate(nums)`: compute `comp = target - num`, check `if comp in seen: return [seen[comp], i]` **before** setting `seen[num] = i`."*
+      5. **Complexity:** *"$O(n)$ average time ($O(1)$ best case) and $O(n)$ worst-case auxiliary space."*
+      6. **Edge cases:** *"Half-target `[3, 2, 4], target = 6` won't self-pair because we check before insert; duplicate pair `[3, 3], target = 6` matches on index 1 before overwriting; negatives and zeros like `[-3, 4, 3], target = 0` work identically."*

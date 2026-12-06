@@ -1,0 +1,617 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #1851: Minimum Interval to Include Each Query (Intervals #06).
+# Covers offline query sorting, min-heap of (size, right) with lazy expiry, and sort-by-size DSU alternative.
+schema_version: 1
+defaults:
+  difficulty: hard
+topic:
+  id: lc.1851
+  name: "06. Minimum Interval to Include Each Query"
+  summary: Answer Q point-containment queries for the smallest covering interval in O(N log N + Q log Q) time using offline query sorting and a min-heap of (size, right) with lazy expiry.
+  problem:
+    number: 1851
+    title: Minimum Interval to Include Each Query
+    difficulty: hard
+    platform: leetcode
+    url: https://leetcode.com/problems/minimum-interval-to-include-each-query/
+    statement: >-
+      You are given a 2D integer array intervals, where intervals[i] = [left_i, right_i] describes
+      the ith interval starting at left_i and ending at right_i (inclusive). The size of an
+      interval is defined as the number of integers it contains, or more formally
+      right_i - left_i + 1. You are also given an integer array queries. The answer to the jth
+      query is the size of the smallest interval i such that left_i <= queries[j] <= right_i. If
+      no such interval exists, the answer is -1. Return an array containing the answers to the
+      queries.
+      Constraints: 1 <= len(intervals) <= 10^5, 1 <= len(queries) <= 10^5,
+      1 <= left_i <= right_i <= 10^7, 1 <= queries[j] <= 10^7.
+    io_examples:
+      - input: "intervals = [[1, 4], [2, 4], [3, 6], [4, 4]], queries = [2, 3, 4, 5]"
+        output: "[3, 3, 1, 4]"
+        explanation: "q=2->[2,4](3), q=3->[2,4](3), q=4->[4,4](1), q=5->[3,6](4)."
+      - input: "intervals = [[2, 3], [2, 5], [1, 8], [20, 25]], queries = [2, 19, 5, 22]"
+        output: "[2, -1, 4, 6]"
+        explanation: "q=2->[2,3](2), q=19->none(-1), q=5->[2,5](4), q=22->[20,25](6); output matches original query order."
+  tags:
+    - intervals
+    - min-heap
+    - offline-queries
+    - sweep-line
+  sources:
+    - https://leetcode.com/problems/minimum-interval-to-include-each-query/
+  related:
+    - lc.intervals.overview
+    - lc.0253
+    - lc.0056
+    - lc.0295
+    - lc.0704
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - intervals
+      - min-heap
+      - offline-queries
+    hint: 'Sort `intervals` by `left` and process **sorted queries offline**: push `(r - l + 1, r)` for all intervals with `l <= q`, lazily pop expired intervals with `heap[0][1] < q`, and read `heap[0][0]` (or `-1`), restoring original query order.'
+    intuition: |
+      Because all queries are given upfront (**offline**), we do not need a heavy online Segment Tree. Sorting both `intervals` (by `left`) and `queries` (ascending) lets a single sweep pointer `i` add every interval that has *started* by `q` (`left <= q`) into a min-heap ordered by **interval size** `(right - left + 1, right)`.
+
+      **Constraints:** $N, Q \le 10^5$ (rules out $O(N \cdot Q) = 10^{10}$ brute force), coordinates up to $10^7$ (rules out naive $10^7$ array), **inclusive** endpoints `left <= q <= right`, size = `right - left + 1`, return answers in **original query order**.
+
+      **Core invariant (Lazy Expiry):** For each query `q` in ascending order:
+      1. Push `(r - l + 1, r)` for all intervals with `l <= q` (each interval is pushed at most **once**).
+      2. Pop `heap[0]` while `heap and heap[0][1] < q` (expired strictly before `q`; each interval is popped at most **once**).
+      3. Now `heap[0]` is guaranteed to cover `q` (`l <= q <= r`) AND have the **minimum size** among all active intervals!
+    approaches:
+      - name: Brute Force Per-Query Scan
+        time: O(Q * N)
+        space: O(1)
+        notes: Scans all N intervals for each of Q queries; O(1) auxiliary space (excluding output) but TLEs at N = Q = 10^5.
+        implementations:
+          - lang: python
+            title: Linear Scan Per Query
+            code: |
+              def min_interval(intervals: list[list[int]], queries: list[int]) -> list[int]:
+                  ans: list[int] = []
+                  for q in queries:
+                      best = -1
+                      for l, r in intervals:
+                          if l <= q <= r:
+                              size = r - l + 1
+                              if best == -1 or size < best:
+                                  best = size
+                      ans.append(best)
+                  return ans
+            notes: Clear specification baseline, but 10^10 operations fail time limits.
+      - name: Sort Intervals by Size + DSU Path Compression on Sorted Queries
+        time: O(N log N + Q log Q)
+        space: O(N + Q)
+        notes: Sorts queries once and intervals by ascending size; binary-searches the first query >= l and jumps across already-answered queries via Union-Find next-unassigned pointer.
+        implementations:
+          - lang: python
+            title: Size-Sorted Intervals + Query DSU
+            code: |
+              from bisect import bisect_left
+
+
+              def min_interval(intervals: list[list[int]], queries: list[int]) -> list[int]:
+                  q_indexed = sorted((q, idx) for idx, q in enumerate(queries))
+                  q_vals = [q for q, _ in q_indexed]
+                  m = len(queries)
+                  parent = list(range(m + 1))
+                  ans = [-1] * m
+
+                  def find(x: int) -> int:
+                      while parent[x] != x:
+                          parent[x] = parent[parent[x]]
+                          x = parent[x]
+                      return x
+
+                  for l, r in sorted(intervals, key=lambda iv: iv[1] - iv[0]):
+                      size = r - l + 1
+                      pos = find(bisect_left(q_vals, l))
+                      while pos < m and q_vals[pos] <= r:
+                          ans[q_indexed[pos][1]] = size
+                          parent[pos] = find(pos + 1)
+                          pos = parent[pos]
+                  return ans
+            notes: Each query is assigned exactly once by the smallest interval covering it, in O(N log N + Q log Q) time.
+      - name: Offline Sorted Queries + Min-Heap with Lazy Expiry (Optimal)
+        time: O(N log N + Q log Q)
+        space: O(N + Q)
+        notes: Sorts intervals by left and queries ascending; each interval is pushed once and popped at most once from a min-heap of (size, right), giving O(N log N + Q log Q) time and O(N + Q) space.
+        implementations:
+          - lang: python
+            title: Offline Sweep + Lazy-Expiry Min-Heap
+            code: |
+              import heapq
+
+
+              def min_interval(intervals: list[list[int]], queries: list[int]) -> list[int]:
+                  ordered_iv = sorted(intervals, key=lambda iv: iv[0])
+                  ans_by_q: dict[int, int] = {}
+                  heap: list[tuple[int, int]] = []
+                  i = 0
+                  n = len(ordered_iv)
+
+                  for q in sorted(queries):
+                      while i < n and ordered_iv[i][0] <= q:
+                          l, r = ordered_iv[i]
+                          heapq.heappush(heap, (r - l + 1, r))
+                          i += 1
+                      while heap and heap[0][1] < q:
+                          heapq.heappop(heap)
+                      ans_by_q[q] = heap[0][0] if heap else -1
+
+                  return [ans_by_q[q] for q in queries]
+            notes: Mapping ans_by_q[q] cleanly restores original query order AND handles duplicate queries automatically.
+    edge_cases:
+      - Unsorted queries such as [2, 19, 5, 22] must return answers in original query order, not sorted order.
+      - Duplicate query values such as queries = [4, 2, 4] must both receive the exact same answer.
+      - Point interval [4, 4] has size 4 - 4 + 1 = 1 and covers q = 4 inclusively (must not expire on r == q).
+      - Query covered by zero intervals (e.g., q = 19) returns -1.
+      - Expired intervals sitting *below* heap[0] are harmlessly ignored until they ever surface to heap[0] (lazy expiry!).
+    pitfalls:
+      - Computing interval size as `r - l` instead of `r - l + 1` off-by-ones every answer (giving `0` for `[4, 4]`).
+      - Expiring intervals with `heap[0][1] <= q` instead of `heap[0][1] < q` drops valid intervals ending right at `q` (like `[4, 4]` at `q = 4`).
+      - Returning answers in sorted query order instead of mapping back to original query order fails on unsorted `queries`.
+      - Attempting to delete expired intervals from the *middle* of the heap ($O(N)$) instead of using **lazy expiry** on `heap[0]`!
+    follow_ups:
+      - 'Online queries (queries arrive one-by-one, cannot sort queries upfront): use coordinate-compressed Segment Tree with lazy range-min propagation, answering each query in $O(\log N)$ time.'
+      - "Return the interval *index* (or tie-break by smallest `left`) instead of just size: push `(r - l + 1, l, r)` or `(r - l + 1, r, idx)` into the heap."
+    extra: |
+      **Why lazy expiry is safe:** An expired interval buried deep inside the min-heap can **never** pollute the answer as long as it has a larger size than `heap[0]`. The moment it rises to `heap[0]`, `while heap and heap[0][1] < q: heappop(heap)` discards it immediately before we read `heap[0][0]`!
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Minimum Interval to Include Each Query** (LeetCode #1851), what do `N, Q <= 10^5` and `coords <= 10^7` tell you about feasible algorithms?
+    back: |
+      - **$N, Q \le 10^5$ rules out $O(N \cdot Q)$:** Checking every interval per query takes $10^{10}$ ops (TLE). Must target **$O((N + Q) \log(N + Q))$**.
+      - **Coordinates up to $10^7$ rule out naive coordinate arrays:** Allocating an array of size $10^7$ is slow/wasteful.
+      - **All queries given upfront (offline):** Lets you sort `queries` alongside `intervals` and use a simple **min-heap with lazy expiry** instead of a complex online Segment Tree!
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      What is the brute-force approach for **Minimum Interval to Include Each Query** (LeetCode #1851), and what redundant work does offline sorting eliminate?
+    back: |
+      **Approach:** For every query `q` in `queries`, scan all $N$ intervals `[l, r]`, checking `l <= q <= r` and tracking `min(r - l + 1)`.
+
+      **Bottleneck:** Re-scans all $N$ intervals from scratch for every query ($O(Q \cdot N)$), ignoring that when queries are sorted in ascending order, intervals become active monotonically (`l <= q`) and expire monotonically (`r < q`).
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Scanning all $N$ intervals for each of $Q$ queries in **Minimum Interval to Include Each Query** (`#1851`) takes {{c1::$O(Q \cdot N)$}} time and {{c2::$O(1)$}} auxiliary space (excluding output), timing out at $N = Q = 10^5$.
+    extra: |
+      Offline sorting + min-heap drops time from $O(Q \cdot N)$ to $O(N \log N + Q \log Q)$.
+
+  - id: approach-dsu-intuition
+    type: basic
+    front: |
+      How does the **Size-Sorted Intervals + Query DSU** approach solve **Minimum Interval to Include Each Query** (LeetCode #1851) without a heap?
+    back: |
+      **Flip the perspective:** Sort `queries` once and sort `intervals` by **ascending size** (`r - l + 1`).
+      - For each interval `[l, r]` (smallest first!), binary search `pos = bisect_left(q_vals, l)`.
+      - Every unassigned query in `[l, r]` immediately gets `size = r - l + 1` (guaranteed minimal because intervals are sorted by size!), and marks `parent[pos] = find(pos + 1)` so future larger intervals **skip over** already-answered queries in $O(\log Q)$ amortized time (path halving without union by rank/size; union by rank/size with a separate `rightmost` array achieves $O(\alpha(Q))$).
+
+  - id: approach-dsu-complexity
+    type: cloze
+    text: |
+      The **Size-Sorted Intervals + Query DSU** solution for **LeetCode #1851** assigns each query at most once via path compression, running in {{c1::$O(N \log N + Q \log Q)$}} time and {{c2::$O(N + Q)$}} space.
+    extra: |
+      Every interval does one `bisect_left` ($O(\log Q)$) and each of the $Q$ queries is assigned and unioned at most once via $O(\log Q)$ amortized path-halving `find`s; since $N \log Q \le \max(N \log N, Q \log Q)$, the $O(N \log Q)$ and $O((N + Q) \log Q)$ terms absorb into $O(N \log N + Q \log Q)$.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the **Offline Sweep + Lazy-Expiry Min-Heap** mental model for **Minimum Interval to Include Each Query** (LeetCode #1851).
+    back: |
+      Sort `intervals` by `left` and iterate `q` over `sorted(queries)`:
+      1. **Activate (`l <= q`):** Advance pointer `i`, pushing `(r - l + 1, r)` into a min-heap for every interval that has started by `q`.
+      2. **Lazily expire (`r < q`):** While `heap` is non-empty and the top interval `heap[0]` ended strictly before `q` (`heap[0][1] < q`), pop it!
+      3. **Read minimum:** If `heap` is non-empty, `heap[0]` satisfies both `l <= q` (was pushed) and `r >= q` (not expired), AND has the smallest `size` in the heap -> `ans_by_q[q] = heap[0][0]`, else `-1`.
+      4. **Restore order:** Return `[ans_by_q[q] for q in queries]`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why **Lazy Expiry** is both **correct** and **amortized $O(N \log N + Q \log Q)$** in **Minimum Interval to Include Each Query** (LeetCode #1851).
+    back: |
+      **1. Correctness:**
+      - Every interval `[l, r]` covering `q` (`l <= q <= r`) was pushed when pointer `i` passed `l <= q` and was never popped earlier (since earlier queries `q' <= q <= r` never satisfied `r < q'`).
+      - After `while heap and heap[0][1] < q: heappop(heap)`, `heap[0]` has `l <= q` and `r >= q` (valid!). Because `heap[0]` is the minimum size over all remaining heap entries (which are a superset of all valid intervals for `q`), `heap[0][0]` is the exact global minimum!
+
+      **2. Amortized Time:**
+      - Sorting `intervals`: $O(N \log N)$; sorting `queries`: $O(Q \log Q)$.
+      - Each of the $N$ intervals is pushed into `heap` **at most once** and popped **at most once** ($\le 2N$ heap ops of $O(\log N)$ = $O(N \log N)$).
+      - Total time: **$O(N \log N + Q \log Q)$** (dominated by sorting + heap ops), **$O(N + Q)$** space.
+
+  - id: invariant-inclusive-size-expiry
+    type: cloze
+    text: |
+      In **Minimum Interval to Include Each Query** (`#1851`), intervals `[l, r]` are **inclusive**:
+      - Size formula: {{c1::`r - l + 1`}}.
+      - Activation condition: push `(r - l + 1, r)` while `ordered_iv[i][0] {{c2::<=}} q`.
+      - Lazy expiry condition: pop `heap[0]` while `heap and heap[0][1] {{c3::<}} q` (strict `<`, so `r == q` remains valid!).
+    extra: |
+      Using `<=` on expiry would wrongly evict point intervals like `[4, 4]` when `q = 4`.
+
+  - id: formula-complexity
+    type: cloze
+    text: |
+      In offline sweep + lazy-expiry min-heap for **LeetCode #1851** ($N$ intervals, $Q$ queries):
+      - Each interval is pushed into `heap` at most {{c1::once}} and popped at most {{c2::once}}.
+      - Total time is {{c3::$O(N \log N + Q \log Q)$}} and auxiliary space is {{c4::$O(N + Q)$}}.
+    extra: |
+      Even though `while heap and heap[0][1] < q: heappop(heap)` is nested inside `for q in sorted(queries):`, amortized total pops across the entire run is $\le N$!
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the offline sweep loop of **Minimum Interval to Include Each Query** (`#1851`):
+
+      ```python
+      for q in sorted(queries):
+          while i < n and {{c1::ordered_iv[i][0] <= q}}:
+              l, r = ordered_iv[i]
+              heapq.heappush(heap, {{c2::(r - l + 1, r)}})
+              i += 1
+          while heap and {{c3::heap[0][1] < q}}:
+              heapq.heappop(heap)
+          ans_by_q[q] = {{c4::heap[0][0] if heap else -1}}
+      return [ans_by_q[q] for q in queries]
+      ```
+    extra: |
+      Storing results in `ans_by_q[q]` and indexing `[ans_by_q[q] for q in queries]` cleanly handles both unsorted queries and duplicate query values.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace the offline min-heap on `intervals = [[1, 4], [2, 4], [3, 6], [4, 4]], queries = [2, 3, 4, 5]`, logging `(q, top_of_heap_or_None, ans)` per query. What does it print?
+    code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def trace_min_interval(intervals: list[list[int]], queries: list[int]) -> list[int]:
+            ordered_iv = sorted(intervals, key=lambda iv: iv[0])
+            ans_by_q: dict[int, int] = {}
+            heap: list[tuple[int, int]] = []
+            i, n = 0, len(ordered_iv)
+            log: list[tuple[int, tuple[int, int] | None, int]] = []
+            for q in sorted(queries):
+                while i < n and ordered_iv[i][0] <= q:
+                    l, r = ordered_iv[i]
+                    heapq.heappush(heap, (r - l + 1, r))
+                    i += 1
+                while heap and heap[0][1] < q:
+                    heapq.heappop(heap)
+                ans = heap[0][0] if heap else -1
+                ans_by_q[q] = ans
+                log.append((q, heap[0] if heap else None, ans))
+            res = [ans_by_q[q] for q in queries]
+            print(log, "ANS:", res)
+            return res
+
+        trace_min_interval([[1, 4], [2, 4], [3, 6], [4, 4]], [2, 3, 4, 5])
+    output: "[(2, (3, 4), 3), (3, (3, 4), 3), (4, (1, 4), 1), (5, (4, 6), 4)] ANS: [3, 3, 1, 4]"
+    explanation: |
+      - `q = 2`: pushes `[1,4] (4,4)` and `[2,4] (3,4)`; top is `(3, 4)` -> `3`.
+      - `q = 3`: pushes `[3,6] (4,6)`; top stays `(3, 4)` -> `3`.
+      - `q = 4`: pushes `[4,4] (1,4)`; top becomes `(1, 4)` (`4 >= 4`, not expired!) -> `1`.
+      - `q = 5`: pops `(1, 4)`, `(3, 4)`, `(4, 4)` (all `r = 4 < 5`), leaving `(4, 6)` -> `4`.
+    gotcha: |
+      Notice at `q = 5`, three expired intervals `(1, 4)`, `(3, 4)`, `(4, 4)` are popped in one sweep, leaving `(4, 6)` at `heap[0]`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `min_interval` on unsorted queries `[[2, 3], [2, 5], [1, 8], [20, 25]], [2, 19, 5, 22]` and duplicate queries `[[1, 4], [4, 4]], [4, 10, 4]`. What does it print?
+    code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def min_interval(intervals: list[list[int]], queries: list[int]) -> list[int]:
+            ordered_iv = sorted(intervals, key=lambda iv: iv[0])
+            ans_by_q: dict[int, int] = {}
+            heap: list[tuple[int, int]] = []
+            i, n = 0, len(ordered_iv)
+            for q in sorted(queries):
+                while i < n and ordered_iv[i][0] <= q:
+                    l, r = ordered_iv[i]
+                    heapq.heappush(heap, (r - l + 1, r))
+                    i += 1
+                while heap and heap[0][1] < q:
+                    heapq.heappop(heap)
+                ans_by_q[q] = heap[0][0] if heap else -1
+            return [ans_by_q[q] for q in queries]
+
+        print(
+            min_interval([[2, 3], [2, 5], [1, 8], [20, 25]], [2, 19, 5, 22]),
+            min_interval([[1, 4], [4, 4]], [4, 10, 4]),
+        )
+    output: "[2, -1, 4, 6] [1, -1, 1]"
+    explanation: |
+      1. Unsorted `[2, 19, 5, 22]` is processed in sorted order `2, 5, 19, 22` -> `{2: 2, 5: 4, 19: -1, 22: 6}`, then mapped back to `[2, -1, 4, 6]`.
+      2. Duplicate `[4, 10, 4]`: both `4`s read `ans_by_q[4] = 1`, while `10` reads `-1` -> `[1, -1, 1]`.
+    gotcha: |
+      When `queries` has duplicates like `[4, 4]`, `sorted(queries)` visits `4` twice with identical heap state, overwriting `ans_by_q[4]` with the same value cleanly (or use `sorted(set(queries))` to avoid even repeating!).
+
+  - id: bug-off-by-one-size
+    type: bug-hunt
+    prompt: |
+      This `min_interval` computes interval size as `r - l` instead of `r - l + 1`, returning `[2, 2, 0, 3]` instead of `[3, 3, 1, 4]` on `[[1, 4], [2, 4], [3, 6], [4, 4]], [2, 3, 4, 5]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def min_interval(intervals: list[list[int]], queries: list[int]) -> list[int]:
+            ordered_iv = sorted(intervals, key=lambda iv: iv[0])
+            ans_by_q: dict[int, int] = {}
+            heap: list[tuple[int, int]] = []
+            i, n = 0, len(ordered_iv)
+            for q in sorted(queries):
+                while i < n and ordered_iv[i][0] <= q:
+                    l, r = ordered_iv[i]
+                    heapq.heappush(heap, (r - l, r))
+                    i += 1
+                while heap and heap[0][1] < q:
+                    heapq.heappop(heap)
+                ans_by_q[q] = heap[0][0] if heap else -1
+            return [ans_by_q[q] for q in queries]
+    good_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def min_interval(intervals: list[list[int]], queries: list[int]) -> list[int]:
+            ordered_iv = sorted(intervals, key=lambda iv: iv[0])
+            ans_by_q: dict[int, int] = {}
+            heap: list[tuple[int, int]] = []
+            i, n = 0, len(ordered_iv)
+            for q in sorted(queries):
+                while i < n and ordered_iv[i][0] <= q:
+                    l, r = ordered_iv[i]
+                    heapq.heappush(heap, (r - l + 1, r))
+                    i += 1
+                while heap and heap[0][1] < q:
+                    heapq.heappop(heap)
+                ans_by_q[q] = heap[0][0] if heap else -1
+            return [ans_by_q[q] for q in queries]
+    bug: |
+      LeetCode #1851 defines interval size as the count of **inclusive** integers `r - l + 1` (so `[4, 4]` has size `1`, not `0`). Using `r - l` undercounts every interval by `1`.
+    explanation: |
+      Always push `(r - l + 1, r)` for closed intervals `[l, r]`.
+
+  - id: bug-lazy-expire-le
+    type: bug-hunt
+    prompt: |
+      This `min_interval` pops intervals when `heap[0][1] <= q` instead of `< q`, returning `[3, 3, 4, 4]` instead of `[3, 3, 1, 4]` on `[[1, 4], [2, 4], [3, 6], [4, 4]], [2, 3, 4, 5]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def min_interval(intervals: list[list[int]], queries: list[int]) -> list[int]:
+            ordered_iv = sorted(intervals, key=lambda iv: iv[0])
+            ans_by_q: dict[int, int] = {}
+            heap: list[tuple[int, int]] = []
+            i, n = 0, len(ordered_iv)
+            for q in sorted(queries):
+                while i < n and ordered_iv[i][0] <= q:
+                    l, r = ordered_iv[i]
+                    heapq.heappush(heap, (r - l + 1, r))
+                    i += 1
+                while heap and heap[0][1] <= q:
+                    heapq.heappop(heap)
+                ans_by_q[q] = heap[0][0] if heap else -1
+            return [ans_by_q[q] for q in queries]
+    good_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def min_interval(intervals: list[list[int]], queries: list[int]) -> list[int]:
+            ordered_iv = sorted(intervals, key=lambda iv: iv[0])
+            ans_by_q: dict[int, int] = {}
+            heap: list[tuple[int, int]] = []
+            i, n = 0, len(ordered_iv)
+            for q in sorted(queries):
+                while i < n and ordered_iv[i][0] <= q:
+                    l, r = ordered_iv[i]
+                    heapq.heappush(heap, (r - l + 1, r))
+                    i += 1
+                while heap and heap[0][1] < q:
+                    heapq.heappop(heap)
+                ans_by_q[q] = heap[0][0] if heap else -1
+            return [ans_by_q[q] for q in queries]
+    bug: |
+      Because intervals are **inclusive** (`left <= q <= right`), an interval ending at `r == q` (like `[4, 4]` at `q = 4`) still covers `q`! Using `<= q` prematurely pops `[4, 4]`, `[2, 4]`, and `[1, 4]`, leaving `[3, 6]` (size `4`) instead of `1`.
+    explanation: |
+      An interval expires **only** when `right < q` (strict `<`).
+
+  - id: bug-unsorted-query-output-order
+    type: bug-hunt
+    prompt: |
+      This `min_interval` appends answers directly in sorted query order, returning `[2, 4, -1, 6]` instead of `[2, -1, 4, 6]` on `[[2, 3], [2, 5], [1, 8], [20, 25]], [2, 19, 5, 22]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def min_interval(intervals: list[list[int]], queries: list[int]) -> list[int]:
+            ordered_iv = sorted(intervals, key=lambda iv: iv[0])
+            res: list[int] = []
+            heap: list[tuple[int, int]] = []
+            i, n = 0, len(ordered_iv)
+            for q in sorted(queries):
+                while i < n and ordered_iv[i][0] <= q:
+                    l, r = ordered_iv[i]
+                    heapq.heappush(heap, (r - l + 1, r))
+                    i += 1
+                while heap and heap[0][1] < q:
+                    heapq.heappop(heap)
+                res.append(heap[0][0] if heap else -1)
+            return res
+    good_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def min_interval(intervals: list[list[int]], queries: list[int]) -> list[int]:
+            ordered_iv = sorted(intervals, key=lambda iv: iv[0])
+            ans_by_q: dict[int, int] = {}
+            heap: list[tuple[int, int]] = []
+            i, n = 0, len(ordered_iv)
+            for q in sorted(queries):
+                while i < n and ordered_iv[i][0] <= q:
+                    l, r = ordered_iv[i]
+                    heapq.heappush(heap, (r - l + 1, r))
+                    i += 1
+                while heap and heap[0][1] < q:
+                    heapq.heappop(heap)
+                ans_by_q[q] = heap[0][0] if heap else -1
+            return [ans_by_q[q] for q in queries]
+    bug: |
+      Sorting `queries` for the offline sweep permutes `[2, 19, 5, 22]` into `[2, 5, 19, 22]`; returning `res` directly scrambles the output positions!
+    explanation: |
+      Always map answers back to original query order via `ans_by_q[q]` (or sort `(q, orig_idx)` tuples and write `res[orig_idx] = ans`).
+
+  - id: api-offline-query-mapping
+    type: api
+    symbol: "sorted(set(queries)) + ans_by_q dict"
+    signature: "for q in sorted(set(queries)): ...; return [ans_by_q[q] for q in queries]"
+    summary: Clean Python offline-query pattern that sorts unique query values for sweep-line processing and restores original order (and duplicates) in $O(Q)$ time.
+    when_to_use:
+      - Offline point-query problems where the answer depends purely on the query value `q` (`#1851` Minimum Interval to Include Each Query).
+      - Avoiding `(q, orig_idx)` index juggling while deduplicating repeated queries automatically.
+    code_examples:
+      - lang: python
+        title: Offline Deduplication & Order Restoration
+        code: |
+          queries = [2, 19, 5, 22, 5]
+          ans_by_q = {q: q * 2 for q in sorted(set(queries))}
+          print([ans_by_q[q] for q in queries])
+    alternatives:
+      - name: "sorted((q, idx) for idx, q in enumerate(queries))"
+        difference: Needed when queries carry distinct extra metadata (not just a scalar value `q`).
+    bidirectional: true
+    extra: |
+      Because `ans_by_q` is a `dict[int, int]`, restoring `[ans_by_q[q] for q in queries]` takes $O(Q)$ average time.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Minimum Interval to Include Each Query (LeetCode #1851).'
+    items:
+      - Brute Force Per-Query Scan
+      - Size-Sorted Intervals + Query DSU
+      - Offline Queries + Lazy-Expiry Min-Heap
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(Q \cdot N)$'
+          - '$O(N \log N + Q \log Q)$'
+          - '$O(N \log N + Q \log Q)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(1)$ (excl. output)'
+          - '$O(N + Q)$'
+          - '$O(N + Q)$'
+      - aspect: Passes $N = Q = 10^5$?
+        values:
+          - "No (TLE)"
+          - "Yes"
+          - "Yes"
+      - aspect: When to Pick
+        values:
+          - Baseline only
+          - Clean alternative avoiding heap lazy-expiry
+          - Standard optimal interview solution
+    explanation: |
+      **Offline Queries + Lazy-Expiry Min-Heap** is the cleanest interview standard (~15 lines), while **Size-Sorted + DSU** is a great alternative when you want to assign each query once directly.
+
+  - id: trap-lazy-expiry-buried-intervals
+    type: mcq
+    prompt: |
+      In the Offline Min-Heap solution to **LeetCode #1851**, why do we ONLY pop expired intervals from the **top** (`while heap and heap[0][1] < q: heappop(heap)`) instead of removing expired intervals buried deeper in the heap?
+    options:
+      - text: 'Because an expired interval buried below `heap[0]` has a larger size than `heap[0]` and cannot affect the minimum; it will be popped lazily if and when it ever reaches `heap[0]`, keeping total pops $\le N$.'
+        correct: true
+        why: 'Searching and removing arbitrary interior elements from a binary heap costs $O(N)$ per deletion, whereas lazy deletion at `heap[0]` guarantees each interval is popped at most once in $O(\log N)$.'
+      - text: 'Because Python `heapq` automatically deletes expired tuples in the background.'
+        correct: false
+        why: '`heapq` is just a plain list ordered by tuple comparison; it knows nothing about query `q`.'
+      - text: 'Because sorting `intervals` by `left` guarantees intervals always expire in FIFO order.'
+        correct: false
+        why: 'A short interval `[2, 4]` can expire long before an earlier wider interval `[1, 100]`!'
+      - text: 'Because `heap` never contains more than 1 interval at a time.'
+        correct: false
+        why: 'Many overlapping intervals can reside in `heap` simultaneously (up to $N$).'
+    explanation: |
+      **Lazy deletion** is a core heap technique (also used in Sliding Window Maximum, Dijkstra's algorithm, and Skyline Problem) whenever removing arbitrary interior elements is unnecessary.
+
+  - id: trap-why-tuple-size-then-right
+    type: mcq
+    prompt: |
+      In **LeetCode #1851**, why does the min-heap store **`(r - l + 1, r)`** (size first, right endpoint second) instead of `(r, r - l + 1)`?
+    options:
+      - text: 'Because we need the **smallest-size** active interval at `heap[0]` in $O(1)$, and `r` is needed only to check lazy expiry (`heap[0][1] < q`).'
+        correct: true
+        why: 'Ordering by `r` first would give the earliest-expiring interval at `heap[0]` instead of the smallest-size interval!'
+      - text: 'Because `r - l + 1` is always unique across all intervals.'
+        correct: false
+        why: 'Multiple intervals can share the same size; having `r` second cleanly breaks ties by earliest expiry without any `TypeError`.'
+      - text: 'Because `r` cannot be compared in Python tuples.'
+        correct: false
+        why: 'Both `r - l + 1` and `r` are plain `int`s.'
+      - text: 'Because storing `(r, r - l + 1)` violates the inclusive interval constraint.'
+        correct: false
+        why: 'Ordering by `r` breaks the *minimum-size* objective, not endpoint inclusivity.'
+    explanation: |
+      Always put the **optimization objective** (`size = r - l + 1`) first in your min-heap key, and metadata needed for lazy validation (`right`) second!
+
+  - id: cue-offline-min-interval-query
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #1851):** Given $N \le 10^5$ closed intervals `[l, r]` and $Q \le 10^5$ point queries upfront, find the **minimum-size interval** covering each query (or `-1`). What is the optimal pattern?
+    back: |
+      **Pattern:** **Offline Query Sorting + Min-Heap of `(r - l + 1, r)` with Lazy Expiry** (`while heap and heap[0][1] < q: heappop(heap)`), restoring original query order via `ans_by_q`.
+
+      **Complexity:** $O(N \log N + Q \log Q)$ time, $O(N + Q)$ auxiliary space.
+    hint: Offline point queries for min-size covering interval -> sort both + min-heap (size, right) with lazy expiry.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **Minimum Interval to Include Each Query** (LeetCode #1851)?
+    back: |
+      **Edge Cases:**
+      - Unsorted `queries` (`[2, 19, 5, 22]`) -> restore original order via `ans_by_q`.
+      - Duplicate `queries` (`[4, 10, 4]`) -> both get `ans_by_q[4]`.
+      - Point interval `[4, 4]` -> size `1`, valid at `q = 4` (strict `<` expiry).
+      - Uncovered query -> `-1`.
+
+      **Follow-Ups:**
+      1. **Online queries (cannot sort queries upfront):** Coordinate-compress interval endpoints and build a **Segment Tree** with lazy range-min updates -> $O(\log N)$ per query.
+      2. **Size-sorted + DSU alternative:** Sort intervals by size, binary-search `bisect_left(q_vals, l)`, and skip assigned queries with Union-Find path compression.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Minimum Interval to Include Each Query** (LeetCode #1851).
+    back: |
+      1. **Clarify:** *"Are all queries given upfront (offline), are interval endpoints inclusive (`size = r - l + 1`), and can `queries` be unsorted or contain duplicates?"* (Yes to all; $N, Q \le 10^5$.)
+      2. **Baseline:** *"Scanning all $N$ intervals per query takes $O(Q \cdot N) = 10^{10}$ and TLEs."*
+      3. **Optimize:** *"Sort `intervals` by `left` and iterate `q` over `sorted(queries)`. Push `(r - l + 1, r)` into a min-heap for all intervals with `l <= q`, lazily pop expired tops with `heap[0][1] < q`, and record `ans_by_q[q] = heap[0][0]` (or `-1`). Each interval is pushed and popped at most once -> $O(N \log N + Q \log Q)$ time and $O(N + Q)$ space, restoring original order via `[ans_by_q[q] for q in queries]`."*
+      4. **Verify:** *"I'll dry-run `[[1,4],[2,4],[3,6],[4,4]], [2,3,4,5]` (`[3,3,1,4]`, verifying `[4,4]` has size `1` and doesn't expire at `q=4`) and unsorted `[2,19,5,22]`."*

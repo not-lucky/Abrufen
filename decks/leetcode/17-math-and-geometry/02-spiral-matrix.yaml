@@ -1,0 +1,643 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #54: Spiral Matrix (Math & Geometry #02).
+# Covers 4 shrinking boundaries (top, bottom, left, right) with mid-loop rectangular guards, direction-vector simulation, and O(1) aux space.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0054
+  name: "02. Spiral Matrix"
+  summary: Return all elements of an m x n matrix in clockwise spiral order in O(m * n) time and O(1) auxiliary space using four shrinking boundaries with mid-loop guards.
+  problem:
+    number: 54
+    title: Spiral Matrix
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/spiral-matrix/
+    statement: >-
+      Given an m x n matrix, return all elements of the matrix in spiral order (starting from
+      the top-left corner and moving right, down, left, up clockwise inward).
+      Constraints: m == len(matrix), n == len(matrix[i]), 1 <= m, n <= 10,
+      -100 <= matrix[i][j] <= 100.
+    io_examples:
+      - input: "matrix = [[1,2,3],[4,5,6],[7,8,9]]"
+        output: "[1, 2, 3, 6, 9, 8, 7, 4, 5]"
+        explanation: Sweeps outer ring [1,2,3,6,9,8,7,4], then center [5].
+      - input: "matrix = [[1,2,3,4],[5,6,7,8],[9,10,11,12]]"
+        output: "[1, 2, 3, 4, 8, 12, 11, 10, 9, 5, 6, 7]"
+        explanation: Rectangular 3 x 4 matrix finishes on a single inner row [6, 7]; mid-loop guard prevents duplicating it.
+      - input: "matrix = [[1,2,3,4]]"
+        output: "[1, 2, 3, 4]"
+        explanation: Single-row matrix terminates after the top sweep without sweeping backward.
+  tags:
+    - math
+    - matrix
+    - simulation
+    - boundary-shrinking
+  sources:
+    - https://leetcode.com/problems/spiral-matrix/
+  related:
+    - lc.math-and-geometry.overview
+    - lc.0048
+    - lc.0073
+    - lc.0036
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - matrix
+      - simulation
+    hint: Maintain four inclusive boundaries `top, bottom, left, right` while `top <= bottom and left <= right`, and guard the bottom sweep with `if top <= bottom:` and the left sweep with `if left <= right:` so single-row/single-column matrices never duplicate cells.
+    intuition: |
+      A clockwise spiral peels off the matrix's outer perimeter layer by layer: **top row** (left -> right), **right column** (top -> bottom), **bottom row** (right -> left), and **left column** (bottom -> top), shrinking each boundary immediately after its sweep.
+
+      **Constraints:** Rectangular $m \times n$ ($1 \le m, n \le 10$), values in $[-100, 100]$, must NOT mutate input unnecessarily.
+
+      **Core invariant:** At the start of each `while top <= bottom and left <= right:` iteration, the unvisited submatrix is the exact closed rectangle `[top..bottom] x [left..right]`. Because sweeping `top` increments `top += 1` and sweeping `right` decrements `right -= 1`, we **must** re-check `if top <= bottom:` before the bottom sweep and `if left <= right:` before the left sweep to handle single-row or single-column remnants cleanly.
+    approaches:
+      - name: Direction-Vector Simulation with Visited Matrix (Baseline)
+        time: O(m * n)
+        space: O(m * n)
+        notes: Walks step-by-step using dirs = [(0,1),(1,0),(0,-1),(-1,0)], turning clockwise (d = (d + 1) % 4) whenever the next cell is out of bounds or visited; uses O(m * n) auxiliary space for visited.
+        implementations:
+          - lang: python
+            title: Visited-Grid Direction Simulation
+            code: |
+              def spiral_order(matrix: list[list[int]]) -> list[int]:
+                  rows, cols = len(matrix), len(matrix[0])
+                  visited = [[False] * cols for _ in range(rows)]
+                  dirs = ((0, 1), (1, 0), (0, -1), (-1, 0))
+                  r = c = d = 0
+                  res: list[int] = []
+
+                  for _ in range(rows * cols):
+                      res.append(matrix[r][c])
+                      visited[r][c] = True
+                      dr, dc = dirs[d]
+                      nr, nc = r + dr, c + dc
+                      if not (0 <= nr < rows and 0 <= nc < cols and not visited[nr][nc]):
+                          d = (d + 1) % 4
+                          dr, dc = dirs[d]
+                          nr, nc = r + dr, c + dc
+                      r, c = nr, nc
+
+                  return res
+            notes: Easy to reason about (no mid-loop guards needed), but allocates an O(m * n) visited table.
+      - name: Direction-Vector Simulation with In-Place Sentinel
+        time: O(m * n)
+        space: O(1)
+        notes: Replaces the visited matrix by marking visited cells with a sentinel (101, outside [-100, 100]); O(1) auxiliary space, but mutates the caller's matrix!
+        implementations:
+          - lang: python
+            title: Sentinel-Marked Direction Simulation
+            code: |
+              def spiral_order(matrix: list[list[int]]) -> list[int]:
+                  rows, cols = len(matrix), len(matrix[0])
+                  SENTINEL = 101
+                  dirs = ((0, 1), (1, 0), (0, -1), (-1, 0))
+                  r = c = d = 0
+                  res: list[int] = []
+
+                  for _ in range(rows * cols):
+                      res.append(matrix[r][c])
+                      matrix[r][c] = SENTINEL
+                      dr, dc = dirs[d]
+                      nr, nc = r + dr, c + dc
+                      if not (0 <= nr < rows and 0 <= nc < cols and matrix[nr][nc] != SENTINEL):
+                          d = (d + 1) % 4
+                          dr, dc = dirs[d]
+                          nr, nc = r + dr, c + dc
+                      r, c = nr, nc
+
+                  return res
+            notes: Avoid mutating input when a non-mutating O(1)-aux-space solution (4 shrinking boundaries) exists.
+      - name: Four Shrinking Boundaries with Mid-Loop Guards (Optimal)
+        time: O(m * n)
+        space: O(1)
+        notes: Non-mutating, O(m * n) time and O(1) auxiliary space (excluding the required O(m * n) output list); clean boundary invariants handle all rectangular shapes.
+        implementations:
+          - lang: python
+            title: Shrinking Four-Boundary Spiral
+            code: |
+              def spiral_order(matrix: list[list[int]]) -> list[int]:
+                  top, bottom = 0, len(matrix) - 1
+                  left, right = 0, len(matrix[0]) - 1
+                  res: list[int] = []
+
+                  while top <= bottom and left <= right:
+                      for c in range(left, right + 1):
+                          res.append(matrix[top][c])
+                      top += 1
+
+                      for r in range(top, bottom + 1):
+                          res.append(matrix[r][right])
+                      right -= 1
+
+                      if top <= bottom:
+                          for c in range(right, left - 1, -1):
+                              res.append(matrix[bottom][c])
+                          bottom -= 1
+
+                      if left <= right:
+                          for r in range(bottom, top - 1, -1):
+                              res.append(matrix[r][left])
+                          left += 1
+
+                  return res
+            notes: Industry-standard optimal solution; non-mutating and exact on 1 x n, m x 1, and arbitrary m x n grids.
+    edge_cases:
+      - '1 x 1 matrix ([[7]]): returns [7].'
+      - 'Single row 1 x n ([[1, 2, 3, 4]]): top sweep finishes the grid; if top <= bottom guard prevents reversing over the same row.'
+      - 'Single column m x 1 ([[1], [2], [3]]): top + right sweeps finish the grid; if left <= right guard prevents walking back up the same column.'
+      - 'Rectangular 3 x 4 matrix: inner layer reduces to a 1 x 2 row [6, 7], exercising the if top <= bottom guard.'
+      - 'Odd square 3 x 3 matrix: final iteration has top == bottom == left == right == 1, emitting the single center cell.'
+    pitfalls:
+      - Omitting `if top <= bottom:` or `if left <= right:` duplicates elements on single-row, single-column, or non-square matrices (e.g., `[[1, 2, 3, 4]]` returns `[1, 2, 3, 4, 3, 2, 1]`).
+      - Writing `while top < bottom and left < right:` (strict `<`) skips the center cell of odd matrices and returns `[]` on `1 x n` or `m x 1` matrices.
+      - Off-by-one reverse ranges `range(right, left, -1)` instead of `range(right, left - 1, -1)` omit the leftmost/topmost corner element.
+      - Forgetting to shrink a boundary (`top += 1`, `right -= 1`, `bottom -= 1`, `left += 1`) causes duplicate corner reads or infinite loops.
+    follow_ups:
+      - "Spiral Matrix II (LeetCode #59): generate an n x n matrix filled with 1..n^2 in spiral order—exact same 4-boundary loop writing num += 1 into matrix[r][c]!"
+      - "Spiral Matrix III (LeetCode #885): walk outward from (rStart, cStart) with step lengths 1, 1, 2, 2, 3, 3, ... recording only in-bounds cells."
+      - "Counter-clockwise spiral: swap the sweep order to down (left col), right (bottom row), up (right col), left (top row) with the same mid-loop guards."
+    extra: |
+      **Space clarity:** The returned list `res` always holds $m \cdot n$ elements ($O(m \cdot n)$ output space); the 4-boundary algorithm uses only **$O(1)$ auxiliary space** beyond `res` and does not mutate `matrix`.
+
+  - id: constraints-and-signals
+    type: basic
+    front: |
+      For **Spiral Matrix** (LeetCode #54), what do the constraints ($1 \le m, n \le 10$, rectangular $m \times n$) signal about edge cases and space?
+    back: |
+      **Constraints:** $1 \le m, n \le 10$ (note $m$ and $n$ can be **different**, including `1 x n` and `m x 1`), values in `[-100, 100]`.
+
+      - **Lower bound:** Every cell must be emitted once -> **$\Theta(m \cdot n)$ time** and **$O(m \cdot n)$ output space**.
+      - **Auxiliary space target:** **$O(1)$** without mutating `matrix` using four shrinking inclusive boundaries `top, bottom, left, right`.
+      - **#1 Edge-case focus:** Rectangular matrices (`1 x 4`, `4 x 1`, `3 x 4`, `4 x 3`) always shrink one dimension to empty before the other, making mid-loop `if top <= bottom` / `if left <= right` guards mandatory.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does **Direction-Vector Simulation with a `visited` Matrix** solve **Spiral Matrix** (#54), and what is its trade-off vs. 4 shrinking boundaries?
+    back: |
+      **Mechanism:** Maintain `dirs = ((0, 1), (1, 0), (0, -1), (-1, 0))` (right, down, left, up) and `visited[m][n]`. Run exactly `m * n` steps: append `matrix[r][c]`, mark `visited[r][c] = True`, peek `(nr, nc)` along `dirs[d]`; if out of bounds or already visited, turn clockwise `d = (d + 1) % 4` and recompute `(nr, nc)`.
+
+      **Trade-off:** Needs zero mid-loop rectangular guards (harder to get an off-by-one), but costs **$O(m \cdot n)$ auxiliary space** for `visited` (unless you mutate `matrix` with a sentinel).
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      **Direction-Vector Simulation** with a `visited` grid runs in {{c1::$O(m \cdot n)$}} time and {{c2::$O(m \cdot n)$}} auxiliary space. **Four Shrinking Boundaries** achieves the same $O(m \cdot n)$ time in {{c3::$O(1)$}} auxiliary space without mutating `matrix`.
+    extra: |
+      Always distinguish $O(1)$ **auxiliary** space from the required $O(m \cdot n)$ **output** list `res`.
+
+  - id: approach-sentinel-intuition
+    type: basic
+    front: |
+      How does **Sentinel-Marked Direction Simulation** drop auxiliary space to $O(1)$ in **Spiral Matrix** (#54), and why is the 4-boundary approach still preferred?
+    back: |
+      Because constraints guarantee `-100 <= matrix[r][c] <= 100`, setting `matrix[r][c] = 101` (outside the valid value range) lets you drop the `visited` grid for $O(1)$ auxiliary space.
+
+      **Why 4 shrinking boundaries still wins:** It achieves the exact same $O(1)$ auxiliary space **without mutating the caller's matrix** and **without depending on value bounds** (`[-100, 100]`).
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the **four-sweep order** and **two mid-loop guards** in the optimal **Four Shrinking Boundaries** solution to **Spiral Matrix** (#54).
+    back: |
+      Initialize inclusive bounds `top = 0, bottom = m - 1, left = 0, right = n - 1`. While `top <= bottom and left <= right`:
+      1. **Top row** (`left .. right`): append `matrix[top][c]`, then `top += 1`.
+      2. **Right col** (`top .. bottom`): append `matrix[r][right]`, then `right -= 1`.
+      3. **Bottom row** (`right .. left`, guarded by **`if top <= bottom:`**): append `matrix[bottom][c]`, then `bottom -= 1`.
+      4. **Left col** (`bottom .. top`, guarded by **`if left <= right:`**): append `matrix[r][left]`, then `left += 1`.
+
+      Shrinking each boundary *immediately* after its sweep guarantees corners are never double-counted, and the two `if` guards prevent re-sweeping a single remaining row or column!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove that **Four Shrinking Boundaries** visits every cell of an $m \times n$ matrix **exactly once** in **$O(m \cdot n)$ time** and **$O(1)$ auxiliary space**.
+    back: |
+      **Partition invariant:** At every moment, the unvisited cells form the exact closed rectangle $R = [\text{top}..\text{bottom}] \times [\text{left}..\text{right}]$.
+      - Sweep 1 visits row `top` (non-empty because `top <= bottom and left <= right`) and removes it via `top += 1`.
+      - Sweep 2 visits column `right` in the remaining rows `top..bottom` (if `top > bottom`, `range(top, bottom + 1)` is empty!) and removes it via `right -= 1`.
+      - Sweep 3 checks `if top <= bottom:` (and `range(right, left - 1, -1)` is empty if `left > right`), visits row `bottom`, and removes it via `bottom -= 1`.
+      - Sweep 4 checks `if left <= right:` (and `range(bottom, top - 1, -1)` is empty if `top > bottom`), visits column `left`, and removes it via `left += 1`.
+      - Each cell is removed from $R$ once -> exact $m \cdot n$ appends -> **$\Theta(m \cdot n)$ time**, **$O(1)$ auxiliary space**.
+
+  - id: invariant-mid-loop-guards
+    type: cloze
+    text: |
+      In **Spiral Matrix** (#54) with inclusive bounds `top, bottom, left, right`:
+      - The outer loop runs while {{c1::`top <= bottom and left <= right`}} (using `<=`, never `<`, so single-row/center cells aren't skipped).
+      - Before sweeping the bottom row right-to-left, check {{c2::`if top <= bottom:`}}.
+      - Before sweeping the left column bottom-to-top, check {{c3::`if left <= right:`}}.
+    extra: |
+      Notice that Sweep 2 (`range(top, bottom + 1)`) doesn't need an explicit `if` because Python's forward `range` is automatically empty when `top > bottom`—whereas Sweep 3 walks `c` over `[left..right]` on row `bottom` and WILL execute even when `top > bottom`!
+
+  - id: formula-inclusive-reverse-ranges
+    type: cloze
+    text: |
+      With **inclusive** boundaries `top, bottom, left, right` in Python **Spiral Matrix** (#54):
+      - Top row left-to-right: `range(left, right + 1)`.
+      - Bottom row right-to-left: {{c1::`range(right, left - 1, -1)`}}.
+      - Left column bottom-to-top: {{c2::`range(bottom, top - 1, -1)`}}.
+    extra: |
+      In Python, `range(start, stop, -1)` is exclusive of `stop`, so reaching `left` inclusively requires `stop = left - 1` (even when `left == 0`, `stop = -1` stops cleanly at `0`!).
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Spiral Matrix** (LeetCode #54, $m \times n$ matrix):
+      - **Direction Simulation + `visited` Grid:** {{c1::$O(m \cdot n)$ time, $O(m \cdot n)$ aux space}}
+      - **Direction Simulation + In-Place Sentinel:** {{c2::$O(m \cdot n)$ time, $O(1)$ aux space (mutates input)}}
+      - **Four Shrinking Boundaries (Optimal):** {{c3::$O(m \cdot n)$ time, $O(1)$ aux space (non-mutating)}}
+    extra: |
+      All three use $O(m \cdot n)$ output space for the returned list of length $m \cdot n$.
+
+  - id: code-optimal-core
+    type: cloze
+    text: |
+      Complete the bottom and left sweeps of **Spiral Matrix** (#54):
+
+      ```python
+      if {{c1::top <= bottom}}:
+          for c in range({{c2::right, left - 1, -1}}):
+              res.append(matrix[bottom][c])
+          bottom -= 1
+
+      if {{c3::left <= right}}:
+          for r in range({{c4::bottom, top - 1, -1}}):
+              res.append(matrix[r][left])
+          left += 1
+      ```
+    extra: |
+      If you ever forget which guard pairs with which sweep: sweeping a **row** (`bottom`) checks **row** bounds (`top <= bottom`); sweeping a **column** (`left`) checks **column** bounds (`left <= right`)!
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace optimal `spiral_order` on the `3 x 4` rectangular matrix `[[1,2,3,4],[5,6,7,8],[9,10,11,12]]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def spiral_order(matrix: list[list[int]]) -> list[int]:
+            top, bottom = 0, len(matrix) - 1
+            left, right = 0, len(matrix[0]) - 1
+            res: list[int] = []
+            while top <= bottom and left <= right:
+                for c in range(left, right + 1):
+                    res.append(matrix[top][c])
+                top += 1
+                for r in range(top, bottom + 1):
+                    res.append(matrix[r][right])
+                right -= 1
+                if top <= bottom:
+                    for c in range(right, left - 1, -1):
+                        res.append(matrix[bottom][c])
+                    bottom -= 1
+                if left <= right:
+                    for r in range(bottom, top - 1, -1):
+                        res.append(matrix[r][left])
+                    left += 1
+            return res
+
+
+        print(spiral_order([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]]))
+    output: "[1, 2, 3, 4, 8, 12, 11, 10, 9, 5, 6, 7]"
+    explanation: |
+      - Ring 1 (`top=0, bottom=2, left=0, right=3`):
+        - Top: `1, 2, 3, 4` (`top=1`); Right: `8, 12` (`right=2`); Bottom (`1 <= 2`): `11, 10, 9` (`bottom=1`); Left (`0 <= 2`): `5` (`left=1`).
+      - Ring 2 (`top=1, bottom=1, left=1, right=2`):
+        - Top: `6, 7` (`top=2`); Right: empty (`2..1`); `top <= bottom` (`2 <= 1`) is **False** -> skips bottom sweep! Loop exits cleanly.
+    gotcha: |
+      Ring 2 reduces to a `1 x 2` row `[6, 7]`—without `if top <= bottom:`, the bottom sweep would have wrongly appended `6` a second time!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run optimal `spiral_order` on three edge shapes: `1 x 1` (`[[7]]`), `1 x 4` (`[[1, 2, 3, 4]]`), and `3 x 1` (`[[1], [2], [3]]`). What does it print?
+    code:
+      lang: python
+      code: |
+        def spiral_order(matrix: list[list[int]]) -> list[int]:
+            top, bottom = 0, len(matrix) - 1
+            left, right = 0, len(matrix[0]) - 1
+            res: list[int] = []
+            while top <= bottom and left <= right:
+                for c in range(left, right + 1):
+                    res.append(matrix[top][c])
+                top += 1
+                for r in range(top, bottom + 1):
+                    res.append(matrix[r][right])
+                right -= 1
+                if top <= bottom:
+                    for c in range(right, left - 1, -1):
+                        res.append(matrix[bottom][c])
+                    bottom -= 1
+                if left <= right:
+                    for r in range(bottom, top - 1, -1):
+                        res.append(matrix[r][left])
+                    left += 1
+            return res
+
+
+        print(spiral_order([[7]]), spiral_order([[1, 2, 3, 4]]), spiral_order([[1], [2], [3]]))
+    output: "[7] [1, 2, 3, 4] [1, 2, 3]"
+    explanation: |
+      - `[[7]]`: Top appends `7`, `top = 1 > bottom = 0` -> all remaining sweeps skip -> `[7]`.
+      - `[[1, 2, 3, 4]]`: Top appends `1, 2, 3, 4`, `top = 1 > bottom = 0` -> skips bottom & left -> `[1, 2, 3, 4]`.
+      - `[[1], [2], [3]]`: Top appends `1` (`top = 1`), Right appends `2, 3` (`right = -1 < left = 0`) -> bottom range empty, `if left <= right:` skips left -> `[1, 2, 3]`.
+    gotcha: |
+      Always dry-run BOTH `1 x 4` (tests `if top <= bottom`) and `3 x 1` (tests `if left <= right`)!
+
+  - id: bug-missing-mid-loop-guards
+    type: bug-hunt
+    prompt: |
+      This `spiral_order` passes square `[[1,2,3],[4,5,6],[7,8,9]]`, but returns `[1, 2, 3, 4, 3, 2, 1]` on `[[1, 2, 3, 4]]` (and duplicates `6` on `3 x 4`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def spiral_order(matrix: list[list[int]]) -> list[int]:
+            top, bottom = 0, len(matrix) - 1
+            left, right = 0, len(matrix[0]) - 1
+            res: list[int] = []
+            while top <= bottom and left <= right:
+                for c in range(left, right + 1):
+                    res.append(matrix[top][c])
+                top += 1
+                for r in range(top, bottom + 1):
+                    res.append(matrix[r][right])
+                right -= 1
+                for c in range(right, left - 1, -1):
+                    res.append(matrix[bottom][c])
+                bottom -= 1
+                for r in range(bottom, top - 1, -1):
+                    res.append(matrix[r][left])
+                left += 1
+            return res
+    good_code:
+      lang: python
+      code: |
+        def spiral_order(matrix: list[list[int]]) -> list[int]:
+            top, bottom = 0, len(matrix) - 1
+            left, right = 0, len(matrix[0]) - 1
+            res: list[int] = []
+            while top <= bottom and left <= right:
+                for c in range(left, right + 1):
+                    res.append(matrix[top][c])
+                top += 1
+                for r in range(top, bottom + 1):
+                    res.append(matrix[r][right])
+                right -= 1
+                if top <= bottom:
+                    for c in range(right, left - 1, -1):
+                        res.append(matrix[bottom][c])
+                    bottom -= 1
+                if left <= right:
+                    for r in range(bottom, top - 1, -1):
+                        res.append(matrix[r][left])
+                    left += 1
+            return res
+    bug: |
+      Missing `if top <= bottom:` and `if left <= right:` lets the bottom sweep walk backward over an already-consumed single row (`[[1, 2, 3, 4]]` yields `[1, 2, 3, 4, 3, 2, 1]`), and lets the left sweep walk upward over an already-consumed single column.
+    explanation: |
+      Always guard the bottom sweep with `if top <= bottom:` and the left sweep with `if left <= right:`.
+
+  - id: bug-strict-lt-while-loop
+    type: bug-hunt
+    prompt: |
+      This `spiral_order` uses strict `<` (`while top < bottom and left < right:`), dropping center `5` on `[[1,2,3],[4,5,6],[7,8,9]]` and returning `[]` on `[[1, 2, 3]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def spiral_order(matrix: list[list[int]]) -> list[int]:
+            top, bottom = 0, len(matrix) - 1
+            left, right = 0, len(matrix[0]) - 1
+            res: list[int] = []
+            while top < bottom and left < right:
+                for c in range(left, right + 1):
+                    res.append(matrix[top][c])
+                top += 1
+                for r in range(top, bottom + 1):
+                    res.append(matrix[r][right])
+                right -= 1
+                if top <= bottom:
+                    for c in range(right, left - 1, -1):
+                        res.append(matrix[bottom][c])
+                    bottom -= 1
+                if left <= right:
+                    for r in range(bottom, top - 1, -1):
+                        res.append(matrix[r][left])
+                    left += 1
+            return res
+    good_code:
+      lang: python
+      code: |
+        def spiral_order(matrix: list[list[int]]) -> list[int]:
+            top, bottom = 0, len(matrix) - 1
+            left, right = 0, len(matrix[0]) - 1
+            res: list[int] = []
+            while top <= bottom and left <= right:
+                for c in range(left, right + 1):
+                    res.append(matrix[top][c])
+                top += 1
+                for r in range(top, bottom + 1):
+                    res.append(matrix[r][right])
+                right -= 1
+                if top <= bottom:
+                    for c in range(right, left - 1, -1):
+                        res.append(matrix[bottom][c])
+                    bottom -= 1
+                if left <= right:
+                    for r in range(bottom, top - 1, -1):
+                        res.append(matrix[r][left])
+                    left += 1
+            return res
+    bug: |
+      Because `top, bottom, left, right` are **inclusive** bounds, `top == bottom` (1 row left) and `left == right` (1 col left) are still non-empty; strict `<` exits prematurely and omits them.
+    explanation: |
+      Use `while top <= bottom and left <= right:` with inclusive boundaries.
+
+  - id: bug-wrong-reverse-range-stop
+    type: bug-hunt
+    prompt: |
+      This `spiral_order` writes `range(right, left, -1)` instead of `range(right, left - 1, -1)` (and `top` instead of `top - 1`), returning `[1, 2, 4]` instead of `[1, 2, 4, 3]` on `[[1, 2], [3, 4]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def spiral_order(matrix: list[list[int]]) -> list[int]:
+            top, bottom = 0, len(matrix) - 1
+            left, right = 0, len(matrix[0]) - 1
+            res: list[int] = []
+            while top <= bottom and left <= right:
+                for c in range(left, right + 1):
+                    res.append(matrix[top][c])
+                top += 1
+                for r in range(top, bottom + 1):
+                    res.append(matrix[r][right])
+                right -= 1
+                if top <= bottom:
+                    for c in range(right, left, -1):
+                        res.append(matrix[bottom][c])
+                    bottom -= 1
+                if left <= right:
+                    for r in range(bottom, top, -1):
+                        res.append(matrix[r][left])
+                    left += 1
+            return res
+    good_code:
+      lang: python
+      code: |
+        def spiral_order(matrix: list[list[int]]) -> list[int]:
+            top, bottom = 0, len(matrix) - 1
+            left, right = 0, len(matrix[0]) - 1
+            res: list[int] = []
+            while top <= bottom and left <= right:
+                for c in range(left, right + 1):
+                    res.append(matrix[top][c])
+                top += 1
+                for r in range(top, bottom + 1):
+                    res.append(matrix[r][right])
+                right -= 1
+                if top <= bottom:
+                    for c in range(right, left - 1, -1):
+                        res.append(matrix[bottom][c])
+                    bottom -= 1
+                if left <= right:
+                    for r in range(bottom, top - 1, -1):
+                        res.append(matrix[r][left])
+                    left += 1
+            return res
+    bug: |
+      Python's `range(start, stop, -1)` excludes `stop`, so `range(right, left, -1)` stops at `left + 1` and skips `matrix[bottom][left]` (`3` on `[[1, 2], [3, 4]]`).
+    explanation: |
+      To iterate inclusively down to `left` (or `top`), pass `left - 1` (or `top - 1`) as the `stop` argument.
+
+  - id: api-reverse-range
+    type: api
+    symbol: "range(hi, lo - 1, -1) (Inclusive Descending Range)"
+    signature: "range(hi, lo - 1, -1) -> Iterator[int]  # yields hi, hi-1, ..., lo"
+    summary: Iterates downward from `hi` through `lo` **inclusively**—even when `lo == 0` (`lo - 1 == -1` cleanly includes index `0`).
+    when_to_use:
+      - Reverse sweeps in Spiral Matrix (`#54`), backward 0/1 Knapsack loops (`#416`), and descending DP (`#131`).
+    code_examples:
+      - lang: python
+        title: Inclusive Descending Indices Including 0
+        code: |
+          print(list(range(3, 0 - 1, -1)), list(range(1, 2 - 1, -1)))
+    alternatives:
+      - name: "reversed(range(lo, hi + 1))"
+        difference: Equally $O(1)$ space and avoids writing `lo - 1` (often less error-prone for off-by-one bugs!).
+    bidirectional: true
+    extra: |
+      If `hi < lo`, `range(hi, lo - 1, -1)` safely yields an empty sequence with zero errors.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Spiral Matrix (LeetCode #54).'
+    items:
+      - Direction + Visited Grid
+      - Direction + In-Place Sentinel
+      - Four Shrinking Boundaries
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(m \cdot n)$'
+          - '$O(m \cdot n)$'
+          - '$O(m \cdot n)$'
+      - aspect: Auxiliary Space (excl. output)
+        values:
+          - '$O(m \cdot n)$'
+          - '$O(1)$'
+          - '$O(1)$'
+      - aspect: Mutates Input Matrix?
+        values:
+          - "No"
+          - "Yes"
+          - "No"
+      - aspect: When to Pick
+        values:
+          - Quick prototype if extra space is fine
+          - Avoid when non-mutating $O(1)$ exists
+          - Default optimal interview solution
+    explanation: |
+      **Four Shrinking Boundaries** hits $O(m \cdot n)$ time and $O(1)$ auxiliary space without mutating `matrix` or relying on value range sentinels.
+
+  - id: trap-why-sweep2-needs-no-if
+    type: mcq
+    prompt: |
+      In the 4-boundary **Spiral Matrix** (#54), Sweep 3 (`bottom` row) requires `if top <= bottom:`, yet Sweep 2 (`right` column) does **not** strictly require `if top <= bottom:`. Why?
+    options:
+      - text: Because Sweep 2 loops `r` over `range(top, bottom + 1)`—which is automatically empty when `top > bottom`—whereas Sweep 3 loops `c` over `range(right, left - 1, -1)` and accesses `matrix[bottom][c]` even if `top > bottom`!
+        correct: true
+        why: Sweep 2's loop variable directly depends on `(top, bottom)`, so `top > bottom` yields 0 iterations; Sweep 3's loop variable depends on `(left, right)`, not `(top, bottom)`.
+      - text: Because `top` can never exceed `bottom` after Sweep 1.
+        correct: false
+        why: On any `1 x n` matrix (`top = 0, bottom = 0`), Sweep 1 immediately sets `top = 1 > bottom = 0`.
+      - text: Because Python skips `for` loops whenever `bottom == 0`.
+        correct: false
+        why: '`range(0, 1)` executes for `r = 0` when `top == 0, bottom == 0`.'
+      - text: Because Sweep 2 always runs on a square submatrix.
+        correct: false
+        why: The input can be any arbitrary $m \times n$ rectangle.
+    explanation: |
+      Sweeping a **row** (`bottom`) iterates over columns, so it must guard the **row** bounds (`if top <= bottom:`); sweeping a **column** (`left`) iterates over rows, so it must guard the **column** bounds (`if left <= right:`).
+
+  - id: trap-aux-vs-output-space
+    type: mcq
+    prompt: |
+      What is the exact **auxiliary space** vs. **total space** complexity of the optimal 4-boundary **Spiral Matrix** (#54) solution?
+    options:
+      - text: '$O(1)$ auxiliary space (only 4 integer boundary pointers) and $O(m \cdot n)$ total space (counting the required output list `res`).'
+        correct: true
+        why: Beyond the input `matrix` and the mandatory $m \cdot n$-element return list, only `top, bottom, left, right` are allocated.
+      - text: '$O(m + n)$ auxiliary space because each boundary pointer takes linear space.'
+        correct: false
+        why: Four integer pointers use $O(1)$ space.
+      - text: '$O(m \cdot n)$ auxiliary space because the 4-boundary method allocates a `visited` matrix.'
+        correct: false
+        why: Shrinking boundaries track the unvisited rectangle implicitly with 4 integers, requiring no `visited` matrix.
+      - text: '$O(1)$ total space because `matrix` is returned directly in place.'
+        correct: false
+        why: The return type is a flat `list[int]` of length $m \cdot n$, so total space including output is $O(m \cdot n)$.
+    explanation: |
+      Explicitly stating *"$O(1)$ auxiliary space, $O(m \cdot n)$ output space"* shows precision in interviews.
+
+  - id: cue-spiral-matrix
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #54):** Traverse an arbitrary rectangular $m \times n$ matrix in clockwise spiral order in $O(1)$ auxiliary space without mutating input. What is the optimal pattern and key guards?
+    back: |
+      **Pattern:** **Four Shrinking Inclusive Boundaries** (`top, bottom, left, right`), looping `while top <= bottom and left <= right:` across top -> right -> bottom -> left.
+
+      **Key Guards:** Check `if top <= bottom:` before sweeping bottom right-to-left, and `if left <= right:` before sweeping left bottom-to-top. **Complexity:** $O(m \cdot n)$ time, $O(1)$ aux space.
+    hint: Clockwise spiral on m x n matrix -> 4 shrinking bounds + mid-loop top<=bottom and left<=right guards.
+
+  - id: edge-cases-spiral-matrix
+    type: basic
+    front: |
+      List the 5 critical **edge cases** to verify before finishing **Spiral Matrix** (LeetCode #54).
+    back: |
+      1. **`1 x 1` (`[[7]]`):** Returns `[7]`.
+      2. **Single row `1 x n` (`[[1, 2, 3, 4]]`):** Tests `if top <= bottom:` guard.
+      3. **Single column `m x 1` (`[[1], [2], [3]]`):** Tests `if left <= right:` guard.
+      4. **Odd square `3 x 3`:** Tests `<=` in `while` loop so center cell `5` is included.
+      5. **`2 x 2` (`[[1, 2], [3, 4]]`):** Tests inclusive descending `range(right, left - 1, -1)` so `3` isn't skipped.
+
+  - id: followup-spiral-matrix
+    type: basic
+    front: |
+      How does **Spiral Matrix** (#54) extend to **Spiral Matrix II (#59)** and **Spiral Matrix III (#885)**?
+    back: |
+      1. **Spiral Matrix II (`#59` — fill $n \times n$ with `1..n^2`):** Reuse the exact same 4-boundary loop (`top, bottom, left, right`), assigning `matrix[r][c] = num; num += 1` instead of appending to `res` in $O(n^2)$ time.
+      2. **Spiral Matrix III (`#885` — outward spiral from `(rStart, cStart)`):** Walk directions `E, S, W, N` with step lengths repeating twice (`1, 1, 2, 2, 3, 3, ...`), appending `(r, c)` whenever `0 <= r < rows and 0 <= c < cols` until `len(res) == rows * cols`.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Spiral Matrix** (LeetCode #54): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"The matrix can be rectangular $m \times n$ (including `1 x n` or `m x 1`), and I shouldn't mutate the input matrix, right?"* (Yes, $1 \le m, n \le 10$.)
+      2. **Baseline:** *"Direction-vector simulation with a `visited` grid works in $O(m \cdot n)$ time, but uses $O(m \cdot n)$ auxiliary space."*
+      3. **Optimize:** *"I'll maintain four inclusive boundaries `top, bottom, left, right` and loop `while top <= bottom and left <= right:`. I sweep top (`top += 1`), right (`right -= 1`), then guard bottom with `if top <= bottom:` (`bottom -= 1`) and left with `if left <= right:` (`left += 1`). That's $O(m \cdot n)$ time, $O(1)$ auxiliary space (excluding the output list), and non-mutating."*
+      4. **Verify:** *"I'll dry-run `[[1, 2, 3, 4]]` (`1 x 4`, checks `top <= bottom`), `[[1], [2], [3]]` (`3 x 1`, checks `left <= right`), and `[[1, 2], [3, 4]]` (checks descending `left - 1` stop)."*

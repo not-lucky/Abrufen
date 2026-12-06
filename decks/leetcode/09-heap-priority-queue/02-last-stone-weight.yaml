@@ -1,0 +1,561 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #1046: Last Stone Weight (Heap / Priority Queue #02).
+# Covers max-heap simulation via negated heapq, O(n log n) complexity, and bucket/counting-sort follow-up.
+schema_version: 1
+defaults:
+  difficulty: easy
+topic:
+  id: lc.1046
+  name: "02. Last Stone Weight"
+  summary: Simulate smashing the two heaviest stones in O(n log n) time using a max-heap built with negated values in Python heapq.
+  problem:
+    number: 1046
+    title: Last Stone Weight
+    difficulty: easy
+    platform: leetcode
+    url: https://leetcode.com/problems/last-stone-weight/
+    statement: >-
+      You are given an array of integers stones where stones[i] is the weight of the i-th stone.
+      We are playing a game with the stones. On each turn, we choose the heaviest two stones and
+      smash them together. Suppose the heaviest two stones have weights x and y with x <= y. The
+      result of this smash is: if x == y, both stones are destroyed; if x != y, the stone of weight
+      x is destroyed, and the stone of weight y has new weight y - x. At the end of the game, there
+      is at most one stone left. Return the weight of the last remaining stone. If there are no
+      stones left, return 0.
+      Constraints: 1 <= stones.length <= 30, 1 <= stones[i] <= 1000.
+    io_examples:
+      - input: "stones = [2, 7, 4, 1, 8, 1]"
+        output: "1"
+        explanation: "Smash 8 & 7 -> 1; 4 & 2 -> 2; 2 & 1 -> 1; 1 & 1 -> destroyed; last stone is 1."
+      - input: "stones = [1]"
+        output: "1"
+        explanation: "Single stone remains untouched, so return 1."
+      - input: "stones = [5, 5]"
+        output: "0"
+        explanation: "Both stones have equal weight and destroy each other, leaving 0."
+  tags:
+    - heap
+    - priority-queue
+    - simulation
+  sources:
+    - https://leetcode.com/problems/last-stone-weight/
+  related:
+    - lc.heap-priority-queue.overview
+    - lc.0703
+    - lc.0621
+    - lc.0215
+    - lc.0973
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - max-heap
+      - simulation
+    hint: Negate every stone weight to build a max-heap with `heapq.heapify`; while `len(heap) > 1`, pop the two heaviest (`y`, `x`), and if `y != x` push `-(y - x)` back.
+    intuition: |
+      Each turn requires finding and removing the **two largest** elements, then optionally inserting their positive difference `y - x` back into the pool.
+
+      **Constraints:** $1 \le n \le 30$, $1 \le \text{stones}[i] \le 1000$. Although small $n$ allows $O(n^2 \log n)$ re-sorting, the canonical scalable solution uses a **max-heap** in $O(n \log n)$ time.
+
+      **Core invariant:** Store negated weights `[-s for s in stones]` in Python's min-heap `heapq` so the heaviest stone is always at `heap[0]` (most negative). Each iteration reduces `len(heap)` by 1 (if `y != x`) or 2 (if `y == x`), guaranteeing termination in at most $n - 1$ rounds. Return `-heap[0]` if a stone remains, else `0`.
+    approaches:
+      - name: Brute Force Re-Sort Every Round
+        time: O(n^2 log n)
+        space: O(n)
+        notes: Sorts the list on every round to pop the last two elements; passes n <= 30 but wastes work re-sorting unchanged elements.
+        implementations:
+          - lang: python
+            title: Repeated Sort Simulation
+            code: |
+              def last_stone_weight(stones: list[int]) -> int:
+                  arr = list(stones)
+                  while len(arr) > 1:
+                      arr.sort()
+                      y = arr.pop()
+                      x = arr.pop()
+                      if y != x:
+                          arr.append(y - x)
+                  return arr[0] if arr else 0
+            notes: Clear baseline; motivates maintaining dynamic maximum order without re-sorting.
+      - name: Sorted Array + bisect.insort
+        time: O(n^2)
+        space: O(n)
+        notes: Sorts once in O(n log n), pops two largest from tail in O(1), and re-inserts y - x with bisect.insort in O(n) shift time.
+        implementations:
+          - lang: python
+            title: Sorted List with Insort
+            code: |
+              import bisect
+
+
+              def last_stone_weight(stones: list[int]) -> int:
+                  arr = sorted(stones)
+                  while len(arr) > 1:
+                      y = arr.pop()
+                      x = arr.pop()
+                      if y != x:
+                          bisect.insort(arr, y - x)
+                  return arr[0] if arr else 0
+            notes: Eliminates repeated sorting, but list insertion still shifts O(n) elements per round.
+      - name: Max-Heap via Negated heapq (Optimal)
+        time: O(n log n)
+        space: O(n)
+        notes: Builds max-heap in O(n) via heapify and performs at most n - 1 rounds of O(log n) pops and pushes.
+        implementations:
+          - lang: python
+            title: Negated Max-Heap Simulation
+            code: |
+              import heapq
+
+
+              def last_stone_weight(stones: list[int]) -> int:
+                  heap = [-s for s in stones]
+                  heapq.heapify(heap)
+                  while len(heap) > 1:
+                      y = -heapq.heappop(heap)
+                      x = -heapq.heappop(heap)
+                      if y != x:
+                          heapq.heappush(heap, -(y - x))
+                  return -heap[0] if heap else 0
+            notes: Note that because y and x are negated as -y and -x, pushing -(y - x) is algebraically identical to pushing (-y) - (-x) when working directly with negated pops!
+    edge_cases:
+      - Single stone such as [1] skips the while loop and returns 1.
+      - Two identical stones such as [5, 5] destroy each other, emptying the heap and returning 0.
+      - All stones identical with even count [3, 3, 3, 3] -> 0; odd count [3, 3, 3] -> 3.
+      - One dominant stone heavier than the sum of all others such as [10, 2, 3, 1] -> 4.
+      - Duplicate maximums in the middle of the game (e.g., [2, 7, 4, 1, 8, 1] destroys 1 & 1 at the end).
+    pitfalls:
+      - Forgetting to negate values in Python heapq turns it into a min-heap, smashing the two lightest stones instead of the two heaviest.
+      - Returning heap[0] instead of -heap[0] returns a negative weight!
+      - 'Using while heap: instead of while len(heap) > 1: crashes with IndexError on the second heappop when 1 stone remains.'
+      - Forgetting to check if heap else 0 crashes with IndexError when all stones are destroyed (e.g., [5, 5]).
+    follow_ups:
+      - "Bounded weights with huge n (n = 10^6, max_w = 1000): use a counting/bucket array of size max_w + 1 scanning downward in O(n + max_w) time and O(max_w) space."
+      - "Last Stone Weight II (LeetCode 1049, choose ANY two stones to minimize final weight): greedy max-heap fails! Becomes 0/1 Knapsack subset-sum partition minimizing |sum(A) - sum(B)| in O(n * sum/2)."
+      - "Task Scheduler (LeetCode 621): extends max-heap simulation by adding a cooldown queue before re-pushing."
+    extra: |
+      **Constraints to remember:** $1 \le n \le 30$, $1 \le \text{stones}[i] \le 1000$, return `0` when no stones remain.
+
+      **Direct negated arithmetic trick:** If you pop `first = heapq.heappop(heap)` (which is `-y`) and `second = heapq.heappop(heap)` (which is `-x`), then `first - second == -y - (-x) == -(y - x)`—still negative and ready to push directly!
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Last Stone Weight** (LeetCode #1046), what are the constraints ($n \le 30$, $W \le 1000$), and why should you still implement the **$O(n \log n)$ max-heap** in an interview?
+    back: |
+      **Constraints:** $1 \le n \le 30$, $1 \le \text{stones}[i] \le 1000$.
+
+      - **Why small $n$ is deceptive:** Even $O(n^2 \log n)$ passes $n \le 30$, but interviewers use #1046 specifically to test whether you recognize **dynamic repeated max-extraction** -> **Max-Heap** ($O(n \log n)$ time, $O(n)$ space).
+      - **Scale-up follow-up:** If $n$ scales to $10^6$ while weights stay bounded ($W \le 1000$), **Bucket / Counting Sort** beats the heap at **$O(n + W)$ time and $O(W)$ space**.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does the **Repeated Sort** baseline solve **Last Stone Weight** (LeetCode #1046), and what redundant work motivates switching to a max-heap?
+    back: |
+      **Approach:** While `len(arr) > 1`, sort `arr`, pop the last two elements `y` and `x`, and if `y != x` append `y - x`.
+
+      - **Redundant work:** Every round inserts at most **one** new value `y - x`, yet re-sorting pays $O(n \log n)$ to re-order all remaining elements—and we don't even need full sorted order, only the **top 2 maximums**!
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Repeatedly sorting in **Last Stone Weight** runs in {{c1::$O(n^2 \log n)$}} time (up to $n - 1$ rounds of $O(n \log n)$ sort); keeping a sorted list with `bisect.insort` improves this to {{c2::$O(n^2)$}} (array shift per insert); a **max-heap** achieves {{c3::$O(n \log n)$}} time and $O(n)$ space.
+    extra: |
+      Notice the classic progression: repeated sort ($O(n^2 \log n)$) -> sorted insort ($O(n^2)$) -> binary heap ($O(n \log n)$).
+
+  - id: approach-insort-intuition
+    type: basic
+    front: |
+      How does **Sorted List + `bisect.insort`** improve on repeated sorting for **Last Stone Weight** (LeetCode #1046), and why does a max-heap still beat it?
+    back: |
+      Sorting once takes $O(n \log n)$, popping the two largest from the right end of a `list` takes $O(1)$, and `bisect.insort(arr, y - x)` finds the insertion spot in $O(\log n)$—**but** inserting into a Python `list` shifts up to $O(n)$ elements, making total time **$O(n^2)$**.
+
+      A **max-heap** supports both max extraction and insertion in **$O(\log n)$**, cutting total time to **$O(n \log n)$**.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain how Python's negated **`heapq` max-heap** solves **Last Stone Weight** (LeetCode #1046) cleanly and what boundary guards are required.
+    back: |
+      1. **Build max-heap in $O(n)$:** Create `heap = [-s for s in stones]` and call `heapq.heapify(heap)`.
+      2. **Simulate rounds:** Loop `while len(heap) > 1:` (need at least 2 stones to smash):
+         - Pop heaviest: `y = -heapq.heappop(heap)`.
+         - Pop second heaviest: `x = -heapq.heappop(heap)`.
+         - If `y != x`: push `-(y - x)` back onto `heap`.
+      3. **Return result:** Return `-heap[0] if heap else 0` (handling both 1 remaining stone and 0 remaining stones).
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove **termination** and **exact time/space complexity** for the max-heap solution to **Last Stone Weight** (LeetCode #1046).
+    back: |
+      - **Termination:** Each loop iteration pops **2** elements and pushes **at most 1** element (`0` if `y == x`, `1` if `y != x`), so `len(heap)` strictly decreases by `1` or `2` every round. Starting from `n`, the loop executes **at most $n - 1$ iterations**.
+      - **Time complexity:**
+        - Negation list comprehension + `heapq.heapify(heap)`: **$O(n)$**.
+        - At most $n - 1$ rounds, each doing 2 `heappop`s + at most 1 `heappush` at $O(\log n)$ each -> **$O(n \log n)$ total**.
+      - **Auxiliary space:** **$O(n)$** for the negated `heap` list (without mutating `stones`).
+
+  - id: invariant-max-heap-negation
+    type: cloze
+    text: |
+      In Python's negated max-heap solution to **Last Stone Weight**:
+      - Build in $O(n)$ with `heap = [-s for s in stones]; {{c1::heapq.heapify(heap)}}`.
+      - Loop condition: `while {{c2::len(heap) > 1}}:` (strictly `> 1` so two `heappop`s are always safe).
+      - Re-insert remainder when `y != x` as `heapq.heappush(heap, {{c3::-(y - x)}})`.
+      - Final return: `{{c4::-heap[0] if heap else 0}}`.
+    extra: |
+      Every value entering `heap` must be negated, and every value leaving `heap` must be negated back!
+
+  - id: formula-complexity-1046
+    type: cloze
+    text: |
+      For **Last Stone Weight** (LeetCode #1046, $n$ stones, max weight $W$):
+      - **Max-Heap (`heapq`):** {{c1::$O(n \log n)$ time, $O(n)$ space}} ($O(n)$ build + $\le n - 1$ rounds of $O(\log n)$ pops/pushes).
+      - **Bucket / Counting Sort (when $W \ll n$):** {{c2::$O(n + W)$ time, $O(W)$ space}}.
+    extra: |
+      For `n = 30, W = 1000`, the max-heap does $\approx 30 \times 5 = 150$ ops—faster than scanning 1000 buckets!
+
+  - id: code-optimal-last-stone
+    type: cloze
+    text: |
+      Complete the optimal max-heap **Last Stone Weight** implementation:
+
+      ```python
+      import heapq
+
+      def last_stone_weight(stones: list[int]) -> int:
+          heap = [-s for s in stones]
+          heapq.heapify(heap)
+          while {{c1::len(heap) > 1}}:
+              y = -heapq.heappop(heap)
+              x = -heapq.heappop(heap)
+              if y != x:
+                  heapq.heappush(heap, {{c2::-(y - x)}})
+          return {{c3::-heap[0] if heap else 0}}
+      ```
+    extra: |
+      Remember: never write `heap = heapq.heapify(heap)`—`heapify` returns `None`!
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace `last_stone_weight` on `[2, 7, 4, 1, 8, 1]`, logging each `(y, x, diff)` smash and the final result. What does it print?
+    code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def trace_stones(stones: list[int]) -> int:
+            heap = [-s for s in stones]
+            heapq.heapify(heap)
+            smashes: list[tuple[int, int, int]] = []
+            while len(heap) > 1:
+                y = -heapq.heappop(heap)
+                x = -heapq.heappop(heap)
+                smashes.append((y, x, y - x))
+                if y != x:
+                    heapq.heappush(heap, -(y - x))
+            ans = -heap[0] if heap else 0
+            print("SMASHES:", smashes, "ANS:", ans)
+            return ans
+
+
+        trace_stones([2, 7, 4, 1, 8, 1])
+    output: "SMASHES: [(8, 7, 1), (4, 2, 2), (2, 1, 1), (1, 1, 0)] ANS: 1"
+    explanation: |
+      - Pool `{8, 7, 4, 2, 1, 1}`: smash `8` & `7` -> push `1` -> `{4, 2, 1, 1, 1}`.
+      - Smash `4` & `2` -> push `2` -> `{2, 1, 1, 1}`.
+      - Smash `2` & `1` -> push `1` -> `{1, 1, 1}`.
+      - Smash `1` & `1` -> both destroyed -> `{1}` -> loop ends, returns `1`.
+    gotcha: |
+      Notice `1` appears 3 times before the final smash, so two `1`s cancel out and one `1` survives!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace `last_stone_weight` on three edge inputs: `[1]`, `[5, 5]`, and `[10, 2, 3, 1]`. What does it print?
+    code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def last_stone_weight(stones: list[int]) -> int:
+            heap = [-s for s in stones]
+            heapq.heapify(heap)
+            while len(heap) > 1:
+                y = -heapq.heappop(heap)
+                x = -heapq.heappop(heap)
+                if y != x:
+                    heapq.heappush(heap, -(y - x))
+            return -heap[0] if heap else 0
+
+
+        print(last_stone_weight([1]), last_stone_weight([5, 5]), last_stone_weight([10, 2, 3, 1]))
+    output: "1 0 4"
+    explanation: |
+      1. `[1]`: `len(heap) == 1` skips loop -> returns `1`.
+      2. `[5, 5]`: smashes `5` & `5` -> `heap` becomes `[]` -> returns `0`.
+      3. `[10, 2, 3, 1]`: `10-3=7`, `7-2=5`, `5-1=4` -> returns `4`.
+    gotcha: |
+      On `[5, 5]`, `heap` is empty after the loop—without `if heap else 0`, `-heap[0]` raises `IndexError`.
+
+  - id: bug-min-heap-not-negated
+    type: bug-hunt
+    prompt: |
+      This `last_stone_weight` uses `heapq` directly without negating weights. It fails on `[2, 7, 4, 1, 8, 1]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def last_stone_weight(stones: list[int]) -> int:
+            heap = list(stones)
+            heapq.heapify(heap)
+            while len(heap) > 1:
+                x = heapq.heappop(heap)
+                y = heapq.heappop(heap)
+                if y != x:
+                    heapq.heappush(heap, y - x)
+            return heap[0] if heap else 0
+    good_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def last_stone_weight(stones: list[int]) -> int:
+            heap = [-s for s in stones]
+            heapq.heapify(heap)
+            while len(heap) > 1:
+                y = -heapq.heappop(heap)
+                x = -heapq.heappop(heap)
+                if y != x:
+                    heapq.heappush(heap, -(y - x))
+            return -heap[0] if heap else 0
+    bug: |
+      Python's `heapq` is a **min-heap**, so popping without negation smashes the two **lightest** stones instead of the two heaviest—on `[2, 7, 4, 1, 8, 1]` it destroys `(1, 1)`, then smashes `(2, 4) -> 2`, `(2, 7) -> 5`, `(5, 8) -> 3`, wrongly returning `3` instead of `1`!
+    explanation: |
+      Always negate weights on insert (`-s`, `-(y - x)`) and negate back on pop/return (`-heappop`, `-heap[0]`) to simulate a max-heap in Python.
+
+  - id: bug-forget-negate-return
+    type: bug-hunt
+    prompt: |
+      This max-heap `last_stone_weight` passes `[5, 5]`, but returns `-1` instead of `1` on `[2, 7, 4, 1, 8, 1]` and `[1]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def last_stone_weight(stones: list[int]) -> int:
+            heap = [-s for s in stones]
+            heapq.heapify(heap)
+            while len(heap) > 1:
+                y = -heapq.heappop(heap)
+                x = -heapq.heappop(heap)
+                if y != x:
+                    heapq.heappush(heap, -(y - x))
+            return heap[0] if heap else 0
+    good_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def last_stone_weight(stones: list[int]) -> int:
+            heap = [-s for s in stones]
+            heapq.heapify(heap)
+            while len(heap) > 1:
+                y = -heapq.heappop(heap)
+                x = -heapq.heappop(heap)
+                if y != x:
+                    heapq.heappush(heap, -(y - x))
+            return -heap[0] if heap else 0
+    bug: |
+      Returning `heap[0]` forgets to un-negate the final stone weight stored in the negated max-heap, returning `-1` instead of `1` on `[2, 7, 4, 1, 8, 1]`.
+    explanation: |
+      Because every element in `heap` is stored as `-weight`, the final return must negate it back (`-heap[0] if heap else 0`).
+
+  - id: bug-while-heap-index-error
+    type: bug-hunt
+    prompt: |
+      This `last_stone_weight` loops `while heap:` instead of `while len(heap) > 1:`. It crashes with `IndexError` on `[1]` and `[2, 7, 4, 1, 8, 1]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def last_stone_weight(stones: list[int]) -> int:
+            heap = [-s for s in stones]
+            heapq.heapify(heap)
+            while heap:
+                y = -heapq.heappop(heap)
+                x = -heapq.heappop(heap)
+                if y != x:
+                    heapq.heappush(heap, -(y - x))
+            return -heap[0] if heap else 0
+    good_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def last_stone_weight(stones: list[int]) -> int:
+            heap = [-s for s in stones]
+            heapq.heapify(heap)
+            while len(heap) > 1:
+                y = -heapq.heappop(heap)
+                x = -heapq.heappop(heap)
+                if y != x:
+                    heapq.heappush(heap, -(y - x))
+            return -heap[0] if heap else 0
+    bug: |
+      When 1 stone remains, `while heap:` enters the loop, pops the last stone into `y`, and then crashes with `IndexError: index out of range` on the second `heapq.heappop(heap)`.
+    explanation: |
+      Every round requires **two** stones to smash, so the loop guard must be `while len(heap) > 1:`.
+
+  - id: api-heapify-negated-list
+    type: api
+    symbol: "Negated list comprehension + heapq.heapify()"
+    signature: "heap = [-x for x in nums]; heapq.heapify(heap) -> None"
+    summary: Idiomatic $O(n)$ Python max-heap construction without mutating the input list, pairing a negated comprehension with in-place Floyd `heapify`.
+    when_to_use:
+      - Any Python problem needing a max-heap over numeric values (`#1046`, `#621`, `#295`, `#973`).
+      - Avoiding $O(n \log n)$ repeated `heappush` calls when all initial items are known upfront.
+    code_examples:
+      - lang: python
+        title: O(n) Max-Heap Build & Top-2 Pop
+        code: |
+          import heapq
+
+          stones = [2, 7, 4, 1, 8, 1]
+          heap = [-s for s in stones]
+          heapq.heapify(heap)
+          print(-heapq.heappop(heap), -heapq.heappop(heap), stones)
+    alternatives:
+      - name: "Loop of heapq.heappush(heap, -s)"
+        difference: Correct, but builds the heap in $O(n \log n)$ instead of $O(n)$ `heapify`.
+    bidirectional: true
+    extra: |
+      Because `[-s for s in stones]` allocates a fresh list, `heapq.heapify(heap)` never mutates the caller's `stones` list.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the four approaches for Last Stone Weight (LeetCode #1046).'
+    items:
+      - Repeated Sort
+      - Sorted List + bisect.insort
+      - Negated Max-Heap
+      - Bucket / Counting Array
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^2 \log n)$'
+          - '$O(n^2)$'
+          - '$O(n \log n)$'
+          - '$O(n + W)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n)$'
+          - '$O(n)$'
+          - '$O(n)$'
+          - '$O(W)$'
+      - aspect: Depends on Max Weight W?
+        values:
+          - "No"
+          - "No"
+          - "No"
+          - "Yes"
+      - aspect: When to Pick
+        values:
+          - Baseline only
+          - Intermediate step
+          - Default optimal interview solution
+          - 'Follow-up when $n \gg W$ (e.g., $n = 10^6, W = 10^3$)'
+    explanation: |
+      The **negated max-heap** is the cleanest general-purpose optimal solution ($O(n \log n)$ regardless of weight magnitude); mention **bucket counting** if asked about huge $n$ with small bounded weights.
+
+  - id: trap-negated-push-sign
+    type: mcq
+    prompt: |
+      In Python's negated max-heap for **Last Stone Weight**, suppose `y = -heapq.heappop(heap)` (`y = 8`) and `x = -heapq.heappop(heap)` (`x = 7`). What happens if you accidentally write `heapq.heappush(heap, y - x)` instead of `heapq.heappush(heap, -(y - x))`?
+    options:
+      - text: 'It pushes `+1` into a heap of negative numbers, making it appear **smaller** than every negative stone (so it pops last instead of at weight `1`), and returning `-heap[0]` at the end gives `-1`!'
+        correct: true
+        why: 'In a min-heap of negatives `[-4, -2, -1]`, `+1` is larger than all negatives and sinks to the bottom; if it is the last element left, `-heap[0]` returns `-1` instead of `1`.'
+      - text: 'It raises a `ValueError` because `heapq` forbids mixing positive and negative integers.'
+        correct: false
+        why: '`heapq` compares any integers normally without raising an error, making sign bugs silent and dangerous.'
+      - text: 'It has no effect because `y - x` is always `0`.'
+        correct: false
+        why: 'Whenever `y != x`, `y - x > 0` is strictly positive.'
+      - text: 'It automatically converts the min-heap into a max-heap.'
+        correct: false
+        why: 'Pushing a positive number breaks the negated-weight representation invariant.'
+    explanation: |
+      Keep sign convention 100% consistent: every weight stored inside `heap` is negative (`-w`), and every weight used outside `heap` is positive (`+w`).
+
+  - id: trap-vs-last-stone-weight-ii
+    type: mcq
+    prompt: |
+      Why does the greedy max-heap algorithm of **Last Stone Weight (#1046)** NOT solve **Last Stone Weight II (#1049)** (where you may choose **any** two stones each turn to minimize the final remaining weight)?
+    options:
+      - text: 'In #1046 the rules *force* smashing the two heaviest stones (simulation), whereas in #1049 you choose pairings freely—greedy heaviest-pair smashing is suboptimal on `[31, 26, 33, 21, 40]` (greedy gives `9`, optimal DP gives `5`).'
+        correct: true
+        why: '#1049 is equivalent to partitioning stones into two subsets minimizing `|sum(A) - sum(B)|` (0/1 Knapsack DP), not greedy max-heap simulation.'
+      - text: 'Because #1049 allows negative stone weights.'
+        correct: false
+        why: 'Both #1046 and #1049 have strictly positive integer stone weights (`>= 1`).'
+      - text: 'Because #1049 requires a min-heap instead of a max-heap.'
+        correct: false
+        why: 'Neither min-heap nor max-heap greedy guarantees the global minimum in #1049; DP is required.'
+      - text: 'Because #1046 runs in $O(n^2)$ while #1049 runs in $O(n \log n)$.'
+        correct: false
+        why: '#1046 is $O(n \log n)$ simulation, whereas #1049 is $O(n \cdot \text{sum})$ pseudo-polynomial DP.'
+    explanation: |
+      Recognizing **forced simulation** (#1046 -> Max-Heap) vs. **free optimization over choices** (#1049 -> 0/1 Knapsack DP) prevents applying greedy where DP is needed!
+
+  - id: cue-max-heap-simulation
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #1046):** Repeatedly extract the **two largest** elements from a dynamic multiset, combine them, and re-insert the residual value until $\le 1$ element remains. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Max-Heap Simulation** (in Python: `heap = [-x for x in arr]; heapq.heapify(heap)`, looping `while len(heap) > 1:`).
+
+      **Complexity:** $O(n \log n)$ time ($O(n)$ build + $\le n - 1$ rounds of $O(\log n)$ pops/pushes) and $O(n)$ auxiliary space.
+    hint: Repeatedly pop top maxes and push modified value back -> max-heap (negated heapq in Python).
+
+  - id: edge-cases-1046
+    type: basic
+    front: |
+      List the **4 key edge cases** to verify for **Last Stone Weight** (LeetCode #1046).
+    back: |
+      1. **`[1]` (single stone):** Loop `while len(heap) > 1` runs 0 times -> returns `1` (catches `while heap:` crash).
+      2. **`[5, 5]` (all stones destroyed):** Heap empties completely -> returns `0` (catches missing `if heap else 0`).
+      3. **`[3, 3, 3]` (odd count of equal stones):** Two cancel out, one survives -> returns `3`.
+      4. **`[10, 2, 3, 1]` (one dominant stone):** Remainder repeatedly re-enters the top of the heap -> returns `4`.
+
+  - id: followup-bucket-and-dp
+    type: basic
+    front: |
+      How do you optimize **Last Stone Weight** (LeetCode #1046) if $n = 10^6$ and weights remain $\le 1000$, and how does **Last Stone Weight II** (#1049) differ?
+    back: |
+      1. **Bucket / Counting Sort ($O(n + W)$ time, $O(W)$ space):** Count stone frequencies in `buckets[0..W]`. Scan `w` downward from `W` to `1` tracking `biggest` (an unmatched heavier stone):
+         - If `biggest == 0`, pair identical stones in place (`buckets[w] %= 2`); if `1` remains, set `biggest = w`.
+         - If `biggest > 0`, smash `biggest` with `w` and decrement `buckets[w]`; if `biggest - w > w`, set `biggest = biggest - w` (without touching `buckets`), else increment `buckets[biggest - w] += 1` and reset `biggest = 0` (staying at `w` while `buckets[w] > 0`).
+      2. **Last Stone Weight II (#1049):** Choosing *which* stones to smash minimizes `|sum(A) - sum(B)|`—solve with **0/1 Knapsack DP** for target `total // 2` in $O(n \cdot \text{total})$ time.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Last Stone Weight** (LeetCode #1046).
+    back: |
+      1. **Clarify:** *"Are all stone weights positive, and should I return `0` if all stones destroy each other?"* (Yes, `1 <= stones[i] <= 1000`, return `0` if empty.)
+      2. **Baseline:** *"Re-sorting on every turn takes $O(n^2 \log n)$, and `bisect.insort` still shifts in $O(n^2)$."*
+      3. **Optimize:** *"Since we only need the two largest weights each turn plus dynamic re-insertion, build a **max-heap** in $O(n)$ by negating weights (`heap = [-s for s in stones]; heapq.heapify(heap)`). Loop `while len(heap) > 1:`, pop `y` and `x`, and if `y != x` push `-(y - x)`. Return `-heap[0] if heap else 0`. Total time is **$O(n \log n)$** and space is **$O(n)$**."*
+      4. **Verify:** *"I'll dry-run `[5, 5]` (returns `0` on empty heap) and `[2, 7, 4, 1, 8, 1]` (smashes `(8,7)->1`, `(4,2)->2`, `(2,1)->1`, `(1,1)->0`, leaving `1`)."*

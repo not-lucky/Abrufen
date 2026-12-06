@@ -1,0 +1,587 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #10: Regular Expression Matching (2-D DP #11).
+# Covers naive recursion, top-down memoization, and bottom-up O(m * n) 2D DP for '.' and '*' matching.
+schema_version: 1
+defaults:
+  difficulty: hard
+topic:
+  id: lc.0010
+  name: "11. Regular Expression Matching"
+  summary: Match an entire string s against a regex pattern p supporting '.' and '*' in O(m * n) time and O(m * n) space using 2D DP handling zero-copy and inductive one-or-more '*' transitions.
+  problem:
+    number: 10
+    title: Regular Expression Matching
+    difficulty: hard
+    platform: leetcode
+    url: https://leetcode.com/problems/regular-expression-matching/
+    statement: >-
+      Given an input string s and a pattern p, implement regular expression matching with support
+      for '.' and '*' where '.' matches any single character and '*' matches zero or more of the
+      preceding element. The matching should cover the entire input string (not partial).
+      Constraints: 1 <= s.length <= 20, 1 <= p.length <= 20, s contains only lowercase English
+      letters, p contains only lowercase English letters, '.', and '*', and it is guaranteed for
+      each appearance of '*', there will be a previous valid character to match.
+    io_examples:
+      - input: 's = "aa", p = "a*"'
+        output: "True"
+        explanation: "'*' means zero or more of the preceding 'a', so 'a*' matches 'aa'."
+      - input: 's = "ab", p = ".*"'
+        output: "True"
+        explanation: "'.*' means zero or more of any character '.', matching 'ab'."
+      - input: 's = "aab", p = "c*a*b"'
+        output: "True"
+        explanation: "'c*' matches 0 copies of 'c', 'a*' matches 2 copies of 'a', 'b' matches 'b'."
+  tags:
+    - dynamic-programming
+    - 2d-dp
+    - string-matching
+  sources:
+    - https://leetcode.com/problems/regular-expression-matching/
+  related:
+    - lc.2d-dp.overview
+    - lc.0072
+    - lc.0115
+    - lc.0097
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - 2d-dp
+      - string-matching
+    hint: Define `dp[i][j]` as whether `s[:i]` matches `p[:j]`. Initialize `dp[0][0] = True` and `dp[0][j] = dp[0][j - 2]` when `p[j - 1] == "*"`. On `'*'`, take zero copies (`dp[i][j - 2]`) OR 1+ copies (`char_match and dp[i - 1][j]`).
+    intuition: |
+      **Problem reframing:** `'*'` is **not** a standalone wildcard—it binds to the immediately preceding character `p[j - 2]` as a 2-character unit `x*` matching `0, 1, 2, ...` copies of `x`.
+
+      **Constraints:** $1 \le m, n \le 20$, lowercase `a`–`z` plus `'.'` and `'*'`, every `'*'` has a valid preceding character, must match the **entire** string `s`. Unmemoized recursion still TLEs on overlapping `a*a*a*...c` patterns, whereas $O(m \cdot n)$ DP evaluates at most $441$ states!
+
+      **Core invariant:** In `dp[i][j]` (`s[:i]` matches `p[:j]`):
+      - If `p[j - 1] == "*"`: either **skip `x*`** (`dp[i][j - 2]`), or if `p[j - 2]` matches `s[i - 1]`, **consume `s[i - 1]` while keeping `x*` active** (`dp[i - 1][j]`).
+      - Else: `s[i - 1]` must match `p[j - 1]` (exact or `'.'`) AND `dp[i - 1][j - 1]`.
+    approaches:
+      - name: Naive Recursion (No Memoization)
+        time: O(2^(m + n))
+        space: O(m + n)
+        notes: Branches on zero vs. one-or-more occurrences of '*' without caching; hits exponential TLE on repeated 'a*a*a*...c' patterns.
+        implementations:
+          - lang: python
+            title: Unmemoized Suffix Recursion
+            code: |
+              def is_match(s: str, p: str) -> bool:
+                  m, n = len(s), len(p)
+
+                  def dfs(i: int, j: int) -> bool:
+                      if j == n:
+                          return i == m
+                      first_match = i < m and (p[j] == s[i] or p[j] == ".")
+                      if j + 1 < n and p[j + 1] == "*":
+                          return dfs(i, j + 2) or (first_match and dfs(i + 1, j))
+                      return first_match and dfs(i + 1, j + 1)
+
+                  return dfs(0, 0)
+            notes: Clean recursive definition, but recomputes overlapping (i, j) pairs exponentially.
+      - name: Top-Down Memoized DFS
+        time: O(m * n)
+        space: O(m * n)
+        notes: Adds @lru_cache(maxsize=None) to dfs(i, j); visits only reachable (i, j) pairs in O(m * n) time and space.
+        implementations:
+          - lang: python
+            title: Memoized Top-Down Regex Match
+            code: |
+              from functools import lru_cache
+
+
+              def is_match(s: str, p: str) -> bool:
+                  m, n = len(s), len(p)
+
+                  @lru_cache(maxsize=None)
+                  def dfs(i: int, j: int) -> bool:
+                      if j == n:
+                          return i == m
+                      first_match = i < m and (p[j] == s[i] or p[j] == ".")
+                      if j + 1 < n and p[j + 1] == "*":
+                          return dfs(i, j + 2) or (first_match and dfs(i + 1, j))
+                      return first_match and dfs(i + 1, j + 1)
+
+                  return dfs(0, 0)
+            notes: Very concise in interviews—automatically handles empty-string suffix matching like "a*b*".
+      - name: Bottom-Up 2D DP Tabulation (Optimal Iterative)
+        time: O(m * n)
+        space: O(m * n)
+        notes: Iterative (m + 1) x (n + 1) boolean table with explicit row-0 'x*' initialization; zero recursion overhead.
+        implementations:
+          - lang: python
+            title: Bottom-Up 2D Regex DP
+            code: |
+              def is_match(s: str, p: str) -> bool:
+                  m, n = len(s), len(p)
+                  dp = [[False] * (n + 1) for _ in range(m + 1)]
+                  dp[0][0] = True
+
+                  for j in range(2, n + 1):
+                      if p[j - 1] == "*":
+                          dp[0][j] = dp[0][j - 2]
+
+                  for i in range(1, m + 1):
+                      for j in range(1, n + 1):
+                          if p[j - 1] == "*":
+                              dp[i][j] = dp[i][j - 2]
+                              if p[j - 2] == s[i - 1] or p[j - 2] == ".":
+                                  dp[i][j] = dp[i][j] or dp[i - 1][j]
+                          elif p[j - 1] == s[i - 1] or p[j - 1] == ".":
+                              dp[i][j] = dp[i - 1][j - 1]
+
+                  return dp[m][n]
+            notes: Can also be rolled to O(n) space with prev_diag if requested.
+    edge_cases:
+      - Leading zero-matched star prefix such as s = "aab", p = "c*a*b" -> True (tests dp[0][j] init).
+      - Trailing zero-matched star suffix such as s = "a", p = "ab*" -> True.
+      - Universal pattern s = "ab", p = ".*" -> True.
+      - Pattern shorter than string without '*' such as s = "aa", p = "a" -> False.
+      - Adversarial overlapping stars such as s = "aaaaaaaaaaaaab", p = "a*a*a*a*a*c" -> False (must finish instantly!).
+    pitfalls:
+      - Forgetting the row-0 base case `dp[0][j] = dp[0][j - 2]` when `p[j - 1] == "*"` breaks `"c*a*b"` matching `"aab"`.
+      - 'Confusing regex `*` (repeats preceding char `p[j - 2]`) with wildcard `*` (LC #44, matches any sequence independently).'
+      - Writing `dp[i - 1][j - 2]` instead of `dp[i - 1][j]` for the 1+-copy branch limits `x*` to at most 1 copy!
+      - Returning `True` on a partial prefix match instead of requiring `dp[m][n]` (entire string).
+    follow_ups:
+      - "Wildcard Matching (LeetCode #44): '?' matches any single char and '*' independently matches ANY sequence (even empty), so dp[i][j] = dp[i][j - 1] or dp[i - 1][j] when p[j - 1] == '*'."
+      - "Space optimization to O(n): row i only reads row i - 1 and dp[i][j - 2], so a 1D array with prev_diag cuts space from O(mn) to O(n)."
+      - "Production regex engines (RE2 / Thompson NFA): compile p into an NFA with epsilon transitions and simulate active state sets in O(m * n) without backtracking."
+    extra: |
+      **Why `dp[i - 1][j]` handles arbitrary repetitions without an inner loop:** `dp[i - 1][j]` *already* encodes matching `0, 1, 2, ...` copies of `p[j - 2]` against `s[:i - 1]`. Appending one more matching `s[i - 1]` extends that count by `+1` in $O(1)$ time!
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Regular Expression Matching** (LeetCode #10), why does `1 <= len(s), len(p) <= 20` still cause TLE for unmemoized recursion, and how fast is 2D DP?
+    back: |
+      - **Why naive recursion TLEs even at $m, n = 20$:** On adversarial inputs like `s = "aaaaaaaaaaaaaaaaaaab"`, `p = "a*a*a*a*a*a*a*a*a*c"`, each `a*` creates a binary choice at every character, exploding to $O(2^{m + n}) \approx 2^{40}$ calls!
+      - **2D DP / Memoization:** Only $(m + 1)(n + 1) \le 21 \times 21 = 441$ unique `(i, j)` states exist, each doing $O(1)$ work $\implies$ **$O(m \cdot n)$ time** (microseconds!).
+
+  - id: approach-naive-intuition
+    type: basic
+    front: |
+      How does **Naive Recursion** handle `'.'` and `'*'` in **Regular Expression Matching** (LeetCode #10), and why does it branch exponentially?
+    back: |
+      At `(i, j)`:
+      - Compute `first_match = i < m and p[j] in (s[i], ".")`.
+      - If the **next** pattern character is `'*'` (`j + 1 < n and p[j + 1] == "*"`), branch into:
+        1. **Zero occurrences:** `dfs(i, j + 2)` (skip `p[j]*`).
+        2. **One or more occurrences:** `first_match and dfs(i + 1, j)` (consume `s[i]`, keep `j` at `p[j]*`).
+      - Else: `first_match and dfs(i + 1, j + 1)`.
+      - **Bottleneck:** Multiple sequences of skipping vs. consuming `a*` land on the same `(i, j)` pair repeatedly without caching.
+
+  - id: approach-naive-complexity
+    type: cloze
+    text: |
+      Unmemoized recursion for **Regular Expression Matching** (`#10`) degrades to {{c1::$O(2^{m + n})$::worst-case time}} worst-case time on overlapping `a*a*...` patterns, with {{c2::$O(m + n)$::stack space}} call-stack space.
+
+  - id: approach-memo-intuition
+    type: basic
+    front: |
+      Why is **Top-Down Memoization** (`@lru_cache` on `dfs(i, j)`) often the cleanest first interview solution for **Regular Expression Matching** (LeetCode #10)?
+    back: |
+      - **Zero tricky row-0 setup:** Base case `if j == n: return i == m` is 1 line—when `i == m` and `p[j:]` is `"a*b*"`, `first_match` is `False`, so `dfs(m, j)` automatically follows `dfs(m, j + 2)` down to `j == n` and returns `True`!
+      - **Lookahead clarity:** Testing `j + 1 < n and p[j + 1] == "*"` treats `p[j]` + `'*'` together naturally without juggling `j - 1` vs. `j - 2` offsets.
+
+  - id: approach-memo-complexity
+    type: cloze
+    text: |
+      Adding `@lru_cache(maxsize=None)` to `dfs(i, j)` in **Regular Expression Matching** (`#10`) caps states at `(m + 1) * (n + 1)`, yielding {{c1::$O(m \cdot n)$::time}} time and {{c2::$O(m \cdot n)$::space}} space.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Walk through the **5-step Bottom-Up 2D DP** formulation for **Regular Expression Matching** (LeetCode #10).
+    back: |
+      1. **State:** `dp[i][j]` = `True` iff prefix `s[:i]` matches pattern prefix `p[:j]`.
+      2. **Base cases:** `dp[0][0] = True`; for `j` in `2..n`, if `p[j - 1] == "*"`, `dp[0][j] = dp[0][j - 2]` (allows empty string `""` to match `"a*"`, `"a*b*"`, etc.).
+      3. **Transitions (`i = 1..m, j = 1..n`):**
+         - If `p[j - 1] == "*"`: `dp[i][j] = dp[i][j - 2]` (0 copies) `or` (`p[j - 2] in (s[i - 1], ".")` `and` `dp[i - 1][j]`) (1+ copies).
+         - Else if `p[j - 1] in (s[i - 1], ".")`: `dp[i][j] = dp[i - 1][j - 1]`.
+      4. **Evaluation order:** `i` ascending (`1..m`), `j` ascending (`1..n`).
+      5. **Answer:** `dp[m][n]`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why `dp[i - 1][j]` (rather than looping over `k = 1, 2, ...` copies) covers **all** positive repetition counts of `x*` in $O(1)$ per cell (**LeetCode #10**).
+    back: |
+      By induction on `i`:
+      - Suppose `p[j - 1] == "*"` and `p[j - 2]` matches `s[i - 1]`.
+      - Matching `k >= 1` copies of `p[j - 2]` to end at `s[i - 1]` is equivalent to matching `k - 1 >= 0` copies of `p[j - 2]` to end at `s[i - 2]`—which is **already** captured by `dp[i - 1][j]`!
+      - Specifically, `k = 1` reduces to `0` copies in `dp[i - 1][j]` (from `dp[i - 1][j - 2]`), `k = 2` reduces to `1` copy in `dp[i - 1][j]`, and so on.
+      - Thus every cell computes in **$O(1)$**, keeping total time at **$O(m \cdot n)$** instead of $O(m^2 \cdot n)$.
+
+  - id: invariant-star-transitions
+    type: cloze
+    text: |
+      In bottom-up 2D **Regular Expression Matching** (`#10`):
+      - Empty-string base case for `p[j - 1] == "*"`: `dp[0][j] = {{c1::dp[0][j - 2]::zero-copy base}}`.
+      - When `p[j - 1] == "*"`, `dp[i][j]` is `True` if `{{c2::dp[i][j - 2]::zero occurrences}}` (0 copies) OR `({{c3::p[j - 2] in (s[i - 1], ".")::preceding char match}} and {{c4::dp[i - 1][j]::1+ occurrences}})`.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Regular Expression Matching** (LeetCode #10):
+      - **Naive Recursion:** {{c1::$O(2^{m + n})$ worst-case time, $O(m + n)$ stack}}
+      - **Top-Down Memo / Bottom-Up 2D DP:** {{c2::$O(m \cdot n)$ time, $O(m \cdot n)$ space}} (can roll to {{c3::$O(n)$::rolled space}} space)
+
+  - id: cloze-code
+    type: cloze
+    text: |
+      Complete the bottom-up 2D DP transitions for **Regular Expression Matching** (`#10`):
+
+      ```python
+      for j in range(2, n + 1):
+          if p[j - 1] == "*":
+              dp[0][j] = {{c1::dp[0][j - 2]}}
+
+      for i in range(1, m + 1):
+          for j in range(1, n + 1):
+              if p[j - 1] == "*":
+                  dp[i][j] = {{c2::dp[i][j - 2]}}
+                  if p[j - 2] in (s[i - 1], "."):
+                      dp[i][j] = dp[i][j] or {{c3::dp[i - 1][j]}}
+              elif p[j - 1] in (s[i - 1], "."):
+                  dp[i][j] = {{c4::dp[i - 1][j - 1]}}
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace bottom-up 2D `is_match` on `s = "aab", p = "c*a*b"`, printing row `dp[0]` and final `dp[3][5]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_regex(s: str, p: str) -> bool:
+            m, n = len(s), len(p)
+            dp = [[False] * (n + 1) for _ in range(m + 1)]
+            dp[0][0] = True
+            for j in range(2, n + 1):
+                if p[j - 1] == "*":
+                    dp[0][j] = dp[0][j - 2]
+            for i in range(1, m + 1):
+                for j in range(1, n + 1):
+                    if p[j - 1] == "*":
+                        dp[i][j] = dp[i][j - 2]
+                        if p[j - 2] in (s[i - 1], "."):
+                            dp[i][j] = dp[i][j] or dp[i - 1][j]
+                    elif p[j - 1] in (s[i - 1], "."):
+                        dp[i][j] = dp[i - 1][j - 1]
+            print("ROW0:", dp[0], "ANS:", dp[m][n])
+            return dp[m][n]
+
+
+        trace_regex("aab", "c*a*b")
+    output: "ROW0: [True, False, True, False, True, False] ANS: True"
+    explanation: |
+      - `ROW0` (`s = ""`): `""` matches `""` (`j=0: T`), `"c*"` (`j=2: T`), `"c*a*"` (`j=4: T`), NOT `"c*a*b"` (`j=5: F`).
+      - Row `i = 1` (`"a"`): matches `"c*a*"` (`dp[1][4] = dp[0][4] = True`).
+      - Row `i = 2` (`"aa"`): matches `"c*a*"` (`dp[2][4] = dp[1][4] = True`).
+      - Row `i = 3` (`"aab"`): `'b' == 'b'` -> `dp[3][5] = dp[2][4] = True`.
+    gotcha: |
+      Notice `dp[0][4] == True` is what allows `"c*a*"` to match `"a"` on row 1 via `dp[1][4] = dp[0][4]`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `is_match` on `("ab", ".*")`, `("aa", "a")`, `("mississippi", "mis*is*p*.")`, and `("a", "ab*")`. What does it print?
+    code:
+      lang: python
+      code: |
+        def is_match(s: str, p: str) -> bool:
+            m, n = len(s), len(p)
+            dp = [[False] * (n + 1) for _ in range(m + 1)]
+            dp[0][0] = True
+            for j in range(2, n + 1):
+                if p[j - 1] == "*":
+                    dp[0][j] = dp[0][j - 2]
+            for i in range(1, m + 1):
+                for j in range(1, n + 1):
+                    if p[j - 1] == "*":
+                        dp[i][j] = dp[i][j - 2]
+                        if p[j - 2] in (s[i - 1], "."):
+                            dp[i][j] = dp[i][j] or dp[i - 1][j]
+                    elif p[j - 1] in (s[i - 1], "."):
+                        dp[i][j] = dp[i - 1][j - 1]
+            return dp[m][n]
+
+
+        print(
+            is_match("ab", ".*"),
+            is_match("aa", "a"),
+            is_match("mississippi", "mis*is*p*."),
+            is_match("a", "ab*"),
+        )
+    output: "True False False True"
+    explanation: |
+      1. `("ab", ".*")` -> `True` (`'.*'` matches any string).
+      2. `("aa", "a")` -> `False` (partial match does not cover entire `s`).
+      3. `("mississippi", "mis*is*p*.")` -> `False` (missing the `'i'` between `"is*"` and `"p*"`).
+      4. `("a", "ab*")` -> `True` (`"b*"` matches 0 copies at the end).
+    gotcha: |
+      `"a"` matching `"ab*"` tests zero-copy matching at the **end** of the pattern (`dp[1][3] = dp[1][1] = True`).
+
+  - id: bug-missing-empty-row-init
+    type: bug-hunt
+    prompt: |
+      This bottom-up `is_match` omits the row-0 `dp[0][j] = dp[0][j - 2]` initialization. It returns `False` instead of `True` on `s = "aab", p = "c*a*b"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def is_match(s: str, p: str) -> bool:
+            m, n = len(s), len(p)
+            dp = [[False] * (n + 1) for _ in range(m + 1)]
+            dp[0][0] = True
+            for i in range(1, m + 1):
+                for j in range(1, n + 1):
+                    if p[j - 1] == "*":
+                        dp[i][j] = dp[i][j - 2]
+                        if p[j - 2] in (s[i - 1], "."):
+                            dp[i][j] = dp[i][j] or dp[i - 1][j]
+                    elif p[j - 1] in (s[i - 1], "."):
+                        dp[i][j] = dp[i - 1][j - 1]
+            return dp[m][n]
+    good_code:
+      lang: python
+      code: |
+        def is_match(s: str, p: str) -> bool:
+            m, n = len(s), len(p)
+            dp = [[False] * (n + 1) for _ in range(m + 1)]
+            dp[0][0] = True
+            for j in range(2, n + 1):
+                if p[j - 1] == "*":
+                    dp[0][j] = dp[0][j - 2]
+            for i in range(1, m + 1):
+                for j in range(1, n + 1):
+                    if p[j - 1] == "*":
+                        dp[i][j] = dp[i][j - 2]
+                        if p[j - 2] in (s[i - 1], "."):
+                            dp[i][j] = dp[i][j] or dp[i - 1][j]
+                    elif p[j - 1] in (s[i - 1], "."):
+                        dp[i][j] = dp[i - 1][j - 1]
+            return dp[m][n]
+    bug: |
+      Without `dp[0][j] = dp[0][j - 2]` for `p[j - 1] == "*"`, `dp[0][2]` (`""` vs `"c*"`) stays `False`, so `"c*a*b"` can never match `"aab"`!
+    explanation: |
+      Row `0` represents matching the empty string `""` against prefixes of `p`, which is `True` for any sequence of `x*` pairs (`"c*"`, `"c*a*"`).
+
+  - id: bug-star-wildcard-confusion
+    type: bug-hunt
+    prompt: |
+      This `is_match` treats `'*'` like Wildcard Matching (LC #44), skipping the `p[j - 2]` character check. It wrongly returns `True` instead of `False` on `s = "ab", p = "a*"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def is_match(s: str, p: str) -> bool:
+            m, n = len(s), len(p)
+            dp = [[False] * (n + 1) for _ in range(m + 1)]
+            dp[0][0] = True
+            for j in range(2, n + 1):
+                if p[j - 1] == "*":
+                    dp[0][j] = dp[0][j - 2]
+            for i in range(1, m + 1):
+                for j in range(1, n + 1):
+                    if p[j - 1] == "*":
+                        dp[i][j] = dp[i][j - 2] or dp[i - 1][j]
+                    elif p[j - 1] in (s[i - 1], "."):
+                        dp[i][j] = dp[i - 1][j - 1]
+            return dp[m][n]
+    good_code:
+      lang: python
+      code: |
+        def is_match(s: str, p: str) -> bool:
+            m, n = len(s), len(p)
+            dp = [[False] * (n + 1) for _ in range(m + 1)]
+            dp[0][0] = True
+            for j in range(2, n + 1):
+                if p[j - 1] == "*":
+                    dp[0][j] = dp[0][j - 2]
+            for i in range(1, m + 1):
+                for j in range(1, n + 1):
+                    if p[j - 1] == "*":
+                        dp[i][j] = dp[i][j - 2]
+                        if p[j - 2] in (s[i - 1], "."):
+                            dp[i][j] = dp[i][j] or dp[i - 1][j]
+                    elif p[j - 1] in (s[i - 1], "."):
+                        dp[i][j] = dp[i - 1][j - 1]
+            return dp[m][n]
+    bug: |
+      Allowing `dp[i - 1][j]` unconditionally lets `"a*"` absorb `'b'` even though `p[j - 2] == 'a' != 'b'`, returning `True` on `("ab", "a*")`.
+    explanation: |
+      In regex matching (`#10`), `'*'` can consume `s[i - 1]` **only** when `p[j - 2] == s[i - 1]` or `p[j - 2] == "."`.
+
+  - id: bug-star-only-one-copy
+    type: bug-hunt
+    prompt: |
+      This `is_match` checks `dp[i - 1][j - 2]` instead of `dp[i - 1][j]` on the `'*'` match branch. It fails on `s = "aa", p = "a*"` (returns `False` instead of `True`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def is_match(s: str, p: str) -> bool:
+            m, n = len(s), len(p)
+            dp = [[False] * (n + 1) for _ in range(m + 1)]
+            dp[0][0] = True
+            for j in range(2, n + 1):
+                if p[j - 1] == "*":
+                    dp[0][j] = dp[0][j - 2]
+            for i in range(1, m + 1):
+                for j in range(1, n + 1):
+                    if p[j - 1] == "*":
+                        dp[i][j] = dp[i][j - 2]
+                        if p[j - 2] in (s[i - 1], "."):
+                            dp[i][j] = dp[i][j] or dp[i - 1][j - 2]
+                    elif p[j - 1] in (s[i - 1], "."):
+                        dp[i][j] = dp[i - 1][j - 1]
+            return dp[m][n]
+    good_code:
+      lang: python
+      code: |
+        def is_match(s: str, p: str) -> bool:
+            m, n = len(s), len(p)
+            dp = [[False] * (n + 1) for _ in range(m + 1)]
+            dp[0][0] = True
+            for j in range(2, n + 1):
+                if p[j - 1] == "*":
+                    dp[0][j] = dp[0][j - 2]
+            for i in range(1, m + 1):
+                for j in range(1, n + 1):
+                    if p[j - 1] == "*":
+                        dp[i][j] = dp[i][j - 2]
+                        if p[j - 2] in (s[i - 1], "."):
+                            dp[i][j] = dp[i][j] or dp[i - 1][j]
+                    elif p[j - 1] in (s[i - 1], "."):
+                        dp[i][j] = dp[i - 1][j - 1]
+            return dp[m][n]
+    bug: |
+      Reading `dp[i - 1][j - 2]` immediately discards `"a*"` after matching a single `'a'`, turning `'*'` into `'?'` (0 or 1 copy) so `"aa"` fails to match `"a*"`!
+    explanation: |
+      Staying at column `j` (`dp[i - 1][j]`) keeps `"a*"` active so it can match 1, 2, 3, ... arbitrary repetitions inductively.
+
+  - id: api-2d-bool-table
+    type: api
+    symbol: '[[False] * (n + 1) for _ in range(m + 1)]'
+    signature: 'dp = [[False] * (n + 1) for _ in range(m + 1)]'
+    summary: Safe $O(m \cdot n)$ 2D boolean DP table allocation creating `m + 1` independent row lists (avoiding shallow row-aliasing bugs).
+    when_to_use:
+      - 'Bottom-up 2D boolean DP (`#10` Regex Matching, `#97` Interleaving String, `#44` Wildcard Matching).'
+      - 'Never replace with `[[False] * (n + 1)] * (m + 1)`, which aliases every row to the same list!'
+    code_examples:
+      - lang: python
+        title: Independent Rows in 2D Bool DP Table
+        code: |
+          dp = [[False] * 3 for _ in range(2)]
+          dp[0][0] = True
+          print(dp)
+    alternatives:
+      - name: '1D rolled boolean array'
+        difference: 'Reduces space from $O(m \cdot n)$ to $O(n)$ when tracking `prev_diag`.'
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Regular Expression Matching (LeetCode #10).'
+    items:
+      - Naive Recursion
+      - Top-Down Memoization
+      - Bottom-Up 2D DP
+    criteria:
+      - aspect: Worst-Case Time
+        values:
+          - '$O(2^{m + n})$'
+          - '$O(m \cdot n)$'
+          - '$O(m \cdot n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(m + n)$'
+          - '$O(m \cdot n)$'
+          - '$O(m \cdot n)$ (or $O(n)$ rolled)'
+      - aspect: Handles Row-0 `x*` Automatically
+        values:
+          - "Yes"
+          - "Yes"
+          - "No (explicit init loop)"
+      - aspect: When to Pick
+        values:
+          - Baseline only (TLEs on `a*a*...`)
+          - Cleanest interview code
+          - Iterative / space-rollable solution
+    explanation: |
+      Top-down memoization (`@lru_cache`) is the shortest bug-free implementation in interviews, while bottom-up 2D DP eliminates recursion and allows rolling to $O(n)$ space.
+
+  - id: trap-regex-vs-wildcard
+    type: mcq
+    prompt: |
+      What is the key semantic difference between `'*'` in **Regular Expression Matching (`#10`)** and `'*'` in **Wildcard Matching (`#44`)**?
+    options:
+      - text: 'In `#10`, `''*''` modifies the **preceding character** (`x*` = 0+ copies of `x`); in `#44`, `''*''` stands **alone** and matches any arbitrary sequence of characters.'
+        correct: true
+        why: 'Hence `"a*"` matches `"ab"` in Wildcard (`#44`), but returns `False` in Regex (`#10`) because `''b'' != ''a''`.'
+      - text: 'In `#10`, `''*''` matches 1 or more copies; in `#44`, `''*''` matches 0 or more copies.'
+        correct: false
+        why: 'In `#10`, `''*''` matches **zero** or more copies (e.g., `"c*"` matches `""`).'
+      - text: 'In `#10`, `''*''` can appear at index `0` of `p`; in `#44`, it cannot.'
+        correct: false
+        why: 'The reverse is true: `#10` guarantees every `''*''` has a preceding character, whereas `#44` allows `p = "*"`.'
+      - text: 'In `#10`, matching can be partial; in `#44`, matching must cover the entire string.'
+        correct: false
+        why: 'Both `#10` and `#44` require matching the **entire** input string `s`.'
+    explanation: |
+      Always check whether `'*'` is a **quantifier** on `p[j - 2]` (`#10`, checking `dp[i][j - 2]`) or an **independent wildcard** (`#44`, checking `dp[i][j - 1]`).
+
+  - id: trap-dot-star-meaning
+    type: mcq
+    prompt: |
+      Why does the pattern `p = ".*"` match `s = "ab"` (two **different** characters) in **Regular Expression Matching** (`#10`)?
+    options:
+      - text: 'Because `".*"` means zero or more occurrences of `''.''` (any single character), and each occurrence of `''.''` can match a **different** character independently.'
+        correct: true
+        why: 'In `dp[i][j]`, `p[j - 2] == "."` matches `''a''` at `i = 1` AND matches `''b''` at `i = 2` via `dp[i - 1][j]`.'
+      - text: 'Because `''.*''` only matches repeated identical characters like `"aa"`, so `is_match("ab", ".*")` is actually `False`.'
+        correct: false
+        why: 'Example 2 of LC #10 explicitly shows `is_match("ab", ".*") == True`.'
+      - text: 'Because `''*''` in regex ignores the preceding `''.''`.'
+        correct: false
+        why: '`''*''` repeats the pattern element `''.''`, not a fixed matched literal.'
+      - text: 'Because `len("ab") == len(".*") == 2`.'
+        correct: false
+        why: '`".*"` matches strings of ANY length (`""`, `"a"`, `"xyz123"`).'
+    explanation: |
+      `'*'` repeats the **pattern token** `'.'` (so each repetition re-evaluates `'.'`), not the first concrete character matched.
+
+  - id: cue-regex-dp
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #10):** Full-string matching against a pattern with `'.'` (any single char) and `'*'` (0+ copies of preceding element). What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **2D Prefix DP** (`dp[i][j]`) or **Top-Down Memoization** (`dfs(i, j)`), splitting `'*'` into zero-copy (`dp[i][j - 2]`) and inductive 1+-copy (`char_match and dp[i - 1][j]`).
+
+      **Complexity:** $O(m \cdot n)$ time, $O(m \cdot n)$ space (or $O(n)$ rolled).
+    hint: Full-string '.' and '*' regex -> 2D DP with zero-copy dp[i][j-2] and inductive 1+-copy dp[i-1][j].
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **Regular Expression Matching** (LeetCode #10)?
+    back: |
+      **Edge Cases:**
+      - Leading `x*` matching empty prefix (`"aab"` vs. `"c*a*b"` -> `True`).
+      - Trailing `x*` matching empty suffix (`"a"` vs. `"ab*"` -> `True`).
+      - Universal `".*"` (`"ab"` vs. `".*"` -> `True`).
+      - Adversarial backtracking killer (`"aaaaaaaaaaaaab"` vs. `"a*a*a*a*a*c"` -> `False`).
+
+      **Follow-Ups:**
+      1. **1D Space Optimization:** Roll `dp` to length `n + 1` with `prev_diag` for $O(n)$ space.
+      2. **Wildcard Matching (LeetCode #44):** `'*'` is standalone (`dp[i][j] = dp[i][j - 1] or dp[i - 1][j]`), plus a greedy two-pointer $O(1)$-space solution exists!
+      3. **Linear-time regex engine:** Thompson's NFA simulation avoids catastrophic backtracking in production libraries (e.g., RE2, Rust `regex`).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Regular Expression Matching** (LeetCode #10).
+    back: |
+      1. **Clarify:** *"Must the pattern match the entire string `s`, and is every `'*'` guaranteed to have a valid preceding character?"* (Yes; $1 \le m, n \le 20$.)
+      2. **Baseline:** *"Naive recursion branching on zero vs. one-or-more occurrences of `x*` explodes to $O(2^{m+n})$ on overlapping `a*a*...c` inputs."*
+      3. **Optimize:** *"Memoize `dfs(i, j)` (or tabulate `dp[i][j]` with `dp[0][0] = True` and `dp[0][j] = dp[0][j - 2]` on `'*'`). When `p[j - 1] == "*"`, take zero copies `dp[i][j - 2]` OR, if `p[j - 2]` matches `s[i - 1]`, inductive 1+ copies `dp[i - 1][j]`. That runs in $O(m \cdot n)$ time and $O(m \cdot n)$ space (rollable to $O(n)$)."*
+      4. **Verify:** *"I'll dry-run `("aab", "c*a*b")` (verifies row-0 `c*` skip), `("aa", "a*")` (verifies multi-copy `dp[i-1][j]`), and `("ab", "a*")` (verifies `p[j-2]` check)."*

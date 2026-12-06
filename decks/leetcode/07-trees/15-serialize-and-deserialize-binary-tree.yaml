@@ -1,0 +1,826 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #297: Serialize and Deserialize Binary Tree (Trees #15).
+# Covers level-order BFS with null markers and optimal preorder DFS with null sentinels + iterator.
+schema_version: 1
+defaults:
+  difficulty: hard
+topic:
+  id: lc.0297
+  name: "15. Serialize and Deserialize Binary Tree"
+  summary: Losslessly encode and decode any binary tree (including duplicates and empty trees) in O(n) time and O(n) space using preorder DFS or level-order BFS with explicit null sentinel markers.
+  problem:
+    number: 297
+    title: Serialize and Deserialize Binary Tree
+    difficulty: hard
+    platform: leetcode
+    url: https://leetcode.com/problems/serialize-and-deserialize-binary-tree/
+    statement: >-
+      Design an algorithm to serialize a binary tree into a string and deserialize that string back
+      into the original tree structure. There is no restriction on how your serialization and
+      deserialization algorithm should work—you just need to ensure that a binary tree can be
+      serialized to a string and this string can be deserialized to the original tree structure.
+      Constraints: 0 <= number of nodes <= 10^4, -1000 <= Node.val <= 1000, duplicate values are
+      allowed.
+    io_examples:
+      - input: "root = [1, 2, 3, null, null, 4, 5]"
+        output: "[1, 2, 3, null, null, 4, 5]"
+        explanation: Preorder serialization produces "1,2,#,#,3,4,#,#,5,#,#" and round-trips identically.
+      - input: "root = []"
+        output: "[]"
+        explanation: Empty tree serializes to "#" (DFS) or "" (BFS) and deserializes back to None.
+      - input: "root = [-1000, 1, 1]"
+        output: "[-1000, 1, 1]"
+        explanation: Must handle negative multi-digit values and duplicate node values cleanly.
+  tags:
+    - trees
+    - dfs
+    - bfs
+    - design
+    - serialization
+  sources:
+    - https://leetcode.com/problems/serialize-and-deserialize-binary-tree/
+  related:
+    - lc.trees.overview
+    - lc.0102
+    - lc.0105
+    - lc.0271
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - dfs
+      - bfs
+      - design
+    hint: Emit explicit `"#"` markers for every `None` child separated by `","` (total `2n + 1` tokens); deserialize preorder with `iter(data.split(","))` + `next(tokens)`.
+    intuition: |
+      **Problem reframing:** A plain traversal without null markers cannot uniquely reconstruct an arbitrary binary tree—especially because LeetCode #297 **allows duplicate node values** (so Preorder + Inorder fails!). Adding an explicit null sentinel (`"#"`) for every `None` child makes a **single** preorder DFS or level-order BFS completely lossless.
+
+      **Constraints:** $0 \le n \le 10^4$, $-1000 \le \text{Node.val} \le 1000$, duplicates and empty trees allowed. Multi-digit and negative values require a **delimiter** (`","`).
+
+      **Core invariant:** Every $n$-node binary tree has exactly **$n + 1$ null child pointers**, so preorder DFS emits exactly **$2n + 1$ tokens** (`O(n)`). Wrapping `data.split(",")` in `iter(...)` lets recursive `deserialize` consume tokens in the exact same `Root -> Left -> Right` order in $O(n)$ time.
+    approaches:
+      - name: Level-Order BFS with Null Markers
+        time: O(n)
+        space: O(n)
+        notes: Iterative BFS avoids Python recursion depth limits on skewed trees; each non-null node consumes exactly two child tokens on decode.
+        implementations:
+          - lang: python
+            title: Iterative Level-Order BFS Codec
+            code: |
+              from __future__ import annotations
+              from collections import deque
+
+
+              class TreeNode:
+                  def __init__(
+                      self,
+                      val: int = 0,
+                      left: TreeNode | None = None,
+                      right: TreeNode | None = None,
+                  ) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              class Codec:
+                  def serialize(self, root: TreeNode | None) -> str:
+                      if not root:
+                          return ""
+                      tokens: list[str] = []
+                      q: deque[TreeNode | None] = deque([root])
+                      while q:
+                          node = q.popleft()
+                          if not node:
+                              tokens.append("#")
+                          else:
+                              tokens.append(str(node.val))
+                              q.append(node.left)
+                              q.append(node.right)
+                      return ",".join(tokens)
+
+                  def deserialize(self, data: str) -> TreeNode | None:
+                      if not data:
+                          return None
+                      tokens = iter(data.split(","))
+                      root = TreeNode(int(next(tokens)))
+                      q: deque[TreeNode] = deque([root])
+                      while q:
+                          parent = q.popleft()
+                          left_tok = next(tokens)
+                          if left_tok != "#":
+                              parent.left = TreeNode(int(left_tok))
+                              q.append(parent.left)
+                          right_tok = next(tokens)
+                          if right_tok != "#":
+                              parent.right = TreeNode(int(right_tok))
+                              q.append(parent.right)
+                      return root
+            notes: O(n) time, O(n) space; safe against deep skewed trees because it uses an explicit deque.
+      - name: Preorder DFS with Null Sentinels + Iterator (Optimal)
+        time: O(n)
+        space: O(n)
+        notes: Cleanest symmetric encoder/decoder emitting 2n + 1 comma-separated tokens; O(h) recursion stack plus O(n) serialized string.
+        implementations:
+          - lang: python
+            title: Preorder DFS Codec
+            code: |
+              from __future__ import annotations
+
+
+              class TreeNode:
+                  def __init__(
+                      self,
+                      val: int = 0,
+                      left: TreeNode | None = None,
+                      right: TreeNode | None = None,
+                  ) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              class Codec:
+                  def serialize(self, root: TreeNode | None) -> str:
+                      tokens: list[str] = []
+
+                      def dfs(node: TreeNode | None) -> None:
+                          if not node:
+                              tokens.append("#")
+                              return
+                          tokens.append(str(node.val))
+                          dfs(node.left)
+                          dfs(node.right)
+
+                      dfs(root)
+                      return ",".join(tokens)
+
+                  def deserialize(self, data: str) -> TreeNode | None:
+                      tokens = iter(data.split(","))
+
+                      def dfs() -> TreeNode | None:
+                          val = next(tokens)
+                          if val == "#":
+                              return None
+                          node = TreeNode(int(val))
+                          node.left = dfs()
+                          node.right = dfs()
+                          return node
+
+                      return dfs()
+            notes: Handles empty tree ("#"), negatives, multi-digit values, and duplicates with zero special cases.
+    edge_cases:
+      - Empty tree (root = None) must round-trip cleanly to None.
+      - Single-node tree with negative multi-digit value (e.g., [-1000]).
+      - All duplicate values (e.g., [1, 1, 1, 1])—proves null markers resolve structural ambiguity.
+      - Left-skewed vs. right-skewed trees with identical values ([1, 2, null] vs. [1, null, 2]).
+      - Deep skewed tree up to 10^4 nodes (BFS avoids recursion limit; DFS needs sufficient stack depth).
+    pitfalls:
+      - Omitting null markers makes [1, 2, null] and [1, null, 2] serialize identically.
+      - Joining without a delimiter breaks on negative numbers ("-10") and multi-digit values ("100").
+      - Using tokens.pop(0) on a Python list instead of iter()/next() degrades deserialize to O(n^2).
+      - "Trying to reuse LeetCode #105 (Preorder + Inorder without nulls) fails because #297 allows duplicate values."
+      - Forgetting the empty-string guard in BFS deserialize raises ValueError on int("").
+    follow_ups:
+      - "Serialize and Deserialize BST (LeetCode #449): BST ordering removes the need for null markers—emit plain preorder (n tokens) and reconstruct with (low, high) bounds in O(n)."
+      - "Serialize and Deserialize N-ary Tree (LeetCode #428): store each node's value followed by its child count (or an end-of-children sentinel) in preorder."
+      - "Compact binary wire format: use varint / 2-byte signed ints + 1 bitmask byte per node instead of ASCII CSV."
+    extra: |
+      **Exact token count proof:** Every non-null node has 2 child pointers ($2n$ total). Exactly $n - 1$ of those pointers point to non-null children (every node except `root` has 1 parent), leaving $2n - (n - 1) = n + 1$ null pointers. Hence Preorder DFS always emits $n + (n + 1) = 2n + 1$ tokens!
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Serialize and Deserialize Binary Tree** (LeetCode #297), what do the constraints ($n \le 10^4$, $\text{val} \in [-1000, 1000]$, duplicates & empty tree allowed) dictate about your wire format and complexity?
+    back: |
+      - **$n \le 10^4$:** Both `serialize` and `deserialize` must run in **$O(n)$ time** (no `list.pop(0)` and no repeated `s += ...` string concatenation).
+      - **Duplicates allowed:** Rules out Preorder + Inorder without null markers (`#105`); requires explicit null sentinels (`"#"`).
+      - **Negative & multi-digit values (`-1000..1000`):** Requires a field **delimiter** (`","`) or length-prefix framing so `"-12"` is never split into `"-"` and `"1"`.
+      - **Empty tree (`n = 0`):** Must handle `root = None` cleanly (`"#"` in DFS, `""` with guard in BFS).
+
+  - id: approach-bfs-intuition
+    type: basic
+    front: |
+      How does **Level-Order BFS with Null Markers** serialize and deserialize a binary tree in **LeetCode #297**, and when does it beat recursive DFS?
+    back: |
+      - **Serialize:** Enqueue `root`. Pop `node`: if `None`, emit `"#"`; otherwise emit `str(node.val)` and enqueue both `node.left` and `node.right` (even if `None`).
+      - **Deserialize:** Create `root = TreeNode(int(next(tokens)))` and enqueue it. For each `parent = q.popleft()`, read **two** tokens (`left_tok`, `right_tok`): if a token is not `"#"`, create the child node, attach it to `parent`, and enqueue it.
+      - **When BFS beats recursive DFS:** On a deeply **skewed** tree ($h = 10^4$), recursive DFS uses $O(n)$ call-stack depth (risking `RecursionError` in Python), whereas BFS is iterative and uses only **$O(1)$** queue width on a skewed tree!
+
+  - id: approach-bfs-complexity
+    type: cloze
+    text: |
+      **Level-Order BFS** for **LeetCode #297** runs in {{c1::$O(n)$::time}} time and {{c2::$O(n)$::total space}} total space ($2n + 1$ tokens in the string, plus queue width $O(w)$ which is $O(n)$ on a balanced tree and {{c3::$O(1)$::skewed queue space}} on a skewed tree).
+
+  - id: approach-dfs-intuition
+    type: basic
+    front: |
+      Why does **Preorder DFS with `"#"` null sentinels** make `serialize` and `deserialize` mirror images of each other in **LeetCode #297**?
+    back: |
+      In preorder DFS, every subtree is serialized as:
+      - `"#"` if empty, or
+      - `val, <left-subtree-tokens>, <right-subtree-tokens>` if non-empty.
+
+      Because every subtree is **self-delimiting** (it consumes tokens until all its leaves hit `"#"`), `deserialize` simply wraps `data.split(",")` in `iter(...)` and runs the exact same 4-line recursion: read `val = next(tokens)`; if `"#"` return `None`; else build `TreeNode(int(val))`, then `node.left = dfs()`, then `node.right = dfs()`.
+
+  - id: approach-dfs-proof
+    type: basic
+    front: |
+      Prove that Preorder DFS serialization of an $n$-node binary tree emits **exactly $2n + 1$ tokens**, and derive the exact time and space complexity of `serialize` and `deserialize`.
+    back: |
+      1. **Token count ($2n + 1$):** An $n$-node binary tree has $2n$ child pointer slots (`left` and `right` per node). Every node except the root is pointed to by exactly 1 parent slot ($n - 1$ non-null pointers), leaving $2n - (n - 1) = n + 1$ `None` pointers. Preorder visits every node once ($n$ value tokens) and every `None` pointer once ($n + 1$ `"#"` tokens) $\implies$ **$2n + 1$ tokens total**.
+      2. **Time complexity:** Each token is appended once (`",".join` is $O(n)$) and consumed once via `next(tokens)` ($O(1)$) $\implies$ **$\Theta(n)$ time** for both `serialize` and `deserialize`.
+      3. **Space complexity:** The serialized string and token list take **$O(n)$** space; the DFS call stack takes **$O(h)$** space ($O(\log n)$ balanced, $O(n)$ skewed).
+
+  - id: invariant-null-count
+    type: cloze
+    text: |
+      In Preorder DFS serialization (**LeetCode #297**), an $n$-node binary tree has exactly `{{c1::n + 1::null count}}` null pointers, producing `{{c2::2n + 1::total tokens}}` comma-separated tokens; `deserialize` consumes them in $O(n)$ time using `{{c3::iter(data.split(",")) + next(tokens)::O(1) cursor}}`.
+
+  - id: formula-delimiter-negative
+    type: cloze
+    text: |
+      In **LeetCode #297**, values must be separated by a delimiter like `","` (joined via `{{c1::",".join(tokens)::O(n) join}}`) because node values can be {{c2::negative or multi-digit (`-1000` to `1000`)::why delimiter needed}}; concatenating strings with `s += tok + ","` in a loop risks {{c3::$O(n^2)$::bad concat time}} time.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Space profile comparison for **LeetCode #297** (excluding the $O(n)$ output string):
+      - **Preorder DFS call stack:** {{c1::$O(\log n)$ balanced, $O(n)$ skewed}}
+      - **Level-Order BFS queue:** {{c2::$O(n)$ balanced (last level $\approx n/2$), $O(1)$ skewed}}
+
+  - id: cloze-code
+    type: cloze
+    text: |
+      Complete the Preorder DFS `deserialize` method for **LeetCode #297**:
+
+      ```python
+      def deserialize(self, data: str) -> TreeNode | None:
+          tokens = {{c1::iter(data.split(","))}}
+
+          def dfs() -> TreeNode | None:
+              val = {{c2::next(tokens)}}
+              if val == "#":
+                  return {{c3::None}}
+              node = TreeNode(int(val))
+              node.left = {{c4::dfs()}}
+              node.right = dfs()
+              return node
+
+          return dfs()
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace the Preorder DFS `Codec` on `[1, 2, 3, null, null, 4, 5]`, printing the serialized string and whether the deserialized tree re-serializes identically. What does it print?
+    code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: TreeNode | None = None, right: TreeNode | None = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        class Codec:
+            def serialize(self, root: TreeNode | None) -> str:
+                tokens: list[str] = []
+
+                def dfs(node: TreeNode | None) -> None:
+                    if not node:
+                        tokens.append("#")
+                        return
+                    tokens.append(str(node.val))
+                    dfs(node.left)
+                    dfs(node.right)
+
+                dfs(root)
+                return ",".join(tokens)
+
+            def deserialize(self, data: str) -> TreeNode | None:
+                tokens = iter(data.split(","))
+
+                def dfs() -> TreeNode | None:
+                    val = next(tokens)
+                    if val == "#":
+                        return None
+                    node = TreeNode(int(val))
+                    node.left = dfs()
+                    node.right = dfs()
+                    return node
+
+                return dfs()
+
+
+        codec = Codec()
+        root = TreeNode(1, TreeNode(2), TreeNode(3, TreeNode(4), TreeNode(5)))
+        encoded = codec.serialize(root)
+        decoded = codec.deserialize(encoded)
+        print(encoded, codec.serialize(decoded) == encoded)
+    output: "1,2,#,#,3,4,#,#,5,#,# True"
+    explanation: |
+      - `n = 5` nodes -> `2 * 5 + 1 = 11` tokens: `1, 2, #, #, 3, 4, #, #, 5, #, #`.
+      - `2` is a leaf (followed by `#, #`), then `3` gets left leaf `4` (`#, #`) and right leaf `5` (`#, #`).
+      - Re-serializing `decoded` produces the exact same string (`True`).
+    gotcha: |
+      Counting `n` numbers and `n + 1` `"#"` markers (`5` numbers + `6` `"#"`s = `11` tokens) is a fast mental sanity check during interviews.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace the Preorder DFS `Codec` on an empty tree `None`, a negative single node `[-1000]`, and a duplicate-value left-skewed tree `1 -> left 1 -> left 1`. What does it print?
+    code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: TreeNode | None = None, right: TreeNode | None = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        class Codec:
+            def serialize(self, root: TreeNode | None) -> str:
+                tokens: list[str] = []
+
+                def dfs(node: TreeNode | None) -> None:
+                    if not node:
+                        tokens.append("#")
+                        return
+                    tokens.append(str(node.val))
+                    dfs(node.left)
+                    dfs(node.right)
+
+                dfs(root)
+                return ",".join(tokens)
+
+            def deserialize(self, data: str) -> TreeNode | None:
+                tokens = iter(data.split(","))
+
+                def dfs() -> TreeNode | None:
+                    val = next(tokens)
+                    if val == "#":
+                        return None
+                    node = TreeNode(int(val))
+                    node.left = dfs()
+                    node.right = dfs()
+                    return node
+
+                return dfs()
+
+
+        c = Codec()
+        t_empty = None
+        t_neg = TreeNode(-1000)
+        t_dup = TreeNode(1, TreeNode(1, TreeNode(1)))
+        print(c.serialize(t_empty), "|", c.serialize(t_neg), "|", c.serialize(t_dup))
+        print(c.deserialize("#") is None, c.deserialize(c.serialize(t_neg)).val)
+    output: |
+      # | -1000,#,# | 1,1,1,#,#,#,#
+      True -1000
+    explanation: |
+      - `None` -> `"#"` (0 nodes, 1 null) -> deserializes directly to `None` with zero extra `if` checks.
+      - `TreeNode(-1000)` -> `"-1000,#,#"` -> `int("-1000") == -1000`.
+      - `1 -> left 1 -> left 1` -> `"1,1,1,#,#,#,#"` (3 values, 4 `"#"`s), completely distinct from right-skewed `"1,#,1,#,1,#,#"`.
+    gotcha: |
+      Preorder DFS handles `root = None` automatically (`"#"`) without needing a special empty-string branch in `deserialize`.
+
+  - id: bug-no-null-markers
+    type: bug-hunt
+    prompt: |
+      This `Codec` skips emitting `"#"` null markers to save space. It fails to distinguish `[1, null, 2]` from `[1, 2, null]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: TreeNode | None = None, right: TreeNode | None = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        class Codec:
+            def serialize(self, root: TreeNode | None) -> str:
+                tokens: list[str] = []
+
+                def dfs(node: TreeNode | None) -> None:
+                    if not node:
+                        return
+                    tokens.append(str(node.val))
+                    dfs(node.left)
+                    dfs(node.right)
+
+                dfs(root)
+                return ",".join(tokens)
+
+            def deserialize(self, data: str) -> TreeNode | None:
+                if not data:
+                    return None
+                vals = [int(x) for x in data.split(",")]
+                root = TreeNode(vals[0])
+                curr = root
+                for v in vals[1:]:
+                    curr.left = TreeNode(v)
+                    curr = curr.left
+                return root
+    good_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: TreeNode | None = None, right: TreeNode | None = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        class Codec:
+            def serialize(self, root: TreeNode | None) -> str:
+                tokens: list[str] = []
+
+                def dfs(node: TreeNode | None) -> None:
+                    if not node:
+                        tokens.append("#")
+                        return
+                    tokens.append(str(node.val))
+                    dfs(node.left)
+                    dfs(node.right)
+
+                dfs(root)
+                return ",".join(tokens)
+
+            def deserialize(self, data: str) -> TreeNode | None:
+                tokens = iter(data.split(","))
+
+                def dfs() -> TreeNode | None:
+                    val = next(tokens)
+                    if val == "#":
+                        return None
+                    node = TreeNode(int(val))
+                    node.left = dfs()
+                    node.right = dfs()
+                    return node
+
+                return dfs()
+    bug: |
+      Without `"#"` null markers, `[1, null, 2]` and `[1, 2, null]` both serialize to `"1,2"`, so `deserialize` cannot tell whether `2` is a left or right child and rebuilds `[1, null, 2]` wrongly as `[1, 2, null]`.
+    explanation: |
+      Explicit null markers (`"1,#,2,#,#"` vs. `"1,2,#,#,#"`) record where every empty child sits, making the tree encoding bijective.
+
+  - id: bug-no-delimiter
+    type: bug-hunt
+    prompt: |
+      This `Codec` joins tokens with `""` (no delimiter) and iterates character-by-character in `deserialize`. It works on single-digit positive nodes, but crashes on `TreeNode(-12)`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: TreeNode | None = None, right: TreeNode | None = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        class Codec:
+            def serialize(self, root: TreeNode | None) -> str:
+                tokens: list[str] = []
+
+                def dfs(node: TreeNode | None) -> None:
+                    if not node:
+                        tokens.append("#")
+                        return
+                    tokens.append(str(node.val))
+                    dfs(node.left)
+                    dfs(node.right)
+
+                dfs(root)
+                return "".join(tokens)
+
+            def deserialize(self, data: str) -> TreeNode | None:
+                tokens = iter(data)
+
+                def dfs() -> TreeNode | None:
+                    val = next(tokens)
+                    if val == "#":
+                        return None
+                    node = TreeNode(int(val))
+                    node.left = dfs()
+                    node.right = dfs()
+                    return node
+
+                return dfs()
+    good_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: TreeNode | None = None, right: TreeNode | None = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        class Codec:
+            def serialize(self, root: TreeNode | None) -> str:
+                tokens: list[str] = []
+
+                def dfs(node: TreeNode | None) -> None:
+                    if not node:
+                        tokens.append("#")
+                        return
+                    tokens.append(str(node.val))
+                    dfs(node.left)
+                    dfs(node.right)
+
+                dfs(root)
+                return ",".join(tokens)
+
+            def deserialize(self, data: str) -> TreeNode | None:
+                tokens = iter(data.split(","))
+
+                def dfs() -> TreeNode | None:
+                    val = next(tokens)
+                    if val == "#":
+                        return None
+                    node = TreeNode(int(val))
+                    node.left = dfs()
+                    node.right = dfs()
+                    return node
+
+                return dfs()
+    bug: |
+      Without a delimiter, `TreeNode(-12)` serializes to `"-12##"`, and iterating character-by-character calls `int("-")` -> `ValueError` (and positive `12` splits into two nodes `1` and `2`).
+    explanation: |
+      Joining with `","` and splitting via `data.split(",")` keeps multi-digit and negative integers intact as single tokens.
+
+  - id: bug-bfs-empty-guard
+    type: bug-hunt
+    prompt: |
+      This BFS `Codec` returns `""` for an empty tree in `serialize`, but omits the `if not data:` guard in `deserialize`. It crashes on `root = None`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+        from collections import deque
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: TreeNode | None = None, right: TreeNode | None = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        class Codec:
+            def serialize(self, root: TreeNode | None) -> str:
+                if not root:
+                    return ""
+                tokens: list[str] = []
+                q: deque[TreeNode | None] = deque([root])
+                while q:
+                    node = q.popleft()
+                    if not node:
+                        tokens.append("#")
+                    else:
+                        tokens.append(str(node.val))
+                        q.append(node.left)
+                        q.append(node.right)
+                return ",".join(tokens)
+
+            def deserialize(self, data: str) -> TreeNode | None:
+                tokens = iter(data.split(","))
+                root = TreeNode(int(next(tokens)))
+                q: deque[TreeNode] = deque([root])
+                while q:
+                    parent = q.popleft()
+                    left_tok = next(tokens)
+                    if left_tok != "#":
+                        parent.left = TreeNode(int(left_tok))
+                        q.append(parent.left)
+                    right_tok = next(tokens)
+                    if right_tok != "#":
+                        parent.right = TreeNode(int(right_tok))
+                        q.append(parent.right)
+                return root
+    good_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+        from collections import deque
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: TreeNode | None = None, right: TreeNode | None = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        class Codec:
+            def serialize(self, root: TreeNode | None) -> str:
+                if not root:
+                    return ""
+                tokens: list[str] = []
+                q: deque[TreeNode | None] = deque([root])
+                while q:
+                    node = q.popleft()
+                    if not node:
+                        tokens.append("#")
+                    else:
+                        tokens.append(str(node.val))
+                        q.append(node.left)
+                        q.append(node.right)
+                return ",".join(tokens)
+
+            def deserialize(self, data: str) -> TreeNode | None:
+                if not data:
+                    return None
+                tokens = iter(data.split(","))
+                root = TreeNode(int(next(tokens)))
+                q: deque[TreeNode] = deque([root])
+                while q:
+                    parent = q.popleft()
+                    left_tok = next(tokens)
+                    if left_tok != "#":
+                        parent.left = TreeNode(int(left_tok))
+                        q.append(parent.left)
+                    right_tok = next(tokens)
+                    if right_tok != "#":
+                        parent.right = TreeNode(int(right_tok))
+                        q.append(parent.right)
+                return root
+    bug: |
+      `"".split(",")` returns `[""]` (a 1-element list containing an empty string), so `int(next(tokens))` executes `int("")` and raises `ValueError: invalid literal for int() with base 10: ''`.
+    explanation: |
+      Always guard `if not data: return None` at the top of BFS `deserialize` (or serialize `None` as `"#"` like Preorder DFS).
+
+  - id: api-str-join-iter
+    type: api
+    symbol: '",".join(tokens) + iter(data.split(","))'
+    signature: 'sep.join(iterable_of_str) -> str; iter(s.split(sep)) -> Iterator[str]'
+    summary: Linear-time $O(n)$ string serialization paired with $O(1)$-per-token streaming deserialization, avoiding quadratic `s += ...` concatenation and quadratic `list.pop(0)`.
+    when_to_use:
+      - 'Encoding/decoding trees, graphs, or string lists (`#297`, `#271`) in strict $O(n)$ time.'
+      - 'Streaming tokens into a recursive parser (`next(tokens)`) without mutating a list from the front.'
+    code_examples:
+      - lang: python
+        title: O(n) Join and O(1)-Step Iterator Decode
+        code: |
+          tokens = ["1", "-10", "#", "#"]
+          wire = ",".join(tokens)
+          stream = iter(wire.split(","))
+          print(wire, "|", next(stream), next(stream))
+    alternatives:
+      - name: 'Repeated string concatenation (s += tok + ",")'
+        difference: 'Allocates new strings repeatedly, risking $O(n^2)$ time.'
+      - name: 'list.pop(0)'
+        difference: 'Shifts all remaining tokens on every pop, turning $O(n)$ deserialization into $O(n^2)$.'
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three candidate serialization strategies for Binary Trees (LeetCode #297).'
+    items:
+      - Preorder DFS + Nulls
+      - Level-Order BFS + Nulls
+      - Preorder + Inorder (No Nulls)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Handles Duplicate Values
+        values:
+          - "Yes"
+          - "Yes"
+          - 'No (fails `#297`!)'
+      - aspect: Aux Space (Balanced / Skewed)
+        values:
+          - '$O(\log n)$ / $O(n)$ stack'
+          - '$O(n)$ / $O(1)$ queue'
+          - '$O(n)$ hash map'
+      - aspect: Recursion-Limit Safe
+        values:
+          - 'No (unless iterative)'
+          - 'Yes (iterative deque)'
+          - "No"
+    explanation: |
+      Both **Preorder DFS + Nulls** and **Level-Order BFS + Nulls** are optimal $O(n)$ solutions; Preorder DFS is the shortest to write, while BFS is naturally iterative and immune to deep-tree recursion limits.
+
+  - id: trap-duplicates-preorder-inorder
+    type: mcq
+    prompt: |
+      Why **cannot** you serialize a binary tree in **LeetCode #297** by storing its Preorder + Inorder traversals without null markers (as in LeetCode #105)?
+    options:
+      - text: 'Because LeetCode #297 allows **duplicate node values**, which makes Preorder + Inorder ambiguous (distinct trees produce identical traversals).'
+        correct: true
+        why: 'For example, `1 -> left 1` and `1 -> right 1` both have `preorder = [1, 1]` and `inorder = [1, 1]`.'
+      - text: 'Because Preorder + Inorder takes $O(n^2)$ space.'
+        correct: false
+        why: 'Storing two arrays of length $n$ is $O(n)$ space, not $O(n^2)$; the blocker is correctness on duplicates.'
+      - text: 'Because negative values cannot be stored in an inorder traversal.'
+        correct: false
+        why: 'Sign of node values has nothing to do with traversal uniqueness.'
+      - text: 'Because an empty tree has no preorder traversal.'
+        correct: false
+        why: 'An empty tree trivially serializes to an empty string.'
+    explanation: |
+      Whenever node values are **not guaranteed unique**, you must encode structure explicitly with null markers (or parent/child indices).
+
+  - id: trap-inorder-with-nulls
+    type: mcq
+    prompt: |
+      Can **Inorder DFS with `"#"` null markers** uniquely serialize and deserialize an arbitrary binary tree?
+    options:
+      - text: 'No—distinct trees produce identical inorder-with-null strings because the root position is not fixed at the start or end.'
+        correct: true
+        why: 'Both `1 -> left 2` and `2 -> right 1` produce `"#,2,#,1,#"`, making unambiguous decoding impossible.'
+      - text: 'Yes—adding `"#"` for every `None` child makes all three DFS orders (preorder, inorder, postorder) uniquely decodable.'
+        correct: false
+        why: 'Preorder (root first) and Postorder (root last, decoded in reverse) are uniquely decodable with nulls, but Inorder is NOT.'
+      - text: 'Yes—as long as all node values are unique.'
+        correct: false
+        why: '`1 -> left 2` and `2 -> right 1` have unique values (`1` and `2`) and still collide on `"#,2,#,1,#"`!'
+      - text: 'No—only because inorder emits $O(n^2)$ null markers.'
+        correct: false
+        why: 'Inorder emits the exact same $n + 1$ null markers; the failure is root ambiguity, not size.'
+    explanation: |
+      **Preorder + nulls** (root first), **Postorder + nulls** (root last), and **Level-order + nulls** are uniquely decodable—**Inorder + nulls is NOT**!
+
+  - id: trap-dfs-vs-bfs-space
+    type: mcq
+    prompt: |
+      Excluding the $O(n)$ output string, how does the working auxiliary space of **Preorder DFS** compare to **Level-Order BFS** on a **complete** binary tree vs. a **skewed** binary tree of $n$ nodes?
+    options:
+      - text: 'Complete tree: DFS uses $O(\log n)$ stack vs. BFS $O(n)$ queue; Skewed tree: DFS uses $O(n)$ stack vs. BFS $O(1)$ queue.'
+        correct: true
+        why: 'DFS space scales with height $h$ ($\log n$ balanced, $n$ skewed), whereas BFS space scales with max level width $w$ ($n/2$ on a complete tree, $1$ on a skewed tree).'
+      - text: 'DFS always uses $O(\log n)$ space and BFS always uses $O(n)$ space.'
+        correct: false
+        why: 'On a skewed tree, DFS hits $O(n)$ stack depth while BFS holds at most 2 nodes in the queue ($O(1)$).'
+      - text: 'BFS always uses less working space than DFS.'
+        correct: false
+        why: 'On a complete binary tree, BFS queues the entire bottom level ($\approx n/2$ nodes), far larger than DFS''s $O(\log n)$ stack.'
+      - text: 'Both use $O(1)$ working space on every tree.'
+        correct: false
+        why: 'Neither can traverse an arbitrary tree in $O(1)$ working space without Morris threading.'
+    explanation: |
+      Knowing the **height vs. width** trade-off ($O(h)$ DFS vs. $O(w)$ BFS) is one of the highest-signal tree interview talking points.
+
+  - id: cue-tree-serialization
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #297):** Losslessly serialize and deserialize an arbitrary binary tree (duplicates, negatives, and empty trees allowed) in **$O(n)$** time. What is the optimal pattern and invariant?
+    back: |
+      **Pattern:** **Preorder DFS (or Level-Order BFS) with Explicit Null Sentinels (`"#"`)** separated by `","`.
+
+      **Invariant:** Every $n$-node tree emits exactly $2n + 1$ tokens ($n$ values + $n + 1$ nulls); decode in $O(n)$ via `iter(data.split(","))` + `next(tokens)`.
+    hint: Lossless binary tree codec with duplicates -> preorder/BFS with null markers and comma delimiter.
+
+  - id: edge-cases
+    type: basic
+    front: |
+      What are the **five critical edge cases** to verify on **Serialize and Deserialize Binary Tree** (LeetCode #297)?
+    back: |
+      1. **Empty tree (`None`):** DFS emits `"#"` -> decodes to `None`; BFS emits `""` -> guard `if not data: return None`.
+      2. **Negative & multi-digit values (`[-1000]`):** Verifies comma delimiter works (`"-1000,#,#"`).
+      3. **Duplicate values (`[1, 1, 1]`):** Verifies structure is preserved solely by null markers, not value uniqueness.
+      4. **Mirror single-child trees (`[1, 2, null]` vs. `[1, null, 2]`):** `"1,2,#,#,#"` vs. `"1,#,2,#,#"`.
+      5. **Deep skewed tree ($n = 10^4$):** BFS handles it iteratively with $O(1)$ queue space and zero recursion-limit risk.
+
+  - id: followup-bst-nary
+    type: basic
+    front: |
+      How do you adapt **LeetCode #297** for a **BST (`#449`)** and for an **N-ary Tree (`#428`)**?
+    back: |
+      1. **BST (LeetCode #449 — compact, no null markers):** Serialize plain **preorder** ($n$ values, zero `"#"` markers!). On `deserialize`, pass `(low, high)` bounds down: peek the next value—if it lies outside `(low, high)`, return `None` without consuming it; otherwise consume it and recurse `(low, val)` and `(val, high)` in $O(n)$ time.
+      2. **N-ary Tree (LeetCode #428):** Since a node can have any number of children, emit `val` followed by `len(node.children)` in preorder (e.g., `"1,3,3,2,5,0,6,0,2,0,4,0"`). On `deserialize`, read `val` and `count`, then loop `count` times calling `dfs()` to rebuild `node.children` in $O(n)$ time.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Serialize and Deserialize Binary Tree** (LeetCode #297).
+    back: |
+      1. **Clarify:** *"Can the tree be empty, contain negative or multi-digit values, or have duplicate node values? Is any custom string format allowed?"* (Yes to all; $0 \le n \le 10^4$.)
+      2. **Eliminate pitfalls:** *"Because duplicates are allowed, Preorder + Inorder without nulls is ambiguous, and Inorder even with nulls is ambiguous. I need explicit `"#"` null markers and a `","` delimiter for multi-digit/negative values."*
+      3. **Design:** *"With Preorder DFS, I'll append `str(node.val)` or `"#"` for `None` and return `",".join(tokens)` ($2n + 1$ tokens). In `deserialize`, I'll wrap `data.split(",")` in `iter(...)` and recurse `Root -> Left -> Right` using `next(tokens)`. Both run in $O(n)$ time and $O(n)$ space (or I can use iterative Level-Order BFS if deep skewed trees might hit recursion limits)."*
+      4. **Verify:** *"I'll dry-run `None` (`"#"`), `[-1000]` (`"-1000,#,#"`), and `[1, null, 2]` (`"1,#,2,#,#"`)."*

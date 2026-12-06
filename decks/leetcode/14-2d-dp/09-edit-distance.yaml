@@ -1,0 +1,580 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #72: Edit Distance (2-D DP #09).
+# Covers top-down memoization, Levenshtein 2D DP, and optimal O(min(m, n))-space 1D rolled DP with prev_diag.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0072
+  name: "09. Edit Distance"
+  summary: Compute the minimum insert, delete, and replace operations to convert word1 to word2 in O(m * n) time and O(min(m, n)) space using Levenshtein DP with a 1D rolled array and prev_diag.
+  problem:
+    number: 72
+    title: Edit Distance
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/edit-distance/
+    statement: >-
+      Given two strings word1 and word2, return the minimum number of operations required to
+      convert word1 to word2. You have the following three operations permitted on a word:
+      insert a character, delete a character, or replace a character.
+      Constraints: 0 <= word1.length, word2.length <= 500, word1 and word2 consist of lowercase
+      English letters.
+    io_examples:
+      - input: 'word1 = "horse", word2 = "ros"'
+        output: "3"
+        explanation: "horse -> rorse (replace h with r) -> rose (delete r) -> ros (delete e)."
+      - input: 'word1 = "intention", word2 = "execution"'
+        output: "5"
+        explanation: Requires 5 minimum edits (1 delete, 3 replaces, 1 insert).
+      - input: 'word1 = "", word2 = "abc"'
+        output: "3"
+        explanation: Empty string requires len(word2) = 3 insertions.
+  tags:
+    - dynamic-programming
+    - 2d-dp
+    - string-alignment
+  sources:
+    - https://leetcode.com/problems/edit-distance/
+  related:
+    - lc.2d-dp.overview
+    - lc.1143
+    - lc.0115
+    - lc.0010
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - 2d-dp
+      - string-alignment
+    hint: Define `dp[i][j]` as min edits for `word1[:i] -> word2[:j]` with base cases `dp[i][0] = i`, `dp[0][j] = j`; on match copy `dp[i-1][j-1]`, else `1 + min(delete, insert, replace)`. Roll to 1D using `prev_diag`.
+    intuition: |
+      **Problem reframing:** Align prefixes `word1[:i]` and `word2[:j]` character by character. If `word1[i - 1] == word2[j - 1]`, no edit is needed (`dp[i - 1][j - 1]`). Otherwise, take `1 + min` of deleting `word1[i - 1]` (`dp[i - 1][j]`), inserting `word2[j - 1]` (`dp[i][j - 1]`), or replacing `word1[i - 1]` with `word2[j - 1]` (`dp[i - 1][j - 1]`).
+
+      **Constraints:** $0 \le m, n \le 500$ ($m \cdot n \le 2.5 \times 10^5$, ideal for $O(mn)$ DP; empty strings allowed).
+
+      **Core invariant:** Because row `i` depends only on row `i - 1` and the cell immediately to its left (`dp[i][j - 1]`), we can roll `dp` into a single 1D array of size `min(m, n) + 1`, explicitly preserving the overwritten upper-left diagonal `dp[i - 1][j - 1]` in `prev_diag`.
+    approaches:
+      - name: Top-Down Memoized DFS
+        time: O(m * n)
+        space: O(m * n)
+        notes: Caches (i, j) min edits to convert word1[i:] to word2[j:]; clean recursive formulation, with O(m * n) cache and O(m + n) stack.
+        implementations:
+          - lang: python
+            title: Memoized Suffix Recursion
+            code: |
+              from functools import lru_cache
+
+
+              def min_distance(word1: str, word2: str) -> int:
+                  m, n = len(word1), len(word2)
+
+                  @lru_cache(maxsize=None)
+                  def dfs(i: int, j: int) -> int:
+                      if i == m:
+                          return n - j
+                      if j == n:
+                          return m - i
+                      if word1[i] == word2[j]:
+                          return dfs(i + 1, j + 1)
+                      return 1 + min(
+                          dfs(i + 1, j),      # delete
+                          dfs(i, j + 1),      # insert
+                          dfs(i + 1, j + 1),  # replace
+                      )
+
+                  return dfs(0, 0)
+            notes: Natural translation of the recurrence; base cases return remaining suffix lengths.
+      - name: Bottom-Up 2D Tabulation
+        time: O(m * n)
+        space: O(m * n)
+        notes: Iterative (m + 1) x (n + 1) table; easy to inspect and allows reconstructing the exact sequence of edits.
+        implementations:
+          - lang: python
+            title: 2D Levenshtein Table
+            code: |
+              def min_distance(word1: str, word2: str) -> int:
+                  m, n = len(word1), len(word2)
+                  dp = [[0] * (n + 1) for _ in range(m + 1)]
+                  for i in range(m + 1):
+                      dp[i][0] = i
+                  for j in range(n + 1):
+                      dp[0][j] = j
+
+                  for i in range(1, m + 1):
+                      for j in range(1, n + 1):
+                          if word1[i - 1] == word2[j - 1]:
+                              dp[i][j] = dp[i - 1][j - 1]
+                          else:
+                              dp[i][j] = 1 + min(
+                                  dp[i - 1][j],      # delete
+                                  dp[i][j - 1],      # insert
+                                  dp[i - 1][j - 1],  # replace
+                              )
+                  return dp[m][n]
+            notes: Clear 5-step DP baseline before rolling to 1D space.
+      - name: 1D Rolled Array with prev_diag (Optimal Space)
+        time: O(m * n)
+        space: O(min(m, n))
+        notes: Swaps so word2 is shorter and rolls dp into O(min(m, n)) space by saving prev_diag before overwriting dp[j].
+        implementations:
+          - lang: python
+            title: Optimal 1D Rolled Edit Distance
+            code: |
+              def min_distance(word1: str, word2: str) -> int:
+                  if len(word2) > len(word1):
+                      word1, word2 = word2, word1
+                  m, n = len(word1), len(word2)
+                  dp = list(range(n + 1))
+
+                  for i in range(1, m + 1):
+                      prev_diag = dp[0]
+                      dp[0] = i
+                      for j in range(1, n + 1):
+                          saved = dp[j]
+                          if word1[i - 1] == word2[j - 1]:
+                              dp[j] = prev_diag
+                          else:
+                              dp[j] = 1 + min(dp[j], dp[j - 1], prev_diag)
+                          prev_diag = saved
+                  return dp[n]
+            notes: Uses O(min(m, n)) space while preserving exact O(m * n) time.
+    edge_cases:
+      - One or both strings empty ("", "") -> 0; ("", "abc") -> 3; ("abc", "") -> 3.
+      - Identical strings ("abc", "abc") -> 0 edits.
+      - Completely disjoint strings ("abc", "def") -> max(m, n) = 3 replaces.
+      - Extreme length asymmetry (m = 500, n = 1) -> swapping keeps 1D array size at 2.
+    pitfalls:
+      - Overwriting dp[j] in 1D rolled DP without saving prev_diag = dp[j] corrupts the diagonal transition.
+      - Initializing dp[i][0] = 0 and dp[0][j] = 0 (like LCS) instead of i and j returns 0 on empty strings.
+      - Adding + 1 even when word1[i - 1] == word2[j - 1] counts free matches as edits.
+      - Forgetting dp[0] = i at the start of each row in 1D rolled DP breaks column-0 deletion costs.
+    follow_ups:
+      - "Reconstruct the exact sequence of edit operations: backtrack from dp[m][n] to dp[0][0] in the 2D table (or use Hirschberg's divide-and-conquer for O(min(m, n)) space)."
+      - "Weighted edit costs (insert = ci, delete = cd, replace = cr): replace 1 + min(...) with min(dp[i-1][j] + cd, dp[i][j-1] + ci, dp[i-1][j-1] + cr)."
+      - "One Edit Distance (LeetCode #161): only checks if distance == 1, solvable in O(n) time and O(1) space without DP."
+    extra: |
+      **Symmetry property:** Levenshtein distance is symmetric (`dist(a, b) == dist(b, a)`) because every insertion in `a -> b` corresponds to a deletion in `b -> a` and vice versa—which is why swapping `len(word2) <= len(word1)` is always valid!
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Edit Distance** (LeetCode #72), what do the constraints ($0 \le m, n \le 500$, lowercase letters) tell you about complexity and base cases?
+    back: |
+      - **$m, n \le 500 \implies O(m \cdot n)$ DP:** Total states $\le 501 \times 501 \approx 2.5 \times 10^5$, instantaneous in Python. Naive recursion without memoization branches up to $3^{m + n}$ (instant TLE).
+      - **Empty strings (`m = 0` or `n = 0`) allowed:** Base cases `dp[i][0] = i` (delete all `i` chars) and `dp[0][j] = j` (insert all `j` chars) must be explicitly initialized.
+      - **Space optimization:** Since $O(m \cdot n)$ is $2.5 \times 10^5$ ints, 2D passes easily, but rolling to **$O(\min(m, n))$** with `prev_diag` is the optimal interview polish.
+
+  - id: approach-memo-intuition
+    type: basic
+    front: |
+      How does **Top-Down Memoization** solve **Edit Distance** (LeetCode #72), and why does unmemoized recursion explode?
+    back: |
+      **State:** `dfs(i, j)` = minimum edits to convert suffix `word1[i:]` to `word2[j:]`.
+      - **Base cases:** If `i == m`, insert remaining `n - j` chars; if `j == n`, delete remaining `m - i` chars.
+      - **Transition:** If `word1[i] == word2[j]`, return `dfs(i + 1, j + 1)`; else `1 + min(dfs(i + 1, j), dfs(i, j + 1), dfs(i + 1, j + 1))`.
+      - **Why memoization is essential:** Delete + insert reaches the exact same `(i + 1, j + 1)` state as replace, creating massive overlapping subproblems ($O(3^{m+n})$ without caching vs. $O(m \cdot n)$ with `@lru_cache`).
+
+  - id: approach-memo-complexity
+    type: cloze
+    text: |
+      Top-down memoized DFS for **Edit Distance** (`#72`) evaluates at most `(m + 1) * (n + 1)` states in {{c1::$O(m \cdot n)$::time}} time and {{c2::$O(m \cdot n)$::space}} space (cache + $O(m + n)$ call stack).
+
+  - id: approach-2d-intuition
+    type: basic
+    front: |
+      Walk through the **5-step DP formulation** for Bottom-Up 2D **Edit Distance** (LeetCode #72).
+    back: |
+      1. **State:** `dp[i][j]` = min edits to convert prefix `word1[:i]` into `word2[:j]`.
+      2. **Recurrence:**
+         - If `word1[i - 1] == word2[j - 1]`: `dp[i][j] = dp[i - 1][j - 1]`.
+         - Else: `dp[i][j] = 1 + min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1])` (delete, insert, replace).
+      3. **Base cases:** `dp[i][0] = i` (delete `i` chars) and `dp[0][j] = j` (insert `j` chars).
+      4. **Evaluation order:** `i` from `1` to `m`, `j` from `1` to `n` (top-left to bottom-right).
+      5. **Answer:** `dp[m][n]`.
+
+  - id: approach-2d-complexity
+    type: cloze
+    text: |
+      Bottom-up 2D tabulation for **Edit Distance** (`#72`) runs in {{c1::$O(m \cdot n)$::time}} time and {{c2::$O(m \cdot n)$::space}} space, and enables reconstructing the actual sequence of edits by backtracking from `dp[m][n]`.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      How does the **1D Rolled Array with `prev_diag`** compress **Edit Distance** (LeetCode #72) from $O(m \cdot n)$ space to $O(\min(m, n))$ space?
+    back: |
+      At step `(i, j)` in a single 1D array `dp[0..n]`:
+      - **`dp[j]` (before overwrite)** still holds the previous row's value `dp[i - 1][j]` (**delete**).
+      - **`dp[j - 1]` (already updated)** holds the current row's left neighbor `dp[i][j - 1]` (**insert**).
+      - **`prev_diag`** holds the saved pre-overwrite `dp[j - 1]` from row `i - 1`, which is `dp[i - 1][j - 1]` (**replace / match**).
+
+      At the start of row `i`, set `prev_diag = dp[0]` and `dp[0] = i`. Inside the `j` loop, snapshot `saved = dp[j]`, compute the new `dp[j]`, and update `prev_diag = saved`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Why is swapping `word1, word2 = word2, word1` when `len(word2) > len(word1)` guaranteed to preserve exactness in **Edit Distance** (LeetCode #72)?
+    back: |
+      Every edit operation has an exact inverse of identical cost (`1`):
+      - Deleting a character from `word1` $\leftrightarrow$ inserting that character into `word2`.
+      - Inserting a character into `word1` $\leftrightarrow$ deleting that character from `word2`.
+      - Replacing `c1` with `c2` $\leftrightarrow$ replacing `c2` with `c1`.
+
+      Therefore `min_distance(word1, word2) == min_distance(word2, word1)` (metric symmetry). Ensuring `n = len(word2) <= len(word1)` guarantees the 1D array has length $\min(m, n) + 1 = O(\min(m, n))$!
+
+  - id: invariant-three-ops
+    type: cloze
+    text: |
+      In 2D **Edit Distance** (`dp[i][j]` converting `word1[:i]` to `word2[:j]`):
+      - `dp[i - 1][j] + 1` represents **{{c1::deleting `word1[i - 1]`::op 1}}**.
+      - `dp[i][j - 1] + 1` represents **{{c2::inserting `word2[j - 1]`::op 2}}**.
+      - `dp[i - 1][j - 1] + 1` represents **{{c3::replacing `word1[i - 1]` with `word2[j - 1]`::op 3}}** (or cost `0` when they already match).
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity progression for **Edit Distance** (LeetCode #72):
+      - **Naive Recursion (no memo):** {{c1::$O(3^{m + n})$ time, $O(m + n)$ stack}}
+      - **Top-Down Memo / Bottom-Up 2D:** {{c2::$O(m \cdot n)$ time, $O(m \cdot n)$ space}}
+      - **1D Rolled Array with `prev_diag` (Optimal):** {{c3::$O(m \cdot n)$ time, $O(\min(m, n))$ space}}
+
+  - id: cloze-code
+    type: cloze
+    text: |
+      Complete the 1D rolled **Edit Distance** inner loop:
+
+      ```python
+      dp = list(range(n + 1))
+      for i in range(1, m + 1):
+          prev_diag = {{c1::dp[0]}}
+          dp[0] = {{c2::i}}
+          for j in range(1, n + 1):
+              saved = {{c3::dp[j]}}
+              if word1[i - 1] == word2[j - 1]:
+                  dp[j] = prev_diag
+              else:
+                  dp[j] = 1 + min(dp[j], dp[j - 1], prev_diag)
+              prev_diag = {{c4::saved}}
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace 2D **Edit Distance** on `word1 = "horse", word2 = "ros"`, printing the final row `dp[5]` and `dp[5][3]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_edit(word1: str, word2: str) -> int:
+            m, n = len(word1), len(word2)
+            dp = [[0] * (n + 1) for _ in range(m + 1)]
+            for i in range(m + 1):
+                dp[i][0] = i
+            for j in range(n + 1):
+                dp[0][j] = j
+            for i in range(1, m + 1):
+                for j in range(1, n + 1):
+                    if word1[i - 1] == word2[j - 1]:
+                        dp[i][j] = dp[i - 1][j - 1]
+                    else:
+                        dp[i][j] = 1 + min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1])
+            print("LAST ROW:", dp[m], "ANS:", dp[m][n])
+            return dp[m][n]
+
+
+        trace_edit("horse", "ros")
+    output: "LAST ROW: [5, 4, 4, 3] ANS: 3"
+    explanation: |
+      - `dp[5][0] = 5` (`"horse" -> ""`: 5 deletes).
+      - `dp[5][1] = 4` (`"horse" -> "r"`: keep `'r'`, delete 4).
+      - `dp[5][2] = 4` (`"horse" -> "ro"`: replace `'h'->'r'`, delete `'r','s','e'`).
+      - `dp[5][3] = 3` (`"horse" -> "ros"`: replace `'h'->'r'`, delete `'r'`, delete `'e'`).
+    gotcha: |
+      Notice `dp[i][0] == i` along the entire first column, never `0`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run optimal 1D rolled `min_distance` on `("", "abc")`, `("abc", "abc")`, and `("intention", "execution")`. What does it print?
+    code:
+      lang: python
+      code: |
+        def min_distance(word1: str, word2: str) -> int:
+            if len(word2) > len(word1):
+                word1, word2 = word2, word1
+            m, n = len(word1), len(word2)
+            dp = list(range(n + 1))
+            for i in range(1, m + 1):
+                prev_diag = dp[0]
+                dp[0] = i
+                for j in range(1, n + 1):
+                    saved = dp[j]
+                    if word1[i - 1] == word2[j - 1]:
+                        dp[j] = prev_diag
+                    else:
+                        dp[j] = 1 + min(dp[j], dp[j - 1], prev_diag)
+                    prev_diag = saved
+            return dp[n]
+
+
+        print(min_distance("", "abc"), min_distance("abc", "abc"), min_distance("intention", "execution"))
+    output: "3 0 5"
+    explanation: |
+      1. `("", "abc")`: swaps to `("abc", "")`, `n = 0`, loop updates `dp[0]` to `3` -> `3`.
+      2. `("abc", "abc")`: diagonal stays `0` -> `0`.
+      3. `("intention", "execution")`: canonical Example 2 -> `5`.
+    gotcha: |
+      When `n == 0` after swapping, the inner `for j in range(1, 1):` loop does 0 iterations and `dp[0] = i` cleanly produces `m`.
+
+  - id: bug-rolled-diag-overwrite
+    type: bug-hunt
+    prompt: |
+      This 1D rolled `min_distance` reads `dp[j - 1]` instead of a saved `prev_diag` for the diagonal transition. It fails on `("aa", "a")` (returns `2` instead of `1`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def min_distance(word1: str, word2: str) -> int:
+            m, n = len(word1), len(word2)
+            dp = list(range(n + 1))
+            for i in range(1, m + 1):
+                dp[0] = i
+                for j in range(1, n + 1):
+                    if word1[i - 1] == word2[j - 1]:
+                        dp[j] = dp[j - 1]
+                    else:
+                        dp[j] = 1 + min(dp[j], dp[j - 1])
+            return dp[n]
+    good_code:
+      lang: python
+      code: |
+        def min_distance(word1: str, word2: str) -> int:
+            m, n = len(word1), len(word2)
+            dp = list(range(n + 1))
+            for i in range(1, m + 1):
+                prev_diag = dp[0]
+                dp[0] = i
+                for j in range(1, n + 1):
+                    saved = dp[j]
+                    if word1[i - 1] == word2[j - 1]:
+                        dp[j] = prev_diag
+                    else:
+                        dp[j] = 1 + min(dp[j], dp[j - 1], prev_diag)
+                    prev_diag = saved
+            return dp[n]
+    bug: |
+      After `dp[0] = i` overwrites `dp[0]`, reading `dp[j - 1]` reads the **current** row (`dp[i][j - 1]`) instead of the **previous** row's diagonal (`dp[i - 1][j - 1]`): on `("aa", "a")`, row 2 sets `dp[0] = 2`, then at `j = 1` sets `dp[1] = dp[0] = 2` instead of `prev_diag = 1`!
+    explanation: |
+      Always snapshot `prev_diag = dp[0]` before setting `dp[0] = i`, and save `saved = dp[j]` before overwriting `dp[j]` so `prev_diag = saved` supplies exact `dp[i - 1][j - 1]` to column `j + 1`.
+
+  - id: bug-zero-base-case
+    type: bug-hunt
+    prompt: |
+      This 2D `min_distance` leaves `dp[i][0]` and `dp[0][j]` initialized to `0` (like LCS). It returns `0` instead of `3` on `("abc", "")`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def min_distance(word1: str, word2: str) -> int:
+            m, n = len(word1), len(word2)
+            dp = [[0] * (n + 1) for _ in range(m + 1)]
+            for i in range(1, m + 1):
+                for j in range(1, n + 1):
+                    if word1[i - 1] == word2[j - 1]:
+                        dp[i][j] = dp[i - 1][j - 1]
+                    else:
+                        dp[i][j] = 1 + min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1])
+            return dp[m][n]
+    good_code:
+      lang: python
+      code: |
+        def min_distance(word1: str, word2: str) -> int:
+            m, n = len(word1), len(word2)
+            dp = [[0] * (n + 1) for _ in range(m + 1)]
+            for i in range(m + 1):
+                dp[i][0] = i
+            for j in range(n + 1):
+                dp[0][j] = j
+            for i in range(1, m + 1):
+                for j in range(1, n + 1):
+                    if word1[i - 1] == word2[j - 1]:
+                        dp[i][j] = dp[i - 1][j - 1]
+                    else:
+                        dp[i][j] = 1 + min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1])
+            return dp[m][n]
+    bug: |
+      Leaving row `0` and column `0` at `0` says converting `"abc"` to `""` costs `0` edits instead of `3` deletions—breaking both empty-string inputs and all interior cells derived from row/col `0`.
+    explanation: |
+      LCS has `0` base cases (empty string shares 0 common chars), whereas Edit Distance has linear base cases `dp[i][0] = i` and `dp[0][j] = j`.
+
+  - id: bug-add-one-on-match
+    type: bug-hunt
+    prompt: |
+      This `min_distance` adds `1 + dp[i - 1][j - 1]` even when `word1[i - 1] == word2[j - 1]`. It returns `3` instead of `0` on `("abc", "abc")`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def min_distance(word1: str, word2: str) -> int:
+            m, n = len(word1), len(word2)
+            dp = [[0] * (n + 1) for _ in range(m + 1)]
+            for i in range(m + 1):
+                dp[i][0] = i
+            for j in range(n + 1):
+                dp[0][j] = j
+            for i in range(1, m + 1):
+                for j in range(1, n + 1):
+                    if word1[i - 1] == word2[j - 1]:
+                        dp[i][j] = 1 + dp[i - 1][j - 1]
+                    else:
+                        dp[i][j] = 1 + min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1])
+            return dp[m][n]
+    good_code:
+      lang: python
+      code: |
+        def min_distance(word1: str, word2: str) -> int:
+            m, n = len(word1), len(word2)
+            dp = [[0] * (n + 1) for _ in range(m + 1)]
+            for i in range(m + 1):
+                dp[i][0] = i
+            for j in range(n + 1):
+                dp[0][j] = j
+            for i in range(1, m + 1):
+                for j in range(1, n + 1):
+                    if word1[i - 1] == word2[j - 1]:
+                        dp[i][j] = dp[i - 1][j - 1]
+                    else:
+                        dp[i][j] = 1 + min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1])
+            return dp[m][n]
+    bug: |
+      Confusing Edit Distance (minimize edits -> match costs `0`) with LCS (maximize length -> match adds `+ 1`) charges `1` edit per matching character, returning `3` on `("abc", "abc")`.
+    explanation: |
+      When `word1[i - 1] == word2[j - 1]`, no operation is performed, so `dp[i][j] = dp[i - 1][j - 1]`.
+
+  - id: api-functools-lru-cache
+    type: api
+    symbol: '@functools.lru_cache(maxsize=None)'
+    signature: 'from functools import lru_cache; @lru_cache(maxsize=None) # or @functools.cache'
+    summary: Built-in memoization decorator caching pure function calls by argument tuple in an $O(1)$ hash map, turning exponential recursive DP into $O(\text{states})$ top-down DP.
+    when_to_use:
+      - 'Rapidly prototyping 2D DP (`#72`, `#10`, `#312`) where arguments are small hashable ints `(i, j)`.'
+      - 'Problems where many table states are unreachable and top-down avoids computing them.'
+    code_examples:
+      - lang: python
+        title: Unbounded Memoization with lru_cache
+        code: |
+          from functools import lru_cache
+
+          @lru_cache(maxsize=None)
+          def ways(i: int, j: int) -> int:
+              if i == 0 or j == 0:
+                  return 1
+              return ways(i - 1, j) + ways(i, j - 1)
+
+          print(ways(2, 3))
+    alternatives:
+      - name: 'Bottom-up 2D/1D iterative list table'
+        difference: 'Avoids recursion-limit risk and hash overhead, and enables $O(\min(m, n))$ rolling-array space optimization.'
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three DP approaches for Edit Distance (LeetCode #72).'
+    items:
+      - Top-Down Memoization
+      - Bottom-Up 2D Table
+      - 1D Rolled Array (`prev_diag`)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(m \cdot n)$'
+          - '$O(m \cdot n)$'
+          - '$O(m \cdot n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(m \cdot n)$'
+          - '$O(m \cdot n)$'
+          - '$O(\min(m, n))$'
+      - aspect: Reconstructs Edit Steps
+        values:
+          - "Yes (with parent trace)"
+          - "Yes (backtrack table)"
+          - "No (needs 2D or Hirschberg)"
+      - aspect: When to Pick
+        values:
+          - Fast initial prototype
+          - When edit script reconstruction is needed
+          - Optimal space interview solution
+    explanation: |
+      All three run in $O(m \cdot n)$ time; rolling to 1D with `prev_diag` achieves optimal **$O(\min(m, n))$** space.
+
+  - id: trap-lcs-vs-edit-distance
+    type: mcq
+    prompt: |
+      How do **Edit Distance (`#72`)** and **Longest Common Subsequence (`#1143`)** differ in their base cases and character-match transitions?
+    options:
+      - text: 'Edit Distance initializes `dp[i][0] = i`, `dp[0][j] = j` and copies `dp[i-1][j-1]` (+0) on match; LCS initializes row/col `0` to `0` and sets `dp[i-1][j-1] + 1` on match.'
+        correct: true
+        why: 'Edit Distance minimizes edit cost (empty string needs `i` deletes / `j` inserts; match is free), whereas LCS maximizes matched length (empty string has `0` matches; match adds `1`).'
+      - text: 'Both use `dp[i][0] = 0` and `dp[0][j] = 0`, differing only in `min` vs. `max`.'
+        correct: false
+        why: 'Zero base cases break Edit Distance completely whenever one prefix is empty.'
+      - text: 'Edit Distance takes $O(n^3)$ time while LCS takes $O(m \cdot n)$ time.'
+        correct: false
+        why: 'Both are $O(m \cdot n)$ time and $O(\min(m, n))$ rolled space.'
+      - text: 'LCS can use 1D rolling space, whereas Edit Distance cannot.'
+        correct: false
+        why: 'Both depend only on `(i-1, j)`, `(i, j-1)`, and `(i-1, j-1)`, so both roll to $O(\min(m, n))$ space using `prev_diag`.'
+    explanation: |
+      Never mix up LCS and Edit Distance base cases or match costs—they share the same 2D prefix grid geometry but opposite optimization objectives.
+
+  - id: trap-1d-prev-diag-why
+    type: mcq
+    prompt: |
+      In 1D rolled **Edit Distance** (`for j in range(1, n + 1):`), right before overwriting `dp[j]`, what 2D table cells do `dp[j]`, `dp[j - 1]`, and `prev_diag` represent?
+    options:
+      - text: '`dp[j]` = `dp[i-1][j]` (delete), `dp[j - 1]` = `dp[i][j-1]` (insert), and `prev_diag` = `dp[i-1][j-1]` (replace/match).'
+        correct: true
+        why: 'Left-to-right iteration has already updated `dp[j - 1]` for row `i`, has not yet touched `dp[j]` (still row `i - 1`), and preserved old `dp[j - 1]` in `prev_diag`.'
+      - text: '`dp[j]` = `dp[i][j-1]`, `dp[j - 1]` = `dp[i-1][j-1]`, and `prev_diag` = `dp[i-1][j]`.'
+        correct: false
+        why: 'By the time we reach column `j`, `dp[j - 1]` has already been overwritten with row `i`, so it no longer holds `dp[i-1][j-1]`.'
+      - text: 'Iterating `j` backward removes the need for `prev_diag` in Edit Distance.'
+        correct: false
+        why: 'Edit Distance needs `dp[i][j - 1]` (current row, left neighbor!), so iterating `j` backward would read stale `dp[i - 1][j - 1]` instead of `dp[i][j - 1]`!'
+      - text: '`prev_diag` is only needed when `word1[i - 1] == word2[j - 1]`.'
+        correct: false
+        why: 'On a mismatch, the replace transition ALSO reads `prev_diag` (`dp[i - 1][j - 1]`).'
+    explanation: |
+      Unlike 0/1 Knapsack (which only needs `dp[i - 1][*]`, so backward `j` works), Edit Distance needs **both** `dp[i][j - 1]` (left) and `dp[i - 1][j - 1]` (diagonal), making forward `j` + `prev_diag` mandatory.
+
+  - id: cue-edit-distance
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #72):** Minimum insertions, deletions, and replacements to transform `word1` into `word2` ($m, n \le 500$). What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Levenshtein 2D Prefix DP** rolled to a **1D array with `prev_diag`** (swapping so `word2` is shorter).
+
+      **Complexity:** $O(m \cdot n)$ time, $O(\min(m, n))$ auxiliary space.
+    hint: Transform string A into string B with insert/delete/replace -> Levenshtein DP rolled with prev_diag.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **Edit Distance** (LeetCode #72)?
+    back: |
+      **Edge Cases:**
+      - Both empty `("", "")` -> `0`; one empty `("abc", "")` -> `3`.
+      - Identical strings -> `0`.
+      - Very asymmetric lengths (`m = 500, n = 1`) -> swapping guarantees `O(1)` array size.
+
+      **Follow-Ups:**
+      1. **Print the actual edit operations:** Keep the 2D table and trace backward from `(m, n)` to `(0, 0)`, recording `match`, `replace`, `delete`, or `insert`.
+      2. **Weighted operation costs:** Replace `1 + min(...)` with `min(delete + cd, insert + ci, replace + cr)`.
+      3. **One Edit Distance (LC #161):** Check if edit distance is *strictly* `1` in $O(n)$ time and $O(1)$ space by finding the first mismatching index and comparing remaining suffixes.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Edit Distance** (LeetCode #72).
+    back: |
+      1. **Clarify:** *"Can either string be empty, are all three operations cost 1, and do we only need the minimum count (not the actual edit script)?"* (Yes to all; $0 \le m, n \le 500$.)
+      2. **Baseline:** *"Define `dp[i][j]` as min edits for `word1[:i] -> word2[:j]` with `dp[i][0] = i`, `dp[0][j] = j`. Match takes `dp[i-1][j-1]`; mismatch takes `1 + min(dp[i-1][j], dp[i][j-1], dp[i-1][j-1])` in $O(mn)$ time and $O(mn)$ space."*
+      3. **Optimize:** *"Since row `i` depends only on row `i - 1` and `dp[i][j - 1]`, swap so `word2` is shorter and roll into a 1D array using `prev_diag` to preserve `dp[i-1][j-1]`, dropping space to $O(\min(m, n))$."*
+      4. **Verify:** *"I'll dry-run `("horse", "ros")` (`3`), `("", "abc")` (`3`), and `("aa", "a")` (`1`, confirming `prev_diag` isn't overwritten)."*

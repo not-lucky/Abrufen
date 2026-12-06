@@ -1,0 +1,529 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #48: Rotate Image (Math & Geometry #01).
+# Covers in-place transpose + row reversal, 4-way concentric layer rotation, CW vs CCW symmetry, and O(1) space proof.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0048
+  name: "01. Rotate Image"
+  summary: Rotate an n x n matrix 90 degrees clockwise in place in O(n^2) time and O(1) space via upper-triangle transpose plus row reversal (or 4-way layer rotation).
+  problem:
+    number: 48
+    title: Rotate Image
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/rotate-image/
+    statement: >-
+      You are given an n x n 2D matrix representing an image, rotate the image by 90 degrees
+      (clockwise). You have to rotate the image in-place, which means you have to modify the
+      input 2D matrix directly. DO NOT allocate another 2D matrix and do the rotation.
+      Constraints: n == len(matrix) == len(matrix[i]), 1 <= n <= 20,
+      -1000 <= matrix[i][j] <= 1000.
+    io_examples:
+      - input: "matrix = [[1,2,3],[4,5,6],[7,8,9]]"
+        output: "[[7,4,1],[8,5,2],[9,6,3]]"
+        explanation: Each row i becomes column n - 1 - i.
+      - input: "matrix = [[5,1,9,11],[2,4,8,10],[13,3,6,7],[15,14,12,16]]"
+        output: "[[15,13,2,5],[14,3,4,1],[12,6,8,9],[16,7,10,11]]"
+        explanation: 4 x 4 matrix rotated 90 degrees clockwise in place.
+      - input: "matrix = [[1]]"
+        output: "[[1]]"
+        explanation: 1 x 1 matrix is unchanged under rotation.
+  tags:
+    - math
+    - matrix
+    - in-place
+  sources:
+    - https://leetcode.com/problems/rotate-image/
+  related:
+    - lc.math-and-geometry.overview
+    - lc.0054
+    - lc.0073
+    - lc.0036
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - matrix
+      - in-place
+      - math
+    hint: Rotate 90° clockwise in $O(1)$ space by **transposing** the upper triangle (`for j in range(i + 1, n):`) and **reversing each row** (`row.reverse()`), or by cycling 4 cells per ring in a single pass.
+    intuition: |
+      A 90° clockwise rotation sends cell `(r, c)` to **`(c, n - 1 - r)`**. Because linear transformations compose, we can decompose `(r, c) -> (c, n - 1 - r)` into two trivial in-place involutions:
+      1. **Transpose:** `(r, c) -> (c, r)`
+      2. **Reverse each row:** `(c, r) -> (c, n - 1 - r)`
+
+      **Constraints:** Square $n \times n$ matrix, $1 \le n \le 20$, **must mutate in place** ($O(1)$ auxiliary space).
+
+      **Core invariant:** Transposing strictly over `j in range(i + 1, n)` swaps every off-diagonal pair once, and reversing each row completes the exact 90° clockwise mapping in $O(n^2)$ time and $O(1)$ space. (Equivalently, 4-way layer rotation moves each 4-cell orbit in one pass.)
+    approaches:
+      - name: Out-of-Place Coordinate Mapping (Baseline — Violates O(1) Space)
+        time: O(n^2)
+        space: O(n^2)
+        notes: Allocates a fresh n x n grid using res[c][n - 1 - r] = matrix[r][c] and copies back; useful to derive the coordinate formula, but violates the in-place O(1)-space constraint.
+        implementations:
+          - lang: python
+            title: Out-of-Place Mapping Baseline
+            code: |
+              def rotate(matrix: list[list[int]]) -> None:
+                  n = len(matrix)
+                  rotated = [[0] * n for _ in range(n)]
+                  for r in range(n):
+                      for c in range(n):
+                          rotated[c][n - 1 - r] = matrix[r][c]
+                  for r in range(n):
+                      matrix[r] = rotated[r]
+            notes: Establishes the exact target coordinate (c, n - 1 - r) before deriving O(1)-space in-place solutions.
+      - name: 4-Way Concentric Layer Rotation (Single-Pass Optimal)
+        time: O(n^2)
+        space: O(1)
+        notes: Rotates each concentric ring [l..r] four cells at a time using 1 temporary variable; touches every cell exactly once in O(n^2) time and O(1) space.
+        implementations:
+          - lang: python
+            title: 4-Way Ring Cycle Rotation
+            code: |
+              def rotate(matrix: list[list[int]]) -> None:
+                  l, r = 0, len(matrix) - 1
+                  while l < r:
+                      top, bottom = l, r
+                      for i in range(r - l):
+                          top_left = matrix[top][l + i]
+                          matrix[top][l + i] = matrix[bottom - i][l]
+                          matrix[bottom - i][l] = matrix[bottom][r - i]
+                          matrix[bottom][r - i] = matrix[top + i][r]
+                          matrix[top + i][r] = top_left
+                      l += 1
+                      r -= 1
+            notes: Saves top_left and assigns in counter-clockwise dependency order so only 1 temp variable is needed!
+      - name: Transpose + Reverse Each Row (Optimal & Cleanest Interview Standard)
+        time: O(n^2)
+        space: O(1)
+        notes: 'Two simple, bug-proof in-place passes: swap upper triangle (j > i), then reverse each row; O(n^2) time and O(1) auxiliary space.'
+        implementations:
+          - lang: python
+            title: Transpose and Reverse Rows
+            code: |
+              def rotate(matrix: list[list[int]]) -> None:
+                  n = len(matrix)
+                  for i in range(n):
+                      for j in range(i + 1, n):
+                          matrix[i][j], matrix[j][i] = matrix[j][i], matrix[i][j]
+                  for row in matrix:
+                      row.reverse()
+            notes: Cleanest 6-line O(1)-space solution; virtually immune to index-offset bugs.
+    edge_cases:
+      - '1 x 1 matrix ([[1]]): zero off-diagonal pairs, reverse is no-op -> [[1]].'
+      - '2 x 2 matrix ([[1, 2], [3, 4]]): returns [[3, 1], [4, 2]] (smallest non-trivial ring).'
+      - 'Odd n (3 x 3): center element (1, 1) stays fixed.'
+      - 'Even n (4 x 4): no single center cell; 2 concentric rings rotate cleanly.'
+      - 'Negative values (-1000 <= val <= 1000): rotation moves elements purely by index.'
+    pitfalls:
+      - 'Transposing with for j in range(n): instead of range(i + 1, n) swaps every pair twice, leaving the matrix untransposed!'
+      - Reversing row order vertically (matrix.reverse()) AFTER transposing yields a 90° counter-clockwise rotation instead of clockwise!
+      - 'Looping for i in range(r - l + 1): instead of range(r - l): in 4-way layer rotation rotates the 4 corners twice!'
+      - Returning a new matrix instead of mutating matrix in place violates the problem specification.
+    follow_ups:
+      - "Rotate 90° Counter-Clockwise: transpose + reverse columns (matrix.reverse()), OR reverse each row first then transpose."
+      - "Rotate 180°: reverse row order (matrix.reverse()) and reverse every row (row.reverse()) — no transpose needed!"
+      - "Rectangular m x n matrix: cannot rotate in place without changing dimensions (must allocate n x m matrix with res[c][m - 1 - r] = matrix[r][c])."
+    extra: |
+      **Two equivalent 90° CW decompositions:** (1) Transpose then `row.reverse()`, OR (2) `matrix.reverse()` (vertical flip) then Transpose! Both map `(r, c) -> (c, n - 1 - r)`.
+
+  - id: constraints-and-signals
+    type: basic
+    front: |
+      For **Rotate Image** (LeetCode #48), what do the constraints (square $n \times n$, $n \le 20$, **in-place**) dictate?
+    back: |
+      **Constraints:** Square $n \times n$ ($1 \le n \le 20$), must modify `matrix` directly with **$O(1)$ auxiliary space**.
+
+      - **Lower bound:** Every cell (except the center of an odd matrix) moves, so **$\Theta(n^2)$ time** is optimal.
+      - **Why square matters:** Only a square $n \times n$ matrix can be rotated 90° in place (an $m \times n$ matrix with $m \ne n$ changes shape to $n \times m$).
+      - **Pattern signal:** In-place 90° matrix rotation -> **Transpose + Reverse Rows** or **4-Way Layer Rotation**.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How do you derive the exact 90° clockwise coordinate formula `(r, c) -> (c, n - 1 - r)` from the out-of-place baseline for **Rotate Image** (#48)?
+    back: |
+      Watch where **row `0`** goes under a 90° clockwise turn:
+      - Row `0` (top row) becomes **column `n - 1`** (rightmost column), with column index `c` becoming the new row index!
+      - More generally, row `r` becomes column `n - 1 - r`, and column `c` becomes row `c`.
+      - Thus **`new_matrix[c][n - 1 - r] = matrix[r][c]`**.
+
+      Once you write down `(r, c) -> (c, n - 1 - r)`, the in-place decomposition is immediate: swap coordinates `(r, c) -> (c, r)` (transpose), then reflect the second coordinate `r -> n - 1 - r` (reverse each row)!
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      The out-of-place baseline maps `matrix[r][c]` to {{c1::`rotated[c][n - 1 - r]`}} in $O(n^2)$ time and {{c2::$O(n^2)$}} extra space. Both **4-Way Layer Rotation** and **Transpose + Reverse Rows** achieve $O(n^2)$ time and {{c3::$O(1)$}} auxiliary space.
+    extra: |
+      Deriving `(r, c) -> (c, n - 1 - r)` takes 10 seconds and guarantees you never mix up clockwise vs. counter-clockwise!
+
+  - id: approach-layer-intuition
+    type: basic
+    front: |
+      How does **4-Way Concentric Layer Rotation** solve **Rotate Image** (#48) in a single pass with 1 temporary variable?
+    back: |
+      Maintain ring boundaries `l = 0, r = n - 1` (`top = l, bottom = r`). While `l < r`, loop `i` from `0` to `r - l - 1` (strictly `< r - l` so corners aren't rotated twice!):
+      1. Save `top_left = matrix[top][l + i]`.
+      2. Move bottom-left -> top-left: `matrix[top][l + i] = matrix[bottom - i][l]`.
+      3. Move bottom-right -> bottom-left: `matrix[bottom - i][l] = matrix[bottom][r - i]`.
+      4. Move top-right -> bottom-right: `matrix[bottom][r - i] = matrix[top + i][r]`.
+      5. Move saved `top_left` -> top-right: `matrix[top + i][r] = top_left`.
+      Shrink `l += 1, r -= 1`.
+
+      **Key trick:** Assigning in **reverse** (counter-clockwise) order lets each write overwrite the cell that was just read, requiring only **1** temp variable!
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Why is **Transpose + Reverse Each Row** usually preferred over 4-way layer rotation in interviews for **Rotate Image** (#48)?
+    back: |
+      1. **Zero offset arithmetic:** No `bottom - i` or `r - i` indices to mistype under pressure—just `j in range(i + 1, n)` and `row.reverse()`.
+      2. **Algebraically transparent:** `(r, c) -> (c, r) -> (c, n - 1 - r)` is immediately verifiable in one line.
+      3. **Same asymptotic bounds:** Both are **$O(n^2)$ time** and **$O(1)$ auxiliary space** (transpose touches $\frac{n(n-1)}{2}$ pairs, row reverse touches $n \cdot \lfloor n / 2 \rfloor$ pairs).
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove algebraically that **Transpose + Reverse Rows** equals 90° clockwise rotation, and derive its exact swap count.
+    back: |
+      **Coordinate proof:**
+      - Start at `(r, c)`.
+      - After upper-triangle transpose (`matrix[i][j] <-> matrix[j][i]` for `j > i`): element sits at `(c, r)`.
+      - After reversing row `c` (`col k <-> col n - 1 - k`): element sits at **`(c, n - 1 - r)`**, which is the exact 90° clockwise destination for every `(r, c)`!
+
+      **Exact operations:**
+      - Transpose swaps: $\frac{n(n - 1)}{2}$.
+      - Row-reversal swaps: $n \cdot \lfloor n / 2 \rfloor$.
+      - Total: $\Theta(n^2)$ time, **$O(1)$ auxiliary space**.
+
+  - id: invariant-cw-vs-ccw
+    type: cloze
+    text: |
+      Matrix rotation decompositions using **Transpose** ($T$: `(r, c) -> (c, r)`), **Horizontal Row Reverse** ($H$: `row.reverse()`), and **Vertical Flip** ($V$: `matrix.reverse()`):
+      - **90° Clockwise:** {{c1::$T$ then $H$}} (or $V$ then $T$) -> `(c, n - 1 - r)`.
+      - **90° Counter-Clockwise:** {{c2::$T$ then $V$}} (or $H$ then $T$) -> `(n - 1 - c, r)`.
+      - **180° Rotation:** {{c3::$V$ then $H$}} (no transpose) -> `(n - 1 - r, n - 1 - c)`.
+    extra: |
+      Memorizing the 3 coordinates `(c, n-1-r)`, `(n-1-c, r)`, and `(n-1-r, n-1-c)` lets you derive any 90°/180°/270° rotation on the spot!
+
+  - id: formula-layer-bounds
+    type: cloze
+    text: |
+      In **4-Way Layer Rotation** for **Rotate Image** (#48), for ring `[l .. r]` (`top = l, bottom = r`), the inner offset `i` loops over {{c1::`range(r - l)`}} (strictly excluding `r - l` so the 4 corners aren't rotated twice). The 4-cell orbit of `(top, l + i)` is:
+      `(top, l + i)` -> `(top + i, r)` -> {{c2::`(bottom, r - i)`}} -> {{c3::`(bottom - i, l)`}}.
+    extra: |
+      Check with `n = 3` (`l = 0, r = 2`): `range(2)` runs `i = 0` (the 4 corners) and `i = 1` (the 4 edge midpoints), leaving center `(1, 1)` untouched.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Rotate Image** (LeetCode #48, $n \times n$ matrix):
+      - **Out-of-Place Copy:** {{c1::$O(n^2)$ time, $O(n^2)$ extra space (violates constraint)}}
+      - **4-Way Layer Rotation:** {{c2::$O(n^2)$ time (1 pass), $O(1)$ auxiliary space}}
+      - **Transpose + Reverse Rows:** {{c3::$O(n^2)$ time (2 passes), $O(1)$ auxiliary space}}
+    extra: |
+      Since every non-center cell must move, $\Omega(n^2)$ time is a strict lower bound.
+
+  - id: code-optimal-core
+    type: cloze
+    text: |
+      Complete the optimal **Transpose + Reverse Rows** solution for **Rotate Image** (#48):
+
+      ```python
+      def rotate(matrix: list[list[int]]) -> None:
+          n = len(matrix)
+          for i in range(n):
+              for j in range({{c1::i + 1, n}}):
+                  {{c2::matrix[i][j], matrix[j][i] = matrix[j][i], matrix[i][j]}}
+          for row in matrix:
+              {{c3::row.reverse()}}
+      ```
+    extra: |
+      Note `row.reverse()` mutates each row in place in $O(n)$ time and $O(1)$ space (unlike `row = row[::-1]`, which allocates a copy and rebinds only the local loop variable!).
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace Transpose + Reverse Rows on `[[1, 2, 3], [4, 5, 6], [7, 8, 9]]`, printing the matrix after transpose and after reversing rows. What does it print?
+    code:
+      lang: python
+      code: |
+        m = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]
+        n = len(m)
+        for i in range(n):
+            for j in range(i + 1, n):
+                m[i][j], m[j][i] = m[j][i], m[i][j]
+        after_t = [row[:] for row in m]
+        for row in m:
+            row.reverse()
+        print("T:", after_t, "ROT:", m)
+    output: "T: [[1, 4, 7], [2, 5, 8], [3, 6, 9]] ROT: [[7, 4, 1], [8, 5, 2], [9, 6, 3]]"
+    explanation: |
+      - Transpose swaps `(0,1)<->(1,0)`, `(0,2)<->(2,0)`, `(1,2)<->(2,1)` -> `[[1,4,7],[2,5,8],[3,6,9]]`.
+      - Reversing each row produces `[[7,4,1],[8,5,2],[9,6,3]]`.
+    gotcha: |
+      Notice the diagonal `[1, 5, 9]` stays on the diagonal during transpose, then moves to the anti-diagonal after reversing rows!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run 4-way layer rotation on `[[1]]` (`1 x 1`) and `[[1, 2], [3, 4]]` (`2 x 2`). What does it print?
+    code:
+      lang: python
+      code: |
+        def rotate(matrix: list[list[int]]) -> list[list[int]]:
+            l, r = 0, len(matrix) - 1
+            while l < r:
+                top, bottom = l, r
+                for i in range(r - l):
+                    tl = matrix[top][l + i]
+                    matrix[top][l + i] = matrix[bottom - i][l]
+                    matrix[bottom - i][l] = matrix[bottom][r - i]
+                    matrix[bottom][r - i] = matrix[top + i][r]
+                    matrix[top + i][r] = tl
+                l += 1
+                r -= 1
+            return matrix
+
+
+        print(rotate([[1]]), rotate([[1, 2], [3, 4]]))
+    output: "[[1]] [[3, 1], [4, 2]]"
+    explanation: |
+      - `[[1]]`: `l = 0, r = 0`, `while l < r:` never executes -> `[[1]]`.
+      - `[[1, 2], [3, 4]]`: `l = 0, r = 1`, `i = 0` cycles `1 -> 2 -> 4 -> 3 -> 1` -> `[[3, 1], [4, 2]]`.
+    gotcha: |
+      Testing `2 x 2` immediately catches both wrong cycle direction (CCW vs CW) and off-by-one `range(r - l + 1)` corner double-rotation.
+
+  - id: bug-transpose-full-matrix
+    type: bug-hunt
+    prompt: |
+      This `rotate` loops `j` over `range(n)` instead of `range(i + 1, n)`, returning `[[3, 2, 1], [6, 5, 4], [9, 8, 7]]` instead of `[[7, 4, 1], [8, 5, 2], [9, 6, 3]]` on `[[1,2,3],[4,5,6],[7,8,9]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def rotate(matrix: list[list[int]]) -> None:
+            n = len(matrix)
+            for i in range(n):
+                for j in range(n):
+                    matrix[i][j], matrix[j][i] = matrix[j][i], matrix[i][j]
+            for row in matrix:
+                row.reverse()
+    good_code:
+      lang: python
+      code: |
+        def rotate(matrix: list[list[int]]) -> None:
+            n = len(matrix)
+            for i in range(n):
+                for j in range(i + 1, n):
+                    matrix[i][j], matrix[j][i] = matrix[j][i], matrix[i][j]
+            for row in matrix:
+                row.reverse()
+    bug: |
+      Swapping `(i, j)` with `(j, i)` for all `j in range(n)` swaps every off-diagonal pair **twice**, canceling the transpose so only `row.reverse()` takes effect!
+    explanation: |
+      Restrict `j` to `range(i + 1, n)` so each off-diagonal pair is swapped exactly once.
+
+  - id: bug-reverse-cols-ccw
+    type: bug-hunt
+    prompt: |
+      This `rotate` calls `matrix.reverse()` **after** transposing instead of `row.reverse()`, rotating `[[1, 2], [3, 4]]` to `[[2, 4], [1, 3]]` (90° CCW) instead of `[[3, 1], [4, 2]]` (90° CW). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def rotate(matrix: list[list[int]]) -> None:
+            n = len(matrix)
+            for i in range(n):
+                for j in range(i + 1, n):
+                    matrix[i][j], matrix[j][i] = matrix[j][i], matrix[i][j]
+            matrix.reverse()
+    good_code:
+      lang: python
+      code: |
+        def rotate(matrix: list[list[int]]) -> None:
+            n = len(matrix)
+            for i in range(n):
+                for j in range(i + 1, n):
+                    matrix[i][j], matrix[j][i] = matrix[j][i], matrix[i][j]
+            for row in matrix:
+                row.reverse()
+    bug: |
+      `matrix.reverse()` flips rows vertically (`(c, r) -> (n - 1 - c, r)`), which after transpose yields a **90° counter-clockwise** rotation! (Vertical flip only gives CW when done **before** transpose.)
+    explanation: |
+      After transposing, reverse each individual row (`for row in matrix: row.reverse()`) to map `(c, r) -> (c, n - 1 - r)`.
+
+  - id: bug-layer-wrong-inner-bound
+    type: bug-hunt
+    prompt: |
+      This 4-way layer `rotate` loops `i` over `range(r - l + 1)` instead of `range(r - l)`, corrupting `[[1, 2], [3, 4]]` into `[[4, 3], [2, 1]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def rotate(matrix: list[list[int]]) -> None:
+            l, r = 0, len(matrix) - 1
+            while l < r:
+                top, bottom = l, r
+                for i in range(r - l + 1):
+                    tl = matrix[top][l + i]
+                    matrix[top][l + i] = matrix[bottom - i][l]
+                    matrix[bottom - i][l] = matrix[bottom][r - i]
+                    matrix[bottom][r - i] = matrix[top + i][r]
+                    matrix[top + i][r] = tl
+                l += 1
+                r -= 1
+    good_code:
+      lang: python
+      code: |
+        def rotate(matrix: list[list[int]]) -> None:
+            l, r = 0, len(matrix) - 1
+            while l < r:
+                top, bottom = l, r
+                for i in range(r - l):
+                    tl = matrix[top][l + i]
+                    matrix[top][l + i] = matrix[bottom - i][l]
+                    matrix[bottom - i][l] = matrix[bottom][r - i]
+                    matrix[bottom][r - i] = matrix[top + i][r]
+                    matrix[top + i][r] = tl
+                l += 1
+                r -= 1
+    bug: |
+      At `i == r - l`, `(top, l + i)` lands on the top-right corner `(top, r)`—which was **already** rotated at `i = 0`—so all 4 corners rotate a second time (`180°` on `2 x 2`)!
+    explanation: |
+      A ring of side length `k = r - l + 1` has `k - 1 = r - l` disjoint 4-cell orbits, so `i` must run over `range(r - l)`.
+
+  - id: api-list-reverse-inplace
+    type: api
+    symbol: "row.reverse() vs row = row[::-1]"
+    signature: "list.reverse() -> None  # O(n) time, O(1) auxiliary space"
+    summary: Reverses a Python list **in place** without allocating a new list or breaking caller references, whereas `row = row[::-1]` inside a `for row in matrix:` loop does NOT mutate `matrix`!
+    when_to_use:
+      - In-place matrix row reversal (`#48`) and reversing arrays under $O(1)$-space constraints.
+    code_examples:
+      - lang: python
+        title: In-Place Mutate vs Rebind Trap
+        code: |
+          m1 = [[1, 2, 3]]
+          for row in m1:
+              row = row[::-1]  # rebinds local var only!
+          m2 = [[1, 2, 3]]
+          for row in m2:
+              row.reverse()    # mutates in place!
+          print(m1, m2)
+    alternatives:
+      - name: "matrix[i] = matrix[i][::-1]"
+        difference: Mutates `matrix`, but allocates an $O(n)$ temporary slice per row instead of strict $O(1)$ space.
+    bidirectional: true
+    extra: |
+      Always use `row.reverse()` (never `row = row[::-1]`) inside `for row in matrix:` when mutating in place.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Rotate Image (LeetCode #48).'
+    items:
+      - Out-of-Place Copy
+      - 4-Way Layer Rotation
+      - Transpose + Reverse Rows
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^2)$'
+          - '$O(n^2)$ (1 pass)'
+          - '$O(n^2)$ (2 passes)'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n^2)$ (disallowed)'
+          - '$O(1)$'
+          - '$O(1)$'
+      - aspect: Index-Bug Risk
+        values:
+          - Low
+          - Medium (4 corner offsets)
+          - Very Low
+      - aspect: When to Pick
+        values:
+          - Only for deriving `(c, n - 1 - r)`
+          - When single-pass writes are requested
+          - Default optimal interview solution
+    explanation: |
+      **Transpose + Reverse Rows** achieves optimal $O(n^2)$ time and $O(1)$ space with minimal index-bug risk.
+
+  - id: trap-rebind-loop-var
+    type: mcq
+    prompt: |
+      In Python, after transposing `matrix` in **Rotate Image** (#48), what happens if you write `for row in matrix: row = row[::-1]` instead of `for row in matrix: row.reverse()`?
+    options:
+      - text: '`matrix` is NOT modified at all by the second loop because `row = ...` only rebinds the local loop variable `row` to a temporary reversed copy.'
+        correct: true
+        why: Reassigning a `for`-loop target variable never writes back into the parent list `matrix`; you must mutate via `row.reverse()` (or `matrix[i].reverse()`).
+      - text: It reverses `matrix` in place using $O(1)$ auxiliary space.
+        correct: false
+        why: '`row[::-1]` allocates a new $O(n)$ list AND fails to update `matrix[i]`.'
+      - text: It raises `TypeError` because `row` is immutable.
+        correct: false
+        why: '`row` is a mutable `list[int]`; Python silently rebinds the local variable with zero errors!'
+      - text: It rotates the matrix 90° counter-clockwise.
+        correct: false
+        why: It leaves `matrix` merely transposed, not rotated.
+    explanation: |
+      Always use `row.reverse()` for strict $O(1)$-space in-place mutation in Python.
+
+  - id: trap-flip-order-matters
+    type: mcq
+    prompt: |
+      Matrix operations do **not** commute! Which pair of in-place operations produces a **90° clockwise** rotation of `matrix`?
+    options:
+      - text: '`matrix.reverse()` (vertical flip) **followed by** Transpose, OR Transpose **followed by** `row.reverse()` (horizontal flip).'
+        correct: true
+        why: 'Vertical flip first gives `(n - 1 - r, c)`, then transpose gives `(c, n - 1 - r)`—identical to transpose `(c, r)` then horizontal flip `(c, n - 1 - r)`!'
+      - text: Transpose **followed by** `matrix.reverse()` (vertical flip).
+        correct: false
+        why: That maps `(r, c) -> (c, r) -> (n - 1 - c, r)`, which is **90° counter-clockwise**!
+      - text: '`row.reverse()` (horizontal flip) **followed by** Transpose.'
+        correct: false
+        why: That maps `(r, c) -> (r, n - 1 - c) -> (n - 1 - c, r)`, which is also **90° counter-clockwise**!
+      - text: Transpose **followed by** Transpose.
+        correct: false
+        why: Transposing twice returns the original matrix unchanged.
+    explanation: |
+      Because `T` and `V`/`H` do not commute, checking `(0, 0) -> (0, n - 1)` takes 3 seconds and prevents 90° CW/CCW reversals.
+
+  - id: cue-rotate-image
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #48):** Rotate a square $n \times n$ matrix 90° clockwise **in place** ($O(1)$ auxiliary space). What is the optimal decomposition and coordinate mapping?
+    back: |
+      **Mapping:** `(r, c) -> (c, n - 1 - r)`.
+
+      **Pattern:** **Upper-Triangle Transpose** (`for j in range(i + 1, n): swap(m[i][j], m[j][i])`) + **In-Place Row Reverse** (`for row in m: row.reverse()`), or 4-way layer cycle. **Complexity:** $O(n^2)$ time, $O(1)$ space.
+    hint: 90° CW in-place matrix rotation -> transpose (j > i) + reverse each row.
+
+  - id: edge-cases-rotate-image
+    type: basic
+    front: |
+      List the 4 critical **edge cases** to verify before finishing **Rotate Image** (LeetCode #48).
+    back: |
+      1. **`1 x 1` matrix (`[[1]]`):** Unchanged; loops execute 0 swaps.
+      2. **`2 x 2` matrix (`[[1, 2], [3, 4]]` -> `[[3, 1], [4, 2]]`):** Fastest check for CW vs CCW and corner bounds.
+      3. **Odd vs. even `n` (`3 x 3` vs `4 x 4`):** Odd `n` leaves center `(n // 2, n // 2)` fixed; even `n` has no fixed center.
+      4. **In-place mutation check:** Verify `row.reverse()` mutates `matrix` directly (never `row = row[::-1]`).
+
+  - id: followup-rotate-image
+    type: basic
+    front: |
+      How do you adapt **Rotate Image** (#48) for: (1) **90° counter-clockwise**, (2) **180° rotation**, and (3) **non-square $m \times n$ matrices**?
+    back: |
+      1. **90° Counter-Clockwise:** Transpose (`j > i`) then `matrix.reverse()` (vertical flip), OR `row.reverse()` first then Transpose -> `(n - 1 - c, r)`.
+      2. **180° Rotation:** `matrix.reverse()` + `for row in matrix: row.reverse()` (no transpose needed!) -> `(n - 1 - r, n - 1 - c)`.
+      3. **Rectangular $m \times n$ matrix:** Dimensions change to $n \times m$, so allocate `res = [[0] * m for _ in range(n)]` and set `res[c][m - 1 - r] = matrix[r][c]` (in Python: `[list(row) for row in zip(*matrix[::-1])]`).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Rotate Image** (LeetCode #48): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"The matrix is square $n \times n$ and must be rotated 90° clockwise in place with $O(1)$ extra space, correct?"* (Yes, $1 \le n \le 20$.)
+      2. **Baseline:** *"Out-of-place, `(r, c)` maps to `(c, n - 1 - r)` in $O(n^2)$ time and $O(n^2)$ space—violating the in-place requirement."*
+      3. **Optimize:** *"Notice `(r, c) -> (c, n - 1 - r)` factors into two $O(1)$-space involutions: first transpose the strict upper triangle (`j in range(i + 1, n)` so we don't swap twice), then call `row.reverse()` on every row. That runs in $O(n^2)$ time and $O(1)$ space (and if a single-pass write is needed, 4-way concentric layer cycling achieves the same bounds)."*
+      4. **Verify:** *"I'll dry-run `[[1, 2], [3, 4]]` -> transpose `[[1, 3], [2, 4]]` -> reverse rows `[[3, 1], [4, 2]]`."*

@@ -1,0 +1,647 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #150: Evaluate Reverse Polish Notation (Stack #03).
+# Covers LIFO operand stack, non-commutative pop order, Python int(a / b) truncation toward zero, and O(n) analysis.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0150
+  name: "03. Evaluate Reverse Polish Notation"
+  summary: Evaluate a postfix arithmetic expression in O(n) time and O(n) space using an operand stack with truncation toward zero via int(a / b).
+  problem:
+    number: 150
+    title: Evaluate Reverse Polish Notation
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/evaluate-reverse-polish-notation/
+    statement: >-
+      You are given an array of strings tokens that represents an arithmetic expression in a
+      Reverse Polish Notation (postfix). Evaluate the expression and return an integer that
+      represents the value of the expression. Valid operators are '+', '-', '*', and '/'. Each
+      operand may be an integer or another expression. The division between two integers always
+      truncates toward zero. There will not be any division by zero. The input represents a valid
+      arithmetic expression in reverse polish notation, and the answer and all intermediate
+      calculations can be represented in a 32-bit integer.
+      Constraints: 1 <= len(tokens) <= 10^4; tokens[i] is either an operator ('+', '-', '*', '/')
+      or an integer in the range [-200, 200].
+    io_examples:
+      - input: 'tokens = ["2", "1", "+", "3", "*"]'
+        output: "9"
+        explanation: "((2 + 1) * 3) = 9."
+      - input: 'tokens = ["4", "13", "5", "/", "+"]'
+        output: "6"
+        explanation: "(4 + (13 / 5)) = 4 + 2 = 6."
+      - input: 'tokens = ["10", "6", "9", "3", "+", "-11", "*", "/", "*", "17", "+", "5", "+"]'
+        output: "22"
+        explanation: "6 / -132 truncates toward zero to 0 (not -1), giving ((10 * 0) + 17) + 5 = 22."
+  tags:
+    - stack
+    - expression-evaluation
+    - postfix
+  sources:
+    - https://leetcode.com/problems/evaluate-reverse-polish-notation/
+  related:
+    - lc.stack.overview
+    - lc.0020
+    - lc.0155
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - stack
+      - expression-evaluation
+    hint: Push integers onto a stack; on an operator, pop `b` (right) then `a` (left), push `a op b`, and use `int(a / b)` (NOT `a // b`) so negative division truncates toward zero.
+    intuition: |
+      Reverse Polish Notation (postfix) places every binary operator immediately **after** its two operands (`a b op`), eliminating parentheses and precedence rules completely. The two most recently computed values are always the operands of the next operator—a textbook LIFO stack.
+
+      **Constraints:** $1 \le n \le 10^4$, valid RPN guaranteed, operands in $[-200, 200]$, intermediate values fit in 32-bit signed integers, **division truncates toward zero**, no division by zero.
+
+      **Core invariant:** As we scan `tokens` left to right, `stack` holds all evaluated sub-expression results not yet consumed by an enclosing operator. On a number token, push `int(tok)`; on an operator, pop `b = stack.pop()` (right operand), then `a = stack.pop()` (left operand), and push `a op b` (using `int(a / b)` for `"/"`). At the end, `stack[0]` is the final result.
+    approaches:
+      - name: In-Place List Reduction (Brute Force)
+        time: O(n^2)
+        space: O(n)
+        notes: Repeatedly locates the first operator, replaces [a, b, op] with [res] via list slicing; O(n) shift per operator gives O(n^2) time.
+        implementations:
+          - lang: python
+            title: Repeated List Splice Reduction
+            code: |
+              def eval_rpn(tokens: list[str]) -> int:
+                  work: list[str | int] = list(tokens)
+                  i = 0
+                  while len(work) > 1:
+                      tok = work[i]
+                      if tok in {"+", "-", "*", "/"}:
+                          a, b = int(work[i - 2]), int(work[i - 1])
+                          if tok == "+":
+                              res = a + b
+                          elif tok == "-":
+                              res = a - b
+                          elif tok == "*":
+                              res = a * b
+                          else:
+                              res = int(a / b)
+                          work[i - 2 : i + 1] = [res]
+                          i -= 1
+                      else:
+                          i += 1
+                  return int(work[0])
+            notes: 'Slicing `work[i - 2 : i + 1] = [res]` shifts up to O(n) trailing elements on every operator -> O(n^2) time.'
+      - name: Right-to-Left Recursive Evaluation
+        time: O(n)
+        space: O(n)
+        notes: Treats RPN as a post-order traversal read backward (root, right, left); O(n) time and O(n) recursion stack space (risks RecursionError for n = 10^4 in Python without raising recursion limit).
+        implementations:
+          - lang: python
+            title: Recursive Postfix Parser
+            code: |
+              def eval_rpn(tokens: list[str]) -> int:
+                  idx = len(tokens) - 1
+
+                  def helper() -> int:
+                      nonlocal idx
+                      tok = tokens[idx]
+                      idx -= 1
+                      if tok not in {"+", "-", "*", "/"}:
+                          return int(tok)
+                      right = helper()
+                      left = helper()
+                      if tok == "+":
+                          return left + right
+                      if tok == "-":
+                          return left - right
+                      if tok == "*":
+                          return left * right
+                      return int(left / right)
+
+                  return helper()
+            notes: Elegantly reveals RPN as post-order AST traversal, but an explicit iterative stack avoids Python's ~1000 recursion-depth limit.
+      - name: Explicit LIFO Operand Stack (Optimal)
+        time: O(n)
+        space: O(n)
+        notes: Single left-to-right pass with amortized O(1) push/pop and zero recursion-depth risk; O(n) time and O(n) auxiliary space.
+        implementations:
+          - lang: python
+            title: Iterative Operand Stack
+            code: |
+              def eval_rpn(tokens: list[str]) -> int:
+                  stack: list[int] = []
+                  for tok in tokens:
+                      if tok == "+":
+                          stack.append(stack.pop() + stack.pop())
+                      elif tok == "*":
+                          stack.append(stack.pop() * stack.pop())
+                      elif tok == "-":
+                          b = stack.pop()
+                          a = stack.pop()
+                          stack.append(a - b)
+                      elif tok == "/":
+                          b = stack.pop()
+                          a = stack.pop()
+                          stack.append(int(a / b))
+                      else:
+                          stack.append(int(tok))
+                  return stack[0]
+            notes: Popping b then a preserves left-to-right operand order; int(a / b) truncates toward zero accurately for all 32-bit signed integers.
+    edge_cases:
+      - 'Single-token expression (e.g. ["42"] or ["-5"]): no operators executed; returns int(tokens[0]).'
+      - 'Negative division truncating toward zero (e.g. ["6", "-132", "/"] -> 0, ["-7", "3", "/"] -> -2): Python // wrongly gives -1 and -3.'
+      - 'Negative integer tokens (e.g. "-11"): "-11".isdigit() is False in Python—check for operators first rather than using .isdigit().'
+      - 'Non-commutative subtraction and division (e.g. ["4", "1", "-"] -> 3, ["13", "5", "/"] -> 2): must pop right operand b before left operand a.'
+      - 'Intermediate values larger than 200 (up to 32-bit int): IEEE-754 float has 53 bits of integer precision, so int(a / b) is exact for all 32-bit ints.'
+    pitfalls:
+      - Using Python floor division `a // b` instead of `int(a / b)` fails Example 3 (`6 // -132 == -1` instead of `0`, producing `12` instead of `22`).
+      - Popping `a = stack.pop(); b = stack.pop()` reverses operands on `-` and `/`.
+      - 'Checking `if tok.isdigit():` treats negative numbers like `"-11"` as operators and crashes or miscomputes.'
+      - Using recursion on $n = 10^4$ in Python can hit `RecursionError` (default limit 1000) on right-skewed expressions.
+    follow_ups:
+      - 'Basic Calculator / Infix Evaluation (LeetCode #224, #227): convert infix to RPN via Dijkstra''s Shunting-Yard algorithm (operator stack with precedence + parentheses) or evaluate directly with two stacks.'
+      - 'Huge (> 53-bit) arbitrary-precision integers: replace `int(a / b)` (float precision limit) with exact integer truncation `-(abs(a) // abs(b)) if (a < 0) ^ (b < 0) else abs(a) // abs(b)`.'
+      - 'Invalid RPN validation: verify `len(stack) >= 2` before popping on operators, catch division by zero, and assert `len(stack) == 1` at the end.'
+    extra: |
+      **Constraints to remember:** $1 \le n \le 10^4$, valid RPN, `[-200, 200]` literals, 32-bit intermediate values, **truncate division toward zero**.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Evaluate Reverse Polish Notation** (LeetCode #150), what do the constraints ($n \le 10^4$, valid RPN, 32-bit intermediates, truncate toward zero) dictate?
+    back: |
+      - **$n \le 10^4$:** Rules out $O(n^2)$ in-place list splicing and warns against recursion in Python (default recursion limit $\approx 1000$). Use an **iterative LIFO stack** in $O(n)$ time.
+      - **Truncate toward zero + 32-bit intermediates:** Python's `//` floors toward $-\infty$ (wrong for negative quotients), while `int(a / b)` truncates toward zero and is exact for all 32-bit integers (since IEEE-754 float64 has 53 bits of significand).
+      - **Negative literals (`[-200, 200]`):** Never use `tok.isdigit()` to identify numbers—check `tok in {"+", "-", "*", "/"}` first.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does **In-Place List Reduction** solve **Evaluate Reverse Polish Notation** (LeetCode #150), and why does it take $O(n^2)$ time?
+    back: |
+      **Approach:** Scan left to right until you hit the first operator at index `i`, evaluate `work[i - 2] op work[i - 1]`, replace the 3-element slice `work[i - 2 : i + 1]` with `[res]`, and repeat until `len(work) == 1`.
+
+      **Bottleneck:** A valid RPN expression of length $n$ has $\frac{n - 1}{2}$ operators. Replacing a 3-element slice with 1 element shifts up to $O(n)$ trailing elements in the Python list on **every** operator -> $\Theta(n^2)$ total time.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      A valid RPN expression of length $n$ contains exactly {{c1::$\frac{n + 1}{2}$}} numbers and {{c2::$\frac{n - 1}{2}$}} binary operators. Replacing `[a, b, op]` via list slicing shifts up to $O(n)$ elements per operator, giving {{c3::$O(n^2)$}} worst-case time, whereas an explicit stack achieves {{c4::$O(n)$}} time.
+    extra: |
+      Notice that $n$ is always odd for any valid binary-operator RPN expression ($n = 2k + 1$ for $k$ operators).
+
+  - id: approach-recursive-intuition
+    type: basic
+    front: |
+      How does **Right-to-Left Recursive Evaluation** relate RPN (`#150`) to expression trees, and why is an explicit stack still preferred in Python?
+    back: |
+      **Insight:** RPN is literally the **post-order traversal** (`left, right, root`) of an expression binary tree. Reading `tokens` from **right to left** visits `root, right, left`:
+      - If the current token is a number, return it (leaf).
+      - If it is an operator, recursively evaluate `right = helper()`, then `left = helper()` (notice `right` comes first when reading backward!), and return `left op right`.
+
+      **Why iterative stack wins in Python:** On $n = 10^4$, a skewed expression tree has recursion depth up to $\sim 5000$, exceeding Python's default recursion limit (`1000`) and raising `RecursionError`.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the mental model and invariant of the optimal **LIFO Operand Stack** for **Evaluate Reverse Polish Notation** (LeetCode #150).
+    back: |
+      **Mental model:** Maintain a stack of pending operand values. Whenever a binary operator arrives, it immediately consumes the two most recently produced values (`b = stack.pop()`, `a = stack.pop()`), collapses them into one value `a op b`, and pushes that result back for future operators.
+
+      **Invariant:** After processing prefix `tokens[0..i]`, `stack` contains the exact sequence of evaluated sub-expressions that have not yet been consumed by an operator. Every number increases `len(stack)` by `+1`, and every binary operator decreases `len(stack)` by `-1` (2 pops, 1 push). Since there are $k + 1$ numbers and $k$ operators, `len(stack)` ends at exactly `1`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove the exact **time** and **auxiliary space** bounds of the iterative stack solution to **Evaluate Reverse Polish Notation** (LeetCode #150).
+    back: |
+      Let $n = 2k + 1$ ($k + 1$ numbers, $k$ operators):
+      - **Time complexity ($O(n)$):** Each of the $n$ tokens is visited once; numbers do 1 `int(tok)` + 1 amortized $O(1)$ `append`; operators do 2 $O(1)$ `pop`s + 1 $O(1)$ arithmetic op + 1 `append`. Total stack operations $= (k + 1) + 3k = 4k + 1 = \Theta(n)$.
+      - **Auxiliary space ($O(n)$):** Worst case occurs when all $k + 1 = \frac{n + 1}{2}$ numbers appear before all $k$ operators (e.g., `["1", "2", ..., "+", "+"]`), reaching peak stack depth $\frac{n + 1}{2} = \Theta(n)$. Best case is $O(1)$ (alternating `"a b op c op ..."` keeps `len(stack) <= 2`).
+
+  - id: invariant-operand-order
+    type: cloze
+    text: |
+      In **Evaluate Reverse Polish Notation** (LeetCode #150), when encountering a binary operator `tok`:
+      - The first `stack.pop()` returns the {{c1::right operand `b`}}.
+      - The second `stack.pop()` returns the {{c2::left operand `a`}}.
+      - You must push `a - b` (never `b - a`) and {{c3::`int(a / b)`}} (never `a // b`).
+    extra: |
+      Commutative operators (`+`, `*`) mask pop-order bugs, which is why testing `["4", "1", "-"]` and `["13", "5", "/"]` is essential.
+
+  - id: formula-trunc-toward-zero
+    type: cloze
+    text: |
+      In Python, `6 // -132` evaluates to {{c1::`-1`}} (floor division toward $-\infty$), whereas RPN requires truncation toward zero: `int(6 / -132)` evaluates to {{c2::`0`}}. Similarly, `-7 // 3 == -3` while `int(-7 / 3) ==` {{c3::`-2`}}.
+    extra: |
+      For integers exceeding 53-bit float precision, compute exact integer truncation as `-(abs(a) // abs(b)) if (a < 0) ^ (b < 0) else abs(a) // abs(b)`.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity summary for **Evaluate Reverse Polish Notation** (LeetCode #150):
+      - **In-Place List Splicing:** {{c1::$O(n^2)$ time, $O(n)$ space}}
+      - **Right-to-Left Recursion:** {{c2::$O(n)$ time, $O(n)$ call-stack space (risks `RecursionError` at $n = 10^4$)}}
+      - **Explicit LIFO Operand Stack (Optimal):** {{c3::$O(n)$ time, $O(n)$ worst-case space (peak depth $\frac{n + 1}{2}$)}}
+    extra: |
+      Always prefer the iterative stack over recursion in Python when $n$ can reach $10^4$.
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the optimal **Evaluate Reverse Polish Notation** (LeetCode #150) solution:
+
+      ```python
+      def eval_rpn(tokens: list[str]) -> int:
+          stack: list[int] = []
+          for tok in tokens:
+              if tok in {"+", "-", "*", "/"}:
+                  {{c1::b = stack.pop()}}
+                  {{c2::a = stack.pop()}}
+                  if tok == "+":
+                      stack.append(a + b)
+                  elif tok == "-":
+                      stack.append(a - b)
+                  elif tok == "*":
+                      stack.append(a * b)
+                  else:
+                      stack.append({{c3::int(a / b)}})
+              else:
+                  stack.append(int(tok))
+          return {{c4::stack[0]}}
+      ```
+    extra: |
+      Checking `tok in {"+", "-", "*", "/"}` first avoids the `"-11".isdigit() == False` trap cleanly.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace `eval_rpn` on `tokens = ["4", "13", "5", "/", "+"]`, logging the stack after each token. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_rpn(tokens: list[str]) -> int:
+            stack: list[int] = []
+            log: list[list[int]] = []
+            for tok in tokens:
+                if tok in {"+", "-", "*", "/"}:
+                    b = stack.pop()
+                    a = stack.pop()
+                    if tok == "+":
+                        stack.append(a + b)
+                    elif tok == "-":
+                        stack.append(a - b)
+                    elif tok == "*":
+                        stack.append(a * b)
+                    else:
+                        stack.append(int(a / b))
+                else:
+                    stack.append(int(tok))
+                log.append(list(stack))
+            print("LOG:", log, "ANS:", stack[0])
+            return stack[0]
+
+        trace_rpn(["4", "13", "5", "/", "+"])
+    output: "LOG: [[4], [4, 13], [4, 13, 5], [4, 2], [6]] ANS: 6"
+    explanation: |
+      - `"4"` -> `[4]`
+      - `"13"` -> `[4, 13]`
+      - `"5"` -> `[4, 13, 5]`
+      - `"/"`: pops `b = 5`, `a = 13`, pushes `int(13 / 5) = 2` -> `[4, 2]`
+      - `"+"`: pops `b = 2`, `a = 4`, pushes `6` -> `[6]`.
+    gotcha: |
+      Notice how `"/"` consumes only the top two elements (`13` and `5`), leaving `4` untouched below until `"+"` arrives.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `eval_rpn` on Example 3 (negative truncation), non-commutative subtraction `["4", "1", "-"]`, and single-token `["-42"]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def eval_rpn(tokens: list[str]) -> int:
+            stack: list[int] = []
+            for tok in tokens:
+                if tok in {"+", "-", "*", "/"}:
+                    b = stack.pop()
+                    a = stack.pop()
+                    if tok == "+":
+                        stack.append(a + b)
+                    elif tok == "-":
+                        stack.append(a - b)
+                    elif tok == "*":
+                        stack.append(a * b)
+                    else:
+                        stack.append(int(a / b))
+                else:
+                    stack.append(int(tok))
+            return stack[0]
+
+        ex3 = ["10", "6", "9", "3", "+", "-11", "*", "/", "*", "17", "+", "5", "+"]
+        print(eval_rpn(ex3), eval_rpn(["4", "1", "-"]), eval_rpn(["-42"]))
+    output: "22 3 -42"
+    explanation: |
+      1. Example 3: `9 + 3 = 12`, `12 * -11 = -132`, `int(6 / -132) = 0`, `10 * 0 = 0`, `0 + 17 = 17`, `17 + 5 = 22`.
+      2. `["4", "1", "-"]`: `b = 1, a = 4` -> `4 - 1 = 3`.
+      3. `["-42"]`: pushes `-42`, loop ends -> returns `-42`.
+    gotcha: |
+      If `a // b` were used in Example 3, `6 // -132 = -1`, turning `10 * -1 + 17 + 5` into `12` instead of `22`!
+
+  - id: bug-floor-division
+    type: bug-hunt
+    prompt: |
+      This `eval_rpn` passes Examples 1 and 2, but returns `12` instead of `22` on Example 3 (`["10", "6", "9", "3", "+", "-11", "*", "/", "*", "17", "+", "5", "+"]`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def eval_rpn(tokens: list[str]) -> int:
+            stack: list[int] = []
+            for tok in tokens:
+                if tok in {"+", "-", "*", "/"}:
+                    b = stack.pop()
+                    a = stack.pop()
+                    if tok == "+":
+                        stack.append(a + b)
+                    elif tok == "-":
+                        stack.append(a - b)
+                    elif tok == "*":
+                        stack.append(a * b)
+                    else:
+                        stack.append(a // b)
+                else:
+                    stack.append(int(tok))
+            return stack[0]
+    good_code:
+      lang: python
+      code: |
+        def eval_rpn(tokens: list[str]) -> int:
+            stack: list[int] = []
+            for tok in tokens:
+                if tok in {"+", "-", "*", "/"}:
+                    b = stack.pop()
+                    a = stack.pop()
+                    if tok == "+":
+                        stack.append(a + b)
+                    elif tok == "-":
+                        stack.append(a - b)
+                    elif tok == "*":
+                        stack.append(a * b)
+                    else:
+                        stack.append(int(a / b))
+                else:
+                    stack.append(int(tok))
+            return stack[0]
+    bug: |
+      Python's `a // b` floors toward $-\infty$ rather than truncating toward zero. In Example 3, `6 // -132` evaluates to `-1` instead of `0`, turning `10 * 0 + 17 + 5 = 22` into `10 * (-1) + 17 + 5 = 12`.
+    explanation: |
+      Replace `a // b` with `int(a / b)` to truncate toward zero for all negative quotients.
+
+  - id: bug-swapped-operands
+    type: bug-hunt
+    prompt: |
+      This `eval_rpn` passes `["2", "1", "+", "3", "*"]`, but returns `4` instead of `6` on `["4", "13", "5", "/", "+"]` (and `-3` instead of `3` on `["4", "1", "-"]`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def eval_rpn(tokens: list[str]) -> int:
+            stack: list[int] = []
+            for tok in tokens:
+                if tok in {"+", "-", "*", "/"}:
+                    a = stack.pop()
+                    b = stack.pop()
+                    if tok == "+":
+                        stack.append(a + b)
+                    elif tok == "-":
+                        stack.append(a - b)
+                    elif tok == "*":
+                        stack.append(a * b)
+                    else:
+                        stack.append(int(a / b))
+                else:
+                    stack.append(int(tok))
+            return stack[0]
+    good_code:
+      lang: python
+      code: |
+        def eval_rpn(tokens: list[str]) -> int:
+            stack: list[int] = []
+            for tok in tokens:
+                if tok in {"+", "-", "*", "/"}:
+                    b = stack.pop()
+                    a = stack.pop()
+                    if tok == "+":
+                        stack.append(a + b)
+                    elif tok == "-":
+                        stack.append(a - b)
+                    elif tok == "*":
+                        stack.append(a * b)
+                    else:
+                        stack.append(int(a / b))
+                else:
+                    stack.append(int(tok))
+            return stack[0]
+    bug: |
+      Popping `a` before `b` reverses the left and right operands. On `["4", "13", "5", "/", "+"]`, `int(5 / 13) == 0` instead of `int(13 / 5) == 2`, returning `4 + 0 = 4` instead of `6`.
+    explanation: |
+      In LIFO order, the second operand (`b`) sits on top of the stack—always pop `b = stack.pop()` first, then `a = stack.pop()`.
+
+  - id: bug-isdigit-negatives
+    type: bug-hunt
+    prompt: |
+      This `eval_rpn` uses `tok.isdigit()` to detect integer tokens and passes Examples 1 and 2, but crashes with `IndexError` on `["-11", "2", "+"]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def eval_rpn(tokens: list[str]) -> int:
+            stack: list[int] = []
+            for tok in tokens:
+                if tok.isdigit():
+                    stack.append(int(tok))
+                else:
+                    b = stack.pop()
+                    a = stack.pop()
+                    if tok == "+":
+                        stack.append(a + b)
+                    elif tok == "-":
+                        stack.append(a - b)
+                    elif tok == "*":
+                        stack.append(a * b)
+                    else:
+                        stack.append(int(a / b))
+            return stack[0]
+    good_code:
+      lang: python
+      code: |
+        def eval_rpn(tokens: list[str]) -> int:
+            stack: list[int] = []
+            for tok in tokens:
+                if tok in {"+", "-", "*", "/"}:
+                    b = stack.pop()
+                    a = stack.pop()
+                    if tok == "+":
+                        stack.append(a + b)
+                    elif tok == "-":
+                        stack.append(a - b)
+                    elif tok == "*":
+                        stack.append(a * b)
+                    else:
+                        stack.append(int(a / b))
+                else:
+                    stack.append(int(tok))
+            return stack[0]
+    bug: |
+      `"-11".isdigit()` returns `False` because `'-'` is not a digit character, sending `"-11"` into the operator branch where `stack.pop()` crashes with `IndexError` (or triggers the `else` division branch!).
+    explanation: |
+      Always branch on the tiny, fixed operator set `tok in {"+", "-", "*", "/"}` first, and parse every other token via `int(tok)`.
+
+  - id: api-int-trunc-div
+    type: api
+    symbol: "int(a / b)"
+    signature: "int(a / b) -> int"
+    summary: Computes true floating-point quotient `a / b` and truncates the fractional part toward zero—the standard Python idiom for C/Java-style integer division in RPN (`#150`).
+    when_to_use:
+      - Arithmetic evaluators (`#150`, `#227`) requiring truncation toward zero on 32-bit integers.
+    code_examples:
+      - lang: python
+        title: Truncation Toward Zero
+        code: |
+          for a, b in [(13, 5), (-13, 5), (6, -132), (-6, -132)]:
+              print(f"{a}/{b}: //={a // b}, int(/)={int(a / b)}")
+    alternatives:
+      - name: "a // b"
+        difference: Floors toward $-\infty$; WRONG for negative non-integer quotients in RPN.
+      - name: "Exact integer truncation"
+        difference: 'Use `-(abs(a) // abs(b)) if (a < 0) ^ (b < 0) else abs(a) // abs(b)` when operands exceed 53-bit float precision.'
+    bidirectional: true
+    extra: |
+      Double-precision floats represent all integers up to $2^{53}$ exactly, so `int(a / b)` has zero precision error for 32-bit signed integers.
+
+  - id: api-operator-dispatch
+    type: api
+    symbol: "dict operator dispatch table"
+    signature: "ops: dict[str, Callable[[int, int], int]]"
+    summary: 'Maps operator strings (`"+"`, `"-"`, `"*"`, `"/"`) to binary callables (`operator.add`, `operator.sub`, `operator.mul`, `lambda a, b: int(a / b)`) for extensible expression evaluators.'
+    when_to_use:
+      - Keeping operator evaluation clean and extensible when adding more binary operators (e.g., `^`, `%`).
+    code_examples:
+      - lang: python
+        title: Operator Dispatch Table
+        code: |
+          import operator
+
+          ops = {
+              "+": operator.add,
+              "-": operator.sub,
+              "*": operator.mul,
+              "/": lambda a, b: int(a / b),
+          }
+          print(ops["-"](4, 1), ops["/"](6, -132))
+    alternatives:
+      - name: "if / elif chain"
+        difference: Slightly faster in Python (avoids lambda call overhead) and requires no `operator` import.
+    bidirectional: true
+    extra: |
+      Even with a dispatch table, always pop `b = stack.pop()` before `a = stack.pop()` and invoke `ops[tok](a, b)`.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Evaluate Reverse Polish Notation (LeetCode #150).'
+    items:
+      - In-Place List Splicing
+      - Right-to-Left Recursion
+      - Explicit LIFO Stack
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^2)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n)$ (copy) / $O(1)$ (mutating)'
+          - '$O(n)$ call stack'
+          - '$O(n)$ heap list'
+      - aspect: Safe for $n = 10^4$ in Python
+        values:
+          - Slow (quadratic shifts)
+          - Risky (`RecursionError` > 1000)
+          - "Yes"
+      - aspect: When to Pick
+        values:
+          - Conceptual baseline only
+          - Teaching post-order AST correspondence
+          - Always optimal in Python & interviews
+    explanation: |
+      The **Explicit LIFO Operand Stack** achieves $O(n)$ time without list-shift overhead or Python recursion-depth limits.
+
+  - id: trap-python-floor-div
+    type: mcq
+    prompt: |
+      In **Evaluate Reverse Polish Notation** (LeetCode #150), why does `a // b` fail in Python while passing in C++ / Java with `a / b`?
+    options:
+      - text: Python's `//` performs **floor division** (rounding toward $-\infty$, so `6 // -132 == -1`), whereas C++/Java `/` and RPN require **truncation toward zero** (`int(6 / -132) == 0`).
+        correct: true
+        why: Floor division differs from truncation toward zero on every negative non-integer quotient by `-1`.
+      - text: Python's `//` returns a `float` instead of an `int`.
+        correct: false
+        why: '`int // int` returns an `int`; the bug is the rounding direction on negative quotients.'
+      - text: Python's `//` raises `ZeroDivisionError` whenever `b < 0`.
+        correct: false
+        why: '`//` only raises `ZeroDivisionError` when `b == 0`, not for negative `b`.'
+      - text: Python's `//` evaluates right-to-left instead of left-to-right.
+        correct: false
+        why: '`a // b` still divides `a` by `b`; only the rounding direction differs.'
+    explanation: |
+      Always use `int(a / b)` (for 32-bit ints) in Python whenever a problem specifies "division truncates toward zero."
+
+  - id: trap-negative-isdigit
+    type: mcq
+    prompt: |
+      Why is `if tok in {"+", "-", "*", "/"}:` strictly safer than `if tok.isdigit():` when parsing tokens in **Evaluate Reverse Polish Notation** (LeetCode #150)?
+    options:
+      - text: Because `str.isdigit()` returns `False` on negative integer tokens like `"-11"`, sending them into the operator branch instead of pushing `-11`.
+        correct: true
+        why: The leading `'-'` character is not a digit, so `"-11".isdigit()` is `False`, whereas checking membership in the 4-element operator set cleanly routes all positive and negative integers to `int(tok)`.
+      - text: Because `str.isdigit()` takes $O(n)$ time over the entire `tokens` list.
+        correct: false
+        why: '`tok.isdigit()` only scans the few characters of `tok` ($O(1)$); the issue is a **correctness** bug on negative numbers.'
+      - text: Because `int(tok)` cannot parse negative strings unless `tok.isdigit()` is `True`.
+        correct: false
+        why: '`int("-11")` parses `-11` cleanly—`isdigit()` is the part that rejects `"-11"`.'
+      - text: Because `tok in {"+", "-", "*", "/"}` also automatically validates arbitrary expressions with parentheses.
+        correct: false
+        why: RPN has no parentheses; the set check simply distinguishes the 4 valid operators from integer literals.
+    explanation: |
+      `str.isdigit()` is a classic Python string-parsing trap on negative numbers (and also returns `True` on Unicode superscripts like `"²"`). Always test against the small known set of operators first.
+
+  - id: cue-rpn-stack
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #150):** Evaluate a postfix (Reverse Polish Notation) expression of tokens (`+`, `-`, `*`, `/`, integers in `[-200, 200]`) with division truncating toward zero. What is the optimal pattern and Python trap?
+    back: |
+      **Pattern:** **LIFO Operand Stack** — push `int(tok)` for numbers; on operator, pop `b` (right) then `a` (left) and push `a op b` in **$O(n)$ time** and **$O(n)$ space**.
+
+      **Python trap:** Use `int(a / b)` (truncates toward zero), NOT `a // b` (floors toward $-\infty$), and check `tok in {"+", "-", "*", "/"}` instead of `tok.isdigit()`.
+    hint: Postfix evaluation -> LIFO operand stack, pop b then a, int(a / b).
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-up variations** for **Evaluate Reverse Polish Notation** (LeetCode #150)?
+    back: |
+      **Edge Cases:**
+      - Single token `["42"]` or `["-5"]` (no operators -> returns `stack[0]`).
+      - Negative division (`["6", "-132", "/"] -> 0`, `["-7", "3", "/"] -> -2`).
+      - Non-commutative `-` and `/` (`["4", "1", "-"] -> 3`).
+      - Negative tokens (`"-11"` fails `.isdigit()`).
+
+      **Follow-Ups:**
+      1. **Infix expressions with precedence & parentheses (Basic Calculator #224 / #227):** Use Dijkstra's **Shunting-Yard** algorithm (operator stack) to convert infix to RPN, then evaluate with `#150`, or maintain value + operator stacks simultaneously.
+      2. **Arbitrary-precision (> 53-bit) integers:** Replace `int(a / b)` with `-(abs(a) // abs(b)) if (a < 0) ^ (b < 0) else abs(a) // abs(b)` to avoid float64 rounding.
+      3. **Untrusted / invalid RPN:** Guard `if len(stack) < 2` on operators, guard `b == 0` on `/`, and verify `len(stack) == 1` at the end.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Evaluate Reverse Polish Notation** (LeetCode #150): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Is the RPN expression guaranteed valid with no division by zero? Does integer division truncate toward zero, and do intermediate results fit in 32-bit integers?"* (Yes to all.)
+      2. **Baseline:** *"Replacing `[a, b, op]` in place shifts the list in $O(n)$ per operator ($O(n^2)$ total), and recursion risks Python's recursion limit at $n = 10^4$."*
+      3. **Optimize:** *"Scan `tokens` once with an explicit LIFO stack. If `tok` is in `{'+', '-', '*', '/'}`, pop `b` then `a` (preserving left-to-right order) and push `a op b` using `int(a / b)` for truncation toward zero; otherwise push `int(tok)`. Return `stack[0]` -> $O(n)$ time, $O(n)$ space."*
+      4. **Verify:** *"I'll dry-run `["4", "1", "-"]` (pop order -> `3`) and `["6", "-132", "/"]` (truncation toward zero -> `0`, not `-1`)."*

@@ -1,0 +1,535 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #213: House Robber II (1-D DP #04).
+# Covers circular-to-linear decomposition max(rob(0..n-2), rob(1..n-1)), rolled O(1) DP, and n == 1 edge traps.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0213
+  name: "04. House Robber II"
+  summary: Maximize non-adjacent house loot in a circular street in O(n) time and O(1) space by decomposing into max(rob_linear(0..n-2), rob_linear(1..n-1)) with a single-house guard.
+  problem:
+    number: 213
+    title: House Robber II
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/house-robber-ii/
+    statement: >-
+      You are a professional robber planning to rob houses along a street arranged in a circle,
+      meaning the first house is the neighbor of the last one. Adjacent houses have connected
+      security systems and will alert the police if two adjacent houses are broken into on the
+      same night. Given an integer array nums representing the amount of money of each house,
+      return the maximum amount of money you can rob tonight without alerting the police.
+      Constraints: 1 <= len(nums) <= 100, 0 <= nums[i] <= 1000.
+    io_examples:
+      - input: "nums = [2, 3, 2]"
+        output: "3"
+        explanation: House 0 and house 2 are adjacent in the circle, so you cannot rob both; best is house 1 (3).
+      - input: "nums = [1, 2, 3, 1]"
+        output: "4"
+        explanation: Rob house 0 (1) and house 2 (3) for total 4.
+      - input: "nums = [5]"
+        output: "5"
+        explanation: Single-house boundary case; excluding first or last yields empty ranges, so n == 1 must return nums[0].
+  tags:
+    - dynamic-programming
+    - 1d-dp
+    - circular-array
+  sources:
+    - https://leetcode.com/problems/house-robber-ii/
+  related:
+    - lc.1d-dp.overview
+    - lc.0198
+    - lc.0070
+    - lc.0746
+    - lc.0309
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - 1d-dp
+      - rolling-variables
+      - circular-decomposition
+    hint: 'Since house `0` and house `n - 1` cannot both be robbed, guard `len(nums) == 1` and take `max(rob_linear(0, n - 2), rob_linear(1, n - 1))` using $O(1)$-space rolled House Robber I.'
+    intuition: |
+      Because the street is a **circle**, house `0` and house `n - 1` are adjacent and **cannot both be chosen**. Every valid robbery therefore skips at least one of them: either it stays inside `nums[0..n - 2]` (skipping the last house) or inside `nums[1..n - 1]` (skipping the first house).
+
+      **Constraints:** $1 \le n \le 100$, $0 \le \text{nums}[i] \le 1000$. When $n = 1$, both subranges are empty, so `if len(nums) == 1: return nums[0]` is mandatory!
+
+      **Core invariant (5-Step DP):** For a linear subrange `[lo..hi]`, let `dp[i]` be the max loot from `nums[lo..i]`. Transition: `dp[i] = max(dp[i - 1], dp[i - 2] + nums[i])`. Since each state reads only the previous two values, roll `prev2, prev1 = prev1, max(prev1, prev2 + nums[i])` in **$O(n)$ time and $O(1)$ auxiliary space** (passing index bounds `lo, hi` avoids $O(n)$ slice copies).
+    approaches:
+      - name: Top-Down Memoized Recursion on Two Ranges
+        time: O(n)
+        space: O(n)
+        notes: Memoizes linear House Robber over (0, n - 2) and (1, n - 1); O(n) space for cache and recursion stack.
+        implementations:
+          - lang: python
+            title: Memoized Two-Range DFS
+            code: |
+              from functools import lru_cache
+
+
+              def rob(nums: list[int]) -> int:
+                  n = len(nums)
+                  if n == 1:
+                      return nums[0]
+
+                  def solve(lo: int, hi: int) -> int:
+                      @lru_cache(maxsize=None)
+                      def dfs(i: int) -> int:
+                          if i > hi:
+                              return 0
+                          return max(dfs(i + 1), nums[i] + dfs(i + 2))
+
+                      return dfs(lo)
+
+                  return max(solve(0, n - 2), solve(1, n - 1))
+            notes: Natural top-down translation; uses O(n) cache and call-stack space.
+      - name: 1D DP Tabulation on Two Linear Subarrays
+        time: O(n)
+        space: O(n)
+        notes: Explicitly materializes dp[0..k] for each linear range; O(n) auxiliary space before rolling-variable optimization.
+        implementations:
+          - lang: python
+            title: Bottom-Up 1D Table
+            code: |
+              def rob(nums: list[int]) -> int:
+                  n = len(nums)
+                  if n == 1:
+                      return nums[0]
+
+                  def rob_linear(lo: int, hi: int) -> int:
+                      length = hi - lo + 1
+                      if length == 1:
+                          return nums[lo]
+                      dp = [0] * length
+                      dp[0] = nums[lo]
+                      dp[1] = max(nums[lo], nums[lo + 1])
+                      for k in range(2, length):
+                          dp[k] = max(dp[k - 1], dp[k - 2] + nums[lo + k])
+                      return dp[-1]
+
+                  return max(rob_linear(0, n - 2), rob_linear(1, n - 1))
+            notes: Shows the explicit DP table before compressing dp[k-2] and dp[k-1] into two scalars.
+      - name: Rolled O(1)-Space DP on Index Ranges (Optimal)
+        time: O(n)
+        space: O(1)
+        notes: Passes (lo, hi) index bounds instead of slicing nums[:-1]/nums[1:] so auxiliary space is strictly O(1).
+        implementations:
+          - lang: python
+            title: O(1)-Space Two-Range Rolled DP
+            code: |
+              def rob(nums: list[int]) -> int:
+                  n = len(nums)
+                  if n == 1:
+                      return nums[0]
+
+                  def rob_linear(lo: int, hi: int) -> int:
+                      prev2 = prev1 = 0
+                      for i in range(lo, hi + 1):
+                          prev2, prev1 = prev1, max(prev1, prev2 + nums[i])
+                      return prev1
+
+                  return max(rob_linear(0, n - 2), rob_linear(1, n - 1))
+            notes: Canonical optimal solution; strictly O(n) time and O(1) auxiliary space with zero list slicing.
+    edge_cases:
+      - 'Single house ([5] -> 5): omitting the n == 1 guard returns 0 because both [0..-1] and [1..0] are empty!'
+      - 'Two houses ([4, 7] -> 7): both subranges have length 1, cleanly returning max(4, 7).'
+      - 'Three houses ([2, 3, 2] -> 3): circular wrap blocks robbing 2 + 2 = 4.'
+      - 'All zeros ([0, 0, 0] -> 0): must not break memoization with falsy `if memo[i]:` checks.'
+    pitfalls:
+      - 'Forgetting `if len(nums) == 1: return nums[0]` causes `[5]` to return `0`.'
+      - Running linear House Robber I directly on `nums` ignores the wrap-around edge between `nums[0]` and `nums[-1]` (returns 4 instead of 3 on [2, 3, 2]).
+      - Writing `max(rob_linear(nums[:-1]), rob_linear(nums[1:]))` allocates two O(n) list slices, quietly raising auxiliary space from O(1) to O(n).
+      - Updating `prev1` before copying old `prev1` to `prev2` lets adjacent houses be summed together.
+    follow_ups:
+      - "House Robber III (LeetCode #337 — binary tree): bottom-up post-order DP returning `(rob_node, skip_node)` per subtree in O(n) time, O(h) space."
+      - "House Robber IV (LeetCode #2560 — minimize max stolen value over >= k non-adjacent houses): binary search on capability + greedy feasibility check in O(n log M) time."
+      - "Circular array with k-distance separation: break the circle at k positions instead of 1."
+    extra: |
+      **5-Step DP Summary:**
+      1. **State:** `dp[i]` = max loot from `nums[lo..i]`.
+      2. **Recurrence:** `dp[i] = max(dp[i - 1], dp[i - 2] + nums[i])`.
+      3. **Base cases:** `prev2 = 0, prev1 = 0` (plus `if n == 1: return nums[0]`).
+      4. **Order:** Left-to-right `i = lo..hi` for both `(0, n - 2)` and `(1, n - 1)`.
+      5. **Space:** Roll `(prev2, prev1)` with index bounds -> **$O(1)$ auxiliary space**.
+
+  - id: cue-house-robber-ii
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #213):** Non-negative array arranged in a **circle** (`nums[0]` and `nums[-1]` adjacent); maximize non-adjacent sum. What is the optimal decomposition and complexity?
+    back: |
+      **Pattern:** Guard `if len(nums) == 1: return nums[0]`, then take **`max(rob_linear(0, n - 2), rob_linear(1, n - 1))`** using rolled 1D House Robber DP (`prev2, prev1 = prev1, max(prev1, prev2 + nums[i])`).
+
+      **Complexity:** $O(n)$ time, **$O(1)$ auxiliary space** (using index bounds rather than slicing).
+    hint: 'Circular non-adjacent max sum -> break circle into max(exclude last, exclude first) + n == 1 guard.'
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **House Robber II** (LeetCode #213), what do `1 <= len(nums) <= 100` and `0 <= nums[i] <= 1000` imply about edge cases and complexity?
+    back: |
+      - **`n == 1` is valid:** Must be handled explicitly (`return nums[0]`) because both `0..n-2` and `1..n-1` are empty when `n == 1`.
+      - **`nums[i] == 0` is valid:** If using manual memoization, check `if i in memo:` (or sentinel `-1`), never `if memo[i]:` truthiness!
+      - **Target complexity:** Two linear passes of rolled 1D DP run in **$O(n)$ time** and **$O(1)$ auxiliary space**.
+
+  - id: approach-memo-intuition
+    type: basic
+    front: |
+      Why does reducing **House Robber II** (LeetCode #213) to two calls of **House Robber I** (`[0..n-2]` and `[1..n-1]`) cover every valid circular robbery without missing any?
+    back: |
+      **Case exhaustion proof:** In any valid circular robbery on $n \ge 2$ houses, house `0` and house `n - 1` cannot **both** be robbed. Therefore at least one of these holds:
+      - **House `n - 1` is NOT robbed:** Every robbed house lies in `nums[0..n - 2]`, which is a linear street (no wrap-around adjacency!).
+      - **House `0` is NOT robbed:** Every robbed house lies in `nums[1..n - 1]`, also a linear street.
+      - *(If neither `0` nor `n - 1` is robbed, the robbery is counted in both subranges, and `max` still yields the exact optimum.)*
+
+      Taking `max` over both linear subproblems therefore finds the exact global maximum!
+
+  - id: approach-memo-complexity
+    type: cloze
+    text: |
+      Top-down memoization and bottom-up 1D tabulation on two linear subranges both run in {{c1::$O(n)$ time}} and {{c2::$O(n)$ auxiliary space}}, whereas rolling `prev2, prev1` with index bounds `(lo, hi)` keeps $O(n)$ time while dropping auxiliary space to {{c3::$O(1)$}}.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Why is passing index bounds `(lo, hi)` strictly better than passing slices `nums[:-1]` and `nums[1:]` in **House Robber II** (LeetCode #213)?
+    back: |
+      In Python, `nums[:-1]` and `nums[1:]` each allocate a **brand-new list copy of length $n - 1$**, silently raising auxiliary space from **$O(1)$** to **$O(n)$**! Passing integer bounds `(0, n - 2)` and `(1, n - 1)` and looping `for i in range(lo, hi + 1):` reads `nums[i]` in-place with true **$O(1)$ auxiliary space**.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      State the 5-step DP formulation (State, Recurrence, Base Cases, Evaluation Order, Space Optimization) for the linear helper in **House Robber II** (LeetCode #213).
+    back: |
+      1. **State:** `dp[i]` = max loot attainable from `nums[lo..i]`.
+      2. **Recurrence:** `dp[i] = max(dp[i - 1], dp[i - 2] + nums[i])` (skip house `i` vs. rob house `i` + best up to `i - 2`).
+      3. **Base cases:** `prev2 = 0, prev1 = 0` before index `lo` (plus outer guard `if len(nums) == 1: return nums[0]`).
+      4. **Order:** Left-to-right `i = lo..hi` (each state reads only `i - 1` and `i - 2`).
+      5. **Space optimization:** Replace `dp` array with two scalars `prev2, prev1 = prev1, max(prev1, prev2 + nums[i])` -> **$O(n)$ time, $O(1)$ auxiliary space**.
+
+  - id: invariant-circular-split
+    type: cloze
+    text: |
+      To solve **House Robber II** (LeetCode #213) on a circular array of length $n$:
+      1. First handle the boundary: `if n == 1: return {{c1::nums[0]}}`.
+      2. Return `max(rob_linear({{c2::0, n - 2}}), rob_linear({{c3::1, n - 1}}))`, because house `0` and house `n - 1` cannot both be robbed.
+
+  - id: cloze-recurrence
+    type: cloze
+    text: |
+      In linear House Robber DP (used twice in **House Robber II**), the recurrence is `dp[i] =` {{c1::`max(dp[i - 1], dp[i - 2] + nums[i])`}}, representing the choice to {{c2::skip house `i`}} vs. {{c3::rob house `i` plus the best loot up to `i - 2`}}.
+
+  - id: code-optimal-rolled
+    type: cloze
+    text: |
+      Complete the $O(1)$-space optimal solution for **House Robber II** (LeetCode #213):
+
+      ```python
+      def rob(nums: list[int]) -> int:
+          n = len(nums)
+          if {{c1::n == 1}}:
+              return nums[0]
+
+          def rob_linear(lo: int, hi: int) -> int:
+              prev2 = prev1 = 0
+              for i in range(lo, hi + 1):
+                  prev2, prev1 = {{c2::prev1, max(prev1, prev2 + nums[i])}}
+              return prev1
+
+          return {{c3::max(rob_linear(0, n - 2), rob_linear(1, n - 1))}}
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace `rob_linear(0, n - 2)` and `rob_linear(1, n - 1)` on `nums = [1, 2, 3, 1]` and `nums = [2, 3, 2]`, printing both subrange totals and the final answer. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_rob(nums: list[int]) -> int:
+            n = len(nums)
+            if n == 1:
+                return nums[0]
+
+            def rob_linear(lo: int, hi: int) -> int:
+                prev2 = prev1 = 0
+                for i in range(lo, hi + 1):
+                    prev2, prev1 = prev1, max(prev1, prev2 + nums[i])
+                return prev1
+
+            a, b = rob_linear(0, n - 2), rob_linear(1, n - 1)
+            print(nums, "->", (a, b), max(a, b))
+            return max(a, b)
+
+
+        trace_rob([1, 2, 3, 1])
+        trace_rob([2, 3, 2])
+    output: |
+      [1, 2, 3, 1] -> (4, 3) 4
+      [2, 3, 2] -> (3, 3) 3
+    explanation: |
+      - `[1, 2, 3, 1]`: `[1, 2, 3]` gives `1 + 3 = 4`; `[2, 3, 1]` gives `max(2 + 1, 3) = 3` -> `max(4, 3) = 4`.
+      - `[2, 3, 2]`: `[2, 3]` gives `3`; `[3, 2]` gives `3` -> `max(3, 3) = 3`.
+    gotcha: |
+      Neither range includes both index `0` and index `n - 1`, so circular wrap-around is impossible.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run optimal `rob` on boundary cases `[5]`, `[4, 7]`, and `[0, 0, 0]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def rob(nums: list[int]) -> int:
+            n = len(nums)
+            if n == 1:
+                return nums[0]
+
+            def rob_linear(lo: int, hi: int) -> int:
+                prev2 = prev1 = 0
+                for i in range(lo, hi + 1):
+                    prev2, prev1 = prev1, max(prev1, prev2 + nums[i])
+                return prev1
+
+            return max(rob_linear(0, n - 2), rob_linear(1, n - 1))
+
+
+        print(rob([5]), rob([4, 7]), rob([0, 0, 0]))
+    output: "5 7 0"
+    explanation: |
+      - `[5]`: hits `if n == 1: return 5`.
+      - `[4, 7]`: `max(rob_linear(0, 0), rob_linear(1, 1)) = max(4, 7) = 7`.
+      - `[0, 0, 0]`: both ranges return `0` -> `0`.
+    gotcha: |
+      Without `if n == 1: return nums[0]`, `[5]` would run `range(0, 0)` and `range(1, 1)`, returning `0` instead of `5`!
+
+  - id: bug-missing-single-house-guard
+    type: bug-hunt
+    prompt: |
+      This `rob` passes `[2, 3, 2]` and `[1, 2, 3, 1]`, but returns `0` instead of `5` on `[5]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def rob(nums: list[int]) -> int:
+            n = len(nums)
+
+            def rob_linear(lo: int, hi: int) -> int:
+                prev2 = prev1 = 0
+                for i in range(lo, hi + 1):
+                    prev2, prev1 = prev1, max(prev1, prev2 + nums[i])
+                return prev1
+
+            return max(rob_linear(0, n - 2), rob_linear(1, n - 1))
+    good_code:
+      lang: python
+      code: |
+        def rob(nums: list[int]) -> int:
+            n = len(nums)
+            if n == 1:
+                return nums[0]
+
+            def rob_linear(lo: int, hi: int) -> int:
+                prev2 = prev1 = 0
+                for i in range(lo, hi + 1):
+                    prev2, prev1 = prev1, max(prev1, prev2 + nums[i])
+                return prev1
+
+            return max(rob_linear(0, n - 2), rob_linear(1, n - 1))
+    bug: |
+      When `n == 1`, `(0, n - 2)` is `(0, -1)` and `(1, n - 1)` is `(1, 0)`—both ranges are empty, so both calls return `0` instead of `nums[0]` (`5`).
+    explanation: |
+      Always guard `if n == 1: return nums[0]` before splitting a circular array into `[0..n-2]` and `[1..n-1]`.
+
+  - id: bug-ignore-circle-wrap
+    type: bug-hunt
+    prompt: |
+      This `rob` runs House Robber I directly on `nums` and wrongly returns `4` instead of `3` on `[2, 3, 2]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def rob(nums: list[int]) -> int:
+            prev2 = prev1 = 0
+            for x in nums:
+                prev2, prev1 = prev1, max(prev1, prev2 + x)
+            return prev1
+    good_code:
+      lang: python
+      code: |
+        def rob(nums: list[int]) -> int:
+            n = len(nums)
+            if n == 1:
+                return nums[0]
+
+            def rob_linear(lo: int, hi: int) -> int:
+                prev2 = prev1 = 0
+                for i in range(lo, hi + 1):
+                    prev2, prev1 = prev1, max(prev1, prev2 + nums[i])
+                return prev1
+
+            return max(rob_linear(0, n - 2), rob_linear(1, n - 1))
+    bug: |
+      Linear House Robber I treats `nums[0]` and `nums[-1]` as non-adjacent, so on `[2, 3, 2]` it illegally robs both house `0` and house `2` (`2 + 2 = 4`).
+    explanation: |
+      Split into two non-circular subranges excluding either the last house (`0..n - 2`) or the first house (`1..n - 1`).
+
+  - id: bug-overwrite-prev1-before-prev2
+    type: bug-hunt
+    prompt: |
+      This rolled DP updates `prev1` before copying the old `prev1` to `prev2`, wrongly returning `6` instead of `4` on `[1, 2, 3, 1]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def rob(nums: list[int]) -> int:
+            n = len(nums)
+            if n == 1:
+                return nums[0]
+
+            def rob_linear(lo: int, hi: int) -> int:
+                prev2 = prev1 = 0
+                for i in range(lo, hi + 1):
+                    prev1 = max(prev1, prev2 + nums[i])
+                    prev2 = prev1
+                return prev1
+
+            return max(rob_linear(0, n - 2), rob_linear(1, n - 1))
+    good_code:
+      lang: python
+      code: |
+        def rob(nums: list[int]) -> int:
+            n = len(nums)
+            if n == 1:
+                return nums[0]
+
+            def rob_linear(lo: int, hi: int) -> int:
+                prev2 = prev1 = 0
+                for i in range(lo, hi + 1):
+                    prev2, prev1 = prev1, max(prev1, prev2 + nums[i])
+                return prev1
+
+            return max(rob_linear(0, n - 2), rob_linear(1, n - 1))
+    bug: |
+      Assigning `prev1 = max(prev1, prev2 + nums[i])` before `prev2 = prev1` sets `prev2` to the **new** `dp[i]` instead of the old `dp[i - 1]`. On `[1, 2, 3]`, it sums every adjacent house `1 + 2 + 3 = 6`!
+    explanation: |
+      Use simultaneous tuple assignment `prev2, prev1 = prev1, max(prev1, prev2 + nums[i])` (or save `curr` in a temp variable first).
+
+  - id: api-tuple-rolling-dp
+    type: api
+    symbol: "Simultaneous tuple rolling (`prev2, prev1 = prev1, curr`)"
+    signature: "prev2, prev1 = prev1, max(prev1, prev2 + val)"
+    summary: Evaluates the right-hand side before binding, safely compressing 1D linear DP recurrences (`dp[i]` from `dp[i-1]`, `dp[i-2]`) from $O(n)$ to $O(1)$ space.
+    when_to_use:
+      - 'Fibonacci-family linear 1D DP (`#70` Climbing Stairs, `#746` Min Cost Climbing Stairs, `#198` House Robber, `#213` House Robber II, `#91` Decode Ways).'
+      - Avoiding temporary-variable bugs when shifting two scalar states.
+    code_examples:
+      - lang: python
+        title: Rolling Scalar Transition
+        code: |
+          prev2 = prev1 = 0
+          for val in [1, 2, 3]:
+              prev2, prev1 = prev1, max(prev1, prev2 + val)
+          print(prev1)
+    alternatives:
+      - name: "Explicit `dp` array"
+        difference: Useful when you also need to reconstruct *which* houses were robbed, at the cost of $O(n)$ space.
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for House Robber II (LeetCode #213).'
+    items:
+      - Top-Down Memoized DFS
+      - Bottom-Up 1D DP Table
+      - Rolled Index-Range DP
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n)$ (cache + stack)'
+          - '$O(n)$ (`dp` array)'
+          - '$O(1)$ (no slicing!)'
+      - aspect: Easy Path Reconstruction?
+        values:
+          - Moderate
+          - "Yes (backtrack `dp`)"
+          - "No (only stores last 2)"
+      - aspect: Interview Pick
+        values:
+          - Clean top-down start
+          - Clear intermediate step
+          - Canonical optimal answer
+    explanation: |
+      **Rolled Index-Range DP** achieves true $O(1)$ auxiliary space by avoiding both `dp` tables and `nums[:-1]`/`nums[1:]` list slices.
+
+  - id: trap-slicing-space
+    type: mcq
+    prompt: |
+      In Python, if you implement **House Robber II** (LeetCode #213) as `max(rob_linear(nums[:-1]), rob_linear(nums[1:]))` where `rob_linear` uses two scalar variables, what is the true **auxiliary space** complexity?
+    options:
+      - text: '$O(n)$ auxiliary space, because `nums[:-1]` and `nums[1:]` each allocate a new list slice of length $n - 1$; pass index bounds `(lo, hi)` for true $O(1)$ space.'
+        correct: true
+        why: Python list slicing copies $O(n)$ references into a fresh list; passing `(0, n - 2)` and `(1, n - 1)` avoids copying altogether.
+      - text: '$O(1)$ auxiliary space, because Python list slices are zero-copy views like NumPy arrays.'
+        correct: false
+        why: Unlike NumPy views or `memoryview`, slicing a Python `list` always allocates a new list of size $O(k)$.
+      - text: '$O(n^2)$ auxiliary space, because slicing runs inside the loop.'
+        correct: false
+        why: Slicing happens only twice outside the loop, costing $O(n)$ space, not $O(n^2)$.
+      - text: '$O(\log n)$ auxiliary space for recursion.'
+        correct: false
+        why: The helper is iterative, not recursive.
+    explanation: |
+      Mentioning the hidden $O(n)$ cost of `nums[:-1]` / `nums[1:]` and using `(lo, hi)` index bounds instead is a great interview signal.
+
+  - id: trap-why-two-passes-exact
+    type: mcq
+    prompt: |
+      Why does `max(rob_linear(0, n - 2), rob_linear(1, n - 1))` never miss the optimal robbery on a circular street of $n \ge 2$ houses?
+    options:
+      - text: Because no valid robbery can include both house `0` and house `n - 1`, so every valid solution omits at least one of them and therefore lies completely inside `[0..n - 2]` or `[1..n - 1]`.
+        correct: true
+        why: The union of valid robberies in `[0..n - 2]` and `[1..n - 1]` equals the exact set of all valid circular robberies (and neither subrange has wrap-around adjacency).
+      - text: Because the optimal solution must always rob either house `0` or house `n - 1`.
+        correct: false
+        why: The optimal solution may rob *neither* `0` nor `n - 1` (e.g., `[1, 10, 1]`), and that solution is still included inside both `[0..n - 2]` and `[1..n - 1]`.
+      - text: Because the circular street has even length.
+        correct: false
+        why: The decomposition works identically for both odd and even $n \ge 2$.
+      - text: Because `rob_linear(0, n - 2)` and `rob_linear(1, n - 1)` always return the same value.
+        correct: false
+        why: On `[1, 2, 3, 1]`, `[0..2]` returns `4` while `[1..3]` returns `3`.
+    explanation: |
+      The key insight is **excluding** at least one endpoint (`not 0` OR `not n - 1`), not forcing either endpoint to be robbed!
+
+  - id: edge-cases-checklist
+    type: basic
+    front: |
+      List the 4 must-test edge cases for **House Robber II** (LeetCode #213).
+    back: |
+      1. **Single house (`[5]`):** Returns `5` (catches missing `n == 1` guard).
+      2. **Two houses (`[4, 7]`):** Returns `7`.
+      3. **Circular wrap trap (`[2, 3, 2]`):** Returns `3`, not `4`.
+      4. **All zeros (`[0, 0, 0]`):** Returns `0` (catches falsy memo checks).
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How does **House Robber II** (`#213`) compare to **House Robber I (`#198`)**, **House Robber III (`#337`)**, and **Delete and Earn (`#740`)**?
+    back: |
+      1. **House Robber I (`#198`):** Single linear pass of `prev2, prev1 = prev1, max(prev1, prev2 + x)`.
+      2. **House Robber III (`#337` — binary tree):** Post-order DFS returning `(rob_this, skip_this)` where `rob_this = node.val + left[1] + right[1]` and `skip_this = max(left) + max(right)`.
+      3. **Delete and Earn (`#740`):** Bucket value totals `points[v] = v * count[v]` into an array `0..max(nums)`, reducing directly to linear House Robber I!
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a 45-second **interview narration script** for **House Robber II** (LeetCode #213): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"All values are non-negative, `n >= 1`, and house `0` is adjacent to house `n - 1` in the circle, right?"*
+      2. **Baseline:** *"Linear House Robber I fails on `[2, 3, 2]` because it robs both endpoints. Because `0` and `n - 1` cannot both be robbed, every valid circular solution lies in `[0..n - 2]` or `[1..n - 1]`. Running a 1D DP table on both takes $O(n)$ time and $O(n)$ space."*
+      3. **Optimize:** *"Since `dp[i]` depends only on `dp[i - 1]` and `dp[i - 2]`, I'll roll `prev2, prev1` and pass index bounds `(lo, hi)` (avoiding $O(n)$ list slicing) with an upfront `if n == 1: return nums[0]` guard — $O(n)$ time and true $O(1)$ auxiliary space."*
+      4. **Verify:** *"I'll dry-run `[5]` (`5`), `[2, 3, 2]` (`3`), and `[1, 2, 3, 1]` (`4`)."*

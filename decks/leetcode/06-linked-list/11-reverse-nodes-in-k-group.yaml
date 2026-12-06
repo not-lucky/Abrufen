@@ -1,0 +1,770 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #25: Reverse Nodes in k-Group (Linked List #11).
+# Covers dummy sentinel, k-step lookahead, in-place group reversal with prev = group_next, and O(1)-space pointer stitching.
+schema_version: 1
+defaults:
+  difficulty: hard
+topic:
+  id: lc.0025
+  name: "11. Reverse Nodes in k-Group"
+  summary: Reverse every contiguous group of k nodes in a singly linked list in O(n) time and O(1) auxiliary space using a dummy sentinel, k-node lookahead, and in-place pointer stitching.
+  problem:
+    number: 25
+    title: Reverse Nodes in k-Group
+    difficulty: hard
+    platform: leetcode
+    url: https://leetcode.com/problems/reverse-nodes-in-k-group/
+    statement: >-
+      Given the head of a linked list, reverse the nodes of the list k at a time, and return
+      the modified list. k is a positive integer and is less than or equal to the length of the
+      linked list. If the number of nodes is not a multiple of k, then left-out nodes, in the
+      end, should remain as they are. You may not alter the values in the list's nodes, only
+      nodes themselves may be changed.
+      Constraints: 1 <= k <= n <= 5000, 0 <= Node.val <= 1000. Follow-up: Can you solve the
+      problem in O(1) extra memory space?
+    io_examples:
+      - input: "head = [1, 2, 3, 4, 5], k = 2"
+        output: "[2, 1, 4, 3, 5]"
+        explanation: First two groups [1, 2] and [3, 4] reverse; trailing node [5] has length 1 < 2 and stays intact.
+      - input: "head = [1, 2, 3, 4, 5], k = 3"
+        output: "[3, 2, 1, 4, 5]"
+        explanation: First group [1, 2, 3] reverses; trailing [4, 5] has length 2 < 3 and remains unchanged.
+      - input: "head = [1, 2, 3, 4, 5], k = 1"
+        output: "[1, 2, 3, 4, 5]"
+        explanation: Groups of size 1 leave the list unchanged.
+  tags:
+    - linked-list
+    - in-place-reversal
+    - dummy-sentinel
+  sources:
+    - https://leetcode.com/problems/reverse-nodes-in-k-group/
+  related:
+    - lc.linked-list.overview
+    - lc.0206
+    - lc.0021
+    - lc.0019
+    - lc.0023
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - linked-list
+      - in-place-reversal
+    hint: Maintain `group_prev` (starting at `dummy`), walk `k` steps to locate `kth` (break if `None`), reverse the `k` nodes initializing `prev = kth.next`, stitch `group_prev.next = kth`, and advance `group_prev` to the old group head.
+    intuition: |
+      Reversing a linked list in chunks of size $k$ requires solving three subproblems cleanly without losing pointers: (1) **verifying at least $k$ nodes remain** before reversing (so a partial tail stays intact), (2) **reversing exactly those $k$ nodes** in place, and (3) **stitching** the previous group's tail to the new group head (`kth`) and the new group tail (old group head) to `group_next`.
+
+      **Constraints:** $1 \le k \le n \le 5000$, node values cannot be mutated (must rewire pointers), **$O(1)$ auxiliary space** follow-up.
+
+      **Core invariant:** Maintain `dummy = ListNode(0, head)` and `group_prev` pointing immediately before the next unprocessed group. Find `kth` by stepping `k` times from `group_prev`; if `kth is None`, stop. Save `group_next = kth.next`, reverse `[group_prev.next .. kth]` starting with `prev = group_next` (so the old group head automatically links to `group_next`!), then set `old_head = group_prev.next`, `group_prev.next = kth`, and `group_prev = old_head`.
+    approaches:
+      - name: Collect Nodes in Array and Reverse Slices
+        time: O(n)
+        space: O(n)
+        notes: Stores all node references in a list, reverses every full k-slice in place, and relinks .next pointers; easy to code but uses O(n) auxiliary space.
+        implementations:
+          - lang: python
+            title: Node Array Slice Reversal
+            code: |
+              class ListNode:
+                  def __init__(self, val: int = 0, next: "ListNode | None" = None) -> None:
+                      self.val = val
+                      self.next = next
+
+
+              def reverse_k_group(head: ListNode | None, k: int) -> ListNode | None:
+                  if head is None or k == 1:
+                      return head
+                  nodes: list[ListNode] = []
+                  curr: ListNode | None = head
+                  while curr is not None:
+                      nodes.append(curr)
+                      curr = curr.next
+                  for i in range(0, len(nodes) - k + 1, k):
+                      nodes[i : i + k] = reversed(nodes[i : i + k])
+                  for i in range(len(nodes) - 1):
+                      nodes[i].next = nodes[i + 1]
+                  nodes[-1].next = None
+                  return nodes[0]
+            notes: Satisfies node-rewiring constraint without modifying values, but violates the O(1) extra space follow-up.
+      - name: Recursive Group Reversal
+        time: O(n)
+        space: O(n / k)
+        notes: Checks if k nodes remain, reverses the first k nodes, and sets head.next = reverse_k_group(next_group, k); uses O(n / k) call-stack space.
+        implementations:
+          - lang: python
+            title: Recursive k-Group Reversal
+            code: |
+              class ListNode:
+                  def __init__(self, val: int = 0, next: "ListNode | None" = None) -> None:
+                      self.val = val
+                      self.next = next
+
+
+              def reverse_k_group(head: ListNode | None, k: int) -> ListNode | None:
+                  curr = head
+                  for _ in range(k):
+                      if curr is None:
+                          return head
+                      curr = curr.next
+
+                  prev: ListNode | None = None
+                  node = head
+                  for _ in range(k):
+                      assert node is not None
+                      nxt = node.next
+                      node.next = prev
+                      prev = node
+                      node = nxt
+
+                  assert head is not None
+                  head.next = reverse_k_group(curr, k)
+                  return prev
+            notes: Very clean conceptually, but recursion depth is floor(n / k) = O(n) when k = 1 or 2.
+      - name: Iterative In-Place Reversal with Dummy Head (Optimal)
+        time: O(n)
+        space: O(1)
+        notes: Uses dummy sentinel, k-step lookahead, and prev = group_next initialization to achieve O(n) time and strict O(1) auxiliary space.
+        implementations:
+          - lang: python
+            title: Iterative O(1)-Space Group Reversal
+            code: |
+              class ListNode:
+                  def __init__(self, val: int = 0, next: "ListNode | None" = None) -> None:
+                      self.val = val
+                      self.next = next
+
+
+              def reverse_k_group(head: ListNode | None, k: int) -> ListNode | None:
+                  dummy = ListNode(0, head)
+                  group_prev: ListNode = dummy
+
+                  while True:
+                      kth: ListNode | None = group_prev
+                      for _ in range(k):
+                          kth = kth.next
+                          if kth is None:
+                              return dummy.next
+
+                      group_next = kth.next
+                      prev: ListNode | None = group_next
+                      curr = group_prev.next
+                      while curr is not group_next:
+                          assert curr is not None
+                          nxt = curr.next
+                          curr.next = prev
+                          prev = curr
+                          curr = nxt
+
+                      old_head = group_prev.next
+                      assert old_head is not None
+                      group_prev.next = kth
+                      group_prev = old_head
+            notes: Every node is visited at most twice (once by the k-step lookahead, once by the reversal loop) -> O(n) time and O(1) space.
+    edge_cases:
+      - k == 1 leaves the list completely unchanged (still runs cleanly in O(n) time).
+      - 'k == n reverses the entire linked list in a single group (reduces to LC #206).'
+      - n is an exact multiple of k (e.g., [1, 2, 3, 4], k = 2 -> [2, 1, 4, 3]) leaves 0 trailing nodes.
+      - Remainder nodes < k (e.g., [1, 2, 3, 4, 5], k = 3 -> [3, 2, 1, 4, 5]) must NOT be reversed.
+      - Single-node list [1], k = 1 returns [1].
+    pitfalls:
+      - Reversing the trailing partial group (< k nodes) instead of breaking when lookahead hits None.
+      - Advancing `group_prev = kth` instead of `group_prev = old_head`—after reversal, `kth` is the NEW front of the group, while `old_head` is the NEW tail!
+      - Initializing `prev = None` inside the group reversal without re-attaching `old_head.next = group_next`, which truncates the rest of the list.
+      - Forgetting a `dummy` sentinel makes stitching the very first group's new head (`kth`) require messy special-case code.
+    follow_ups:
+      - 'Swap Nodes in Pairs (LeetCode #24): exact special case with $k = 2$.'
+      - "Reverse Linked List II (LeetCode #92): reverse a single arbitrary subrange `[left, right]` using the same `prev_group` + dummy head pattern."
+      - "Reverse Nodes in Even Length Groups (LeetCode #2074): variable group sizes `1, 2, 3, ...` where you count actual remaining nodes first and reverse only when the group length is even."
+    extra: |
+      **Why `prev = group_next` is so clean:** On the very first step of reversing the group, `old_head.next` is set to `prev` = `group_next`. That automatically links the reversed group's new tail to the next group without an extra fixup line!
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Reverse Nodes in k-Group** (LeetCode #25), what do the constraints (`1 <= k <= n <= 5000`, no modifying node values, $O(1)$ space follow-up) dictate?
+    back: |
+      - **Cannot alter `Node.val`:** Rules out swapping integers inside nodes; you must genuinely rewire `.next` pointers.
+      - **$O(1)$ auxiliary space follow-up:** Rules out storing nodes in an array ($O(n)$ space) and rules out recursion ($O(n / k)$ call-stack space, which is $O(n)$ when $k = 1$ or $2$).
+      - **Partial tail remains intact:** You **must** look ahead `k` nodes before reversing a group—if you reverse eagerly and hit `None`, you'd have to reverse the partial tail a second time to undo it.
+
+  - id: approach-array-intuition
+    type: basic
+    front: |
+      How does the **Node Array Slice Reversal** baseline solve **Reverse Nodes in k-Group** (LeetCode #25), and what constraint does it miss?
+    back: |
+      **Approach:** Collect all `ListNode` references into a Python list `nodes`, reverse each full slice `nodes[i : i + k]` for `i = 0, k, 2k, ...` (stopping when `i + k > len(nodes)` so the partial tail is untouched), then relink `nodes[j].next = nodes[j + 1]` and `nodes[-1].next = None`.
+
+      - **Trade-off:** Clean $O(n)$ time and genuinely rewires pointers (without mutating `.val`), but allocates an $O(n)$ list of node references—missing the **$O(1)$ extra space** follow-up.
+
+  - id: approach-array-complexity
+    type: cloze
+    text: |
+      Collecting all `ListNode` references into a Python list and reversing every full $k$-slice runs in {{c1::$O(n)$}} time and {{c2::$O(n)$}} auxiliary space, violating the {{c3::$O(1)$ extra space}} follow-up.
+    extra: |
+      Note that reversing slices in place still leaves any trailing slice shorter than `k` untouched via `range(0, len(nodes) - k + 1, k)`.
+
+  - id: approach-recursive-intuition
+    type: basic
+    front: |
+      How does the **Recursive Group Reversal** solve **Reverse Nodes in k-Group** (LeetCode #25), and why is its space not $O(1)$?
+    back: |
+      **Mechanism:**
+      1. Walk `curr` forward `k` steps; if `curr is None` early, fewer than `k` nodes remain -> `return head` unchanged.
+      2. Reverse the first `k` nodes (`prev` becomes the new head, original `head` becomes the new tail).
+      3. Recursively reverse the rest and attach: `head.next = reverse_k_group(curr, k); return prev`.
+
+      **Space cost:** There are $\lfloor n / k \rfloor$ nested recursive calls on the call stack -> **$O(n / k)$ auxiliary space** (which is $O(n)$ for small $k$ like $k = 1$ or $2$).
+
+  - id: approach-recursive-complexity
+    type: cloze
+    text: |
+      Recursive **Reverse Nodes in k-Group** runs in {{c1::$O(n)$}} time and {{c2::$O(n / k)$}} auxiliary call-stack space (worst case {{c3::$O(n)$}} when $k = 1$), whereas the iterative dummy-head algorithm achieves {{c4::$O(1)$}} auxiliary space.
+    extra: |
+      For $n = 5000, k = 1$, recursion depth hits $5000$—exceeding Python's default recursion limit of $1000$!
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Walk through the 4 pointer landmarks (`dummy`, `group_prev`, `kth`, `group_next`) in the optimal $O(1)$-space **Reverse Nodes in k-Group** (LeetCode #25) algorithm.
+    back: |
+      For each group:
+      1. **`group_prev`:** Node immediately *before* the current group (initialized to `dummy = ListNode(0, head)` so group 1 has a valid predecessor).
+      2. **`kth`:** Reached by stepping `k` times from `group_prev`; if `None`, fewer than `k` nodes remain -> `return dummy.next`.
+      3. **`group_next = kth.next`:** First node of the *next* group. Initializing the inner reversal with `prev = group_next` automatically points the reversed group's new tail (`old_head`) to `group_next`.
+      4. **Stitch & advance:** Save `old_head = group_prev.next`, connect `group_prev.next = kth` (new group head), and advance `group_prev = old_head` (new group tail, sitting right before `group_next`).
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why the iterative **Reverse Nodes in k-Group** (LeetCode #25) runs in **$O(n)$ time** (not $O(n \cdot k)$) and maintains **cycle-free pointer stitching** in **$O(1)$ space**.
+    back: |
+      **1. Time Complexity ($O(n)$):**
+      - Each full group of $k$ nodes is traversed **once** by the `for _ in range(k)` lookahead ($k$ steps) and **once** by the reversal loop `while curr is not group_next` ($k$ steps).
+      - A trailing partial group of $r < k$ nodes is traversed **once** by lookahead ($r$ steps) and never reversed.
+      - Total pointer steps $\le 2n = \mathbf{O(n)}$, with only $O(1)$ scalar pointer variables.
+
+      **2. Cycle-Free Stitching Invariant:**
+      - Before reversal: `group_prev -> old_head -> ... -> kth -> group_next`.
+      - After inner loop (`prev` starts at `group_next`, stops at `curr is group_next`): `kth -> ... -> old_head -> group_next`.
+      - Setting `group_prev.next = kth` and `group_prev = old_head` yields `... -> kth -> ... -> old_head (= group_prev) -> group_next`, preserving a single acyclic chain.
+
+  - id: invariant-group-stitching
+    type: cloze
+    text: |
+      After reversing a $k$-group `[old_head .. kth]` whose successor is `group_next`:
+      - `old_head` is now the {{c1::tail of the reversed group}} (pointing to `group_next`).
+      - `kth` is now the {{c2::head of the reversed group}}.
+      - You stitch the previous group via `group_prev.next = {{c3::kth}}` and advance `group_prev = {{c4::old_head}}`.
+    extra: |
+      Save `old_head = group_prev.next` *before* overwriting `group_prev.next = kth`!
+
+  - id: formula-reverse-init-prev
+    type: cloze
+    text: |
+      In iterative **Reverse Nodes in k-Group**, initializing the inner reversal with `prev = {{c1::group_next}}` and looping `while curr is not {{c2::group_next}}:` ensures that on the first iteration `old_head.next` is set directly to {{c3::`group_next`}}, avoiding any broken tail link.
+    extra: |
+      Wait—note we test `curr is not group_next` (identity, or `!=`), which works cleanly even when `group_next is None` (the final group of the list).
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the group-reversal and stitching step of $O(1)$-space **Reverse Nodes in k-Group**:
+
+      ```python
+      group_next = kth.next
+      prev = {{c1::group_next}}
+      curr = group_prev.next
+      while curr is not group_next:
+          nxt = curr.next
+          curr.next = prev
+          prev = curr
+          curr = nxt
+
+      old_head = group_prev.next
+      group_prev.next = {{c2::kth}}
+      group_prev = {{c3::old_head}}
+      ```
+    extra: |
+      Saving `old_head = group_prev.next` before reassigning `group_prev.next = kth` is essential so `group_prev` advances to the new tail of the reversed group.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Run the optimal $O(1)$-space `reverse_k_group` on `[1, 2, 3, 4, 5], k = 2` and print the resulting list. What does it print?
+    code:
+      lang: python
+      code: |
+        class ListNode:
+            def __init__(self, val: int = 0, next: "ListNode | None" = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def build(vals: list[int]) -> ListNode | None:
+            dummy = tail = ListNode()
+            for v in vals:
+                tail.next = ListNode(v)
+                tail = tail.next
+            return dummy.next
+
+
+        def to_list(head: ListNode | None) -> list[int]:
+            out: list[int] = []
+            while head is not None:
+                out.append(head.val)
+                head = head.next
+            return out
+
+
+        def reverse_k_group(head: ListNode | None, k: int) -> ListNode | None:
+            dummy = ListNode(0, head)
+            group_prev: ListNode = dummy
+            while True:
+                kth: ListNode | None = group_prev
+                for _ in range(k):
+                    kth = kth.next
+                    if kth is None:
+                        return dummy.next
+                group_next = kth.next
+                prev: ListNode | None = group_next
+                curr = group_prev.next
+                while curr is not group_next:
+                    assert curr is not None
+                    nxt = curr.next
+                    curr.next = prev
+                    prev = curr
+                    curr = nxt
+                old_head = group_prev.next
+                assert old_head is not None
+                group_prev.next = kth
+                group_prev = old_head
+
+
+        print(to_list(reverse_k_group(build([1, 2, 3, 4, 5]), 2)))
+    output: "[2, 1, 4, 3, 5]"
+    explanation: |
+      - Group 1 (`group_prev = dummy`): `kth = 2`, `group_next = 3`. Reverses `1 -> 2` into `2 -> 1 -> 3`. Sets `dummy.next = 2`, `group_prev = 1`.
+      - Group 2 (`group_prev = 1`): `kth = 4`, `group_next = 5`. Reverses `3 -> 4` into `4 -> 3 -> 5`. Sets `1.next = 4`, `group_prev = 3`.
+      - Group 3 (`group_prev = 3`): step 1 reaches `5`, step 2 reaches `None` -> returns `dummy.next` (`[2, 1, 4, 3, 5]`).
+    gotcha: |
+      Because `group_prev` starts at `dummy`, `dummy.next` automatically updates to `2` (the new global head) after Group 1 with zero special-case code.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `reverse_k_group` on three boundary inputs: `([1, 2, 3, 4, 5], 3)`, `([1, 2, 3, 4, 5], 1)`, and `([1, 2], 2)`. What does it print?
+    code:
+      lang: python
+      code: |
+        class ListNode:
+            def __init__(self, val: int = 0, next: "ListNode | None" = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def build(vals: list[int]) -> ListNode | None:
+            dummy = tail = ListNode()
+            for v in vals:
+                tail.next = ListNode(v)
+                tail = tail.next
+            return dummy.next
+
+
+        def to_list(head: ListNode | None) -> list[int]:
+            out: list[int] = []
+            while head is not None:
+                out.append(head.val)
+                head = head.next
+            return out
+
+
+        def reverse_k_group(head: ListNode | None, k: int) -> ListNode | None:
+            dummy = ListNode(0, head)
+            group_prev: ListNode = dummy
+            while True:
+                kth: ListNode | None = group_prev
+                for _ in range(k):
+                    kth = kth.next
+                    if kth is None:
+                        return dummy.next
+                group_next = kth.next
+                prev: ListNode | None = group_next
+                curr = group_prev.next
+                while curr is not group_next:
+                    assert curr is not None
+                    nxt = curr.next
+                    curr.next = prev
+                    prev = curr
+                    curr = nxt
+                old_head = group_prev.next
+                assert old_head is not None
+                group_prev.next = kth
+                group_prev = old_head
+
+
+        print(
+            to_list(reverse_k_group(build([1, 2, 3, 4, 5]), 3)),
+            to_list(reverse_k_group(build([1, 2, 3, 4, 5]), 1)),
+            to_list(reverse_k_group(build([1, 2]), 2)),
+        )
+    output: "[3, 2, 1, 4, 5] [1, 2, 3, 4, 5] [2, 1]"
+    explanation: |
+      1. `([1, 2, 3, 4, 5], 3)`: reverses `[1, 2, 3]`, then lookahead on `[4, 5]` hits `None` at step 3 -> `[3, 2, 1, 4, 5]`.
+      2. `([1, 2, 3, 4, 5], 1)`: each 1-node group sets `node.next = group_next` (a no-op) -> `[1, 2, 3, 4, 5]`.
+      3. `([1, 2], 2)`: `k == n`, `group_next` is `None`, reverses whole list -> `[2, 1]`.
+    gotcha: |
+      When `k == n`, `group_next` is `None`, so `prev = group_next` naturally terminates the reversed list with `1.next = None`.
+
+  - id: bug-reverse-partial-tail
+    type: bug-hunt
+    prompt: |
+      This `reverse_k_group` passes when `n` is a multiple of `k`, but returns `[3, 2, 1, 5, 4]` instead of `[3, 2, 1, 4, 5]` on `head = [1, 2, 3, 4, 5], k = 3`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        class ListNode:
+            def __init__(self, val: int = 0, next: "ListNode | None" = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def reverse_k_group(head: ListNode | None, k: int) -> ListNode | None:
+            dummy = ListNode(0, head)
+            group_prev: ListNode = dummy
+            while group_prev.next is not None:
+                kth: ListNode = group_prev
+                for _ in range(k):
+                    if kth.next is None:
+                        break
+                    kth = kth.next
+                group_next = kth.next
+                prev: ListNode | None = group_next
+                curr = group_prev.next
+                while curr is not group_next:
+                    assert curr is not None
+                    nxt = curr.next
+                    curr.next = prev
+                    prev = curr
+                    curr = nxt
+                old_head = group_prev.next
+                assert old_head is not None
+                group_prev.next = kth
+                group_prev = old_head
+            return dummy.next
+    good_code:
+      lang: python
+      code: |
+        class ListNode:
+            def __init__(self, val: int = 0, next: "ListNode | None" = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def reverse_k_group(head: ListNode | None, k: int) -> ListNode | None:
+            dummy = ListNode(0, head)
+            group_prev: ListNode = dummy
+            while True:
+                kth: ListNode | None = group_prev
+                for _ in range(k):
+                    kth = kth.next
+                    if kth is None:
+                        return dummy.next
+                group_next = kth.next
+                prev: ListNode | None = group_next
+                curr = group_prev.next
+                while curr is not group_next:
+                    assert curr is not None
+                    nxt = curr.next
+                    curr.next = prev
+                    prev = curr
+                    curr = nxt
+                old_head = group_prev.next
+                assert old_head is not None
+                group_prev.next = kth
+                group_prev = old_head
+    bug: |
+      Breaking out of only the inner `for _ in range(k)` loop when `kth.next is None` falls through to the reversal code and wrongly reverses the final partial group `[4, 5]` into `[5, 4]`.
+    explanation: |
+      LeetCode #25 requires leaving any trailing group with fewer than `k` nodes **unchanged**. As soon as the `k`-step lookahead hits `None`, immediately `return dummy.next`.
+
+  - id: bug-wrong-group-prev-advance
+    type: bug-hunt
+    prompt: |
+      This `reverse_k_group` advances `group_prev` to `kth` instead of `old_head` and returns `[2, 3, 4, 5, 1]` instead of `[2, 1, 4, 3, 5]` on `[1, 2, 3, 4, 5], k = 2`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        class ListNode:
+            def __init__(self, val: int = 0, next: "ListNode | None" = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def reverse_k_group(head: ListNode | None, k: int) -> ListNode | None:
+            dummy = ListNode(0, head)
+            group_prev: ListNode = dummy
+            while True:
+                kth: ListNode | None = group_prev
+                for _ in range(k):
+                    kth = kth.next
+                    if kth is None:
+                        return dummy.next
+                group_next = kth.next
+                prev: ListNode | None = group_next
+                curr = group_prev.next
+                while curr is not group_next:
+                    assert curr is not None
+                    nxt = curr.next
+                    curr.next = prev
+                    prev = curr
+                    curr = nxt
+                group_prev.next = kth
+                group_prev = kth
+    good_code:
+      lang: python
+      code: |
+        class ListNode:
+            def __init__(self, val: int = 0, next: "ListNode | None" = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def reverse_k_group(head: ListNode | None, k: int) -> ListNode | None:
+            dummy = ListNode(0, head)
+            group_prev: ListNode = dummy
+            while True:
+                kth: ListNode | None = group_prev
+                for _ in range(k):
+                    kth = kth.next
+                    if kth is None:
+                        return dummy.next
+                group_next = kth.next
+                prev: ListNode | None = group_next
+                curr = group_prev.next
+                while curr is not group_next:
+                    assert curr is not None
+                    nxt = curr.next
+                    curr.next = prev
+                    prev = curr
+                    curr = nxt
+                old_head = group_prev.next
+                assert old_head is not None
+                group_prev.next = kth
+                group_prev = old_head
+    bug: |
+      Setting `group_prev = kth` places `group_prev` at the **front** of the reversed group (`2`) instead of its **tail** (`1`), causing subsequent iterations to keep dragging node `1` backward through `[1, 3]`, `[1, 4]`, `[1, 5]` and return `[2, 3, 4, 5, 1]`!
+    explanation: |
+      After reversing `[old_head .. kth]`, `old_head` is the node immediately preceding `group_next`. Always save `old_head = group_prev.next` before `group_prev.next = kth`, then set `group_prev = old_head`.
+
+  - id: bug-prev-none-truncates-list
+    type: bug-hunt
+    prompt: |
+      This `reverse_k_group` initializes `prev = None` inside the group reversal and truncates `[1, 2, 3, 4, 5], k = 2` to `[2, 1]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        class ListNode:
+            def __init__(self, val: int = 0, next: "ListNode | None" = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def reverse_k_group(head: ListNode | None, k: int) -> ListNode | None:
+            dummy = ListNode(0, head)
+            group_prev: ListNode = dummy
+            while True:
+                kth: ListNode | None = group_prev
+                for _ in range(k):
+                    kth = kth.next
+                    if kth is None:
+                        return dummy.next
+                group_next = kth.next
+                prev: ListNode | None = None
+                curr = group_prev.next
+                while curr is not group_next:
+                    assert curr is not None
+                    nxt = curr.next
+                    curr.next = prev
+                    prev = curr
+                    curr = nxt
+                old_head = group_prev.next
+                assert old_head is not None
+                group_prev.next = kth
+                group_prev = old_head
+    good_code:
+      lang: python
+      code: |
+        class ListNode:
+            def __init__(self, val: int = 0, next: "ListNode | None" = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def reverse_k_group(head: ListNode | None, k: int) -> ListNode | None:
+            dummy = ListNode(0, head)
+            group_prev: ListNode = dummy
+            while True:
+                kth: ListNode | None = group_prev
+                for _ in range(k):
+                    kth = kth.next
+                    if kth is None:
+                        return dummy.next
+                group_next = kth.next
+                prev: ListNode | None = group_next
+                curr = group_prev.next
+                while curr is not group_next:
+                    assert curr is not None
+                    nxt = curr.next
+                    curr.next = prev
+                    prev = curr
+                    curr = nxt
+                old_head = group_prev.next
+                assert old_head is not None
+                group_prev.next = kth
+                group_prev = old_head
+    bug: |
+      Initializing `prev = None` sets `old_head.next = None` on the first reversal step, severing the list from `group_next` (`3 -> 4 -> 5`) so the next lookahead immediately hits `None` and returns `[2, 1]`.
+    explanation: |
+      Setting `prev = group_next` links `old_head.next` straight to `group_next` on the first step, keeping the remaining chain connected for the next iteration.
+
+  - id: api-dummy-head-sentinel
+    type: api
+    symbol: "dummy = ListNode(0, head)"
+    signature: "dummy = ListNode(0, head); ...; return dummy.next"
+    summary: Sentinel node prepended before `head` so operations that replace or remove the original `head` require zero special-case `if` branches.
+    when_to_use:
+      - 'Any linked-list problem where the returned `head` can change (LC #25 Reverse k-Group, LC #21/23 Merge Lists, LC #19 Remove Nth From End, LC #92 Reverse Linked List II).'
+      - Giving the first group a uniform `group_prev` predecessor identical to all subsequent groups.
+    code_examples:
+      - lang: python
+        title: Uniform Head Replacement with Dummy Sentinel
+        code: |
+          class ListNode:
+              def __init__(self, val: int = 0, next: "ListNode | None" = None) -> None:
+                  self.val = val
+                  self.next = next
+
+
+          head = ListNode(1, ListNode(2))
+          dummy = ListNode(0, head)
+          # Swap the first two nodes uniformly using dummy as predecessor
+          first, second = dummy.next, dummy.next.next
+          assert first is not None and second is not None
+          first.next = second.next
+          second.next = first
+          dummy.next = second
+          print(dummy.next.val, dummy.next.next.val)
+    alternatives:
+      - name: "Manual new_head tracking"
+        difference: 'Requires branching `if new_head is None: new_head = kth else: prev_tail.next = kth` on every group, adding bug surface area.'
+    bidirectional: true
+    extra: |
+      Never return `head` when using a dummy sentinel—`head` is often now a middle or tail node! Always return `dummy.next`.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Reverse Nodes in k-Group (LeetCode #25) on $n$ nodes.'
+    items:
+      - Node Array Slice Reversal
+      - Recursive Group Reversal
+      - Iterative Dummy-Head Reversal
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n)$'
+          - '$O(n / k)$ (worst $O(n)$)'
+          - '$O(1)$'
+      - aspect: Safe for $n = 5000, k = 1$ in Python?
+        values:
+          - "Yes"
+          - "No (hits 1000 recursion limit)"
+          - "Yes"
+      - aspect: Meets $O(1)$ Follow-Up?
+        values:
+          - "No"
+          - "No"
+          - "Yes (Optimal)"
+    explanation: |
+      The **iterative dummy-head** algorithm achieves optimal $O(n)$ time and $O(1)$ space without risking Python `RecursionError` on small `k`.
+
+  - id: trap-time-complexity-two-visits
+    type: mcq
+    prompt: |
+      In the iterative **Reverse Nodes in k-Group** (LeetCode #25) algorithm, there is an outer `while True:` loop containing both a `for _ in range(k):` lookahead and a `while curr is not group_next:` reversal loop. Why is the total time complexity $O(n)$ rather than $O(n \cdot k)$?
+    options:
+      - text: Because the list is partitioned into disjoint groups of size $k$, so each of the $n$ nodes is visited at most twice (once during lookahead and once during reversal), totaling $\le 2n = O(n)$ steps.
+        correct: true
+        why: There are $\lfloor n / k \rfloor$ full groups and each does $2k$ work, so $\lfloor n / k \rfloor \cdot 2k + (n \bmod k) \le 2n = O(n)$.
+      - text: Because `k` is bounded by a constant `k <= 10` in the problem constraints.
+        correct: false
+        why: Constraints allow `1 <= k <= n <= 5000`, so `k` can be as large as `n`—yet even when `k == n`, there is only 1 group, taking $2n = O(n)$ steps.
+      - text: Because Python caches linked list traversals internally.
+        correct: false
+        why: Python does not cache pointer traversals; linearity comes strictly from disjoint group partitioning.
+      - text: Because the reversal loop only runs on the first group.
+        correct: false
+        why: The reversal loop runs on every full group of `k` nodes across the entire list.
+    explanation: |
+      Amortized / partitioned-work analysis: nested loops over **disjoint** segments of size $k$ sum to $O(n)$, not $O(n \cdot k)$.
+
+  - id: trap-group-prev-pointer
+    type: mcq
+    prompt: |
+      After reversing a group `[old_head .. kth]` in iterative **Reverse Nodes in k-Group** (LeetCode #25), which node must `group_prev` be updated to before starting the next group?
+    options:
+      - text: '`old_head` (the original `group_prev.next` saved before stitching), because after reversal `old_head` is the tail of the reversed group immediately preceding `group_next`.'
+        correct: true
+        why: Reversing `[1 -> 2]` turns it into `[2 -> 1 -> 3]`, so `1` (`old_head`) now sits immediately before `3` (`group_next`).
+      - text: '`kth`, because `kth` was the last node of the group before reversal.'
+        correct: false
+        why: After reversal, `kth` is the **front** of the reversed group, not the tail; setting `group_prev = kth` re-reverses nodes already in the group!
+      - text: '`group_next`, because it is the first node of the next group.'
+        correct: false
+        why: '`group_prev` must point to the node **before** the next group so `group_prev.next` can be stitched to the next group''s `kth`.'
+      - text: '`dummy`, so the algorithm restarts from the beginning of the list.'
+        correct: false
+        why: Resetting to `dummy` would infinitely re-reverse the first group.
+    explanation: |
+      Always save `old_head = group_prev.next`, stitch `group_prev.next = kth`, and then set `group_prev = old_head`.
+
+  - id: cue-k-group-reverse
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #25):** Reverse every contiguous $k$-node block of a singly linked list in **$O(n)$ time and $O(1)$ space** without modifying node values, leaving any trailing `< k` nodes intact. What is the optimal pattern?
+    back: |
+      **Pattern:** **Dummy Sentinel + `k`-Step Lookahead + In-Place Group Reversal (`prev = group_next`) + `group_prev` Stitching**.
+
+      **Complexity:** $O(n)$ time ($\le 2$ visits per node), $O(1)$ auxiliary space.
+    hint: k-block in-place reversal with intact partial tail -> dummy + kth lookahead + prev = group_next.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **Reverse Nodes in k-Group** (LeetCode #25)?
+    back: |
+      **Edge Cases:**
+      - `k == 1`: returns list unchanged.
+      - `k == n`: reverses the entire list (`group_next` is `None`).
+      - `n % k == 0` vs `n % k != 0`: partial tail of length `n % k` must remain in original order.
+      - Single-node list `[1], k = 1` -> `[1]`.
+
+      **Follow-Ups:**
+      1. **Swap Nodes in Pairs (LeetCode #24):** Exact special case `k = 2`.
+      2. **Reverse Linked List II (LeetCode #92):** Reverse a single sublist `[left, right]` using the same `dummy` + predecessor stitching.
+      3. **Reverse Nodes in Even Length Groups (LeetCode #2074):** Group lengths grow `1, 2, 3, ...`; count actual nodes available in each group first and reverse only when the actual count is even.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Reverse Nodes in k-Group** (LeetCode #25).
+    back: |
+      1. **Clarify:** *"Are node values immutable (pointer rewiring only), should a trailing partial group shorter than `k` stay unreversed, and do we want $O(1)$ extra space?"* (Yes to all three.)
+      2. **Baseline:** *"Collecting nodes into an array takes $O(n)$ space; recursive reversal takes $O(n / k)$ stack space (which hits Python's recursion limit when $k = 1$)."*
+      3. **Optimize:** *"Prepend a `dummy` sentinel with `group_prev = dummy`. For each group, walk `k` steps to find `kth` (returning `dummy.next` if `None`), save `group_next = kth.next`, reverse the `k` nodes starting with `prev = group_next` so `old_head` automatically points to `group_next`, stitch `group_prev.next = kth`, and advance `group_prev = old_head`. Each node is visited at most twice -> $O(n)$ time, $O(1)$ space."*
+      4. **Verify:** *"I'll dry-run `[1, 2, 3, 4, 5], k = 2` (two full groups + intact tail `5`) and `[1, 2], k = 2` (`group_next is None`)."*

@@ -1,0 +1,783 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #572: Subtree of Another Tree (Trees #06).
+# Covers DFS + is_same_tree O(n*m), delimiter-safe pre-order serialization + KMP O(n+m), and Merkle tree hashing.
+schema_version: 1
+defaults:
+  difficulty: easy
+topic:
+  id: lc.0572
+  name: "06. Subtree of Another Tree"
+  summary: Check whether subRoot matches any full subtree of root using O(n * m) DFS with is_same_tree or O(n + m) delimiter-safe pre-order serialization with KMP.
+  problem:
+    number: 572
+    title: Subtree of Another Tree
+    difficulty: easy
+    platform: leetcode
+    url: https://leetcode.com/problems/subtree-of-another-tree/
+    statement: >-
+      Given the roots of two binary trees root and subRoot, return true if there is a subtree of
+      root with the same structure and node values of subRoot and false otherwise. A subtree of a
+      binary tree tree is a tree that consists of a node in tree and all of this node's
+      descendants. The tree tree could also be considered as a subtree of itself.
+      Constraints: The number of nodes in the root tree is in the range [1, 2000], the number of
+      nodes in the subRoot tree is in the range [1, 1000], -10^4 <= root.val <= 10^4, and
+      -10^4 <= subRoot.val <= 10^4.
+    io_examples:
+      - input: "root = [3, 4, 5, 1, 2], subRoot = [4, 1, 2]"
+        output: "True"
+        explanation: "The subtree rooted at node 4 in root matches subRoot identically."
+      - input: "root = [3, 4, 5, 1, 2, null, null, null, null, 0], subRoot = [4, 1, 2]"
+        output: "False"
+        explanation: "Node 2 has an extra child 0, so [4, 1, 2] is not a complete subtree (must include all descendants)."
+      - input: "root = [1, 1], subRoot = [1]"
+        output: "True"
+        explanation: "Root node 1 fails is_same_tree (has left child 1), so traversal must continue to left child 1 which matches."
+  tags:
+    - trees
+    - dfs
+    - serialization
+    - kmp
+  sources:
+    - https://leetcode.com/problems/subtree-of-another-tree/
+  related:
+    - lc.trees.overview
+    - lc.0100
+    - lc.0297
+    - lc.0226
+    - lc.0110
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - pre-order-dfs
+      - tree-serialization
+      - kmp
+    hint: 'Baseline: test `is_same_tree(node, sub_root)` at every node of `root` ($O(n \cdot m)$). Optimal linear time: serialize both trees in pre-order with **both** a node-start delimiter (`^`) and null sentinels (`#`), then match with KMP in $O(n + m)$.'
+    intuition: |
+      A **subtree** must include a node in `root` and **all** of its descendants down to the leaves—meaning it must pass exact **Same Tree (#100)** equality against `subRoot`.
+
+      **Constraints:** $1 \le n \le 2000$ (`root`), $1 \le m \le 1000$ (`subRoot`), values in $[-10^4, 10^4]$.
+
+      **Core invariant:**
+      - **DFS approach ($O(n \cdot m)$):** `subRoot` is a subtree of `root` iff `is_same_tree(root, subRoot)` OR `is_subtree(root.left, subRoot)` OR `is_subtree(root.right, subRoot)`.
+      - **Optimal linear approach ($O(n + m)$):** A pre-order serialization that marks **every node start** (`^val`) and **every null pointer** (`#`) maps every full subtree to a **contiguous substring** uniquely—so `subRoot` is a subtree iff `serialize(subRoot)` occurs in `serialize(root)` (verified in guaranteed $O(n + m)$ via KMP).
+    approaches:
+      - name: DFS + Same Tree at Every Node
+        time: O(n * m)
+        space: O(h_r) (O(n) worst-case)
+        notes: Cleanest interview baseline; calls is_same_tree at each candidate node of root. Passes easily for n <= 2000, m <= 1000.
+        implementations:
+          - lang: python
+            title: Recursive DFS with is_same_tree
+            code: |
+              from typing import Optional
+
+
+              class TreeNode:
+                  def __init__(
+                      self,
+                      val: int = 0,
+                      left: Optional["TreeNode"] = None,
+                      right: Optional["TreeNode"] = None,
+                  ) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              def is_subtree(root: Optional[TreeNode], sub_root: Optional[TreeNode]) -> bool:
+                  def is_same(a: Optional[TreeNode], b: Optional[TreeNode]) -> bool:
+                      if not a and not b:
+                          return True
+                      if not a or not b or a.val != b.val:
+                          return False
+                      return is_same(a.left, b.left) and is_same(a.right, b.right)
+
+                  if not sub_root:
+                      return True
+                  if not root:
+                      return False
+                  if is_same(root, sub_root):
+                      return True
+                  return is_subtree(root.left, sub_root) or is_subtree(root.right, sub_root)
+            notes: Never return is_same(root, sub_root) directly when root.val == sub_root.val; if False, must keep searching children!
+      - name: Delimiter-Safe Pre-Order Serialization + Built-in Substring Search
+        time: O(n + m) in CPython 3.10+ (Two-Way fallback); O(n * m) worst-case with naive substring search or CPython <= 3.9
+        space: O(n + m)
+        notes: Serializes both trees with leading '^' node delimiters and '#' null markers, then checks `sub_s in root_s`.
+        implementations:
+          - lang: python
+            title: Delimiter-Safe Serialization + Python `in`
+            code: |
+              from typing import Optional
+
+
+              class TreeNode:
+                  def __init__(
+                      self,
+                      val: int = 0,
+                      left: Optional["TreeNode"] = None,
+                      right: Optional["TreeNode"] = None,
+                  ) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              def is_subtree(root: Optional[TreeNode], sub_root: Optional[TreeNode]) -> bool:
+                  def serialize(node: Optional[TreeNode], out: list[str]) -> None:
+                      if not node:
+                          out.append("#")
+                          return
+                      out.append(f"^{node.val}")
+                      serialize(node.left, out)
+                      serialize(node.right, out)
+
+                  root_tokens: list[str] = []
+                  sub_tokens: list[str] = []
+                  serialize(root, root_tokens)
+                  serialize(sub_root, sub_tokens)
+                  return ",".join(sub_tokens) in ",".join(root_tokens)
+            notes: Leading '^' prevents [2] ("^2,#,#") from falsely matching inside [12] ("^12,#,#").
+      - name: Delimiter-Safe Pre-Order Serialization + KMP (Optimal Time)
+        time: O(n + m)
+        space: O(n + m)
+        notes: Replaces naive (or CPython <= 3.9) O(n * m) substring search with KMP prefix function for language-independent guaranteed worst-case O(n + m) time (without relying on CPython 3.10+'s internal Two-Way fallback).
+        implementations:
+          - lang: python
+            title: Pre-Order Serialization + KMP
+            code: |
+              from typing import Optional
+
+
+              class TreeNode:
+                  def __init__(
+                      self,
+                      val: int = 0,
+                      left: Optional["TreeNode"] = None,
+                      right: Optional["TreeNode"] = None,
+                  ) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              def is_subtree(root: Optional[TreeNode], sub_root: Optional[TreeNode]) -> bool:
+                  def serialize(node: Optional[TreeNode], out: list[str]) -> None:
+                      if not node:
+                          out.append("#")
+                          return
+                      out.append(f"^{node.val}")
+                      serialize(node.left, out)
+                      serialize(node.right, out)
+
+                  def kmp_contains(text: list[str], pattern: list[str]) -> bool:
+                      m = len(pattern)
+                      lps = [0] * m
+                      j = 0
+                      for i in range(1, m):
+                          while j > 0 and pattern[i] != pattern[j]:
+                              j = lps[j - 1]
+                          if pattern[i] == pattern[j]:
+                              j += 1
+                              lps[i] = j
+                      j = 0
+                      for tok in text:
+                          while j > 0 and tok != pattern[j]:
+                              j = lps[j - 1]
+                          if tok == pattern[j]:
+                              j += 1
+                              if j == m:
+                                  return True
+                      return False
+
+                  if not sub_root:
+                      return True
+                  if not root:
+                      return False
+                  root_tokens: list[str] = []
+                  sub_tokens: list[str] = []
+                  serialize(root, root_tokens)
+                  serialize(sub_root, sub_tokens)
+                  return kmp_contains(root_tokens, sub_tokens)
+            notes: Running KMP directly over token lists avoids string-splitting quirks and guarantees strict O(n + m) worst-case time.
+    edge_cases:
+      - "Duplicate values on the same path (root = [1, 1], subRoot = [1]): root matches value 1 but fails is_same_tree; must keep recursing to left child."
+      - "Prefix/suffix digit collision (root = [12], subRoot = [2]): serialization without a leading delimiter wrongly matches '2,#,#' inside '12,#,#'."
+      - "Extra descendant in root (root = [3, 4, 5, 1, 2, null, null, null, null, 0], subRoot = [4, 1, 2]): must return False."
+      - "Tree is a subtree of itself (root == subRoot) -> True."
+      - "Negative node values (root = [-1, -2], subRoot = [-2]) -> True."
+    pitfalls:
+      - "Writing `if root.val == sub_root.val: return is_same(root, sub_root)` aborts prematurely on duplicate values like root = [1, 1], subRoot = [1]."
+      - "Serializing with only trailing commas ('12,#,#' vs '2,#,#') causes false positive matches between 12 and 2."
+      - "Serializing without null markers ('#') falsely treats partial subtrees (extra leaf children) or mirrored shapes ([1, 2] vs [1, null, 2]) as matches."
+      - "Concatenating strings with `s += ...` inside recursive serialization degrades serialization itself to O(n^2); append to a list and join once."
+    follow_ups:
+      - "Bottom-Up Merkle / Structural Tree Hashing: hash each subtree bottom-up as hash((node.val, left_hash, right_hash)) in O(n + m) expected time and O(n + m) space."
+      - "Find Duplicate Subtrees (LeetCode #652): assign integer IDs to each (val, left_id, right_id) triple bottom-up in O(n) time."
+      - "Serialize and Deserialize Binary Tree (LeetCode #297): uses the exact same null-marked pre-order format."
+    extra: |
+      **Interview strategy:** Present **DFS + `is_same_tree`** ($O(n \cdot m)$) first—it is 10 lines and completely bug-resistant—then proactively offer **$O(n + m)$ Delimiter-Safe Pre-Order Serialization + KMP** (or Merkle hashing) to demonstrate linear-time mastery.
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Subtree of Another Tree** (LeetCode #572), what do the constraints ($n \le 2000, m \le 1000$) imply about $O(n \cdot m)$ DFS vs. $O(n + m)$ linear algorithms?
+    back: |
+      **Constraints:** $1 \le n \le 2000$ (`root`), $1 \le m \le 1000$ (`subRoot`), $-10^4 \le \text{Node.val} \le 10^4$.
+
+      - **Why $O(n \cdot m)$ DFS passes:** At most $2000 \times 1000 = 2 \times 10^6$ comparisons worst-case (and far fewer in practice since mismatches short-circuit immediately on the root value).
+      - **When $O(n + m)$ matters:** If constraints scale to $n, m \le 10^5$ (or adversarial trees where all values are identical, e.g., all `1`s), $O(n \cdot m)$ hits $10^{10}$ ops and TLEs; **Pre-Order Serialization + KMP** or **Merkle Tree Hashing** solves it in **$O(n + m)$**.
+
+  - id: approach-dfs-intuition
+    type: basic
+    front: |
+      How does the **DFS + `is_same_tree`** approach solve **Subtree of Another Tree** (LeetCode #572), and why can't you stop searching as soon as `root.val == sub_root.val`?
+    back: |
+      **Approach:** Traverse every node `curr` of `root`:
+      - If `is_same_tree(curr, sub_root)` is `True`, return `True`.
+      - Otherwise, recursively search **both** `is_subtree(curr.left, sub_root)` and `is_subtree(curr.right, sub_root)`.
+
+      **Why you must NOT stop on `root.val == sub_root.val`:** Node values are **not unique**. On `root = [1, 1], subRoot = [1]`, the root node has value `1` but `is_same_tree` returns `False` because the root has a left child `1`; the true match lives deeper at `root.left`!
+
+  - id: approach-dfs-complexity
+    type: cloze
+    text: |
+      Running `is_same_tree` at every node of `root` ($n$ nodes) against `subRoot` ($m$ nodes) takes {{c1::$O(n \cdot m)$}} worst-case time (e.g., when all node values are identical and mismatches occur only at the leaves) and {{c2::$O(h_r)$}} call-stack space, which is {{c3::$O(n)$}} worst-case on a skewed `root` tree.
+    extra: |
+      Specifically, when `is_subtree` is at depth $d$ ($0 \le d \le h_r$) in `root`, `is_same_tree` descends in lockstep and terminates upon hitting `None` in `root`, pushing at most $\min(h_r - d, h_s)$ frames—so simultaneous stack depth is $d + \min(h_r - d, h_s) \le h_r = O(h_r)$ unconditionally (even when $h_s \gg h_r$).
+
+  - id: approach-serialization-intuition
+    type: basic
+    front: |
+      How does **Pre-Order Serialization** reduce **Subtree of Another Tree** (LeetCode #572) to substring matching, and what **two** markers are strictly mandatory?
+    back: |
+      **Reduction:** In a pre-order traversal, all nodes of any subtree form a **single contiguous block** starting at that subtree's root. Therefore `subRoot` is a subtree of `root` iff `serialize(subRoot)` appears as a contiguous sub-sequence inside `serialize(root)`.
+
+      **Two mandatory markers:**
+      1. **Null sentinels (`#`):** Record every missing child so partial subtrees (with extra descendants) and mirrored shapes (`[1, 2]` vs `[1, null, 2]`) cannot produce false matches.
+      2. **Leading node-start delimiter (`^` or `,` before every value):** Prevents multi-digit suffix collisions—without it, `root = [12]` (`"12,#,#"`) falsely contains `subRoot = [2]` (`"2,#,#"`), whereas `"^12,#,#"` does **not** contain `"^2,#,#"`.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Why does pairing **Delimiter-Safe Pre-Order Serialization** with **KMP (Knuth-Morris-Pratt)** achieve guaranteed **$O(n + m)$** worst-case time for **Subtree of Another Tree** (LeetCode #572)?
+    back: |
+      - **Serialization ($O(n + m)$):** A single pre-order pass over `root` emits $2n + 1$ tokens (`list.append`), and over `subRoot` emits $2m + 1$ tokens.
+      - **Why explicit KMP instead of relying on built-in `in`:** Naive substring search (and CPython $\le 3.9$'s `in`) degrades to $O(n \cdot m)$ on repetitive patterns (e.g., trees filled with all `1`s); while CPython 3.10+ falls back to Crochemore–Perrin Two-Way ($O(n + m)$), KMP guarantees $O(n + m)$ worst-case algorithmically across all runtimes and languages.
+      - **KMP guarantee ($O(n + m)$):** Building the longest-proper-prefix-suffix (`lps`) table for `sub_tokens` takes $O(m)$ time, and scanning `root_tokens` without backtracking `text` takes $O(n)$ time -> **strict $O(n + m)$ worst-case time and $O(n + m)$ space**.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why `subRoot` is a full subtree of `root` **if and only if** `serialize(subRoot)` is a contiguous subarray of `serialize(root)` under null-marked pre-order serialization.
+    back: |
+      - **($\Rightarrow$) Forward:** If `subRoot` equals the full subtree rooted at some node `u` in `root`, pre-order traversal visits `u` and then exhaustively visits all descendants (and their `#` null leaves) before returning to `u`'s parent. Thus the contiguous token slice emitted during `serialize(u)` equals `serialize(subRoot)`.
+      - **($\Leftarrow$) Reverse:** Because every non-null node has out-degree 2 (counting `#` leaves), each valid tree serialization has the **prefix-free** property (number of `#` tokens exceeds non-null tokens by exactly `1` for the first time at the end of the subtree). Therefore a match starting at any node token `^v` inside `root_tokens` **must** end at the exact end of `v`'s complete subtree—it can never match a truncated prefix of a larger subtree!
+
+  - id: invariant-delimiter-trap
+    type: cloze
+    text: |
+      When serializing trees to strings for **Subtree of Another Tree**, you must include **both** {{c1::null markers (`#`)}} (to enforce full-subtree structure) and a {{c2::leading node delimiter (`^` or leading `,`)}} before every value so that `root = [12]` (`"^12,#,#"`) does not falsely contain `subRoot = [2]` (`"^2,#,#"`).
+    extra: |
+      Running KMP directly on a `list[str]` of tokens (`["^12", "#", "#"]` vs `["^2", "#", "#"]`) eliminates string-boundary ambiguity automatically as well!
+
+  - id: invariant-subtree-base-cases
+    type: cloze
+    text: |
+      In the recursive DFS solution to **Subtree of Another Tree**, the base cases are: if {{c1::`not sub_root`}} return `True` (an empty tree is a subtree of any tree); if {{c2::`not root`}} return `False` (a non-empty `sub_root` cannot be inside an empty `root`). Otherwise return {{c3::`is_same(root, sub_root) or is_subtree(root.left, sub_root) or is_subtree(root.right, sub_root)`}}.
+    extra: |
+      Notice the logical operators: `is_same` uses `and` (both sides must match), while `is_subtree` uses `or` (any node in `root` may be the matching subtree root).
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Subtree of Another Tree** (LeetCode #572, `root` has $n$ nodes, `subRoot` has $m$ nodes):
+      - **DFS + `is_same_tree`:** {{c1::$O(n \cdot m)$ worst-case time, $O(h_r)$ space}}
+      - **Delimiter-Safe Serialization + KMP:** {{c2::$O(n + m)$ worst-case time, $O(n + m)$ space}}
+      - **Bottom-Up Merkle Tree Hashing:** {{c3::$O(n + m)$ expected time, $O(n + m)$ space}}
+    extra: |
+      DFS + `is_same_tree` uses less memory on balanced trees ($O(\log n)$ vs $O(n + m)$), whereas Serialization + KMP wins on worst-case time ($O(n + m)$ vs $O(n \cdot m)$).
+
+  - id: code-dfs-core
+    type: cloze
+    text: |
+      Complete the recursive DFS **Subtree of Another Tree** function:
+
+      ```python
+      def is_subtree(root: Optional[TreeNode], sub_root: Optional[TreeNode]) -> bool:
+          if not sub_root:
+              return True
+          if not root:
+              return False
+          if {{c1::is_same(root, sub_root)}}:
+              return True
+          return {{c2::is_subtree(root.left, sub_root) or is_subtree(root.right, sub_root)}}
+      ```
+    extra: |
+      If `is_same(root, sub_root)` is `False`, execution falls through to search `root.left` and `root.right`—even when `root.val == sub_root.val`.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Run `is_subtree` on Example 1 (`root = [3, 4, 5, 1, 2], subRoot = [4, 1, 2]`) and Example 2 (`root = [3, 4, 5, 1, 2, None, None, None, None, 0], subRoot = [4, 1, 2]`). What does it print?
+    code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def is_subtree(root: Optional[TreeNode], sub_root: Optional[TreeNode]) -> bool:
+            def is_same(a: Optional[TreeNode], b: Optional[TreeNode]) -> bool:
+                if not a and not b:
+                    return True
+                if not a or not b or a.val != b.val:
+                    return False
+                return is_same(a.left, b.left) and is_same(a.right, b.right)
+
+            if not sub_root:
+                return True
+            if not root:
+                return False
+            if is_same(root, sub_root):
+                return True
+            return is_subtree(root.left, sub_root) or is_subtree(root.right, sub_root)
+
+
+        sub = TreeNode(4, TreeNode(1), TreeNode(2))
+        r1 = TreeNode(3, TreeNode(4, TreeNode(1), TreeNode(2)), TreeNode(5))
+        r2 = TreeNode(3, TreeNode(4, TreeNode(1), TreeNode(2, TreeNode(0))), TreeNode(5))
+        print(is_subtree(r1, sub), is_subtree(r2, sub))
+    output: "True False"
+    explanation: |
+      - `r1`: `is_same(3, 4)` is `False`; recurses left to node `4` -> `is_same(4, 4)` matches `1` and `2` with all leaf children `None` -> `True`.
+      - `r2`: at node `4`, `is_same` reaches `(2, 2)`, then checks left child `(TreeNode(0), None)` -> `False`; remaining nodes `1, 2, 0, 5` fail -> `False`.
+    gotcha: |
+      In `r2`, `[4, 1, 2]` appears as a *connected subgraph* inside `r2`, but NOT as a valid **subtree**, which must include every descendant (including `0`).
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Print the delimiter-safe pre-order serializations and match results for `(root = [12], subRoot = [2])` and `(root = [1, 1], subRoot = [1])`. What does it print?
+    code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def ser(node: Optional[TreeNode]) -> str:
+            out: list[str] = []
+
+            def dfs(curr: Optional[TreeNode]) -> None:
+                if not curr:
+                    out.append("#")
+                    return
+                out.append(f"^{curr.val}")
+                dfs(curr.left)
+                dfs(curr.right)
+
+            dfs(node)
+            return ",".join(out)
+
+
+        s12, s2 = ser(TreeNode(12)), ser(TreeNode(2))
+        s11, s1 = ser(TreeNode(1, TreeNode(1))), ser(TreeNode(1))
+        print(s12, s2, s2 in s12, s1 in s11)
+    output: "^12,#,# ^2,#,# False True"
+    explanation: |
+      1. `TreeNode(12)` -> `"^12,#,#"`, `TreeNode(2)` -> `"^2,#,#"`. Because of `^`, `"^2,#,#"` is NOT in `"^12,#,#"` -> `False`.
+      2. `TreeNode(1, TreeNode(1))` -> `"^1,^1,#,#,#"`, `TreeNode(1)` -> `"^1,#,#"`. `"^1,#,#"` matches the leaf subtree cleanly -> `True`.
+    gotcha: |
+      Remove `^` and `"2,#,#" in "12,#,#"` would silently evaluate to `True`!
+
+  - id: bug-return-on-val-match
+    type: bug-hunt
+    prompt: |
+      This DFS `is_subtree` passes `[3, 4, 5, 1, 2]` vs `[4, 1, 2]`, but wrongly returns `False` on `root = [1, 1], subRoot = [1]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def is_subtree(root: Optional[TreeNode], sub_root: Optional[TreeNode]) -> bool:
+            def is_same(a: Optional[TreeNode], b: Optional[TreeNode]) -> bool:
+                if not a and not b:
+                    return True
+                if not a or not b or a.val != b.val:
+                    return False
+                return is_same(a.left, b.left) and is_same(a.right, b.right)
+
+            if not sub_root:
+                return True
+            if not root:
+                return False
+            if root.val == sub_root.val:
+                return is_same(root, sub_root)
+            return is_subtree(root.left, sub_root) or is_subtree(root.right, sub_root)
+    good_code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def is_subtree(root: Optional[TreeNode], sub_root: Optional[TreeNode]) -> bool:
+            def is_same(a: Optional[TreeNode], b: Optional[TreeNode]) -> bool:
+                if not a and not b:
+                    return True
+                if not a or not b or a.val != b.val:
+                    return False
+                return is_same(a.left, b.left) and is_same(a.right, b.right)
+
+            if not sub_root:
+                return True
+            if not root:
+                return False
+            if is_same(root, sub_root):
+                return True
+            return is_subtree(root.left, sub_root) or is_subtree(root.right, sub_root)
+    bug: |
+      Writing `if root.val == sub_root.val: return is_same(root, sub_root)` exits immediately with `False` when the outer `1` fails `is_same`, never recursing to `root.left` (`TreeNode(1)`).
+    explanation: |
+      Only return early when `is_same(root, sub_root)` is **`True`**. If it is `False`, you must still search `root.left` and `root.right` because duplicate values can start a valid subtree deeper down.
+
+  - id: bug-missing-node-delimiter
+    type: bug-hunt
+    prompt: |
+      This serialization `is_subtree` includes `#` null markers, yet wrongly returns `True` on `root = [12], subRoot = [2]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def is_subtree(root: Optional[TreeNode], sub_root: Optional[TreeNode]) -> bool:
+            def serialize(node: Optional[TreeNode], out: list[str]) -> None:
+                if not node:
+                    out.append("#")
+                    return
+                out.append(str(node.val))
+                serialize(node.left, out)
+                serialize(node.right, out)
+
+            a: list[str] = []
+            b: list[str] = []
+            serialize(root, a)
+            serialize(sub_root, b)
+            return ",".join(b) in ",".join(a)
+    good_code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def is_subtree(root: Optional[TreeNode], sub_root: Optional[TreeNode]) -> bool:
+            def serialize(node: Optional[TreeNode], out: list[str]) -> None:
+                if not node:
+                    out.append("#")
+                    return
+                out.append(f"^{node.val}")
+                serialize(node.left, out)
+                serialize(node.right, out)
+
+            a: list[str] = []
+            b: list[str] = []
+            serialize(root, a)
+            serialize(sub_root, b)
+            return ",".join(b) in ",".join(a)
+    bug: |
+      Joining bare values with commas produces `"12,#,#"` for `[12]` and `"2,#,#"` for `[2]`; because `"2,#,#"` is a suffix substring of `"12,#,#"`, `in` wrongly returns `True`!
+    explanation: |
+      Prefixing every node value with a leading delimiter (`^` or leading `,`) anchors token boundaries so multi-digit values (`12`) can never match single-digit suffixes (`2`).
+
+  - id: bug-missing-null-markers
+    type: bug-hunt
+    prompt: |
+      This serialization `is_subtree` uses `^` node delimiters, yet wrongly returns `True` on `root = [3, 4, 5, 1, 2, None, None, None, None, 0], subRoot = [4, 1, 2]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def is_subtree(root: Optional[TreeNode], sub_root: Optional[TreeNode]) -> bool:
+            def serialize(node: Optional[TreeNode], out: list[str]) -> None:
+                if not node:
+                    return
+                out.append(f"^{node.val}")
+                serialize(node.left, out)
+                serialize(node.right, out)
+
+            a: list[str] = []
+            b: list[str] = []
+            serialize(root, a)
+            serialize(sub_root, b)
+            return ",".join(b) in ",".join(a)
+    good_code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def is_subtree(root: Optional[TreeNode], sub_root: Optional[TreeNode]) -> bool:
+            def serialize(node: Optional[TreeNode], out: list[str]) -> None:
+                if not node:
+                    out.append("#")
+                    return
+                out.append(f"^{node.val}")
+                serialize(node.left, out)
+                serialize(node.right, out)
+
+            a: list[str] = []
+            b: list[str] = []
+            serialize(root, a)
+            serialize(sub_root, b)
+            return ",".join(b) in ",".join(a)
+    bug: |
+      Omitting `#` null markers produces `"^3,^4,^1,^2,^0,^5"` for `root` and `"^4,^1,^2"` for `subRoot`—so `"^4,^1,^2"` falsely matches as a prefix even though node `2` has an extra child `0`!
+    explanation: |
+      Null markers (`#`) encode the exact leaf boundaries of every subtree, ensuring `subRoot` can only match when all descendants terminate identically.
+
+  - id: api-list-join-serialization
+    type: api
+    symbol: "list.append() + ','.join() (Tree Serialization)"
+    signature: "sep.join(iterable_of_str) -> str"
+    summary: Linear-time $O(n)$ string assembly pattern for recursive tree serialization, avoiding $O(n^2)$ immutable string concatenation.
+    when_to_use:
+      - "Serializing trees in LeetCode #572 (Subtree of Another Tree) or #297 (Serialize and Deserialize Binary Tree)."
+      - Building any large string incrementally inside a loop or recursion in Python.
+    code_examples:
+      - lang: python
+        title: O(n) Token Accumulation
+        code: |
+          tokens: list[str] = []
+          for tok in ("^4", "^1", "#", "#", "^2", "#", "#"):
+              tokens.append(tok)
+          print(",".join(tokens))
+    alternatives:
+      - name: "Recursive string return (`f'^{node.val},' + ser(left) + ser(right)`)"
+        difference: Allocates and copies substrings at every node; degrades to $O(n^2)$ time and space on skewed trees!
+    bidirectional: true
+    extra: |
+      Even better for KMP: run KMP directly on `tokens: list[str]` without calling `join` at all!
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the four approaches for Subtree of Another Tree (LeetCode #572).'
+    items:
+      - DFS + is_same_tree
+      - Serialization + Python in
+      - Serialization + KMP
+      - Bottom-Up Merkle Hashing
+    criteria:
+      - aspect: Worst-Case Time
+        values:
+          - '$O(n \cdot m)$'
+          - '$O(n + m)$ in CPython 3.10+ ($O(n \cdot m)$ naive / CPython $\le 3.9$)'
+          - '$O(n + m)$ guaranteed'
+          - '$O(n + m)$ expected'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(h_r)$ ($O(\log n)$ balanced, $O(n)$ skewed)'
+          - '$O(n + m)$'
+          - '$O(n + m)$'
+          - '$O(n + m)$'
+      - aspect: Collision Risk
+        values:
+          - "None (exact)"
+          - "None (with `^` and `#`)"
+          - "None (exact)"
+          - "Tiny (mitigate with double hash)"
+      - aspect: Implementation Length
+        values:
+          - Short (~12 lines)
+          - Short (~12 lines)
+          - Medium (~25 lines)
+          - Medium (~20 lines)
+      - aspect: When to Pick
+        values:
+          - Best default interview answer
+          - Fast & concise linear-average option
+          - Strict $O(n + m)$ worst-case guarantee
+          - Follow-up for multiple subtree queries
+    explanation: |
+      Lead with **DFS + `is_same_tree`** for clarity and $O(h)$ space, then offer **Delimiter-Safe Pre-Order Serialization + KMP** when asked to break the $O(n \cdot m)$ worst-case barrier.
+
+  - id: trap-delimiter-12-vs-2
+    type: mcq
+    prompt: |
+      When serializing trees for **Subtree of Another Tree** (LeetCode #572), why does `",".join(tokens)` with `tokens` containing bare `str(node.val)` and `"#"` still fail on `root = [12], subRoot = [2]`?
+    options:
+      - text: 'Because `"2,#,#"` appears as a literal substring at the tail of `"12,#,#"`, causing a false positive unless each node value starts with a delimiter such as `"^"` or leading `","`.'
+        correct: true
+        why: 'Comma-joining puts commas *between* tokens, not before the first token—so `"12,#,#"` ends with `"2,#,#"`.'
+      - text: 'Because `str(12)` cannot be hashed in Python.'
+        correct: false
+        why: 'Strings are immutable and hashable; the bug is substring boundary collision, not hashing.'
+      - text: 'Because `#` is interpreted as a comment inside Python strings.'
+        correct: false
+        why: 'Inside string literals, `#` is just an ordinary character.'
+      - text: 'Because `in` only compares the first character of each string.'
+        correct: false
+        why: 'Python''s `in` searches for the entire pattern substring, which happens to match the suffix `"2,#,#"` of `"12,#,#"`.'
+    explanation: |
+      Always anchor node tokens on the left (`f"^{node.val}"` or wrapping the joined string with leading/trailing commas `,12,#,#,`).
+
+  - id: trap-extra-descendant
+    type: mcq
+    prompt: |
+      In **Subtree of Another Tree** (LeetCode #572), why is `subRoot = [4, 1, 2]` **NOT** a valid subtree of `root = [3, 4, 5, 1, 2, null, null, null, null, 0]` (where node `2` has a left child `0`)?
+    options:
+      - text: 'By definition, a subtree rooted at node `4` must include node `4` and **all** of its descendants down to the leaves (including `0`), so it must pass exact `is_same_tree` equality.'
+        correct: true
+        why: 'A subtree cannot drop leaf descendants; dropping `0` makes `[4, 1, 2]` a connected subgraph/prefix, not a subtree.'
+      - text: 'Because `0` is falsy in Python and terminates traversal early.'
+        correct: false
+        why: 'The reason is mathematical (the problem definition of a subtree), not Python truthiness.'
+      - text: 'Because `subRoot` must always contain the root node `3`.'
+        correct: false
+        why: 'A subtree may start at any node of `root` (including `4`), as long as it includes all descendants of that node.'
+      - text: 'Because binary trees cannot have node value `0`.'
+        correct: false
+        why: 'Constraints allow $-10^4 \le \text{Node.val} \le 10^4$, which includes `0`.'
+    explanation: |
+      Distinguishing a **full subtree** (must match all descendants down to `None`) from a **partial subgraph** is essential to both the DFS (`is_same_tree`) and serialization (`#` null markers) invariants.
+
+  - id: cue-subtree-matching
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #572):** Check if binary tree `subRoot` ($m \le 1000$) matches any complete subtree of `root` ($n \le 2000$). What are the $O(n \cdot m)$ baseline and $O(n + m)$ optimal patterns?
+    back: |
+      - **$O(n \cdot m)$ Baseline:** **DFS + `is_same_tree`** (`is_same(root, sub) or is_subtree(root.left, sub) or is_subtree(root.right, sub)`), $O(h_r)$ space.
+      - **$O(n + m)$ Optimal:** **Delimiter-Safe Pre-Order Serialization (`^val`, `#`) + KMP** (or **Bottom-Up Merkle Tree Hashing**), $O(n + m)$ space.
+    hint: Match a whole tree inside another tree -> DFS + is_same_tree O(n*m), or null-and-delimiter pre-order serialization + KMP O(n+m).
+
+  - id: edge-cases-subtree
+    type: basic
+    front: |
+      What are the key **edge cases** to verify for **Subtree of Another Tree** (LeetCode #572)?
+    back: |
+      1. **Duplicate values on a path (`root = [1, 1], subRoot = [1]`):** Catches premature `if root.val == sub_root.val: return is_same(...)` bugs.
+      2. **Multi-digit suffix collision (`root = [12], subRoot = [2]`):** Catches missing leading node delimiters (`^`) in serialization.
+      3. **Extra leaf descendant (`[3, 4, 5, 1, 2, null, null, null, null, 0]` vs `[4, 1, 2]`):** Catches missing `#` null markers or partial-match bugs.
+      4. **Identical trees (`root == subRoot`):** A tree is a valid subtree of itself -> `True`.
+      5. **Negative values (`root = [-1, -2], subRoot = [-2]`):** Ensures serialization handles minus signs cleanly (`^-2`).
+
+  - id: followup-merkle-hashing
+    type: basic
+    front: |
+      How does **Bottom-Up Merkle (Structural) Tree Hashing** solve **Subtree of Another Tree** (LeetCode #572) in **$O(n + m)$ expected time**, and how do you minimize collision risk?
+    back: |
+      **Approach:**
+      1. Post-order hash `subRoot` bottom-up: `h(None) = H_NULL`, `h(node) = hash((node.val, h(node.left), h(node.right)))`, yielding `target_hash`.
+      2. Post-order hash `root` bottom-up; if any node's hash equals `target_hash`, verify (or return `True`).
+
+      **Complexity:** **$O(n + m)$ expected time, $O(n + m)$ space** (or $O(h_r + h_s)$ space if checking on the fly without storing all hashes).
+
+      **Minimizing collisions:** Use either **double polynomial hashing** (two independent large prime moduli, e.g., $10^9 + 7$ and $10^9 + 9$), a cryptographic hash (`hashlib.sha256`), or confirm any hash match with a single exact `is_same_tree` check.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Subtree of Another Tree** (LeetCode #572).
+    back: |
+      1. **Clarify:** *"Can node values be duplicated or negative? Does a subtree have to include all descendants down to the leaves?"* (Yes to all; exact full-subtree match.)
+      2. **Baseline:** *"At each node of `root`, run `is_same_tree(node, sub_root)`. If `False`, keep recursing into `node.left` and `node.right` (never stop just because `node.val == sub_root.val`). That runs in $O(n \cdot m)$ worst-case time and $O(h_r)$ space—plenty fast for $n \le 2000, m \le 1000$."*
+      3. **Optimize:** *"To reach strict **$O(n + m)$** worst-case time, serialize both trees in pre-order with **both** a leading node delimiter (`^`) and null markers (`#`), then match the token sequences with **KMP** (or use bottom-up Merkle tree hashing)."*
+      4. **Verify:** *"I'll dry-run duplicate values `root = [1, 1], subRoot = [1]` (`True`), extra descendant `2 -> 0` (`False`), and `[12]` vs `[2]` (`False` via `^` delimiter)."*

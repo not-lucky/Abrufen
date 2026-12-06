@@ -1,0 +1,704 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #105: Construct Binary Tree from Preorder and Inorder Traversal (Trees #13).
+# Covers naive slicing, index-bounds linear scan, and optimal O(n) hash map + preorder cursor.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0105
+  name: "13. Construct Binary Tree from Preorder and Inorder Traversal"
+  summary: Reconstruct a binary tree in O(n) time and O(n) space by indexing inorder positions in a hash map and advancing a monotonic preorder root cursor.
+  problem:
+    number: 105
+    title: Construct Binary Tree from Preorder and Inorder Traversal
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/construct-binary-tree-from-preorder-and-inorder-traversal/
+    statement: >-
+      Given two integer arrays preorder and inorder where preorder is the preorder traversal of a
+      binary tree and inorder is the inorder traversal of the same tree, construct and return the
+      binary tree. Constraints: 1 <= preorder.length <= 3000, inorder.length == preorder.length,
+      -3000 <= preorder[i], inorder[i] <= 3000, preorder and inorder consist of unique values,
+      and each value of inorder also appears in preorder.
+    io_examples:
+      - input: "preorder = [3, 9, 20, 15, 7], inorder = [9, 3, 15, 20, 7]"
+        output: "[3, 9, 20, null, null, 15, 7]"
+        explanation: 3 is the root; [9] lies left of 3 in inorder and [15, 20, 7] lies right of 3.
+      - input: "preorder = [-1], inorder = [-1]"
+        output: "[-1]"
+        explanation: Single-node tree with negative value -1.
+      - input: "preorder = [1, 2, 3], inorder = [3, 2, 1]"
+        output: "[1, 2, null, 3]"
+        explanation: Strictly left-skewed tree where every right subtree is empty.
+  tags:
+    - trees
+    - dfs
+    - divide-and-conquer
+    - hash-map
+  sources:
+    - https://leetcode.com/problems/construct-binary-tree-from-preorder-and-inorder-traversal/
+  related:
+    - lc.trees.overview
+    - lc.0297
+    - lc.0098
+    - lc.0230
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - dfs
+      - divide-and-conquer
+      - hash-map
+    hint: Preorder supplies the root first (`preorder[pre_idx]`); look up its index `mid` in an `inorder` hash map and recursively build `(in_lo, mid - 1)` **before** `(mid + 1, in_hi)`.
+    intuition: |
+      **Problem reframing:** `preorder` always visits `Root -> Left -> Right`, so the next unread element of `preorder` is **always the root** of the current subtree. `inorder` visits `Left -> Root -> Right`, so finding that root at index `mid` in `inorder` partitions the remaining nodes cleanly into the **left subtree** (`in_lo..mid - 1`) and **right subtree** (`mid + 1..in_hi`).
+
+      **Constraints:** $1 \le n \le 3000$, values in $[-3000, 3000]$, and **all values are unique** (uniqueness makes the `val -> inorder_idx` mapping one-to-one).
+
+      **Core invariant:** Precompute `in_index = {val: i for i, val in enumerate(inorder)}` for $O(1)$ splits, advance a shared `preorder` iterator/cursor monotonically, and **always build the left subtree before the right subtree** so every recursive call consumes its exact root from `preorder`.
+    approaches:
+      - name: Naive Recursive Slicing + Linear Search
+        time: O(n^2)
+        space: O(n^2)
+        notes: Uses inorder.index(root_val) and creates O(n) list slices on every recursive call; degrades to O(n^2) time and space on skewed trees.
+        implementations:
+          - lang: python
+            title: Slicing Divide and Conquer
+            code: |
+              from __future__ import annotations
+
+
+              class TreeNode:
+                  def __init__(
+                      self,
+                      val: int = 0,
+                      left: TreeNode | None = None,
+                      right: TreeNode | None = None,
+                  ) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              def build_tree(preorder: list[int], inorder: list[int]) -> TreeNode | None:
+                  if not preorder or not inorder:
+                      return None
+                  root_val = preorder[0]
+                  mid = inorder.index(root_val)
+                  root = TreeNode(root_val)
+                  root.left = build_tree(preorder[1 : mid + 1], inorder[:mid])
+                  root.right = build_tree(preorder[mid + 1 :], inorder[mid + 1 :])
+                  return root
+            notes: Concise for explaining the recurrence, but slicing copies sublists at every node.
+      - name: Index Bounds + Linear Inorder Search
+        time: O(n^2)
+        space: O(h)
+        notes: Eliminates list-slice copying by passing (in_lo, in_hi) bounds and a shared preorder cursor, leaving only the O(n) linear search per node.
+        implementations:
+          - lang: python
+            title: Zero-Slice Linear Split
+            code: |
+              from __future__ import annotations
+
+
+              class TreeNode:
+                  def __init__(
+                      self,
+                      val: int = 0,
+                      left: TreeNode | None = None,
+                      right: TreeNode | None = None,
+                  ) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              def build_tree(preorder: list[int], inorder: list[int]) -> TreeNode | None:
+                  pre_iter = iter(preorder)
+
+                  def dfs(in_lo: int, in_hi: int) -> TreeNode | None:
+                      if in_lo > in_hi:
+                          return None
+                      root_val = next(pre_iter)
+                      mid = in_lo
+                      while inorder[mid] != root_val:
+                          mid += 1
+                      root = TreeNode(root_val)
+                      root.left = dfs(in_lo, mid - 1)
+                      root.right = dfs(mid + 1, in_hi)
+                      return root
+
+                  return dfs(0, len(inorder) - 1)
+            notes: Drops auxiliary space from O(n^2) to O(h), but worst-case skewed trees still take O(n^2) time.
+      - name: Hash Map + Preorder Cursor (Optimal)
+        time: O(n)
+        space: O(n)
+        notes: Precomputes inorder value-to-index map for O(1) root splits and advances a single preorder iterator in O(n) total time.
+        implementations:
+          - lang: python
+            title: Optimal O(n) Hash Map Construction
+            code: |
+              from __future__ import annotations
+
+
+              class TreeNode:
+                  def __init__(
+                      self,
+                      val: int = 0,
+                      left: TreeNode | None = None,
+                      right: TreeNode | None = None,
+                  ) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              def build_tree(preorder: list[int], inorder: list[int]) -> TreeNode | None:
+                  in_index = {val: i for i, val in enumerate(inorder)}
+                  pre_iter = iter(preorder)
+
+                  def dfs(in_lo: int, in_hi: int) -> TreeNode | None:
+                      if in_lo > in_hi:
+                          return None
+                      root_val = next(pre_iter)
+                      mid = in_index[root_val]
+                      root = TreeNode(root_val)
+                      root.left = dfs(in_lo, mid - 1)
+                      root.right = dfs(mid + 1, in_hi)
+                      return root
+
+                  return dfs(0, len(inorder) - 1)
+            notes: O(n) time (each node built once with O(1) lookup) and O(n) space (hash map + O(h) recursion stack).
+    edge_cases:
+      - Single-node tree such as preorder = [-1], inorder = [-1].
+      - Strictly left-skewed tree where mid == in_hi at every step (right range mid + 1 > in_hi immediately returns None).
+      - Strictly right-skewed tree where mid == in_lo at every step (left range in_lo > mid - 1 immediately returns None).
+      - Negative node values down to -3000.
+    pitfalls:
+      - Building root.right before root.left corrupts the tree because preorder visits Root -> Left -> Right.
+      - Passing (in_lo, mid) instead of (in_lo, mid - 1) includes the root inside its own left subtree, causing infinite recursion.
+      - Passing pre_idx as an immutable int parameter without advancing across the left subtree makes the right subtree reuse left-subtree roots.
+      - Assuming O(n log n) for naive slicing—on a skewed tree, both time and slice memory blow up to O(n^2).
+    follow_ups:
+      - "LeetCode #106 (Construct from Inorder and Postorder): consume roots from the end of postorder and build root.right BEFORE root.left."
+      - "O(h)-space DFS without a hash map: pass a stop-value boundary `dfs(stop)` returning `None` when `in_idx == len(inorder)` or `inorder[in_idx] == stop`, and advance `in_idx += 1` past `root.val` after building `root.left`."
+      - "Iterative stack construction: push nodes going left until `stack[-1].val == inorder[in_idx]`, then pop and attach right child."
+    extra: |
+      **Why `pre_iter = iter(preorder)` beats manual `pre_idx` arithmetic:** You never have to compute `left_size = mid - in_lo` to slice or index `preorder`; building `root.left` exhausts every left-subtree token automatically, leaving `next(pre_iter)` pointing directly at `root.right`'s root.
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Construct Binary Tree from Preorder and Inorder Traversal** (LeetCode #105), what are the exact constraints, why is **uniqueness** essential, and what complexity should you target?
+    back: |
+      **Constraints:** $1 \le n \le 3000$, $-3000 \le \text{val} \le 3000$, **all values are unique**, and both arrays are valid traversals of the same binary tree.
+
+      - **Why uniqueness is mandatory:** If duplicate values existed (e.g., `preorder = [1, 1]`, `inorder = [1, 1]`), you could not tell whether the second `1` is the left child or right child—a hash map `val -> index` is well-defined *only* because values are distinct.
+      - **Target complexity:** **$O(n)$ time and $O(n)$ space**. While $n \le 3000$ might barely tolerate $O(n^2)$ ($9 \times 10^6$ ops), interviewers expect you to eliminate both $O(n^2)$ list slicing and $O(n^2)$ linear `inorder.index()` lookups.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does the **naive slicing** approach solve **LeetCode #105**, and what are its **two** distinct bottlenecks?
+    back: |
+      **Approach:** Take `root_val = preorder[0]`, find `mid = inorder.index(root_val)`, and recurse on `preorder[1 : mid + 1], inorder[:mid]` for `root.left` and `preorder[mid + 1 :], inorder[mid + 1 :]` for `root.right`.
+
+      **Two bottlenecks:**
+      1. **Linear root lookup:** `inorder.index(root_val)` scans up to $O(n)$ elements at each node.
+      2. **Repeated list slicing:** Every recursive call allocates new sliced copies of `preorder` and `inorder`, costing up to $O(n)$ time and memory per level.
+
+      On a balanced tree both sum to $O(n \log n)$, but on a **skewed** tree ($h = n$), they sum to $\sum_{k=1}^n k = \Theta(n^2)$ time and $\Theta(n^2)$ space!
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Naive recursive slicing with `inorder.index()` for **LeetCode #105** takes {{c1::$O(n \log n)$::balanced time}} on a balanced tree, but degrades to {{c2::$O(n^2)$ time and $O(n^2)$ space::skewed worst case}} on a skewed tree because each of $n$ frames scans and copies $O(n)$ elements.
+
+  - id: approach-bounds-intuition
+    type: basic
+    front: |
+      What changes when you replace list slicing with `(in_lo, in_hi)` **index bounds** and a shared preorder cursor in **LeetCode #105**, and what bottleneck remains?
+    back: |
+      **Improvement:** Instead of copying slices, pass integer bounds `(in_lo, in_hi)` into `inorder` and read roots from a single `iter(preorder)` cursor.
+      - **Space win:** Zero list copies are allocated, dropping auxiliary space from $O(n^2)$ down to **$O(h)$** ($O(\log n)$ balanced, $O(n)$ skewed).
+      - **Remaining bottleneck:** Scanning `inorder[in_lo..in_hi]` linearly for `root_val` still costs $\sum_{k=1}^n k = \Theta(n^2)$ time on a skewed tree—motivating the $O(n)$ `val -> index` hash map.
+
+  - id: approach-bounds-complexity
+    type: cloze
+    text: |
+      Passing `(in_lo, in_hi)` index bounds without a hash map in **LeetCode #105** reduces auxiliary space to {{c1::$O(h)$ ($O(\log n)$ balanced, $O(n)$ skewed)::space}}, while worst-case time remains {{c2::$O(n^2)$::worst-case time}} due to linear `inorder` scans.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the mental model of the optimal **$O(n)$ Hash Map + Preorder Cursor** solution for **LeetCode #105**.
+    back: |
+      - **Preorder = Root generator:** `preorder` visits `Root -> Left -> Right`. Every time `dfs(in_lo, in_hi)` enters a non-empty subtree (`in_lo <= in_hi`), `next(pre_iter)` is guaranteed to be that subtree's root.
+      - **Inorder = Subtree partitioner:** Precomputing `in_index = {val: i for i, val in enumerate(inorder)}` lets us locate `mid = in_index[root_val]` in $O(1)$ time.
+      - **Divide & conquer:** Everything in `inorder[in_lo..mid - 1]` belongs to `root.left`, and everything in `inorder[mid + 1..in_hi]` belongs to `root.right`. Because we build `root.left` **first**, the preorder cursor naturally finishes the entire left subtree before `root.right` reads its first node.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why **building left before right** keeps the shared `preorder` cursor synchronized in **LeetCode #105**, and derive the exact time and space complexity.
+    back: |
+      1. **Synchronization proof (by induction on subtree size):**
+         - Base case (`in_lo > in_hi`): empty subtree consumes `0` preorder elements and returns `None`.
+         - Inductive step: `next(pre_iter)` consumes the subtree's root (`1` element). Calling `dfs(in_lo, mid - 1)` first consumes exactly the `mid - in_lo` preorder elements of the left subtree in preorder. Immediately afterward, `pre_iter` points to the first element of the right subtree, so `dfs(mid + 1, in_hi)` consumes the remaining `in_hi - mid` elements.
+      2. **Time complexity:** Building `in_index` takes $O(n)$. Each of the $n$ nodes invokes `dfs` once with $O(1)$ work (plus $n + 1$ base-case `None` calls) $\implies$ **$\Theta(n)$ time**.
+      3. **Space complexity:** `in_index` takes $O(n)$ space, recursion stack takes $O(h)$ space ($h \le n$), and the returned tree holds $n$ nodes $\implies$ **$O(n)$ auxiliary space**.
+
+  - id: invariant-split
+    type: cloze
+    text: |
+      In optimal **LeetCode #105** (`dfs(in_lo, in_hi)`):
+      - Base case returns `None` when `{{c1::in_lo > in_hi::empty range}}`.
+      - After popping `root_val = next(pre_iter)` and finding `mid = in_index[root_val]`, recurse on `root.left = dfs({{c2::in_lo, mid - 1::left bounds}})` **before** `root.right = dfs({{c3::mid + 1, in_hi::right bounds}})`.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity progression for **Construct Binary Tree from Preorder & Inorder** (LeetCode #105):
+      - **Naive Slicing + Linear Search:** {{c1::$O(n^2)$ worst-case time, $O(n^2)$ space}}
+      - **Index Bounds + Linear Search:** {{c2::$O(n^2)$ worst-case time, $O(h)$ space}}
+      - **Hash Map + Preorder Cursor (Optimal):** {{c3::$O(n)$ time, $O(n)$ space}}
+
+  - id: cloze-code
+    type: cloze
+    text: |
+      Complete the optimal **LeetCode #105** construction helper:
+
+      ```python
+      in_index = {val: i for i, val in enumerate(inorder)}
+      pre_iter = iter(preorder)
+
+      def dfs(in_lo: int, in_hi: int) -> TreeNode | None:
+          if {{c1::in_lo > in_hi}}:
+              return None
+          root_val = {{c2::next(pre_iter)}}
+          mid = {{c3::in_index[root_val]}}
+          root = TreeNode(root_val)
+          root.left = dfs(in_lo, mid - 1)
+          root.right = dfs(mid + 1, in_hi)
+          return root
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace optimal `build_tree` on `preorder = [3, 9, 20, 15, 7], inorder = [9, 3, 15, 20, 7]`, logging `(root_val, in_lo, mid, in_hi)` on every non-empty call. What does it print?
+    code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: TreeNode | None = None, right: TreeNode | None = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def trace_build(preorder: list[int], inorder: list[int]) -> list[tuple[int, int, int, int]]:
+            in_index = {val: i for i, val in enumerate(inorder)}
+            pre_iter = iter(preorder)
+            calls: list[tuple[int, int, int, int]] = []
+
+            def dfs(in_lo: int, in_hi: int) -> TreeNode | None:
+                if in_lo > in_hi:
+                    return None
+                root_val = next(pre_iter)
+                mid = in_index[root_val]
+                calls.append((root_val, in_lo, mid, in_hi))
+                root = TreeNode(root_val)
+                root.left = dfs(in_lo, mid - 1)
+                root.right = dfs(mid + 1, in_hi)
+                return root
+
+            dfs(0, len(inorder) - 1)
+            return calls
+
+
+        print(trace_build([3, 9, 20, 15, 7], [9, 3, 15, 20, 7]))
+    output: "[(3, 0, 1, 4), (9, 0, 0, 0), (20, 2, 3, 4), (15, 2, 2, 2), (7, 4, 4, 4)]"
+    explanation: |
+      - `dfs(0, 4)`: consumes `3` (`mid = 1`) -> recurses left `dfs(0, 0)`, right `dfs(2, 4)`.
+      - `dfs(0, 0)`: consumes `9` (`mid = 0`) -> left `(0, -1)` & right `(1, 0)` both return `None`.
+      - `dfs(2, 4)`: consumes `20` (`mid = 3`) -> left `dfs(2, 2)` consumes `15`, right `dfs(4, 4)` consumes `7`.
+    gotcha: |
+      Notice that the sequence of `root_val` values logged (`3, 9, 20, 15, 7`) reproduces `preorder` verbatim.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace optimal `build_tree` on a strictly left-skewed tree `preorder = [1, 2, 3], inorder = [3, 2, 1]` and a single-node tree `[-1], [-1]`, printing each tree's postorder traversal. What does it print?
+    code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: TreeNode | None = None, right: TreeNode | None = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def build_tree(preorder: list[int], inorder: list[int]) -> TreeNode | None:
+            in_index = {val: i for i, val in enumerate(inorder)}
+            pre_iter = iter(preorder)
+
+            def dfs(in_lo: int, in_hi: int) -> TreeNode | None:
+                if in_lo > in_hi:
+                    return None
+                root_val = next(pre_iter)
+                mid = in_index[root_val]
+                root = TreeNode(root_val)
+                root.left = dfs(in_lo, mid - 1)
+                root.right = dfs(mid + 1, in_hi)
+                return root
+
+            return dfs(0, len(inorder) - 1)
+
+
+        def postorder(node: TreeNode | None) -> list[int]:
+            return postorder(node.left) + postorder(node.right) + [node.val] if node else []
+
+
+        t1 = build_tree([1, 2, 3], [3, 2, 1])
+        t2 = build_tree([-1], [-1])
+        print(postorder(t1), postorder(t2))
+    output: "[3, 2, 1] [-1]"
+    explanation: |
+      1. On `[1, 2, 3]` / `[3, 2, 1]`: `1` sits at `mid = 2` -> left `(0, 1)`, right `(3, 2)` (`None`); `2` sits at `mid = 1` -> left `(0, 0)`, right `(2, 1)` (`None`); `3` sits at `mid = 0` -> leaf. Postorder is `[3, 2, 1]`.
+      2. On `[-1]` / `[-1]`: `mid = 0`, both children hit `in_lo > in_hi` -> leaf `-1`.
+    gotcha: |
+      Left-skewed trees hit maximum recursion depth $h = n$, so Python handles $n \le 3000$ only if recursion limit is sufficient (LeetCode raises Python's default 1000 limit; in local scripts, be mindful of `sys.setrecursionlimit`).
+
+  - id: bug-right-before-left
+    type: bug-hunt
+    prompt: |
+      This `build_tree` implementation builds `root.right` before `root.left` while sharing `pre_iter`. It fails on `preorder = [3, 9, 20, 15, 7], inorder = [9, 3, 15, 20, 7]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: TreeNode | None = None, right: TreeNode | None = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def build_tree(preorder: list[int], inorder: list[int]) -> TreeNode | None:
+            in_index = {val: i for i, val in enumerate(inorder)}
+            pre_iter = iter(preorder)
+
+            def dfs(in_lo: int, in_hi: int) -> TreeNode | None:
+                if in_lo > in_hi:
+                    return None
+                root_val = next(pre_iter)
+                mid = in_index[root_val]
+                root = TreeNode(root_val)
+                root.right = dfs(mid + 1, in_hi)
+                root.left = dfs(in_lo, mid - 1)
+                return root
+
+            return dfs(0, len(inorder) - 1)
+    good_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: TreeNode | None = None, right: TreeNode | None = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def build_tree(preorder: list[int], inorder: list[int]) -> TreeNode | None:
+            in_index = {val: i for i, val in enumerate(inorder)}
+            pre_iter = iter(preorder)
+
+            def dfs(in_lo: int, in_hi: int) -> TreeNode | None:
+                if in_lo > in_hi:
+                    return None
+                root_val = next(pre_iter)
+                mid = in_index[root_val]
+                root = TreeNode(root_val)
+                root.left = dfs(in_lo, mid - 1)
+                root.right = dfs(mid + 1, in_hi)
+                return root
+
+            return dfs(0, len(inorder) - 1)
+    bug: |
+      Building `root.right` before `root.left` violates preorder's `Root -> Left -> Right` order: after consuming `3`, `dfs(2, 4)` consumes `9` (which belongs to the left subtree at `mid = 0 < in_lo = 2`!), widening the subsequent `dfs(mid + 1, in_hi)` call to `dfs(1, 4)`, corrupting the bounds, and exhausting `pre_iter` with `StopIteration` on that input.
+    explanation: |
+      A shared preorder cursor **must** recurse `left` before `right`. (Conversely, LeetCode #106 with **postorder** popped from the end must recurse `right` before `left`.)
+
+  - id: bug-off-by-one-mid
+    type: bug-hunt
+    prompt: |
+      This `build_tree` passes `(in_lo, mid)` instead of `(in_lo, mid - 1)` for the left subtree. It crashes with `StopIteration` or `RecursionError` on `preorder = [3, 9, 20, 15, 7], inorder = [9, 3, 15, 20, 7]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: TreeNode | None = None, right: TreeNode | None = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def build_tree(preorder: list[int], inorder: list[int]) -> TreeNode | None:
+            in_index = {val: i for i, val in enumerate(inorder)}
+            pre_iter = iter(preorder)
+
+            def dfs(in_lo: int, in_hi: int) -> TreeNode | None:
+                if in_lo > in_hi:
+                    return None
+                root_val = next(pre_iter)
+                mid = in_index[root_val]
+                root = TreeNode(root_val)
+                root.left = dfs(in_lo, mid)
+                root.right = dfs(mid + 1, in_hi)
+                return root
+
+            return dfs(0, len(inorder) - 1)
+    good_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: TreeNode | None = None, right: TreeNode | None = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def build_tree(preorder: list[int], inorder: list[int]) -> TreeNode | None:
+            in_index = {val: i for i, val in enumerate(inorder)}
+            pre_iter = iter(preorder)
+
+            def dfs(in_lo: int, in_hi: int) -> TreeNode | None:
+                if in_lo > in_hi:
+                    return None
+                root_val = next(pre_iter)
+                mid = in_index[root_val]
+                root = TreeNode(root_val)
+                root.left = dfs(in_lo, mid - 1)
+                root.right = dfs(mid + 1, in_hi)
+                return root
+
+            return dfs(0, len(inorder) - 1)
+    bug: |
+      Passing `(in_lo, mid)` fails to exclude `root_val` (at `mid`) from its own left subtree: at leaf `9` (`in_lo = 0, mid = 0`), `dfs(0, 0)` calls `dfs(0, 0)` again and drains `pre_iter` until `StopIteration`!
+    explanation: |
+      Because `[in_lo, in_hi]` is a **closed** interval, `mid` has already been consumed as the root—left must be `[in_lo, mid - 1]` and right must be `[mid + 1, in_hi]`.
+
+  - id: bug-pre-idx-value-param
+    type: bug-hunt
+    prompt: |
+      This `build_tree` passes `pre_idx` as a plain `int` argument and increments `pre_idx + 1` for both children. It fails on `preorder = [3, 9, 20, 15, 7], inorder = [9, 3, 15, 20, 7]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: TreeNode | None = None, right: TreeNode | None = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def build_tree(preorder: list[int], inorder: list[int]) -> TreeNode | None:
+            in_index = {val: i for i, val in enumerate(inorder)}
+
+            def dfs(pre_idx: int, in_lo: int, in_hi: int) -> TreeNode | None:
+                if in_lo > in_hi:
+                    return None
+                root_val = preorder[pre_idx]
+                mid = in_index[root_val]
+                root = TreeNode(root_val)
+                root.left = dfs(pre_idx + 1, in_lo, mid - 1)
+                root.right = dfs(pre_idx + 1, mid + 1, in_hi)
+                return root
+
+            return dfs(0, 0, len(inorder) - 1)
+    good_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: TreeNode | None = None, right: TreeNode | None = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def build_tree(preorder: list[int], inorder: list[int]) -> TreeNode | None:
+            in_index = {val: i for i, val in enumerate(inorder)}
+
+            def dfs(pre_idx: int, in_lo: int, in_hi: int) -> TreeNode | None:
+                if in_lo > in_hi:
+                    return None
+                root_val = preorder[pre_idx]
+                mid = in_index[root_val]
+                left_size = mid - in_lo
+                root = TreeNode(root_val)
+                root.left = dfs(pre_idx + 1, in_lo, mid - 1)
+                root.right = dfs(pre_idx + 1 + left_size, mid + 1, in_hi)
+                return root
+
+            return dfs(0, 0, len(inorder) - 1)
+    bug: |
+      Passing `pre_idx + 1` to `root.right` ignores all `left_size = mid - in_lo` nodes in the left subtree—so `root.right` gets `preorder[1] == 9` instead of `preorder[2] == 20`!
+    explanation: |
+      Either offset the right root explicitly by `left_size = mid - in_lo` (`pre_idx + 1 + left_size`) or use a shared monotonic cursor (`iter(preorder)` / `nonlocal pre_idx`).
+
+  - id: api-iter-next
+    type: api
+    symbol: iter() + next()
+    signature: 'it = iter(iterable) -> Iterator[T]; next(it) -> T'
+    summary: Built-in stateful single-pass cursor for consuming sequence elements sequentially across recursive DFS calls in $O(1)$ per step without manual index arithmetic or `nonlocal`.
+    when_to_use:
+      - 'Consuming `preorder` tokens across recursive subtree builds in `#105`.'
+      - 'Streaming serialized tokens during preorder tree deserialization in `#297`.'
+      - 'Replacing error-prone `nonlocal idx; idx += 1` or `O(n)` `list.pop(0)` calls.'
+    code_examples:
+      - lang: python
+        title: Monotonic Preorder Cursor via iter/next
+        code: |
+          preorder = [3, 9, 20]
+          it = iter(preorder)
+          print(next(it), next(it), next(it))
+    alternatives:
+      - name: nonlocal pre_idx
+        difference: Equally $O(1)$, slightly more verbose (requires `nonlocal pre_idx` and `pre_idx += 1`).
+      - name: 'list.pop(0)'
+        difference: 'Shifts all remaining elements in $O(n)$ per pop, degrading an $O(n)$ algorithm to $O(n^2)$.'
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three main approaches for Construct Binary Tree from Preorder & Inorder (LeetCode #105).'
+    items:
+      - Naive Slicing + Linear Search
+      - Index Bounds + Linear Search
+      - Hash Map + Preorder Cursor (Optimal)
+    criteria:
+      - aspect: Time Complexity (Worst)
+        values:
+          - '$O(n^2)$ (skewed tree)'
+          - '$O(n^2)$ (skewed tree)'
+          - '$O(n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n^2)$ (slice copies)'
+          - '$O(h)$'
+          - '$O(n)$ (hash map + $O(h)$ stack)'
+      - aspect: Root Lookup Cost
+        values:
+          - '$O(n)$ via `inorder.index()`'
+          - '$O(n)$ via linear scan'
+          - '$O(1)$ via `in_index[val]`'
+      - aspect: When to Pick
+        values:
+          - Quick recurrence explanation only
+          - Intermediate step eliminating slices
+          - Standard interview solution
+    explanation: |
+      Combining `(in_lo, in_hi)` bounds with an `inorder` hash map eliminates both quadratic bottlenecks—list slicing and linear search—achieving guaranteed **$O(n)$** time.
+
+  - id: trap-unique-values
+    type: mcq
+    prompt: |
+      Why does **LeetCode #105** explicitly guarantee that `preorder` and `inorder` consist of **unique** values?
+    options:
+      - text: 'Because duplicate values make the tree structure ambiguous (multiple distinct trees share the same preorder and inorder) and break the 1-to-1 `val -> inorder_idx` map.'
+        correct: true
+        why: 'For example, `preorder = [1, 1]` and `inorder = [1, 1]` match both `1 -> left 1` and `1 -> right 1`; no algorithm can distinguish them without null markers.'
+      - text: 'Because Python dictionaries cannot store integers with duplicate values.'
+        correct: false
+        why: 'A `dict` can store duplicate *values* (just not duplicate *keys*), and the issue here is mathematical ambiguity, not Python syntax.'
+      - text: 'Because `preorder` cannot be sorted if duplicates exist.'
+        correct: false
+        why: 'We never sort `preorder` or `inorder`.'
+      - text: 'Because negative values cannot appear alongside duplicates.'
+        correct: false
+        why: 'Negative values are allowed down to `-3000`; uniqueness is purely about avoiding ambiguous root splits.'
+    explanation: |
+      Uniqueness is the exact reason `#105` works without null markers—whereas **Serialize and Deserialize Binary Tree (`#297`)** allows duplicates and therefore **must** emit explicit null sentinels.
+
+  - id: trap-preorder-postorder
+    type: mcq
+    prompt: |
+      Which pair of traversals (without null markers, assuming unique node values) **fails** to uniquely determine an arbitrary binary tree?
+    options:
+      - text: 'Preorder + Postorder (ambiguous whenever a node has only one child).'
+        correct: true
+        why: 'Both `1 -> left 2` and `1 -> right 2` have `preorder = [1, 2]` and `postorder = [2, 1]`; only full binary trees (every node has 0 or 2 children) are uniquely determined by Preorder + Postorder.'
+      - text: 'Preorder + Inorder.'
+        correct: false
+        why: 'Preorder identifies the root and Inorder uniquely separates left from right subtrees.'
+      - text: 'Postorder + Inorder.'
+        correct: false
+        why: 'Postorder identifies the root (last element) and Inorder uniquely separates left from right subtrees (LeetCode #106).'
+      - text: 'Level-order + Inorder.'
+        correct: false
+        why: 'Level-order gives the highest-level root in any subset and Inorder splits left vs. right subtrees uniquely.'
+    explanation: |
+      **Inorder** is the traversal that separates left from right. Without Inorder (or explicit null markers), single-child nodes cannot be disambiguated as left vs. right.
+
+  - id: cue-tree-reconstruction
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #105):** Given `preorder` and `inorder` traversals of a binary tree with **unique** values, reconstruct the tree in **$O(n)$** time. What is the optimal pattern and invariant?
+    back: |
+      **Pattern:** **Hash Map (`val -> inorder_idx`) + Monotonic Preorder Cursor** (`iter(preorder)`).
+
+      **Invariant:** Pop `root_val = next(pre_iter)`, split `inorder` at `mid = in_index[root_val]`, and recurse `(in_lo, mid - 1)` **before** `(mid + 1, in_hi)` in $O(n)$ time and $O(n)$ space.
+    hint: Preorder gives root, inorder splits left/right -> hash map + left-before-right cursor.
+
+  - id: edge-cases
+    type: basic
+    front: |
+      What are the **four key edge cases** to verify on **LeetCode #105**?
+    back: |
+      1. **Single node (`n = 1`):** `preorder = [-1], inorder = [-1]` -> `mid = 0`, both left `(0, -1)` and right `(1, 0)` hit `in_lo > in_hi` and return `None`.
+      2. **Strictly left-skewed tree:** `preorder = [1, 2, 3], inorder = [3, 2, 1]` -> every right call hits `mid + 1 > in_hi` immediately; call stack reaches depth $n$.
+      3. **Strictly right-skewed tree:** `preorder = [1, 2, 3], inorder = [1, 2, 3]` -> every left call hits `in_lo > mid - 1` immediately; call stack reaches depth $n$.
+      4. **Negative values:** Values span `[-3000, 3000]`; dictionary lookup and `in_lo > in_hi` bounds never depend on value sign.
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How do you adapt **LeetCode #105** for **Inorder + Postorder (`#106`)** and for **$O(h)$ space without a hash map**?
+    back: |
+      1. **Inorder + Postorder (LeetCode #106):** Postorder visits `Left -> Right -> Root`, so reading postorder in **reverse** (`postorder.pop()` or `iter(reversed(postorder))`) visits `Root -> Right -> Left`. Therefore, build **`root.right` BEFORE `root.left`**!
+      2. **$O(h)$ auxiliary space (no hash map):** Pass a `stop` value down (`dfs(stop)`, starting with `dfs(None)`): maintain a shared `in_idx = 0`. If `in_idx == len(inorder) or inorder[in_idx] == stop`, return `None`. Otherwise create `root = TreeNode(next(pre_iter))`, set `root.left = dfs(root.val)`, advance `in_idx += 1` (past `root.val` in `inorder`), and set `root.right = dfs(stop)`. Runs in $O(n)$ time and **$O(h)$ space**!
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Construct Binary Tree from Preorder and Inorder Traversal** (LeetCode #105).
+    back: |
+      1. **Clarify:** *"Are all node values guaranteed unique, and are both arrays guaranteed non-empty valid traversals of the same tree?"* (Yes, $1 \le n \le 3000$, unique values.)
+      2. **Baseline:** *"Preorder's first element is the root, and finding it in `inorder` splits left vs. right subtrees. Naively slicing arrays and calling `inorder.index()` takes $O(n^2)$ time and space on skewed trees."*
+      3. **Optimize:** *"Precompute `in_index = {v: i for i, v in enumerate(inorder)}` for $O(1)$ splits, pass closed `(in_lo, in_hi)` bounds to avoid slicing, and advance a single `iter(preorder)` cursor while recursing **left before right**. That runs in $O(n)$ time and $O(n)$ space."*
+      4. **Verify:** *"I'll dry-run `[3, 9, 20, 15, 7]` / `[9, 3, 15, 20, 7]` and a left-skewed tree `[1, 2, 3]` / `[3, 2, 1]` to confirm `in_lo > in_hi` terminates cleanly."*

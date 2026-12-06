@@ -1,0 +1,1245 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Full Stack Open — Part 2c: Getting data from server.
+# Covers JSON Server, browser async single-threaded runtime, npm dependencies and scripts, Axios and promises, useEffect data fetching, and Exercise 2.11.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: fso.02.getting-data-from-server
+  name: "2c. Getting data from server"
+  summary: JSON Server setup, browser asynchronous non-blocking I/O and the single-threaded event loop, npm dependency management, Axios and JavaScript promises, useEffect data fetching, and development runtime architecture from Full Stack Open Part 2c.
+  tags:
+    - subpart::2c
+    - axios
+    - promises
+    - use-effect
+    - json-server
+  sources:
+    - https://fullstackopen.com/en/part2
+    - https://fullstackopen.com/en/part2/getting_data_from_server
+  related:
+    - fso.02.forms
+cards:
+  # ---------------------------------------------------------------------------
+  # JSON Server Setup, db.json & Development Runtime Architecture (8 cards)
+  # ---------------------------------------------------------------------------
+  - id: json-server-role
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::json-server
+    front: What role does `json-server` play in Full Stack Open Part 2?
+    back: |
+      It acts as a lightweight, development-only **fake REST backend** that serves and persists data from a local `db.json` file over HTTP, allowing you to practice frontend-backend communication before building a real server in Part 3.
+
+  - id: json-server-default-vs-course-port
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::json-server
+    text: |
+      By default `json-server` listens on port {{c1::3000::default port}}, but Full Stack Open overrides it with `--port {{c2::3001::course port}}` so notes are served at `http://localhost:3001/notes`.
+
+  - id: db-json-root-structure
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::json-server
+    front: Where should `db.json` be placed in a Vite/React project, and what top-level JSON structure exposes a `/notes` endpoint in `json-server`?
+    back: |
+      Place `db.json` in the **project root directory** (next to `package.json`) with a top-level object whose key names the collection:
+
+      ```json
+      {
+        "notes": [
+          { "id": "1", "content": "HTML is easy", "important": true }
+        ]
+      }
+      ```
+
+  - id: npx-json-server-command
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::json-server
+    text: |
+      To launch `json-server` on port `3001` backed by `db.json` without installing it globally, run `{{c1::npx json-server::runner + package}} {{c2::--port 3001::port flag}} {{c3::db.json::data file}}` from the project root.
+
+  - id: dev-runtime-architecture-roles
+    type: comparison
+    tags:
+      - topic::runtime-architecture
+      - topic::json-server
+    prompt: Compare the three main components of the Part 2c local development runtime environment.
+    items:
+      - Vite Dev Server (`npm run dev`)
+      - JSON Server (`npm run server`)
+      - Browser
+    criteria:
+      - aspect: Default Port / Location
+        values:
+          - '`http://localhost:5173`'
+          - '`http://localhost:3001`'
+          - Client window running JS engine
+      - aspect: Primary Responsibility
+        values:
+          - Transforms JSX/ES modules and serves the React bundle to the browser
+          - Serves and persists JSON data from `db.json` over HTTP
+          - Executes React code, renders UI, and sends Axios HTTP requests
+      - aspect: Direct Access to `db.json`
+        values:
+          - "No"
+          - "Yes"
+          - "No"
+    explanation: |
+      The browser downloads the React application from the Vite dev server (port 5173), and the running React code then communicates directly with `json-server` (port 3001) over HTTP.
+
+  - id: dev-runtime-two-terminals-mcq
+    type: mcq
+    tags:
+      - topic::runtime-architecture
+      - topic::json-server
+    prompt: When developing the Part 2c notes app locally, how must the Vite dev server and `json-server` be run?
+    options:
+      - text: In two separate terminal windows/tabs running concurrently from the project root
+        correct: true
+        why: Both `npm run dev` (port 5173) and `npm run server` (port 3001) are long-running processes that must stay alive simultaneously.
+      - text: Sequentially in the same terminal, starting `json-server` first and stopping it before running `npm run dev`
+        correct: false
+        why: Stopping `json-server` shuts down port 3001, causing all Axios requests from the browser to fail with connection errors.
+      - text: Only `npm run dev` is needed because Vite automatically starts `json-server` whenever `db.json` exists
+        correct: false
+        why: Vite does not auto-launch `json-server`; you must start it explicitly with `npm run server` or `npx json-server`.
+      - text: Inside `src/main.jsx` via an `import` statement that boots `json-server` in the browser
+        correct: false
+        why: '`json-server` is a Node.js server process and cannot run inside the browser bundle.'
+
+  - id: json-server-rest-url-mapping
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::json-server
+    front: '`http://localhost:3001/notes`'
+    back: The local URL served by `json-server` (on port 3001) that returns the `notes` array from `db.json` as JSON.
+
+  - id: localhost-development-vs-deployment
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::runtime-architecture
+    front: Where do the React dev server, `json-server`, and browser all run during Part 2c, and when does real deployment happen?
+    back: |
+      All three run locally on your own machine (`localhost`). Real backend implementation and internet deployment are introduced in **Part 3**.
+
+  # ---------------------------------------------------------------------------
+  # Browser Runtime: Async I/O, Single Thread, Event Loop & XHR/fetch (10 cards)
+  # ---------------------------------------------------------------------------
+  - id: sync-vs-async-io-comparison
+    type: comparison
+    tags:
+      - topic::browser-runtime
+    prompt: Compare traditional synchronous blocking I/O (e.g., classic Java) with JavaScript's asynchronous non-blocking I/O model.
+    items:
+      - Synchronous Blocking I/O
+      - Asynchronous Non-Blocking I/O (JS)
+    criteria:
+      - aspect: Execution During Network Call
+        values:
+          - Halts execution line-by-line until the HTTP response arrives
+          - Initiates request, registers a handler/promise, and continues executing immediately
+      - aspect: UI Responsiveness on Single Thread
+        values:
+          - Freezes the entire browser UI while waiting for I/O
+          - Keeps the UI responsive while I/O completes in the background
+      - aspect: Typical Code Style
+        values:
+          - '`data = request.get(url)` followed immediately by using `data`'
+          - Callbacks or promises (`.then(...)`) invoked once data arrives
+    explanation: |
+      Because browser JavaScript is single-threaded, I/O operations must be non-blocking so network latency never freezes user interaction.
+
+  - id: xhr-vs-fetch-comparison
+    type: comparison
+    tags:
+      - topic::browser-runtime
+    prompt: Compare legacy `XMLHttpRequest` (XHR) with the modern `fetch` API for making HTTP requests in the browser.
+    items:
+      - '`XMLHttpRequest` (XHR)'
+      - '`fetch` API'
+    criteria:
+      - aspect: Era / Status
+        values:
+          - Introduced in 1999; legacy event-driven API
+          - Modern browser standard
+      - aspect: Async Mechanism
+        values:
+          - Event handlers (`xhttp.onreadystatechange`)
+          - Promises (`.then(...)`)
+      - aspect: Recommended for New Code
+        values:
+          - "No"
+          - "Yes (or promise-based libraries like Axios)"
+    explanation: |
+      Full Stack Open contrasts XHR's verbose event-handler pattern with modern promise-based APIs (`fetch` and Axios).
+
+  - id: js-single-threaded-event-loop
+    type: basic
+    tags:
+      - topic::browser-runtime
+    front: How many threads execute JavaScript in a browser window's main event loop, and what does this imply for I/O?
+    back: |
+      JavaScript engines are **single-threaded**: only one thread executes code in a browser window's event loop. Therefore, I/O operations must be **asynchronous and non-blocking**; otherwise the browser would freeze during every network request.
+
+  - id: blocking-event-loop-ui-freeze-mcq
+    type: mcq
+    tags:
+      - topic::browser-runtime
+    prompt: What happens in a browser tab if JavaScript executes a long-running synchronous computation (such as a tight `while` loop lasting 10 seconds)?
+    options:
+      - text: The browser tab completely freezes and cannot process clicks, scrolling, or repaints until the loop finishes
+        correct: true
+        why: Because the JS engine is single-threaded, a synchronous loop monopolizes the event loop and prevents any other event handlers or UI updates from running.
+      - text: The browser automatically moves the `while` loop onto a background thread after 100 ms
+        correct: false
+        why: Browsers do not automatically parallelize main-thread JS loops; background execution requires explicitly creating a Web Worker.
+      - text: React pauses the loop between frames so buttons remain clickable
+        correct: false
+        why: React runs on the same single JS thread and cannot preempt a running synchronous loop.
+      - text: The JS engine throws a `BlockingError` exception immediately
+        correct: false
+        why: JavaScript does not throw an exception for long synchronous loops (though the browser may eventually show an unresponsive-page prompt).
+
+  - id: event-handler-nonblocking-cloze
+    type: cloze
+    tags:
+      - topic::browser-runtime
+    text: |
+      In JavaScript's asynchronous I/O model, code does not wait for an HTTP request to complete; instead, it registers an {{c1::event handler::or promise callback}} and continues executing immediately, and the JS runtime invokes that handler later when the {{c2::response arrives::event fires}}.
+
+  - id: web-workers-parallelism-role
+    type: basic-reversed
+    tags:
+      - topic::browser-runtime
+    front: Web Workers
+    back: A browser feature that enables running JavaScript code in parallel background threads, even though each individual browser window's event loop remains single-threaded.
+
+  - id: xhr-legacy-onreadystatechange-basic
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::browser-runtime
+    front: How did legacy `XMLHttpRequest` code handle an incoming server response (as seen in Part 0b and Part 2c)?
+    back: |
+      By assigning a callback function to `xhttp.onreadystatechange` that checks `this.readyState == 4 && this.status == 200` and manually parses `this.responseText` with `JSON.parse(...)`.
+
+  - id: trace-async-callback-execution-order
+    type: code-output
+    tags:
+      - topic::browser-runtime
+      - topic::promises
+    prompt: What is printed to the console by this asynchronous execution-order trace?
+    code:
+      lang: javascript
+      code: |
+        console.log('1: start')
+        setTimeout(() => {
+          console.log('2: async callback')
+        }, 0)
+        console.log('3: end')
+    output: |
+      1: start
+      3: end
+      2: async callback
+    explanation: |
+      Even with a `0` ms delay, `setTimeout` schedules its callback asynchronously on the event queue. The single-threaded JS engine finishes the current synchronous call stack (`1: start`, `3: end`) before the event loop invokes `2: async callback`.
+    gotcha: |
+      Asynchronous callbacks never interrupt currently executing synchronous code.
+
+  - id: why-js-engines-require-async-io
+    type: basic
+    tags:
+      - topic::browser-runtime
+    front: Why must even short-lived browser calculations finish quickly in a single-threaded JavaScript runtime?
+    back: |
+      Because the single thread handles both your application logic and browser UI events. To keep the browser responsive, long computations must be avoided on the main thread and I/O must be executed asynchronously.
+
+  - id: web-workers-event-loop-mcq
+    type: mcq
+    tags:
+      - topic::browser-runtime
+    prompt: Which statement accurately describes concurrency in modern web browsers according to Full Stack Open Part 2c?
+    options:
+      - text: Web Workers allow parallelized background code, while each individual browser window's event loop is still handled by a single thread
+        correct: true
+        why: Modern browsers support Web Workers for parallel tasks, but a window's main event loop remains single-threaded.
+      - text: Every `.then()` callback automatically spawns a new OS thread in the browser window
+        correct: false
+        why: Promise `.then()` callbacks run asynchronously on the same single-threaded event loop, not on separate threads.
+      - text: Modern browsers eliminated the event loop and now run all DOM updates concurrently across multiple threads
+        correct: false
+        why: The main window event loop and DOM access remain single-threaded.
+      - text: Web Workers cannot be used in browsers because JavaScript has no mechanism for background execution
+        correct: false
+        why: Modern browsers do support Web Workers for parallel background execution.
+
+  # ---------------------------------------------------------------------------
+  # npm, package.json, dependencies vs devDependencies & Scripts (8 cards)
+  # ---------------------------------------------------------------------------
+  - id: dependencies-vs-devdependencies-comparison
+    type: comparison
+    tags:
+      - topic::npm
+    prompt: Compare `dependencies` and `devDependencies` in `package.json`.
+    items:
+      - '`dependencies`'
+      - '`devDependencies`'
+    criteria:
+      - aspect: Purpose
+        values:
+          - Runtime libraries required for the application to execute
+          - Tools needed only during development (e.g., mock servers, linters)
+      - aspect: Install Command
+        values:
+          - '`npm install <pkg>`'
+          - '`npm install <pkg> --save-dev`'
+      - aspect: Part 2c Example
+        values:
+          - '`axios`'
+          - '`json-server`'
+    explanation: |
+      `axios` is bundled and executed by the app at runtime (`dependencies`), whereas `json-server` only assists local development (`devDependencies`).
+
+  - id: npm-install-axios-vs-json-server-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::npm
+    text: |
+      Install Axios as a runtime dependency with `{{c1::npm install axios::runtime install}}`, and install `json-server` as a development-only dependency with `{{c2::npm install json-server --save-dev::dev dependency install}}`.
+
+  - id: package-json-server-script-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::npm
+      - topic::json-server
+    text: |
+      To start `json-server` via `npm run server`, add `"{{c1::server::script name}}": "{{c2::json-server -p 3001 db.json::script command}}"` inside the `"scripts"` section of `package.json`.
+
+  - id: npm-run-server-command
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::npm
+      - topic::json-server
+    front: '`npm run server`'
+    back: The custom npm script command configured in `package.json` to start `json-server -p 3001 db.json` without typing the full `npx` command each time.
+
+  - id: node-modules-directory-role
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::npm
+    front: Where does `npm install` store the actual source code of installed packages, and which file records their declared versions?
+    back: |
+      Installed package files are downloaded into the `node_modules/` directory at the project root, while `package.json` records the declared `dependencies` and `devDependencies`.
+
+  - id: npm-commands-project-root-mcq
+    type: mcq
+    tags:
+      - topic::npm
+    prompt: Where in your filesystem must you run `npm install` and `npm run server` commands?
+    options:
+      - text: In the project root directory where `package.json` is located
+        correct: true
+        why: '`npm` reads and updates the `package.json` in the current project root; running it elsewhere installs into the wrong folder or fails to find scripts.'
+      - text: Inside `src/components/` so React components can import the installed packages
+        correct: false
+        why: Package resolution walks upward from `src/` to root `node_modules/`; never run `npm install` inside `src/`.
+      - text: Inside `node_modules/` so dependencies are placed directly next to one another
+        correct: false
+        why: '`npm` manages `node_modules/` automatically from the project root.'
+      - text: In the parent directory above the project so multiple projects share one `package.json`
+        correct: false
+        why: Each npm project maintains its own `package.json` at its own root directory.
+
+  - id: axios-vs-fetch-library-choice
+    type: basic
+    tags:
+      - topic::npm
+      - topic::axios
+    front: Why does Full Stack Open use `axios` instead of the browser's built-in `fetch` API in Part 2?
+    back: |
+      Axios provides a cleaner, more ergonomic promise-based API (such as automatic JSON parsing of responses into `response.data`) and gives hands-on practice adding third-party npm packages to a React project.
+
+  - id: npx-vs-npm-run-server-basic
+    type: basic
+    tags:
+      - topic::npm
+      - topic::json-server
+    front: What is the practical advantage of installing `json-server` as a `devDependency` with a `"server"` script in `package.json` over running `npx json-server --port 3001 db.json` every time?
+    back: |
+      It pins `json-server` as a declared project dependency in `package.json` and lets you start it consistently with the short command `npm run server` without remembering the port flag or file path.
+
+  # ---------------------------------------------------------------------------
+  # Promises (3 States, .then()) & Axios (axios.get, response, JSON) (10 cards)
+  # ---------------------------------------------------------------------------
+  - id: promise-definition
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::promises
+    front: Promise (JavaScript)
+    back: An object representing the eventual completion (or failure) of an asynchronous operation and its resulting value.
+
+  - id: promise-three-states-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::promises
+    text: |
+      A JavaScript Promise is always in one of three states: {{c1::pending::in progress}}, {{c2::fulfilled::succeeded}} (also called resolved), or {{c3::rejected::failed with error}}.
+
+  - id: promise-states-comparison
+    type: comparison
+    tags:
+      - topic::promises
+    prompt: Compare the three distinct states of a JavaScript Promise.
+    items:
+      - '`pending`'
+      - '`fulfilled`'
+      - '`rejected`'
+    criteria:
+      - aspect: Operation Status
+        values:
+          - Asynchronous operation has not finished yet
+          - Operation completed successfully
+          - An error prevented completion
+      - aspect: Final Value Available
+        values:
+          - "No"
+          - "Yes (passed to `.then`)"
+          - "No (error reason passed to rejection handler)"
+      - aspect: Part 2c Example
+        values:
+          - Right after calling `axios.get(url)` before server replies
+          - Server returns HTTP 200 for `/notes`
+          - Server returns HTTP 404 for `/foobar`
+    explanation: |
+      A promise starts `pending` and transitions once to either `fulfilled` or `rejected`.
+
+  - id: api-axios-get
+    type: api
+    tags:
+      - topic::axios
+      - topic::promises
+    symbol: axios.get
+    signature: 'axios.get(url) -> Promise<AxiosResponse>'
+    summary: |
+      Sends an HTTP `GET` request to `url` and returns a **Promise** that resolves to an Axios `response` object containing `data`, `status`, and `headers`.
+    when_to_use:
+      - Fetching initial collection or resource data from a backend REST endpoint (e.g., `http://localhost:3001/notes`).
+    code_examples:
+      - lang: javascript
+        title: Fetching notes with axios.get
+        code: |
+          import axios from 'axios'
+
+          axios
+            .get('http://localhost:3001/notes')
+            .then(response => {
+              const notes = response.data
+              console.log(notes)
+            })
+    alternatives:
+      - name: '`fetch(url)`'
+        difference: Built into the browser without installing an npm package, but requires an extra `.then(res => res.json())` step to parse JSON.
+    bidirectional: true
+
+  - id: api-promise-then
+    type: api
+    tags:
+      - topic::promises
+    symbol: Promise.prototype.then
+    signature: 'promise.then(onFulfilled, onRejected?) -> Promise'
+    summary: |
+      Registers an event handler callback to run once a Promise becomes `fulfilled`, receiving the resolved value (such as Axios's `response` object) as its argument.
+    when_to_use:
+      - Accessing the result of an asynchronous operation such as `axios.get(...)` and updating React state when data arrives.
+    code_examples:
+      - lang: javascript
+        title: Handling a fulfilled Axios promise
+        code: |
+          const promise = axios.get('http://localhost:3001/notes')
+          promise.then(response => {
+            console.log(response.data)
+          })
+    alternatives:
+      - name: '`async` / `await`'
+        difference: Syntactic sugar over promises introduced in ES2017 (covered later in the course) that reads more sequentially.
+    bidirectional: true
+
+  - id: axios-response-object-properties
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::axios
+    text: |
+      The `response` object passed to `axios.get(url).then(response => ...)` includes the parsed payload in `response.{{c1::data::payload}}`, the HTTP status code in `response.{{c2::status::HTTP code}}`, and response metadata in `response.{{c3::headers::HTTP headers}}`.
+
+  - id: axios-auto-json-parsing-header
+    type: basic
+    tags:
+      - topic::axios
+    front: Why is `response.data` from `axios.get('http://localhost:3001/notes')` already a JavaScript array rather than a raw JSON string?
+    back: |
+      The server sends the HTTP header `Content-Type: application/json; charset=utf-8`, so Axios recognizes the payload as JSON and **automatically parses** it into a JavaScript array/object without needing a manual `JSON.parse()` call.
+
+  - id: axios-get-rejected-promise-404-mcq
+    type: mcq
+    tags:
+      - topic::axios
+      - topic::promises
+    prompt: What happens when you call `axios.get('http://localhost:3001/foobar')` against `json-server` when no `foobar` resource exists in `db.json`?
+    options:
+      - text: The server responds with HTTP 404 and the returned Promise enters the `rejected` state
+        correct: true
+        why: Axios treats non-2xx HTTP status codes like `404 Not Found` as errors, rejecting the returned promise.
+      - text: The Promise fulfills with `response.data` set to an empty array `[]`
+        correct: false
+        why: '`json-server` returns a 404 error for unknown endpoints, which rejects the Axios promise.'
+      - text: The Promise remains `pending` forever because the endpoint does not exist
+        correct: false
+        why: The server immediately sends a 404 HTTP response, settling the promise as `rejected`.
+      - text: Axios synchronously throws a `SyntaxError` before sending the HTTP request
+        correct: false
+        why: Axios cannot know `/foobar` is missing until the server responds asynchronously.
+
+  - id: trace-axios-get-promise-logging
+    type: code-output
+    tags:
+      - topic::promises
+      - topic::axios
+    prompt: What does this snippet log immediately when run against a reachable server (before the network response arrives)?
+    code:
+      lang: javascript
+      code: |
+        const promise = new Promise(resolve => {
+          setTimeout(() => resolve({ data: ['note1', 'note2'] }), 50)
+        })
+        console.log('is Promise:', promise instanceof Promise)
+        promise.then(response => {
+          console.log('length:', response.data.length)
+        })
+        console.log('after registering then')
+    output: |
+      is Promise: true
+      after registering then
+      length: 2
+    explanation: |
+      `promise` is immediately a `Promise` instance in the `pending` state. Calling `.then(...)` only registers a callback without blocking, so `'after registering then'` prints before the resolved callback prints `'length: 2'`.
+    gotcha: |
+      Logging `promise` synchronously shows a pending Promise, not the resolved data.
+
+  - id: chaining-axios-get-then-without-variable
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::axios
+      - topic::promises
+    front: What is the idiomatic way to write `axios.get(...)` and `.then(...)` without storing the intermediate Promise in a variable?
+    back: |
+      Chain `.then(...)` directly onto `axios.get(...)`:
+
+      ```javascript
+      axios
+        .get('http://localhost:3001/notes')
+        .then(response => {
+          const notes = response.data
+          console.log(notes)
+        })
+      ```
+
+  # ---------------------------------------------------------------------------
+  # useEffect Hook: Purpose, Execution Order & Dependency Array [] (10 cards)
+  # ---------------------------------------------------------------------------
+  - id: api-use-effect
+    type: api
+    tags:
+      - topic::use-effect
+    symbol: useEffect
+    signature: 'useEffect(effectFn, dependencies?)'
+    summary: |
+      React hook that runs a side effect function (such as fetching data from a server) **after** the component finishes rendering, optionally re-running only when values in `dependencies` change.
+    when_to_use:
+      - Synchronizing a React component with an external system (fetching initial data from a backend API, subscribing to events, or interacting with non-React widgets).
+    code_examples:
+      - lang: javascript
+        title: Fetching initial notes once after the first render
+        code: |
+          import { useState, useEffect } from 'react'
+          import axios from 'axios'
+
+          const App = () => {
+            const [notes, setNotes] = useState([])
+
+            useEffect(() => {
+              axios
+                .get('http://localhost:3001/notes')
+                .then(response => {
+                  setNotes(response.data)
+                })
+            }, [])
+          }
+    alternatives:
+      - name: Fetching inside an event handler (`onClick` / `onSubmit`)
+        difference: Runs in direct response to a specific user action rather than automatically after component render.
+    bidirectional: true
+
+  - id: use-effect-purpose-external-systems
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::use-effect
+    front: According to the React documentation cited in Full Stack Open Part 2c, what is the primary purpose of the `useEffect` hook?
+    back: |
+      Effects let a component **connect to and synchronize with external systems**, including network requests, browser DOM APIs, animations, and widgets written using a different UI library.
+
+  - id: use-effect-introduced-react-version
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::use-effect
+    front: React `16.8.0`
+    back: The React release that introduced Hooks, including both state hooks (`useState`) and effect hooks (`useEffect`).
+
+  - id: use-effect-dependency-array-comparison
+    type: comparison
+    tags:
+      - topic::use-effect
+    prompt: Compare omitting the second parameter of `useEffect` versus passing an empty dependency array `[]`.
+    items:
+      - '`useEffect(fn)` (omitted 2nd arg)'
+      - '`useEffect(fn, [])` (empty array)'
+    criteria:
+      - aspect: When Effect Runs
+        values:
+          - After **every** completed render
+          - Only once, immediately after the **first** render
+      - aspect: Effect of Calling `setNotes` Inside
+        values:
+          - Triggers re-render, which re-runs the effect in an infinite loop
+          - Triggers one re-render with fetched data; effect does not re-run
+      - aspect: Suitable for Initial Data Fetch
+        values:
+          - "No"
+          - "Yes"
+    explanation: |
+      The second parameter of `useEffect` specifies how often the effect runs; `[]` tells React the effect has no reactive dependencies and should only run after the initial render.
+
+  - id: use-effect-fetch-notes-cloze
+    type: cloze
+    tags:
+      - topic::use-effect
+      - topic::axios
+    text: |
+      To fetch initial notes from `http://localhost:3001/notes` once after mounting, write:
+      `{{c1::useEffect::hook}}(() => { axios.get('http://localhost:3001/notes').then(response => { {{c2::setNotes(response.data)::update state}} }) }, {{c3::[]::run once}})`
+
+  - id: trace-use-effect-execution-order
+    type: code-output
+    tags:
+      - topic::use-effect
+      - topic::promises
+    prompt: Assuming `db.json` contains 3 notes, what exact sequence of console logs does this `App` component produce on page load?
+    code:
+      lang: javascript
+      code: |
+        const App = () => {
+          const [notes, setNotes] = useState([])
+
+          useEffect(() => {
+            console.log('effect')
+            axios
+              .get('http://localhost:3001/notes')
+              .then(response => {
+                console.log('promise fulfilled')
+                setNotes(response.data)
+              })
+          }, [])
+          console.log('render', notes.length, 'notes')
+          // ... returns JSX
+        }
+    output: |
+      render 0 notes
+      effect
+      promise fulfilled
+      render 3 notes
+    explanation: |
+      1. Component body runs first with initial state `[]` -> `render 0 notes`.
+      2. Immediately after the first render finishes, `useEffect` runs -> `effect`, firing `axios.get`.
+      3. When the server responds, `.then` runs -> `promise fulfilled` and calls `setNotes(response.data)`.
+      4. State update triggers a re-render -> `render 3 notes`. Because of `[]`, the effect does not run again.
+    gotcha: |
+      `useEffect` always executes **after** the render completes, never before `render 0 notes`.
+
+  - id: use-effect-named-hook-variable-refactor
+    type: basic
+    tags:
+      - topic::use-effect
+    front: How can you rewrite `useEffect(() => { axios.get(...).then(...) }, [])` using named helper functions (`hook` and `eventHandler`) to make the two parameters of `useEffect` crystal clear?
+    back: |
+      ```javascript
+      const hook = () => {
+        console.log('effect')
+        axios
+          .get('http://localhost:3001/notes')
+          .then(response => {
+            console.log('promise fulfilled')
+            setNotes(response.data)
+          })
+      }
+
+      useEffect(hook, [])
+      ```
+
+      This highlights that `useEffect` takes **two arguments**: the effect function (`hook`) and the dependency array (`[]`).
+
+  - id: use-effect-runs-after-render-mcq
+    type: mcq
+    tags:
+      - topic::use-effect
+    prompt: In a React component that initializes `const [notes, setNotes] = useState([])` and fetches 3 notes in `useEffect(..., [])`, how many times does the component render on initial page load?
+    options:
+      - text: Twice — first with `0` notes, and a second time with `3` notes after `setNotes(response.data)` runs
+        correct: true
+        why: React renders immediately with initial state `[]`, then runs `useEffect`, and re-renders once the Axios promise resolves and updates state.
+      - text: Once — React waits for `useEffect` and `axios.get` to finish before performing the first render
+        correct: false
+        why: '`useEffect` runs after the first render; React never pauses rendering to wait for an async effect.'
+      - text: Three times — before `useEffect`, during `axios.get`, and after `.then`
+        correct: false
+        why: Calling `axios.get` does not update state; only the initial mount and `setNotes(response.data)` trigger renders.
+      - text: Infinitely — because `useEffect` always re-runs after every render regardless of its second argument
+        correct: false
+        why: Passing `[]` as the second argument restricts the effect to run only after the first render.
+
+  - id: bug-missing-use-effect-dependency-array
+    type: bug-hunt
+    tags:
+      - topic::use-effect
+      - topic::axios
+    prompt: Opening this React app floods `json-server` with an endless stream of `GET /notes` requests in the Network tab. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        useEffect(() => {
+          axios
+            .get('http://localhost:3001/notes')
+            .then(response => {
+              setNotes(response.data)
+            })
+        })
+    good_code:
+      lang: javascript
+      code: |
+        useEffect(() => {
+          axios
+            .get('http://localhost:3001/notes')
+            .then(response => {
+              setNotes(response.data)
+            })
+        }, [])
+    bug: |
+      The second argument (`[]`) to `useEffect` is omitted, so the effect runs after **every** render. Each fetch calls `setNotes`, which triggers a re-render, which triggers another fetch — creating an **infinite loop**.
+    explanation: |
+      Pass an empty dependency array `[]` as the second argument so the initial fetch runs only once after the first render.
+
+  - id: bug-setting-notes-to-response-instead-of-data
+    type: bug-hunt
+    tags:
+      - topic::axios
+      - topic::use-effect
+    prompt: 'After the initial fetch completes, the app crashes with `TypeError: notes.map is not a function`. Find the bug and fix it.'
+    bad_code:
+      lang: javascript
+      code: |
+        useEffect(() => {
+          axios
+            .get('http://localhost:3001/notes')
+            .then(response => {
+              setNotes(response)
+            })
+        }, [])
+    good_code:
+      lang: javascript
+      code: |
+        useEffect(() => {
+          axios
+            .get('http://localhost:3001/notes')
+            .then(response => {
+              setNotes(response.data)
+            })
+        }, [])
+    bug: |
+      `setNotes(response)` stores the entire Axios **response object** (`{ data, status, headers, ... }`) in `notes` instead of the array of notes inside `response.data`. Calling `.map` on a plain object throws a `TypeError`.
+    explanation: |
+      Always extract `response.data` when reading the JSON payload from an Axios response.
+
+  # ---------------------------------------------------------------------------
+  # Common Pitfalls & Exercise 2.11 (4 cards)
+  # ---------------------------------------------------------------------------
+  - id: bug-fetching-in-main-jsx-before-render
+    type: bug-hunt
+    tags:
+      - topic::use-effect
+      - topic::axios
+    prompt: This `src/main.jsx` fetches notes before mounting `<App />`. Why is this an anti-pattern, and how should initial data fetching be structured instead?
+    bad_code:
+      lang: javascript
+      code: |
+        // src/main.jsx
+        axios.get('http://localhost:3001/notes').then(response => {
+          const notes = response.data
+          ReactDOM.createRoot(document.getElementById('root')).render(
+            <App notes={notes} />
+          )
+        })
+    good_code:
+      lang: javascript
+      code: |
+        // src/main.jsx
+        ReactDOM.createRoot(document.getElementById('root')).render(<App />)
+
+        // Inside src/App.jsx
+        const [notes, setNotes] = useState([])
+        useEffect(() => {
+          axios.get('http://localhost:3001/notes').then(response => {
+            setNotes(response.data)
+          })
+        }, [])
+    bug: |
+      Rendering `<App />` inside `axios.get(...).then(...)` blocks the entire application from mounting until the HTTP request completes, leaving the user with a blank screen if the network is slow or fails.
+    explanation: |
+      Mount `<App />` immediately in `main.jsx` and fetch data inside `App` with `useEffect(..., [])`.
+
+  - id: eaddrinuse-port-3001-error-mcq
+    type: mcq
+    tags:
+      - topic::json-server
+      - topic::debugging
+    prompt: 'Running `npm run server` fails immediately with `Error: listen EADDRINUSE: address already in use 0.0.0.0:3001`. What is the most likely cause?'
+    options:
+      - text: Another `json-server` instance (or process) is already running and occupying port 3001
+        correct: true
+        why: '`EADDRINUSE` means port 3001 is already bound; terminate the existing terminal/process running `json-server` before starting a new one.'
+      - text: '`db.json` contains invalid JSON syntax'
+        correct: false
+        why: Invalid JSON causes a JSON parse error, not an `EADDRINUSE` port-binding error.
+      - text: '`axios` is missing from `package.json` dependencies'
+        correct: false
+        why: '`json-server` does not depend on your frontend `axios` package.'
+      - text: The Vite dev server on port 5173 is blocking port 3001
+        correct: false
+        why: Vite listens on port 5173, which does not conflict with port 3001.
+
+  - id: bug-mutating-notes-in-then-without-setter
+    type: bug-hunt
+    tags:
+      - topic::use-effect
+      - topic::promises
+    prompt: The Network tab shows `GET /notes` returns 3 notes, but the page stays completely empty. Find the bug and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        let [notes, setNotes] = useState([])
+
+        useEffect(() => {
+          axios
+            .get('http://localhost:3001/notes')
+            .then(response => {
+              notes = response.data
+            })
+        }, [])
+    good_code:
+      lang: javascript
+      code: |
+        const [notes, setNotes] = useState([])
+
+        useEffect(() => {
+          axios
+            .get('http://localhost:3001/notes')
+            .then(response => {
+              setNotes(response.data)
+            })
+        }, [])
+    bug: |
+      Reassigning `notes = response.data` does not notify React that state changed, so the component never re-renders to display the fetched notes.
+    explanation: |
+      Always update React state via the setter function (`setNotes(response.data)`) so React schedules a re-render.
+
+  - id: exercise-2-11-phonebook-db-json-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::json-server
+      - topic::use-effect
+    text: |
+      In Exercise 2.11 (Phonebook step 6), store initial contacts under the `"{{c1::persons::top-level key}}"` key in `db.json` (verifying `http://localhost:3001/persons` in the browser), initialize `useState({{c2::[]::empty array}})`, and fetch them inside `App` with `{{c3::useEffect::hook}}` and `axios.get`.
+  # ---------------------------------------------------------------------------
+  # Section 6: Additional Async, useEffect, Promise & JSON Server Bug Hunts
+  # ---------------------------------------------------------------------------
+  - id: bug-use-effect-async-callback
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::use-effect
+      - topic::promises
+    prompt: Find the bug that triggers a React warning because `useEffect` expects either `undefined` or a synchronous cleanup function, not a Promise.
+    bad_code:
+      lang: javascript
+      code: |
+        useEffect(async () => {
+          const response = await axios.get('http://localhost:3001/notes')
+          setNotes(response.data)
+        }, [])
+    good_code:
+      lang: javascript
+      code: |
+        useEffect(() => {
+          axios
+            .get('http://localhost:3001/notes')
+            .then(response => {
+              setNotes(response.data)
+            })
+        }, [])
+    bug: |
+      Marking the `useEffect` callback itself `async` makes it return a `Promise`, which React cannot invoke as a cleanup function on unmount.
+    explanation: |
+      Keep the `useEffect` callback synchronous—either chain `.then(...)` directly or define and immediately invoke an inner `async` helper function inside the effect body.
+
+  - id: bug-axios-get-in-render-body
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::use-effect
+      - topic::axios
+    prompt: Find the bug that causes an infinite loop of HTTP `GET` requests to `http://localhost:3001/notes`.
+    bad_code:
+      lang: javascript
+      code: |
+        const App = () => {
+          const [notes, setNotes] = useState([])
+
+          axios.get('http://localhost:3001/notes').then(response => {
+            setNotes(response.data)
+          })
+
+          return <div>{notes.length} notes</div>
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const App = () => {
+          const [notes, setNotes] = useState([])
+
+          useEffect(() => {
+            axios.get('http://localhost:3001/notes').then(response => {
+              setNotes(response.data)
+            })
+          }, [])
+
+          return <div>{notes.length} notes</div>
+        }
+    bug: |
+      Calling `axios.get` directly in the component render body fires a new request on every render; each response calls `setNotes`, triggering another render and another request forever.
+    explanation: |
+      Side effects such as fetching server data must live inside `useEffect(..., [])` (or an event handler), never directly in the render body.
+
+  - id: mcq-react-strictmode-double-effect
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::use-effect
+      - topic::debugging
+    prompt: In development mode when `<App />` is wrapped in React 18 `<StrictMode>`, why does `useEffect(() => { console.log('effect'); ... }, [])` log `'effect'` twice on page load?
+    options:
+      - text: React `<StrictMode>` intentionally mounts, unmounts, and remounts components once in development to expose missing effect cleanup and impure side effects.
+        correct: true
+        why: This dev-only double invocation helps catch bugs early and does not happen in production builds.
+      - text: Passing `[]` as the dependency array tells React to run the effect twice per mount.
+        correct: false
+        why: An empty dependency array `[]` means run once per mount; the second run comes from `<StrictMode>` simulating a remount in development.
+      - text: Axios automatically retries every `GET` request once to verify server availability.
+        correct: false
+        why: Axios does not auto-retry requests; React itself invokes the effect twice in `<StrictMode>`.
+      - text: '`json-server` sends two HTTP responses for every `GET /notes` request.'
+        correct: false
+        why: HTTP is strictly one response per request; the browser sends two separate requests because React ran the effect twice.
+
+  - id: trace-sync-read-after-axios-get
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::promises
+      - topic::axios
+    prompt: What does `console.log(fetched)` print immediately after `axios.get(...)` is called?
+    code:
+      lang: javascript
+      code: |
+        let fetched
+        axios.get('http://localhost:3001/notes').then(response => {
+          fetched = response.data
+        })
+        console.log(fetched)
+    output: |
+      undefined
+    explanation: |
+      `axios.get` initiates an asynchronous HTTP request and returns a pending `Promise` immediately. `console.log(fetched)` executes synchronously before the `.then()` callback has run.
+    gotcha: |
+      Any logic that depends on server data must run inside `.then(...)` (or after `await` in an `async` function), never synchronously on the line after `axios.get`.
+
+  - id: trace-promise-settles-once
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::promises
+    prompt: What does this Promise snippet print to the console?
+    code:
+      lang: javascript
+      code: |
+        const promise = new Promise((resolve, reject) => {
+          resolve('first')
+          resolve('second')
+          reject(new Error('failed'))
+        })
+
+        promise
+          .then(value => console.log(value))
+          .catch(err => console.log(err.message))
+    output: |
+      first
+    explanation: |
+      A Promise can settle only once. As soon as `resolve('first')` transitions it from `pending` to `fulfilled`, subsequent `resolve('second')` and `reject(...)` calls are ignored.
+    gotcha: |
+      Because the promise is already fulfilled, `.catch()` never runs even though `reject(...)` was called inside the executor.
+
+  - id: promise-state-immutability-basic
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::promises
+    front: Once a JavaScript Promise transitions from `pending` to `fulfilled` or `rejected`, can its state or settled value ever change?
+    back: |
+      No. A settled Promise is immutable: any later `resolve` or `reject` calls are silently ignored, and attaching additional `.then()` handlers later will always receive the same fulfilled value (or rejection reason).
+
+  - id: compare-fetch-vs-axios-json-parsing
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::axios
+      - topic::promises
+    prompt: Compare the browser's built-in `fetch()` API vs. Axios (`axios.get`) for fetching JSON data in React.
+    items:
+      - 'Built-in `fetch()`'
+      - 'Axios (`axios.get`)'
+    criteria:
+      - aspect: JSON Parsing Steps
+        values:
+          - Two steps — `.then(r => r.json()).then(data => ...)`
+          - One step — `.then(r => r.data)` (auto-parsed via `Content-Type`)
+      - aspect: HTTP 404 / 500 Rejection
+        values:
+          - Resolves normally; must manually check `r.ok`
+          - Automatically rejects the promise on non-2xx status codes
+      - aspect: Installation Required?
+        values:
+          - "No — built into modern browsers"
+          - "Yes — installed via `npm install axios`"
+      - aspect: Response Body Property
+        values:
+          - Async method `response.json()` returns a second Promise
+          - Parsed JS object/array directly on `response.data`
+    explanation: |
+      Full Stack Open uses Axios because its single-step `response.data` parsing and automatic rejection on HTTP error statuses simplify promise chains compared to raw `fetch()`.
+
+  - id: compare-connection-refused-vs-http-404
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::json-server
+      - topic::debugging
+    prompt: Compare a network error (`ERR_CONNECTION_REFUSED`) vs. an HTTP `404 Not Found` error when fetching from `json-server`.
+    items:
+      - '`ERR_CONNECTION_REFUSED`'
+      - '`HTTP 404 Not Found`'
+    criteria:
+      - aspect: Was the Server Reachable?
+        values:
+          - "No — nothing is listening on that host/port"
+          - "Yes — server answered and rejected the path"
+      - aspect: HTTP Status Code Received?
+        values:
+          - "No (`error.response` is `undefined` in Axios)"
+          - "Yes (`error.response.status === 404`)"
+      - aspect: Typical Part 2c Cause
+        values:
+          - Forgot to start `npm run server` (or `json-server` crashed)
+          - Wrong collection URL (e.g., `/notes` instead of `/persons`) or missing item ID
+      - aspect: First Fix Step
+        values:
+          - Start `json-server` in a second terminal on port `3001`
+          - Check top-level keys in `db.json` and the URL path
+    explanation: |
+      Distinguishing a stopped server (`ERR_CONNECTION_REFUSED`) from a wrong route (`404`) in DevTools Network tab immediately narrows down whether the bug is in the terminal or the URL string.
+
+  - id: json-server-string-ids-db-json
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::json-server
+    front: 'Why should `id` fields in `db.json` be written as strings (e.g., `"id": "1"`, `"id": "2"`) when using `json-server` v1+ in Part 2?'
+    back: |
+      Modern `json-server` generates string IDs for newly created records and uses strict matching on item routes (`/persons/:id`). Using string IDs in `db.json` avoids `404` lookup mismatches and keeps `id` types consistent with `===` comparisons in React state.
+
+  - id: bug-invalid-db-json-syntax
+    type: bug-hunt
+    difficulty: easy
+    tags:
+      - topic::json-server
+      - topic::debugging
+    prompt: Find the two JSON syntax errors that prevent `json-server` from loading this `db.json` file.
+    bad_code:
+      lang: json
+      code: |
+        {
+          'persons': [
+            { "id": "1", "name": "Arto Hellas", "number": "040-123456", }
+          ]
+        }
+    good_code:
+      lang: json
+      code: |
+        {
+          "persons": [
+            { "id": "1", "name": "Arto Hellas", "number": "040-123456" }
+          ]
+        }
+    bug: |
+      Standard JSON forbids single-quoted keys/strings (`'persons'`) and trailing commas after the last property (`"040-123456",`), causing `json-server` to fail with a JSON parse error on startup.
+    explanation: |
+      Always use double quotes for all JSON keys and string values, and remove trailing commas after the last item in objects or arrays.
+
+  - id: bug-axios-wrong-port-5173-vs-3001
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::json-server
+      - topic::axios
+    prompt: Find the bug that causes `axios.get` to return the React app's `index.html` string instead of the JSON notes array.
+    bad_code:
+      lang: javascript
+      code: |
+        useEffect(() => {
+          axios
+            .get('http://localhost:5173/notes')
+            .then(response => {
+              setNotes(response.data)
+            })
+        }, [])
+    good_code:
+      lang: javascript
+      code: |
+        useEffect(() => {
+          axios
+            .get('http://localhost:3001/notes')
+            .then(response => {
+              setNotes(response.data)
+            })
+        }, [])
+    bug: |
+      Port `5173` serves the Vite frontend dev server (which falls back to HTML), whereas `json-server` serves the REST API on port `3001`.
+    explanation: |
+      Point Axios requests to `json-server` at `http://localhost:3001/...` so `response.data` is the parsed JSON array rather than an HTML string that crashes `.map()`.
+
+  - id: bug-wrong-collection-endpoint-phonebook
+    type: bug-hunt
+    difficulty: easy
+    tags:
+      - topic::json-server
+      - topic::axios
+    prompt: 'In Exercise 2.11, `db.json` defines `"persons": [...]`, yet `axios.get` fails with `404 Not Found`. Find the bug.'
+    bad_code:
+      lang: javascript
+      code: |
+        useEffect(() => {
+          axios
+            .get('http://localhost:3001/notes')
+            .then(response => {
+              setPersons(response.data)
+            })
+        }, [])
+    good_code:
+      lang: javascript
+      code: |
+        useEffect(() => {
+          axios
+            .get('http://localhost:3001/persons')
+            .then(response => {
+              setPersons(response.data)
+            })
+        }, [])
+    bug: |
+      The URL requests `/notes`, which does not exist in Phonebook's `db.json`; `json-server` exposes endpoints matching the top-level keys of `db.json` (`/persons`).
+    explanation: |
+      Verify the top-level key in `db.json` and open `http://localhost:3001/persons` directly in the browser to confirm the endpoint returns JSON.
+
+  - id: trace-promise-then-microtask-order
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::promises
+      - topic::async-js
+    prompt: What is the exact console output order when this snippet runs?
+    code:
+      lang: javascript
+      code: |
+        console.log('A')
+        Promise.resolve('B').then(val => console.log(val))
+        console.log('C')
+    output: |
+      A
+      C
+      B
+    explanation: |
+      Even for an already-fulfilled Promise, `.then()` callbacks are always queued asynchronously as microtasks and only run after the current synchronous call stack (`A`, then `C`) finishes.
+    gotcha: |
+      `.then()` never executes synchronously inline, even when the Promise is already resolved before `.then()` is attached.
+
+  - id: bug-axios-missing-http-protocol
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::axios
+      - topic::debugging
+    prompt: 'Find the bug that causes Axios to request `http://localhost:5173/localhost:3001/notes` (or fail with a bad URL) instead of hitting `json-server`.'
+    bad_code:
+      lang: javascript
+      code: |
+        useEffect(() => {
+          axios
+            .get('localhost:3001/notes')
+            .then(response => setNotes(response.data))
+        }, [])
+    good_code:
+      lang: javascript
+      code: |
+        useEffect(() => {
+          axios
+            .get('http://localhost:3001/notes')
+            .then(response => setNotes(response.data))
+        }, [])
+    bug: |
+      Omitting the `http://` scheme causes the browser/Axios to treat `localhost:3001/notes` as a malformed scheme or relative path instead of an HTTP request to port `3001`.
+    explanation: |
+      Always include the explicit protocol (`http://localhost:3001/notes`) in full development API URLs.

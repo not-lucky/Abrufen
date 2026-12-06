@@ -1,0 +1,646 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #286: Walls and Gates (Graphs #04).
+# Covers multi-source BFS from all gates simultaneously, first-discovery optimality, and INF = 2147483647 sentinel handling.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0286
+  name: "04. Walls and Gates"
+  summary: Fill every empty room with its shortest distance to any gate in O(mn) time using multi-source BFS seeded simultaneously from all gates.
+  problem:
+    number: 286
+    title: Walls and Gates
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/walls-and-gates/
+    statement: >-
+      You are given an m x n grid rooms initialized with three possible values: -1 (a wall or
+      obstacle), 0 (a gate), or INF = 2147483647 (2^31 - 1, an empty room). Fill each empty room
+      with the distance to its nearest gate. If it is impossible to reach a gate, it should stay
+      filled with INF. Modify rooms in place.
+      Constraints: 1 <= m, n <= 250, rooms[i][j] is -1, 0, or 2147483647.
+    io_examples:
+      - input: "rooms = [[2147483647,-1,0,2147483647],[2147483647,2147483647,2147483647,-1],[2147483647,-1,2147483647,-1],[0,-1,2147483647,2147483647]]"
+        output: "[[3,-1,0,1],[2,2,1,-1],[1,-1,2,-1],[0,-1,3,4]]"
+        explanation: Each empty room receives its Manhattan shortest-path distance around walls to the nearest 0 gate.
+      - input: "rooms = [[-1]]"
+        output: "[[-1]]"
+        explanation: Grid with only a wall remains unchanged.
+      - input: "rooms = [[0, 2147483647, 2147483647, 0]]"
+        output: "[[0, 1, 1, 0]]"
+        explanation: Both gates expand simultaneously at distance 1, meeting in the middle.
+  tags:
+    - bfs
+    - multi-source-bfs
+    - grid-graph
+    - shortest-path
+  sources:
+    - https://leetcode.com/problems/walls-and-gates/
+  related:
+    - lc.graphs.overview
+    - lc.0994
+    - lc.0200
+    - lc.0130
+    - lc.0417
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - multi-source-bfs
+      - bfs
+      - grid-graph
+    hint: Push **all** gates (`0`) into `deque` at once before starting BFS; only enqueue a neighbor when `rooms[nr][nc] == INF`, immediately setting `rooms[nr][nc] = rooms[r][c] + 1`.
+    intuition: |
+      Instead of running a separate shortest-path search from every empty room (`INF`) toward gates, **invert the direction** and launch a single **Multi-Source BFS** outward from **all gates (`0`) simultaneously**.
+
+      **Constraints:** $1 \le m, n \le 250$ (up to $62{,}500$ cells), values in $\{-1, 0, \text{INF}\}$ with $\text{INF} = 2^{31} - 1 = 2147483647$, modify `rooms` in place.
+
+      **Core invariant:** Seeding `q` with every `(r, c)` where `rooms[r][c] == 0` explores the grid in non-decreasing distance waves (`0, 1, 2, ...`) from the *nearest* gate. Because every edge has unit weight `1`, the **first time** an `INF` cell is discovered, `rooms[r][c] + 1` is guaranteed to be its exact shortest distance to any gate—so writing `rooms[nr][nc] = rooms[r][c] + 1` **on enqueue** both records the answer and marks the cell visited in place.
+    approaches:
+      - name: Brute Force BFS From Every Empty Room
+        time: O((mn)^2)
+        space: O(mn)
+        notes: Runs an independent BFS from each INF cell to find its closest 0; repeats work across overlapping paths and risks TLE at m = n = 250.
+        implementations:
+          - lang: python
+            title: Per-Room BFS
+            code: |
+              from collections import deque
+
+
+              def walls_and_gates(rooms: list[list[int]]) -> None:
+                  INF = 2147483647
+                  rows, cols = len(rooms), len(rooms[0])
+                  for sr in range(rows):
+                      for sc in range(cols):
+                          if rooms[sr][sc] != INF:
+                              continue
+                          q: deque[tuple[int, int, int]] = deque([(sr, sc, 0)])
+                          visited: set[tuple[int, int]] = {(sr, sc)}
+                          while q:
+                              r, c, d = q.popleft()
+                              if rooms[r][c] == 0:
+                                  rooms[sr][sc] = d
+                                  break
+                              for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                                  nr, nc = r + dr, c + dc
+                                  if 0 <= nr < rows and 0 <= nc < cols and rooms[nr][nc] != -1 and (nr, nc) not in visited:
+                                      visited.add((nr, nc))
+                                      q.append((nr, nc, d + 1))
+            notes: Establishes unit-weight shortest path correctness; motivates reversing direction to search from gates once.
+      - name: DFS From Every Gate with Distance Relaxation
+        time: Exponential worst-case (super-linear re-relaxation even for G = 1)
+        space: O(mn)
+        notes: Runs DFS from each gate 0, pruning when rooms[nr][nc] <= dist + 1; can revisit cells multiple times when closer gates arrive later.
+        implementations:
+          - lang: python
+            title: Per-Gate Pruning DFS
+            code: |
+              def walls_and_gates(rooms: list[list[int]]) -> None:
+                  rows, cols = len(rooms), len(rooms[0])
+
+                  def dfs(r: int, c: int, dist: int) -> None:
+                      for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                          nr, nc = r + dr, c + dc
+                          if 0 <= nr < rows and 0 <= nc < cols and rooms[nr][nc] > dist + 1:
+                              rooms[nr][nc] = dist + 1
+                              dfs(nr, nc, dist + 1)
+
+                  for r in range(rows):
+                      for c in range(cols):
+                          if rooms[r][c] == 0:
+                              dfs(r, c, 0)
+            notes: Works without a queue, but DFS does not discover cells in shortest-distance order and can re-relax subtrees repeatedly.
+      - name: Multi-Source BFS From All Gates (Optimal)
+        time: O(mn)
+        space: O(mn)
+        notes: Enqueues all gates at once; each cell is enqueued and relaxed at most once, using rooms[nr][nc] == INF as the in-place visited check.
+        implementations:
+          - lang: python
+            title: Simultaneous Multi-Source BFS
+            code: |
+              from collections import deque
+
+
+              def walls_and_gates(rooms: list[list[int]]) -> None:
+                  INF = 2147483647
+                  rows, cols = len(rooms), len(rooms[0])
+                  q: deque[tuple[int, int]] = deque()
+                  for r in range(rows):
+                      for c in range(cols):
+                          if rooms[r][c] == 0:
+                              q.append((r, c))
+
+                  while q:
+                      r, c = q.popleft()
+                      for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                          nr, nc = r + dr, c + dc
+                          if 0 <= nr < rows and 0 <= nc < cols and rooms[nr][nc] == INF:
+                              rooms[nr][nc] = rooms[r][c] + 1
+                              q.append((nr, nc))
+            notes: Zero separate visited set needed; walls (-1), gates (0), and already-filled rooms (< INF) are all skipped by rooms[nr][nc] == INF.
+    edge_cases:
+      - No gates in the grid (all INF and -1) leaves every INF untouched because q starts empty.
+      - Empty rooms completely enclosed by walls (-1) remain INF.
+      - Grid with only walls [[-1]] or only gates [[0]] terminates immediately without changes.
+      - Two gates equidistant from a room (e.g., [[0, INF, INF, 0]])—both waves advance at distance 1 -> [[0, 1, 1, 0]].
+      - Single 1x1 cell [[INF]] stays [[INF]].
+    pitfalls:
+      - Running BFS from one gate at a time and guarding with `rooms[nr][nc] == INF` fills the whole grid from gate 1, preventing gate 2 from updating rooms closer to gate 2.
+      - Checking `rooms[nr][nc] != 0` instead of `== INF` overwrites walls (`-1`) and creates infinite re-enqueues.
+      - Marking distances on pop instead of on enqueue lets the same cell enter the queue multiple times from the same frontier.
+      - Incrementing a `dist` counter per popped node instead of per BFS level (or using `rooms[r][c] + 1`) corrupts distances.
+    follow_ups:
+      - "Rotting Oranges (LeetCode #994): identical multi-source BFS from all rotten oranges (2), plus tracking a `fresh` counter and elapsed minutes."
+      - "01 Matrix (LeetCode #542): mathematically identical—compute distance from every 1 to the nearest 0 via multi-source BFS from all 0s."
+      - "Shortest Distance from All Buildings (LeetCode #317): requires the SUM of distances to ALL buildings (not min to ANY gate), so you must run separate BFS per building."
+    extra: |
+      **Why `rooms[nr][nc] == INF` is a 3-in-1 guard:** It simultaneously excludes walls (`-1`), excludes gates (`0`), and excludes already-visited rooms (whose distance is `< INF`)—eliminating any separate `visited` set!
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #286):** Unweighted grid with walls (`-1`), multiple target sources (`0`), and empty cells (`INF`); fill every empty cell with its **shortest distance to the nearest source**. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Multi-Source BFS** seeded simultaneously with all `0` cells, writing `rooms[nr][nc] = rooms[r][c] + 1` **on enqueue** whenever `rooms[nr][nc] == INF`.
+
+      **Complexity:** $O(mn)$ time and $O(mn)$ auxiliary queue space.
+    hint: Shortest distance to NEAREST of multiple sources in an unweighted grid -> Multi-Source BFS from all sources at once.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Walls and Gates** (LeetCode #286), what do `1 <= m, n <= 250` and `INF = 2147483647` imply about target complexity and sentinel handling?
+    back: |
+      **Constraints:** $1 \le m, n \le 250$ ($mn \le 62{,}500$), `rooms[i][j]` $\in \{-1, 0, 2147483647\}$, modify in place.
+
+      - **Why $O((mn)^2)$ fails:** With $62{,}500$ cells, running a fresh BFS per empty room performs up to $(62{,}500)^2 \approx 3.9 \times 10^9$ cell visits -> TLE.
+      - **Why $O(mn)$ passes:** Multi-source BFS visits each cell at most once ($\le 2.5 \times 10^5$ edge checks).
+      - **Sentinel trick:** Since max grid distance is $m \cdot n \le 62{,}500 \ll 2^{31} - 1$, `rooms[nr][nc] == INF` cleanly distinguishes unvisited rooms from walls (`-1`), gates (`0`), and visited rooms (`1..62500`).
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      What is the brute-force approach for **Walls and Gates** (LeetCode #286), and what redundant work makes it $O((mn)^2)$?
+    back: |
+      **Approach:** For every cell `(sr, sc)` holding `INF`, launch a standalone BFS with a fresh `visited` set until it hits the first `0` gate, then write that distance into `rooms[sr][sc]`.
+
+      - **Redundant work:** Two adjacent empty rooms re-traverse almost the exact same shortest path to the nearest gate. Starting once from **all gates simultaneously** visits every cell at most once.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Running an independent BFS from every `INF` room in an $m \times n$ grid takes up to {{c1::$O((mn)^2)$}} time and {{c2::$O(mn)$}} space, whereas **Multi-Source BFS** from all gates at once drops time to {{c3::$O(mn)$}}.
+    extra: |
+      Think of Multi-Source BFS as adding one imaginary super-source connected to every gate with a 0-weight edge and running a single BFS from it!
+
+  - id: approach-dfs-gate-intuition
+    type: basic
+    front: |
+      How does **Per-Gate Pruning DFS** solve **Walls and Gates** (LeetCode #286), and why is it asymptotically worse than Multi-Source BFS?
+    back: |
+      **Approach:** For each gate `0`, call `dfs(r, c, 0)` that recurses to any 4-neighbor `(nr, nc)` where `rooms[nr][nc] > dist + 1`, updating `rooms[nr][nc] = dist + 1`.
+
+      - **Why it is slower:** DFS explores deep paths first, so it may label a room with distance `50` via a winding path, then later re-enter and re-relax that entire region with distance `2`. Even with a single gate ($G = 1$), DFS re-relaxes subtrees super-linearly (exponential worst-case on adversarial shortcut grids, and risks Python `RecursionError` on a $250 \times 250$ grid).
+
+  - id: approach-dfs-gate-complexity
+    type: cloze
+    text: |
+      Per-gate pruning DFS has {{c1::exponential}} worst-case time (super-linear even for $G = 1$ gate) because DFS does not visit cells in non-decreasing distance order and must re-relax entire subtrees whenever a shorter path is found later.
+    extra: |
+      In unweighted graphs, BFS guarantees first-visit optimality—each cell is relaxed **once**, never re-relaxed.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the **"super-source" mental model** behind **Multi-Source BFS** for **Walls and Gates** (LeetCode #286).
+    back: |
+      Imagine connecting a single virtual node $S$ to **every gate (`0`)** with a zero-length edge. Running standard BFS from $S$ starts with all gates in `q` at distance `0`.
+
+      - Wave 1 discovers every empty room at distance `1` from *any* gate.
+      - Wave 2 discovers every empty room at distance `2` from *any* gate (and not already at distance `1`).
+      - In general, wave `d` discovers every room whose minimum distance to the **nearest** gate is `d`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove **first-discovery optimality** and **$O(mn)$ complexity** for Multi-Source BFS in **Walls and Gates** (LeetCode #286).
+    back: |
+      **Optimality (induction on distance `d`):**
+      - **Base case (`d = 0`):** All cells at distance `0` from a gate (the gates themselves) are enqueued initially with value `0`.
+      - **Inductive step:** Assume every cell with shortest distance $\le d$ has already been enqueued with its exact distance before any distance-`d + 1` cell is popped. When popping distance-`d` cells, any neighbor `(nr, nc)` still equal to `INF` cannot have distance $\le d$ (else it would already be `< INF`), and it IS reachable in `d + 1` steps via `(r, c)`. Thus `d + 1` is its exact shortest distance to any gate.
+
+      **Complexity:** Because `rooms[nr][nc]` changes from `INF` to `< INF` **on enqueue**, each cell enters `q` at most **once** and checks at most `4` neighbors -> **$O(mn)$ time**, **$O(mn)$ auxiliary queue space**.
+
+  - id: invariant-mark-on-enqueue
+    type: cloze
+    text: |
+      In Multi-Source BFS for **Walls and Gates**:
+      - Seed `q` with {{c1::all gates (`rooms[r][c] == 0`)}} **before** starting `while q:`.
+      - Guard neighbor expansion with {{c2::`rooms[nr][nc] == INF`}} (excluding walls, gates, and already-visited rooms).
+      - Write `rooms[nr][nc] = rooms[r][c] + 1` {{c3::immediately on enqueue (not on pop)}} so no cell is enqueued twice.
+    extra: |
+      Writing the distance on enqueue uses the grid itself as the `visited` marker—zero extra `visited` set required.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      For **Walls and Gates** (LeetCode #286) on an $m \times n$ grid:
+      - **BFS from every empty room:** {{c1::$O((mn)^2)$ time, $O(mn)$ space}}
+      - **Multi-Source BFS from all gates (Optimal):** {{c2::$O(mn)$ time, $O(mn)$ auxiliary queue space}}
+    extra: |
+      Because `rooms` is modified in place, no extra `visited` matrix is needed—only the BFS `deque` (up to $O(mn)$ cells).
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the optimal Multi-Source BFS for **Walls and Gates**:
+
+      ```python
+      from collections import deque
+
+      def walls_and_gates(rooms: list[list[int]]) -> None:
+          INF = 2147483647
+          rows, cols = len(rooms), len(rooms[0])
+          q: deque[tuple[int, int]] = deque(
+              (r, c) for r in range(rows) for c in range(cols) if {{c1::rooms[r][c] == 0}}
+          )
+          while q:
+              r, c = q.popleft()
+              for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                  nr, nc = r + dr, c + dc
+                  if 0 <= nr < rows and 0 <= nc < cols and {{c2::rooms[nr][nc] == INF}}:
+                      {{c3::rooms[nr][nc] = rooms[r][c] + 1}}
+                      q.append((nr, nc))
+      ```
+    extra: |
+      Reading `rooms[r][c] + 1` directly from the grid eliminates any need to track a separate `dist` variable or level-size loop!
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Run optimal Multi-Source BFS `walls_and_gates` on the standard 4x4 LeetCode example (`INF = 2147483647`). What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def walls_and_gates(rooms: list[list[int]]) -> None:
+            INF = 2147483647
+            rows, cols = len(rooms), len(rooms[0])
+            q: deque[tuple[int, int]] = deque(
+                (r, c) for r in range(rows) for c in range(cols) if rooms[r][c] == 0
+            )
+            while q:
+                r, c = q.popleft()
+                for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < rows and 0 <= nc < cols and rooms[nr][nc] == INF:
+                        rooms[nr][nc] = rooms[r][c] + 1
+                        q.append((nr, nc))
+
+
+        INF = 2147483647
+        grid = [
+            [INF, -1, 0, INF],
+            [INF, INF, INF, -1],
+            [INF, -1, INF, -1],
+            [0, -1, INF, INF],
+        ]
+        walls_and_gates(grid)
+        print(grid)
+    output: "[[3, -1, 0, 1], [2, 2, 1, -1], [1, -1, 2, -1], [0, -1, 3, 4]]"
+    explanation: |
+      - Wave 0 (`q = [(0, 2), (3, 0)]`): both gates start at distance `0`.
+      - Wave 1: `(0, 2)` sets `(0, 3)=1, (1, 2)=1`; `(3, 0)` sets `(2, 0)=1`.
+      - Wave 2: `(1, 2)` sets `(1, 1)=2, (2, 2)=2`; `(2, 0)` sets `(1, 0)=2`.
+      - Wave 3: `(1, 0)` sets `(0, 0)=3`; `(2, 2)` sets `(3, 2)=3`.
+      - Wave 4: `(3, 2)` sets `(3, 3)=4`.
+    gotcha: |
+      Cell `(1, 1)` is reachable from BOTH gates in distance `2` (via `(1, 2)` and via `(1, 0)`)—whichever wave reaches it first sets `2` and the second wave skips it because `rooms[1][1] != INF`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `walls_and_gates` on three edge grids: two opposing gates `[[0, INF, INF, 0]]`, a walled-off room `[[0, -1, INF]]`, and no gates `[[INF, -1]]`. What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def walls_and_gates(rooms: list[list[int]]) -> None:
+            INF = 2147483647
+            rows, cols = len(rooms), len(rooms[0])
+            q: deque[tuple[int, int]] = deque(
+                (r, c) for r in range(rows) for c in range(cols) if rooms[r][c] == 0
+            )
+            while q:
+                r, c = q.popleft()
+                for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < rows and 0 <= nc < cols and rooms[nr][nc] == INF:
+                        rooms[nr][nc] = rooms[r][c] + 1
+                        q.append((nr, nc))
+
+
+        INF = 2147483647
+        g1 = [[0, INF, INF, 0]]
+        g2 = [[0, -1, INF]]
+        g3 = [[INF, -1]]
+        walls_and_gates(g1)
+        walls_and_gates(g2)
+        walls_and_gates(g3)
+        print(g1, g2, g3)
+    output: "[[0, 1, 1, 0]] [[0, -1, 2147483647]] [[2147483647, -1]]"
+    explanation: |
+      1. `g1`: Both gates enqueue simultaneously -> `(0, 1)` and `(0, 2)` both get distance `1`.
+      2. `g2`: Wall `-1` blocks expansion from `(0, 0)`, so `(0, 2)` stays `2147483647`.
+      3. `g3`: No gates exist, `q` starts empty -> grid untouched.
+    gotcha: |
+      Unreachable rooms stay `INF` (`2147483647`) automatically with zero extra post-processing.
+
+  - id: bug-sequential-single-source-bfs
+    type: bug-hunt
+    prompt: |
+      This `walls_and_gates` runs BFS from one gate at a time instead of seeding all gates together, returning `[[0, 1, 2, 0]]` instead of `[[0, 1, 1, 0]]` on `[[0, INF, INF, 0]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def walls_and_gates(rooms: list[list[int]]) -> None:
+            INF = 2147483647
+            rows, cols = len(rooms), len(rooms[0])
+            for sr in range(rows):
+                for sc in range(cols):
+                    if rooms[sr][sc] != 0:
+                        continue
+                    q: deque[tuple[int, int]] = deque([(sr, sc)])
+                    while q:
+                        r, c = q.popleft()
+                        for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                            nr, nc = r + dr, c + dc
+                            if 0 <= nr < rows and 0 <= nc < cols and rooms[nr][nc] == INF:
+                                rooms[nr][nc] = rooms[r][c] + 1
+                                q.append((nr, nc))
+    good_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def walls_and_gates(rooms: list[list[int]]) -> None:
+            INF = 2147483647
+            rows, cols = len(rooms), len(rooms[0])
+            q: deque[tuple[int, int]] = deque(
+                (r, c) for r in range(rows) for c in range(cols) if rooms[r][c] == 0
+            )
+            while q:
+                r, c = q.popleft()
+                for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < rows and 0 <= nc < cols and rooms[nr][nc] == INF:
+                        rooms[nr][nc] = rooms[r][c] + 1
+                        q.append((nr, nc))
+    bug: |
+      Running BFS sequentially per gate lets the first gate `(0, 0)` fill `(0, 2)` with distance `2`. When gate `(0, 3)` runs next, `rooms[0][2] == INF` is already `False`, so `(0, 2)` is never updated to `1`.
+    explanation: |
+      First-discovery optimality with `rooms[nr][nc] == INF` holds **only** when all gates start in the queue simultaneously (Multi-Source BFS).
+
+  - id: bug-dist-incremented-per-node
+    type: bug-hunt
+    prompt: |
+      This Multi-Source BFS tracks a separate `dist` variable but increments `dist += 1` inside the per-node pop loop instead of per level, returning `[[0, 1, 3], [1, 2, 4]]` instead of `[[0, 1, 2], [1, 2, 3]]` on `[[0, INF, INF], [INF, INF, INF]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def walls_and_gates(rooms: list[list[int]]) -> None:
+            INF = 2147483647
+            rows, cols = len(rooms), len(rooms[0])
+            q: deque[tuple[int, int]] = deque(
+                (r, c) for r in range(rows) for c in range(cols) if rooms[r][c] == 0
+            )
+            dist = 0
+            while q:
+                r, c = q.popleft()
+                dist += 1
+                for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < rows and 0 <= nc < cols and rooms[nr][nc] == INF:
+                        rooms[nr][nc] = dist
+                        q.append((nr, nc))
+    good_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def walls_and_gates(rooms: list[list[int]]) -> None:
+            INF = 2147483647
+            rows, cols = len(rooms), len(rooms[0])
+            q: deque[tuple[int, int]] = deque(
+                (r, c) for r in range(rows) for c in range(cols) if rooms[r][c] == 0
+            )
+            while q:
+                r, c = q.popleft()
+                for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < rows and 0 <= nc < cols and rooms[nr][nc] == INF:
+                        rooms[nr][nc] = rooms[r][c] + 1
+                        q.append((nr, nc))
+    bug: |
+      Incrementing `dist += 1` on every `q.popleft()` counts popped **nodes** instead of BFS **levels**: on `[[0, INF, INF], [INF, INF, INF]]`, popping `(0, 1)` on pop 3 sets `(0, 2)` to `3` and popping `(1, 1)` on pop 4 sets `(1, 2)` to `4`, returning `[[0, 1, 3], [1, 2, 4]]` instead of `[[0, 1, 2], [1, 2, 3]]`.
+    explanation: |
+      Either freeze `for _ in range(len(q)):` and increment `dist` once per level, or—even cleaner—write `rooms[nr][nc] = rooms[r][c] + 1` directly from the parent cell's stored distance.
+
+  - id: bug-overwriting-walls
+    type: bug-hunt
+    prompt: |
+      This Multi-Source BFS checks `(nr, nc) not in visited` without checking `rooms[nr][nc] == INF`, accidentally walking through walls `-1` on `[[0, -1, INF]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def walls_and_gates(rooms: list[list[int]]) -> None:
+            rows, cols = len(rooms), len(rooms[0])
+            q: deque[tuple[int, int]] = deque()
+            visited: set[tuple[int, int]] = set()
+            for r in range(rows):
+                for c in range(cols):
+                    if rooms[r][c] == 0:
+                        q.append((r, c))
+                        visited.add((r, c))
+            while q:
+                r, c = q.popleft()
+                for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < rows and 0 <= nc < cols and (nr, nc) not in visited:
+                        visited.add((nr, nc))
+                        rooms[nr][nc] = rooms[r][c] + 1
+                        q.append((nr, nc))
+    good_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def walls_and_gates(rooms: list[list[int]]) -> None:
+            INF = 2147483647
+            rows, cols = len(rooms), len(rooms[0])
+            q: deque[tuple[int, int]] = deque(
+                (r, c) for r in range(rows) for c in range(cols) if rooms[r][c] == 0
+            )
+            while q:
+                r, c = q.popleft()
+                for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < rows and 0 <= nc < cols and rooms[nr][nc] == INF:
+                        rooms[nr][nc] = rooms[r][c] + 1
+                        q.append((nr, nc))
+    bug: |
+      Missing the wall guard (`rooms[nr][nc] != -1` / `rooms[nr][nc] == INF`) lets BFS walk straight through `-1` walls, overwriting `[[0, -1, INF]]` into `[[0, 1, 2]]`.
+    explanation: |
+      Guarding with `rooms[nr][nc] == INF` simultaneously blocks walls (`-1`), gates (`0`), and already-visited rooms in a single check.
+
+  - id: api-4dir-grid-bfs
+    type: api
+    symbol: "4-Directional Tuple + In-Place Sentinel Guard"
+    signature: "for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)): ..."
+    summary: Idiomatic zero-allocation grid neighbor loop paired with `rooms[nr][nc] == INF` to mark visited cells in place without a separate `set`.
+    when_to_use:
+      - 'Unweighted 4-directional grid BFS/DFS (Walls and Gates #286, Rotting Oranges #994, Number of Islands #200).'
+      - In-place grid problems where an unused sentinel (`INF`, `0`, `'T'`) doubles as the visited flag.
+    code_examples:
+      - lang: python
+        title: Concise Multi-Source Seeding & Expansion
+        code: |
+          from collections import deque
+
+          INF = 2147483647
+          rooms = [[0, INF, INF, 0]]
+          rows, cols = len(rooms), len(rooms[0])
+          q = deque((r, c) for r in range(rows) for c in range(cols) if rooms[r][c] == 0)
+          while q:
+              r, c = q.popleft()
+              for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                  nr, nc = r + dr, c + dc
+                  if 0 <= nr < rows and 0 <= nc < cols and rooms[nr][nc] == INF:
+                      rooms[nr][nc] = rooms[r][c] + 1
+                      q.append((nr, nc))
+          print(rooms)
+    alternatives:
+      - name: "Separate visited: set[tuple[int, int]]"
+        difference: Needed when the input grid is read-only; wastes extra $O(mn)$ hash-set memory when in-place mutation is already required.
+    bidirectional: true
+    extra: |
+      Using a tuple of tuples `((1, 0), (-1, 0), (0, 1), (0, -1))` lets Python load a single constant tuple instead of rebuilding a list every iteration.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Walls and Gates (LeetCode #286) on an $m \times n$ grid with $G$ gates.'
+    items:
+      - BFS From Every Empty Room
+      - DFS From Every Gate (Pruning)
+      - Multi-Source BFS (Optimal)
+    criteria:
+      - aspect: Worst-Case Time
+        values:
+          - '$O((mn)^2)$'
+          - 'Exponential (re-relaxes even for $G = 1$)'
+          - '$O(mn)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(mn)$'
+          - '$O(mn)$ (call stack)'
+          - '$O(mn)$ (queue only)'
+      - aspect: Visits Each Cell At Most Once?
+        values:
+          - "No"
+          - "No"
+          - "Yes"
+      - aspect: Recursion-Safe at $250 \times 250$?
+        values:
+          - "Yes"
+          - "No"
+          - "Yes"
+    explanation: |
+      **Multi-Source BFS** is strictly optimal: $O(mn)$ time, iterative (recursion-safe), and uses `rooms[nr][nc] == INF` as a zero-overhead in-place visited check.
+
+  - id: trap-why-multisource-not-per-gate
+    type: mcq
+    prompt: |
+      Why must **Walls and Gates** (LeetCode #286) enqueue **all** `0` gates into the queue before starting BFS, rather than running one BFS per gate?
+    options:
+      - text: 'Seeding all gates simultaneously guarantees that the first time any `INF` room is reached, it is reached from its **nearest** gate, yielding $O(mn)$ total time with zero cell re-visits.'
+        correct: true
+        why: 'All gates expand in lockstep distance waves (`0 -> 1 -> 2 -> ...`), so every room is finalized on its very first visit.'
+      - text: 'Because `collections.deque` cannot be re-initialized inside a nested `for` loop.'
+        correct: false
+        why: 'You can create as many deques as you like; the problem with per-gate BFS is $O(G \cdot mn)$ re-relaxation (or wrong answers if you skip `< INF` cells).'
+      - text: 'Because BFS cannot handle walls (`-1`) unless all gates are enqueued together.'
+        correct: false
+        why: 'Wall checks (`rooms[nr][nc] == INF`) work regardless of how many gates are seeded.'
+      - text: 'Because Multi-Source BFS reduces auxiliary space from $O(mn)$ to $O(1)$.'
+        correct: false
+        why: 'Multi-Source BFS still uses $O(mn)$ auxiliary queue space in the worst case.'
+    explanation: |
+      Simultaneous seeding turns $G$ overlapping $O(mn)$ searches into a single $O(mn)$ wave expansion.
+
+  - id: trap-mark-on-enqueue-vs-pop
+    type: mcq
+    prompt: |
+      In grid BFS (such as **Walls and Gates** #286), what happens if you mark a cell visited **after `q.popleft()`** instead of **immediately when enqueuing** it?
+    options:
+      - text: 'Multiple neighbors on the same frontier enqueue the exact same cell before it is popped, causing duplicate queue entries and potential exponential blowup / TLE on open grids.'
+        correct: true
+        why: 'In a grid, `(r+1, c)` and `(r, c+1)` both share neighbor `(r+1, c+1)`; without marking on enqueue, `(r+1, c+1)` enters the queue twice, its children 4 times, etc.'
+      - text: 'It causes an `IndexError` when popping from `deque`.'
+        correct: false
+        why: 'It does not crash with `IndexError`; it silently blows up queue size and runtime.'
+      - text: 'It changes shortest-path distances to longest-path distances.'
+        correct: false
+        why: 'Distances remain shortest if guarded on pop, but time/memory explode from duplicate enqueues.'
+      - text: 'It uses less memory because fewer cells are marked early.'
+        correct: false
+        why: 'It uses dramatically **more** memory because the queue fills with duplicate coordinates.'
+    explanation: |
+      **Universal BFS rule:** Always mark visited (or write distance `rooms[nr][nc] = rooms[r][c] + 1`) **at the exact moment you enqueue** `(nr, nc)`.
+
+  - id: edge-cases-walls-gates
+    type: basic
+    front: |
+      List the **5 key edge cases** for **Walls and Gates** (LeetCode #286) and how Multi-Source BFS handles each.
+    back: |
+      1. **No gates in grid:** `q` starts empty -> loop runs 0 times, all `INF` stay `INF`.
+      2. **Enclosed room surrounded by `-1`:** Never reached -> stays `INF`.
+      3. **Only walls `[[-1]]` or only gates `[[0]]`:** Loop ends immediately, grid unchanged.
+      4. **Multiple gates competing for the same room (`[[0, INF, INF, 0]]`):** Both expand at wave 1 -> `[[0, 1, 1, 0]]`.
+      5. **1x1 grid (`[[INF]]`, `[[0]]`, `[[-1]]`):** Bounds check `0 <= nr < rows` prevents out-of-bounds access.
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How does **Walls and Gates (#286)** compare to **01 Matrix (#542)**, **Rotting Oranges (#994)**, and **Shortest Distance from All Buildings (#317)**?
+    back: |
+      1. **01 Matrix (LeetCode #542):** Identical multi-source BFS—seed all `0` cells and compute shortest distance to every `1` cell in $O(mn)$ time.
+      2. **Rotting Oranges (LeetCode #994):** Identical multi-source BFS from all `2`s, plus counting `fresh` (`1`s) and tracking BFS levels (`minutes`) to return `minutes if fresh == 0 else -1`.
+      3. **Shortest Distance from All Buildings (LeetCode #317):** Asks for the minimum **sum** of distances to **every** building (not the minimum to *any* one gate), so multi-source BFS does NOT apply—you must run a separate BFS from each building accumulating `total_dist[r][c]` and `reach_count[r][c]`.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Walls and Gates** (LeetCode #286): clarify -> baseline -> optimize -> verify.
+    back: |
+      1. **Clarify:** *"Are movements strictly 4-directional? Should unreachable rooms remain `2147483647` (`INF`), and should we modify `rooms` in place?"* (Yes, 4-directional, unreachable stays `INF`, in place.)
+      2. **Baseline:** *"Running a separate BFS from every `INF` room finds the nearest gate in $O((mn)^2)$ time, which TLEs at $m = n = 250$."*
+      3. **Optimize:** *"Invert the search with **Multi-Source BFS**: enqueue all `0` gates simultaneously into a `deque`. Pop `(r, c)` and for each 4-neighbor where `rooms[nr][nc] == INF`, immediately set `rooms[nr][nc] = rooms[r][c] + 1` and enqueue it. First-visit optimality guarantees exact shortest distances in $O(mn)$ time and $O(mn)$ queue space without a separate `visited` set."*
+      4. **Verify:** *"I'll dry-run `[[0, INF, INF, 0]]` (both gates expand in lockstep -> `[[0, 1, 1, 0]]`) and `[[0, -1, INF]]` (wall blocks expansion -> `INF` untouched)."*

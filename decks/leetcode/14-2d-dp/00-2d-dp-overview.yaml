@@ -1,0 +1,457 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# 2-D Dynamic Programming pattern-recognition overview deck (2-D DP #00).
+# Synthesizes grid/DAG DP, two-string prefix DP, knapsack/state-machine DP, interval DP, and rolling-array space optimization across all 11 problems.
+schema_version: 1
+defaults:
+  difficulty: easy
+topic:
+  id: lc.2d-dp.overview
+  name: "00. Pattern Recognition & Overview"
+  summary: Cross-problem pattern recognition, 5-step DP discipline, loop-order invariants, and rolling-array space optimization across all 11 2-D DP problems.
+  tags:
+    - pattern-recognition
+    - dynamic-programming
+    - 2d-dp
+  related:
+    - lc.0062
+    - lc.1143
+    - lc.0309
+    - lc.0518
+    - lc.0494
+    - lc.0097
+    - lc.0329
+    - lc.0115
+    - lc.0072
+    - lc.0312
+    - lc.0010
+cards:
+  - id: pattern-matrix
+    type: comparison
+    prompt: Compare the four core 2-D Dynamic Programming families across problem cues, state definitions, complexity, and representative problems.
+    items:
+      - Grid & DAG Path DP
+      - Two-String Prefix Alignment
+      - Knapsack & State-Machine
+      - Interval DP
+    criteria:
+      - aspect: Problem Cue
+        values:
+          - Count paths or longest strictly increasing path on a 2D grid
+          - Align, match, interleave, or edit two strings `s` and `t`
+          - Count coin combinations, +/- subset sums, or stock cooldowns
+          - Optimal split/merge order on contiguous subarray `[l..r]`
+      - aspect: Canonical State
+        values:
+          - '`dp[r][c]` = ways / longest path from or to `(r, c)`'
+          - '`dp[i][j]` over prefixes `s[:i]` and `t[:j]`'
+          - '`dp[i][amount]` / `dp[i][state]` (`hold`, `sold`, `rest`)'
+          - '`dp[l][r]` = best score on open/closed interval `(l, r)`'
+      - aspect: Time & Rolled Space
+        values:
+          - '$O(mn)$ / $O(\min(m, n))$ (or $O(\min(m, n))$ time / $O(1)$ space math for `#62`; $O(mn)$ space for `#329`)'
+          - '$O(mn)$ / $O(\min(m, n))$ (`#1143`, `#72`, `#97`) or $O(n)$ (`#10`, `#115`)'
+          - '$O(n \cdot A)$ / $O(A)$ (or $O(n)$ / $O(1)$ for `#309`)'
+          - '$O(n^3)$ / $O(n^2)$'
+      - aspect: Representative Problems
+        values:
+          - '#62, #329'
+          - '#1143, #97, #115, #72, #10'
+          - '#309, #518, #494'
+          - '#312 (Burst Balloons)'
+    explanation: |
+      Almost every 2-D DP problem reduces to one of these four state geometries: **grid coordinates** (`(r, c)`), **two-string prefixes** (`(i, j)`), **item-by-capacity/state** (`(i, w)`), or **subarray intervals** (`(l, r)`).
+
+  - id: constraints-to-complexity
+    type: comparison
+    difficulty: medium
+    prompt: Map typical 2-D DP input constraints to target time complexity, state table size, and representative problems.
+    items:
+      - 'Two strings $m, n \le 1000$'
+      - 'Items $n \le 300$, Target $A \le 5000$'
+      - 'Interval $n \le 300$'
+      - 'Stock Days $n \le 5000$'
+    criteria:
+      - aspect: Target Time
+        values:
+          - '$O(m \cdot n)$ ($\le 10^6$ states)'
+          - '$O(n \cdot A)$ ($\le 1.5 \times 10^6$ states)'
+          - '$O(n^3)$ ($\le 2.7 \times 10^7$ ops)'
+          - '$O(n)$ (3 states per day)'
+      - aspect: Space Optimization
+        values:
+          - '$O(\min(m, n))$ (`#1143`, `#72` w/ `prev_diag`; `#97`) or $O(n)$ (`#10` w/ `prev_diag`; `#115` backward)'
+          - '$O(A)$ 1D array (forward or backward loop)'
+          - '$O(n^2)$ required (needs full triangle)'
+          - '$O(1)$ (3 scalar variables)'
+      - aspect: Ruled Out
+        values:
+          - '$O(2^{m+n})$ naive recursion'
+          - '$O(2^n)$ backtracking'
+          - '$O(n!)$ trying all burst orders'
+          - '$O(n^2)$ pairwise buy/sell DP'
+      - aspect: Representative Problems
+        values:
+          - '#1143, #72, #115, #97, #10'
+          - '#518 (Coin Change II), #494 (Target Sum)'
+          - '#312 (Burst Balloons)'
+          - '#309 (Stock with Cooldown)'
+    explanation: |
+      Notice how $n \le 300$ with a subarray-split cue immediately points to **$O(n^3)$ Interval DP** (`#312`), whereas two strings of length $\le 1000$ point straight to **$O(m \cdot n)$ prefix DP** (`#1143`, `#72`, `#115`).
+
+  - id: progression-map
+    type: basic
+    front: |
+      How do the **11 2-D DP problems** build progressively across the 5 core difficulty tiers?
+    back: |
+      1. **Grid & Prefix Foundations (`#62`, `#1143`):** Master 2D tables, empty-prefix padding, 1D rolling arrays (`prev_diag`), and closed-form combinatorics (`#62`).
+      2. **State Machines & Knapsack Counting (`#309`, `#518`, `#494`):** Track finite states (`hold`/`sold`/`rest` in `#309`), distinguish combinations vs. permutations (`#518`), and reduce +/- sign assignment to 0/1 subset-sum counting (`#494`).
+      3. **Two-String Matching & Grid DAGs (`#97`, `#329`):** Boolean prefix interleaving (`#97`) and top-down memoized DFS on a strict-inequality grid DAG (`#329`).
+      4. **String Transformation & Counting (`#115`, `#72`):** Count distinct matching subsequences (`#115`) and compute minimum insert/delete/replace operations (`#72` Edit Distance).
+      5. **Interval & Wildcard DP (`#312`, `#10`):** Reverse-time "last balloon burst" Interval DP (`#312`) and `.` / `*` zero-or-more transitions in Regular Expression Matching (`#10`).
+
+  - id: five-step-dp-framework
+    type: basic
+    difficulty: medium
+    front: |
+      State the **5-step DP formulation framework** that prevents recurrence and off-by-one bugs in every 2-D DP problem.
+    back: |
+      1. **State Definition:** Write the exact English meaning of `dp[i][j]` (e.g., *"LCS length of prefixes `s[:i]` and `t[:j]`"*).
+      2. **Transition Recurrence:** Express `dp[i][j]` strictly in terms of smaller subproblems (match vs. mismatch, take vs. skip, split point `k`).
+      3. **Base Cases & Sentinels:** Define row `0` / col `0` (empty prefixes), and pick the right identity (`0` for counts/max-length, `True` for `dp[0][0]` booleans, `inf` for minimums).
+      4. **Topological Evaluation Order:** Ensure every dependency is computed before being read (increasing `(i, j)` for prefixes; increasing length `L = 2..n + 1` for padded intervals (`m = n + 2`); backward `w` for 0/1 Knapsack).
+      5. **Space Optimization:** When row `i` only reads row `i - 1` (and current row `i`), roll $O(m \cdot n)$ space down to $O(\min(m, n))$ (saving `prev_diag` if `dp[i - 1][j - 1]` is needed).
+
+  - id: loop-order-invariants
+    type: basic
+    difficulty: medium
+    front: |
+      Summarize the **three critical loop-order invariants** across 1D Knapsack (`#494`, `#518`) and Interval DP (`#312`).
+    back: |
+      1. **0/1 Knapsack (`#494` Target Sum, `#416`):** Inner capacity loop MUST run **backward** (`for w in range(W, num - 1, -1)`). Iterating forward reads the already-updated `dp[w - num]` from the same item, wrongly reusing it multiple times!
+      2. **Unbounded Knapsack — Combinations vs. Permutations (`#518` Coin Change II):**
+         - **Combinations (`[1, 2] == [2, 1]`):** Outer loop = **`coins`**, inner loop = **`amount` forward** (`for a in range(c, amount + 1)`).
+         - **Permutations (`[1, 2] != [2, 1]`):** Outer loop = **`amount`**, inner loop = **`coins`**.
+      3. **Interval DP (`#312` Burst Balloons):** Because `dp[l][r]` depends on strictly shorter sub-intervals `dp[l][k]` and `dp[k][r]`, iterate outer loop by **interval length** `length = 2..n + 1` (for padded `arr` of length `m = n + 2`, or `l` decreasing, `r` increasing)—never `l` increasing, `r` increasing!
+
+  - id: rolling-array-prev-diag
+    type: basic
+    difficulty: medium
+    front: |
+      When compressing a 2D prefix table (`#1143` LCS, `#72` Edit Distance, `#10` Regex Matching—or `#115` if iterated forward instead of backward) into a single 1D array `dp[0..n]`, why do you need **`prev_diag`**?
+    back: |
+      In a single 1D array `dp` updated left-to-right (`j = 1..n`):
+      - Before updating `dp[j]`, `dp[j]` still holds **up** (`old dp[i - 1][j]`), and `dp[j - 1]` has *already been overwritten* with **left** (`new dp[i][j - 1]`).
+      - Thus **up-left** (`old dp[i - 1][j - 1]`) would be lost unless saved in `prev_diag`!
+
+      **Pattern:** At the start of each row, set `prev_diag = dp[0]` (and update `dp[0]` if row `i`'s col-0 base case changes, as in `#72`). Inside `for j in range(1, n + 1):`:
+      - Save `temp = dp[j]` (`old dp[i - 1][j]`).
+      - Compute new `dp[j]` using `prev_diag` (diagonal), `dp[j]` (up), and `dp[j - 1]` (left).
+      - Advance `prev_diag = temp` for column `j + 1`.
+
+  - id: api-lru-cache
+    type: api
+    symbol: "functools.cache / lru_cache(maxsize=None)"
+    signature: "@cache def dfs(i: int, j: int) -> int"
+    summary: Python stdlib decorator that memoizes pure recursive functions by argument tuple in $O(1)$ average lookup, turning exponential 2D recursion into $O(m \cdot n)$ top-down DP.
+    when_to_use:
+      - "Top-down DAG / state-space memoization where evaluation order is non-trivial (#329 Longest Increasing Path, #10 Regex Matching, #312 Burst Balloons)."
+      - Visiting only reachable states instead of filling an entire dense table.
+    code_examples:
+      - lang: python
+        title: Top-Down Memoized LCS
+        code: |
+          from functools import cache
+
+          s, t = "abcde", "ace"
+
+          @cache
+          def lcs(i: int, j: int) -> int:
+              if i == len(s) or j == len(t):
+                  return 0
+              if s[i] == t[j]:
+                  return 1 + lcs(i + 1, j + 1)
+              return max(lcs(i + 1, j), lcs(i, j + 1))
+
+          print(lcs(0, 0))
+    alternatives:
+      - name: "Bottom-up 2D/1D table"
+        difference: Avoids Python's 1000-frame recursion limit, eliminates hash/call overhead, and unlocks $O(\min(m, n))$ rolling-array space.
+    bidirectional: true
+    extra: |
+      Arguments to `@cache` must be **hashable** (`int`, `str`, `tuple`—never `list`). On inputs where recursion depth can exceed `1000` (e.g., `m = n = 1000` in `#1143`), prefer bottom-up iteration!
+
+  - id: api-2d-table-init
+    type: api
+    symbol: "2D Table Comprehension `[[0] * cols for _ in range(rows)]`"
+    signature: "dp = [[0] * (n + 1) for _ in range(m + 1)]"
+    summary: Allocates `m + 1` **independent** row lists of length `n + 1` in $O(m \cdot n)$ time—the only safe way to initialize a mutable 2D DP table in Python.
+    when_to_use:
+      - Every bottom-up 2D DP table (`#62`, `#1143`, `#72`, `#115`, `#97`, `#312`, `#10`).
+    code_examples:
+      - lang: python
+        title: Independent Rows vs Shallow Aliasing
+        code: |
+          good = [[0] * 3 for _ in range(2)]
+          good[0][0] = 9
+          bad = [[0] * 3] * 2
+          bad[0][0] = 9
+          print("good:", good, "bad:", bad)
+    alternatives:
+      - name: "`[[0] * cols] * rows` (BUGGY!)"
+        difference: Creates `rows` references to the **exact same** inner list object; mutating `dp[0][c]` silently mutates `dp[r][c]` for every row `r`!
+    bidirectional: true
+    extra: |
+      `[0] * cols` is safe for immutable elements (`int`, `bool`, `str`), while `[[] for _ in range(rows)]` is mandatory whenever the inner element is mutable (`list`, `dict`, `set`).
+
+  - id: cloze-key-invariants
+    type: cloze
+    difficulty: medium
+    text: |
+      Four load-bearing invariants across **2-D Dynamic Programming**:
+
+      - **1D Rolled Two-String DP (`#1143`, `#72`):** Save old `dp[j]` before overwriting it so the next column has {{c1::`prev_diag` (`old dp[i - 1][j - 1]`)}}.
+      - **Coin Change II (`#518`, combinations):** Loop {{c2::`coins` outer and `amount` inner (forward)}} so `[1, 2]` and `[2, 1]` are counted once.
+      - **Target Sum (`#494`, 0/1 subset count):** Loop capacity {{c3::backward (`range(target, num - 1, -1)`)}} so each number is used at most once.
+      - **Burst Balloons (`#312`):** Choose `k` as the {{c4::**last** balloon burst}} inside open interval `(l, r)` so left `(l, k)` and right `(k, r)` subproblems stay independent!
+    extra: |
+      Choosing `k` as the *first* balloon burst in `#312` couples the left and right subproblems because neighbors change dynamically; choosing `k` as the *last* balloon keeps boundary neighbors fixed at `nums[l]` and `nums[r]`.
+
+  - id: cloze-complexities
+    type: cloze
+    difficulty: medium
+    text: |
+      Optimal complexities across **2-D DP**:
+      - **Unique Paths (`#62`):** {{c1::$O(\min(m, n))$ time, $O(1)$ space}} via $\binom{m+n-2}{m-1}$ (or $O(m \cdot n)$ / $O(\min(m, n))$ rolled DP).
+      - **LCS (`#1143`), Edit Distance (`#72`), Distinct Subsequences (`#115`), Interleaving String (`#97`):** {{c2::$O(m \cdot n)$ time, $O(\min(m, n))$ rolled space}}.
+      - **Stock with Cooldown (`#309`):** {{c3::$O(n)$ time, $O(1)$ space}} (3 scalar state-machine variables).
+      - **Burst Balloons (`#312`):** {{c4::$O(n^3)$ time, $O(n^2)$ space}}.
+    extra: |
+      Always mention rolling-array space optimization ($O(m \cdot n) \to O(\min(m, n))$) once your 2D recurrence is verified!
+
+  - id: trace-coin-change-comb-vs-perm
+    type: code-output
+    difficulty: medium
+    prompt: |
+      Compare Coin Change II (combinations: `coins` outer) vs. permutations (`amount` outer) on `coins = [1, 2], amount = 3`. What two counts are printed?
+    code:
+      lang: python
+      code: |
+        def combinations(coins: list[int], amount: int) -> int:
+            dp = [0] * (amount + 1)
+            dp[0] = 1
+            for c in coins:
+                for a in range(c, amount + 1):
+                    dp[a] += dp[a - c]
+            return dp[amount]
+
+
+        def permutations(coins: list[int], amount: int) -> int:
+            dp = [0] * (amount + 1)
+            dp[0] = 1
+            for a in range(1, amount + 1):
+                for c in coins:
+                    if a >= c:
+                        dp[a] += dp[a - c]
+            return dp[amount]
+
+
+        print(combinations([1, 2], 3), permutations([1, 2], 3))
+    output: "2 3"
+    explanation: |
+      - **Combinations (`2`):** `[1, 1, 1]` and `[1, 2]` (coins processed in fixed order so `[2, 1]` is never generated).
+      - **Permutations (`3`):** `[1, 1, 1]`, `[1, 2]`, and `[2, 1]` (every coin can be appended at any amount).
+    gotcha: |
+      Only 2 lines swapped (`for c in coins:` vs `for a in range(...)`) completely changes the mathematical quantity being counted!
+
+  - id: trace-rolled-lcs-prev-diag
+    type: code-output
+    difficulty: medium
+    prompt: |
+      Run 1D rolled LCS with `prev_diag` on `("abcde", "ace")` and `("aaa", "aa")`. What does it print?
+    code:
+      lang: python
+      code: |
+        def lcs(s: str, t: str) -> int:
+            if len(t) > len(s):
+                s, t = t, s
+            dp = [0] * (len(t) + 1)
+            for ch1 in s:
+                prev_diag = 0
+                for j, ch2 in enumerate(t, 1):
+                    temp = dp[j]
+                    if ch1 == ch2:
+                        dp[j] = prev_diag + 1
+                    else:
+                        dp[j] = max(dp[j], dp[j - 1])
+                    prev_diag = temp
+            return dp[-1]
+
+
+        print(lcs("abcde", "ace"), lcs("aaa", "aa"))
+    output: "3 2"
+    explanation: |
+      - `("abcde", "ace")`: matches `'a'`, `'c'`, `'e'` -> `3`.
+      - `("aaa", "aa")`: `prev_diag` prevents a single `'a'` in `s` from matching both `'a'`s in `t` on the same row -> `2`.
+    gotcha: |
+      Without `prev_diag` (reading `dp[j - 1]` instead), `("ab", "aa")` would falsely match `'a'` twice in row 1 and return `2` instead of `1`!
+
+  - id: bug-hunt-shallow-2d-alias
+    type: bug-hunt
+    prompt: |
+      This 2D DP for LCS (`#1143`) allocates `dp = [[0] * (n + 1)] * (m + 1)`, and wrongly returns `3` instead of `2` on `("aa", "aaa")`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def lcs(s: str, t: str) -> int:
+            m, n = len(s), len(t)
+            dp = [[0] * (n + 1)] * (m + 1)
+            for i in range(1, m + 1):
+                for j in range(1, n + 1):
+                    if s[i - 1] == t[j - 1]:
+                        dp[i][j] = dp[i - 1][j - 1] + 1
+                    else:
+                        dp[i][j] = max(dp[i - 1][j], dp[i][j - 1])
+            return dp[m][n]
+    good_code:
+      lang: python
+      code: |
+        def lcs(s: str, t: str) -> int:
+            m, n = len(s), len(t)
+            dp = [[0] * (n + 1) for _ in range(m + 1)]
+            for i in range(1, m + 1):
+                for j in range(1, n + 1):
+                    if s[i - 1] == t[j - 1]:
+                        dp[i][j] = dp[i - 1][j - 1] + 1
+                    else:
+                        dp[i][j] = max(dp[i - 1][j], dp[i][j - 1])
+            return dp[m][n]
+    bug: |
+      `[[0] * (n + 1)] * (m + 1)` aliases every row to the **exact same list object**, so `dp[i - 1][j - 1]` actually reads the *already-overwritten* `dp[i][j - 1]` from the current row—matching `'a'` twice on row 1 and returning `3` instead of `2` on `("aa", "aaa")`.
+    explanation: |
+      Always allocate 2D DP tables with a list comprehension `[[0] * (n + 1) for _ in range(m + 1)]` so every row is an independent list.
+
+  - id: bug-hunt-coin-change-loop-order
+    type: bug-hunt
+    difficulty: medium
+    prompt: |
+      This Coin Change II (`#518`) implementation puts `amount` as the outer loop and `coins` as the inner loop, wrongly returning `3` instead of `2` on `coins = [1, 2], amount = 3`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def change(amount: int, coins: list[int]) -> int:
+            dp = [0] * (amount + 1)
+            dp[0] = 1
+            for a in range(1, amount + 1):
+                for c in coins:
+                    if a >= c:
+                        dp[a] += dp[a - c]
+            return dp[amount]
+    good_code:
+      lang: python
+      code: |
+        def change(amount: int, coins: list[int]) -> int:
+            dp = [0] * (amount + 1)
+            dp[0] = 1
+            for c in coins:
+                for a in range(c, amount + 1):
+                    dp[a] += dp[a - c]
+            return dp[amount]
+    bug: |
+      Looping `amount` outer and `coins` inner counts **ordered permutations** (`1+2` and `2+1` separately), returning `3` instead of `2` on `coins = [1, 2], amount = 3`.
+    explanation: |
+      Putting `coins` in the outer loop enforces a canonical coin ordering so every unordered combination is counted exactly once.
+
+  - id: cue-drill-1
+    type: mcq
+    difficulty: medium
+    prompt: |
+      When is **Bottom-Up Tabulation** clearly preferable to **Top-Down Memoization (`@cache`)** in 2-D DP interviews?
+    options:
+      - text: 'When recursion depth can exceed Python''s `1000`-frame limit (e.g., `m = n = 1000`), or when you want **$O(\min(m, n))$ rolling-array space optimization** and zero hash/call overhead.'
+        correct: true
+        why: 'Bottom-up iteration never hits `RecursionError`, uses cache-friendly flat lists, and lets you discard rows older than `i - 1`.'
+      - text: 'Because bottom-up tabulation always visits strictly fewer states than top-down memoization.'
+        correct: false
+        why: 'It is the opposite: top-down visits only *reachable* states, whereas bottom-up fills every cell of the table.'
+      - text: 'Because top-down memoization has $O(2^n)$ worst-case time complexity even with `@cache`.'
+        correct: false
+        why: 'With memoization, each state is computed at most once, matching bottom-up''s polynomial time complexity.'
+      - text: 'Because Python does not support memoizing functions with 2 integer arguments.'
+        correct: false
+        why: '`@functools.cache` memoizes any hashable argument tuple, including `(i, j)`.'
+    explanation: |
+      Use **top-down `@cache`** when the dependency DAG is irregular (`#329` Longest Increasing Path, `#10` Regex); use **bottom-up tabulation** when you want $O(\min(m, n))$ rolled space and recursion-limit safety (`#62`, `#1143`, `#72`, `#518`).
+
+  - id: cue-drill-2
+    type: mcq
+    difficulty: medium
+    prompt: |
+      In **Burst Balloons (`#312`)**, why do we define the split index `k` in `dp[l][r]` as the **last** balloon burst in `(l, r)` rather than the **first** balloon burst?
+    options:
+      - text: 'Because if `k` is burst **last**, all balloons in `(l, k)` and `(k, r)` are already gone when `k` pops—so `k`''s neighbors are fixed at `nums[l]` and `nums[r]`, making the left and right subproblems completely **independent**!'
+        correct: true
+        why: 'Choosing `k` as the *first* balloon causes balloons in `(l, k)` and `(k, r)` to become adjacent to each other, coupling both subproblems and breaking DP.'
+      - text: 'Because bursting the last balloon always yields the smallest coin reward.'
+        correct: false
+        why: 'We maximize over all `k` in `(l, r)`; the reason is subproblem independence, not reward magnitude.'
+      - text: 'Because choosing `k` as the first balloon uses $O(n^2)$ time instead of $O(n^3)$.'
+        correct: false
+        why: 'Choosing `k` first breaks optimal substructure completely (it is not even a valid polynomial DP).'
+      - text: 'Because the padded boundary balloons `1` at indices `0` and `n + 1` must be burst first.'
+        correct: false
+        why: 'The virtual boundary `1`s are **never** burst; they exist solely to provide fixed boundary multipliers.'
+    explanation: |
+      **Reverse-time thinking** ("which element is chosen **last**?") is the signature trick that unlocks Interval DP on `#312` Burst Balloons!
+
+  - id: cue-drill-3
+    type: mcq
+    difficulty: medium
+    prompt: |
+      In **Longest Increasing Path in a Matrix (`#329`)**, why does top-down DFS + memoization require **NO `visited` set**?
+    options:
+      - text: 'Because moves only follow **strictly increasing** values (`matrix[nr][nc] > matrix[r][c]`), making the graph a **DAG** where cycles are mathematically impossible.'
+        correct: true
+        why: 'Strict inequality `a < b < c < ...` can never return to `a`, so memoizing `memo[r][c]` guarantees each cell is computed once in $O(m \cdot n)$ without cycle tracking.'
+      - text: 'Because 2D grids never contain cycles.'
+        correct: false
+        why: 'Undirected 2D grids are full of cycles—it is the *strictly increasing* edge orientation that eliminates cycles.'
+      - text: 'Because `memo` only stores cells on the matrix boundary.'
+        correct: false
+        why: '`memo` caches the longest increasing path starting at every visited cell `(r, c)`.'
+      - text: 'Because the path can only move right and down.'
+        correct: false
+        why: 'In `#329`, paths can move in all **4** directions (up, down, left, right); only the strict value increase prevents revisiting.'
+    explanation: |
+      Whenever transitions strictly increase (or decrease) a scalar value, the state graph is automatically a **DAG**—meaning DFS + memoization is cycle-free and linear in $V + E$.
+
+  - id: cue-drill-4
+    type: mcq
+    prompt: |
+      In two-string 2-D DP (`#1143`, `#72`, `#115`, `#10`), why do we allocate an **`(m + 1) x (n + 1)`** table instead of `m x n`?
+    options:
+      - text: 'Row `0` and column `0` cleanly represent **empty prefixes** (`""`), eliminating special-case index-`0` bounds checks inside the main transition loop.'
+        correct: true
+        why: 'With 1-based prefix indices `i = 1..m, j = 1..n`, `dp[i - 1][j]`, `dp[i][j - 1]`, and `dp[i - 1][j - 1]` are always valid in-bounds indices!'
+      - text: 'Because Python strings are 1-indexed.'
+        correct: false
+        why: 'Python strings are 0-indexed—inside the loop you compare `s[i - 1]` against `t[j - 1]`.'
+      - text: 'Because an `m x n` table cannot fit in $O(m \cdot n)$ space.'
+        correct: false
+        why: 'Both `m x n` and `(m + 1) x (n + 1)` are $\Theta(m \cdot n)$ space.'
+      - text: 'To store a null terminator `\0` at the end of each string.'
+        correct: false
+        why: 'Row `0` / column `0` represent the **empty prefix** (length 0), not C-style null terminators.'
+    explanation: |
+      Always pad 2-string DP tables to `(m + 1) x (n + 1)` and remember to index string characters at `s[i - 1]` and `t[j - 1]`.
+
+  - id: interview-checklist
+    type: basic
+    difficulty: medium
+    front: |
+      What is the **5-step 2-D DP interview diagnostic checklist** to run before writing code?
+    back: |
+      1. **Pin Down the State in Plain English:** Specify exact inclusive/exclusive meaning (`s[:i]` vs `s[i:]`, closed `[l, r]` vs open `(l, r)`).
+      2. **Pad Base Cases to `(m + 1) x (n + 1)`:** Verify `dp[0][0]`, row `0`, and column `0` (e.g., `dp[0][j] = j` in `#72` Edit Distance vs `0` in `#1143` LCS vs `1` in `#115` col 0).
+      3. **Lock Loop Direction & Nesting:** Backward `w` for 0/1 Knapsack (`#494`), `coins` outer for combinations (`#518`), interval length outer for `#312`, safe comprehension `[[0] * cols for _ in range(rows)]`.
+      4. **Check `prev_diag` on Rolling Space:** Before optimizing 2D -> 1D, check whether `dp[i][j]` reads `dp[i - 1][j - 1]`; if yes, save `temp = dp[j]` before mutating `dp[j]`!
+      5. **Dry-Run a Tiny $2 \times 2$ or $3 \times 3$ Table:** Hand-fill `dp` on a small trap (`("aaa", "aa")` for `#1143`, `coins=[1,2], amount=3` for `#518`) before finishing.

@@ -1,0 +1,704 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #1584: Min Cost to Connect All Points (Advanced Graphs #02).
+# Covers Kruskal's MST (DSU), Prim's Min-Heap MST, and O(V^2) Array-Based Prim's optimal for dense complete graphs.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.1584
+  name: "02. Min Cost to Connect All Points"
+  summary: Compute the Minimum Spanning Tree weight over n 2D points under Manhattan distance in O(V^2) time and O(V) space using array-based Prim's algorithm.
+  problem:
+    number: 1584
+    title: Min Cost to Connect All Points
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/min-cost-to-connect-all-points/
+    statement: >-
+      You are given an array points representing integer coordinates of some points on a 2D-plane,
+      where points[i] = [x_i, y_i]. The cost of connecting two points [x_i, y_i] and [x_j, y_j]
+      is the Manhattan distance between them: |x_i - x_j| + |y_i - y_j|. Return the minimum cost
+      to make all points connected. All points are connected if there is exactly one simple path
+      between any two points.
+      Constraints: 1 <= len(points) <= 1000; -10^6 <= x_i, y_i <= 10^6; all pairs (x_i, y_i)
+      are distinct.
+    io_examples:
+      - input: "points = [[0,0],[2,2],[3,10],[5,2],[7,0]]"
+        output: "20"
+        explanation: Minimum spanning tree edges have total Manhattan weight 4 + 3 + 4 + 9 = 20.
+      - input: "points = [[3,12],[-2,5],[-4,1]]"
+        output: "18"
+        explanation: Connect (3,12) to (-2,5) (cost 12) and (-2,5) to (-4,1) (cost 6) -> total 18.
+      - input: "points = [[0,0]]"
+        output: "0"
+        explanation: A single point is already connected with 0 edges and total cost 0.
+  tags:
+    - graphs
+    - mst
+    - prim
+    - kruskal
+    - union-find
+  sources:
+    - https://leetcode.com/problems/min-cost-to-connect-all-points/
+  related:
+    - lc.advanced-graphs.overview
+    - lc.0743
+    - lc.0332
+    - lc.0684
+    - lc.graphs.overview
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - graphs
+      - mst
+      - prim
+      - union-find
+    hint: Because all $V \le 1000$ points form a **dense complete graph** ($E = \Theta(V^2)$), **array-based Prim's** (`min_dist = [inf] * n`) computes Manhattan distances on the fly in **$O(V^2)$ time and $O(V)$ space**, beating both Kruskal and heap Prim's $O(V^2 \log V)$.
+    intuition: |
+      *"Minimum cost so there is exactly one simple path between any two points"* is the literal textbook definition of a **Minimum Spanning Tree (MST)** over the complete undirected graph on $V$ points with Manhattan edge weights $|x_i - x_j| + |y_i - y_j|$.
+
+      **Constraints:** $1 \le V \le 1000$, coordinates in $[-10^6, 10^6]$, all points distinct. Because every pair is connected, $E = \frac{V(V - 1)}{2} \approx 5 \times 10^5$.
+
+      **Core invariant (MST Cut Property):** At every step, the cheapest edge crossing the cut between the current MST set `in_mst` and the remaining vertices `not in_mst` is guaranteed safe to include in an MST. Array-based Prim's maintains `min_dist[v]` = cheapest edge from `in_mst` to each unvisited `v`, picking the minimum in $O(V)$ and relaxing neighbors in $O(V)$ across $V$ rounds -> **$O(V^2)$ time, $O(V)$ space**.
+    approaches:
+      - name: Kruskal's Algorithm (Sort All Edges + Union-Find)
+        time: O(V^2 log V)
+        space: O(V^2)
+        notes: Generates all V(V - 1)/2 edges, sorts them, and greedily unions disjoint components until V - 1 edges are added; great on sparse graphs, but O(V^2 log V) time and O(V^2) memory on complete graphs.
+        implementations:
+          - lang: python
+            title: Kruskal MST with Path-Compressed DSU
+            code: |
+              def min_cost_connect_points(points: list[list[int]]) -> int:
+                  n = len(points)
+                  edges: list[tuple[int, int, int]] = []
+                  for i in range(n):
+                      x1, y1 = points[i]
+                      for j in range(i + 1, n):
+                          x2, y2 = points[j]
+                          edges.append((abs(x1 - x2) + abs(y1 - y2), i, j))
+                  edges.sort()
+
+                  parent = list(range(n))
+                  rank = [0] * n
+
+                  def find(x: int) -> int:
+                      while parent[x] != x:
+                          parent[x] = parent[parent[x]]
+                          x = parent[x]
+                      return x
+
+                  def union(a: int, b: int) -> bool:
+                      ra, rb = find(a), find(b)
+                      if ra == rb:
+                          return False
+                      if rank[ra] < rank[rb]:
+                          ra, rb = rb, ra
+                      parent[rb] = ra
+                      if rank[ra] == rank[rb]:
+                          rank[ra] += 1
+                      return True
+
+                  total = 0
+                  used = 0
+                  for w, u, v in edges:
+                      if union(u, v):
+                          total += w
+                          used += 1
+                          if used == n - 1:
+                              break
+                  return total
+            notes: Early-exiting at used == n - 1 saves work, though sorting all O(V^2) edges dominates.
+      - name: Prim's Algorithm with Binary Min-Heap
+        time: O(V^2 log V)
+        space: O(V^2)
+        notes: Grows MST from node 0 using heapq, pushing (dist, nbr) for unvisited neighbors and skipping visited pops; avoids upfront edge sorting but can push O(V^2) heap entries.
+        implementations:
+          - lang: python
+            title: Heap-Based Prim's MST
+            code: |
+              import heapq
+
+
+              def min_cost_connect_points(points: list[list[int]]) -> int:
+                  n = len(points)
+                  visited = [False] * n
+                  pq: list[tuple[int, int]] = [(0, 0)]
+                  total = 0
+                  count = 0
+
+                  while count < n:
+                      w, u = heapq.heappop(pq)
+                      if visited[u]:
+                          continue
+                      visited[u] = True
+                      total += w
+                      count += 1
+                      x1, y1 = points[u]
+                      for v in range(n):
+                          if not visited[v]:
+                              x2, y2 = points[v]
+                              heapq.heappush(pq, (abs(x1 - x2) + abs(y1 - y2), v))
+
+                  return total
+            notes: Clean and fast in practice, though worst-case heap size is O(V^2).
+      - name: Array-Based Prim's Algorithm (Optimal for Dense Complete Graph)
+        time: O(V^2)
+        space: O(V)
+        notes: Eliminates the heap completely by scanning min_dist[0..V-1] in O(V) per iteration; strict O(V^2) time and O(V) auxiliary space!
+        implementations:
+          - lang: python
+            title: O(V^2) Array-Based Prim's MST
+            code: |
+              def min_cost_connect_points(points: list[list[int]]) -> int:
+                  n = len(points)
+                  in_mst = [False] * n
+                  min_dist = [float("inf")] * n
+                  min_dist[0] = 0
+                  total = 0
+
+                  for _ in range(n):
+                      u = -1
+                      best = float("inf")
+                      for i in range(n):
+                          if not in_mst[i] and min_dist[i] < best:
+                              best = min_dist[i]
+                              u = i
+                      in_mst[u] = True
+                      total += int(best)
+
+                      x1, y1 = points[u]
+                      for v in range(n):
+                          if not in_mst[v]:
+                              x2, y2 = points[v]
+                              d = abs(x1 - x2) + abs(y1 - y2)
+                              if d < min_dist[v]:
+                                  min_dist[v] = d
+
+                  return total
+            notes: Optimal both asymptotically and in constant factor for complete graphs (no heap, no O(V^2) edge list).
+    edge_cases:
+      - 'Single point ([[0, 0]]): returns 0 immediately.'
+      - 'Two points ([[0, 0], [3, 4]]): returns |0 - 3| + |0 - 4| = 7.'
+      - 'Negative coordinates ([[3,12],[-2,5],[-4,1]]): Manhattan distance uses abs(x1 - x2) + abs(y1 - y2), never raw subtraction.'
+      - 'Collinear points ([[0,0],[1,0],[2,0],[3,0]]): MST connects consecutive points for cost 3.'
+      - 'Large coordinate span ([-10^6, 10^6]): max single edge is 4 * 10^6, so the naive (V - 1) * 4 * 10^6 bound (~4 * 10^9) motivates 64-bit long defensively in C++/Java, though geometrically a 2D Manhattan MST on V <= 1000 points stays well under 2 * 10^8 < 2^31 - 1.'
+    pitfalls:
+      - "Forgetting `if visited[u]: continue` in heap-based Prim's adds multiple edges to the same vertex and inflates `total`."
+      - Writing `parent[a] = b` instead of `parent[find(a)] = find(b)` in Kruskal's DSU corrupts disjoint sets.
+      - Omitting `abs()` in Manhattan distance (`(x1 - x2) + (y1 - y2)`) yields negative/wrong weights.
+      - Confusing Dijkstra (`dist[u] + w`) with Prim's (`w`) — MST tracks edge weight `w` to the tree, NOT cumulative distance from root `0`!
+    follow_ups:
+      - 'Sub-quadratic Manhattan MST (theoretical): each point only needs its nearest neighbor in each of the 8 octants ($O(V)$ candidate edges), reducing Kruskal to $O(V \log V)$!'
+      - 'Sparse graph input (explicit `edges` list with $E \ll V^2$): switch from $O(V^2)$ array Prim to $O(E \log V)$ Kruskal or Heap Prim.'
+    extra: |
+      **Crucial Prim vs. Dijkstra contrast:** Dijkstra relaxes `dist[v] = min(dist[v], dist[u] + w)` (distance from source); Prim relaxes `min_dist[v] = min(min_dist[v], w)` (distance from the growing MST)!
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Min Cost to Connect All Points** (LeetCode #1584), what does $1 \le V \le 1000$ on a complete graph imply about choosing between Kruskal, Heap Prim, and Array Prim?
+    back: |
+      - **Complete graph:** $V \le 1000 \implies E = \frac{V(V - 1)}{2} \le 499{,}500 \approx 5 \times 10^5$.
+      - **Kruskal's / Heap Prim's:** $O(V^2 \log V) \approx 5 \times 10^6$ ops and $O(V^2)$ memory (~500k edge tuples) — passes, but heavy.
+      - **Array-Based Prim's:** $O(V^2) \approx 10^6$ simple operations and **$O(V)$ space** (just two length-1000 lists!) — strictly optimal for dense/complete graphs.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does **Kruskal's Algorithm** solve **Min Cost to Connect All Points** (#1584), and why is it suboptimal on this dense graph?
+    back: |
+      **Mechanism:** Build all $\frac{V(V - 1)}{2}$ weighted edges `(dist, i, j)`, sort them ascending, and iterate through edges using Union-Find (`union(u, v)` adds `w` iff `u` and `v` are in different components), stopping early once `V - 1` edges are accepted.
+
+      **Why suboptimal here:** Materializing and sorting all $\approx 5 \times 10^5$ edges takes $O(V^2 \log V)$ time and $O(V^2)$ space—whereas Array-Based Prim's never allocates an edge list and finishes in $O(V^2)$ time and $O(V)$ space.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      On a complete graph of $V$ vertices ($E = \frac{V(V - 1)}{2} = \Theta(V^2)$):
+      - **Kruskal's (Sort + DSU):** {{c1::$O(V^2 \log V)$}} time and {{c2::$O(V^2)$}} space.
+      - **Heap-Based Prim's:** {{c3::$O(V^2 \log V)$}} time and $O(V^2)$ worst-case heap space.
+      - **Array-Based Prim's (Optimal):** {{c4::$O(V^2)$}} time and $O(V)$ space.
+    extra: |
+      Whenever $E = \Theta(V^2)$ (dense graph), replacing the binary heap in Prim's with a linear $O(V)$ scan removes the $\log V$ factor AND drops space from $O(V^2)$ to $O(V)$!
+
+  - id: approach-heap-prim-intuition
+    type: basic
+    front: |
+      How does **Heap-Based Prim's Algorithm** grow the MST in **Min Cost to Connect All Points** (#1584), and why must you check `visited[u]` upon popping?
+    back: |
+      **Mechanism:** Start with `pq = [(0, 0)]` and `visited = [False] * n`. While `count < n`: pop `(w, u)`. If `visited[u]`, skip it; otherwise mark `visited[u] = True`, add `w` to `total`, increment `count`, and push `(manhattan(u, v), v)` for every unvisited `v`.
+
+      **Why check `visited[u]` on pop:** Multiple earlier MST vertices may have pushed edges to `u` into `pq`. Only the **cheapest** edge (popped first) connects `u` to the MST; all later pops for `u` are stale and would create cycles if added.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain how **Array-Based Prim's Algorithm** eliminates both the edge list and the min-heap in **Min Cost to Connect All Points** (#1584).
+    back: |
+      Maintain just two length-$V$ arrays: `in_mst = [False] * n` and `min_dist = [inf] * n` (with `min_dist[0] = 0`).
+      In each of the $V$ outer iterations:
+      1. Scan `0..n - 1` in $O(V)$ to find the unvisited vertex `u` with minimum `min_dist[u]`.
+      2. Mark `in_mst[u] = True` and add `min_dist[u]` to `total`.
+      3. For every unvisited `v`, compute `d = |x_u - x_v| + |y_u - y_v|` on the fly and update `min_dist[v] = min(min_dist[v], d)` in $O(V)$.
+
+      No heap, no sorting, no $O(V^2)$ edge array—strict **$O(V^2)$ time** and **$O(V)$ auxiliary space**.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      State the **MST Cut Property** proving Prim's algorithm is correct, and contrast Prim's relaxation with Dijkstra's relaxation.
+    back: |
+      **Cut Property:** For any partition $(S, V \setminus S)$ of the vertices, the minimum-weight edge crossing between $S$ and $V \setminus S$ belongs to *some* Minimum Spanning Tree (proof by exchange argument: adding it to any MST creates a cycle with another cut-crossing edge of $\ge$ weight; swapping them yields an MST of $\le$ weight).
+
+      - Prim's maintains $S = \text{in\_mst}$ and `min_dist[v]` = minimum edge weight from **any** vertex in $S$ to `v`.
+      - **Prim vs. Dijkstra:**
+        - **Prim:** `min_dist[v] = min(min_dist[v], w(u, v))` (edge cost to the tree).
+        - **Dijkstra:** `dist[v] = min(dist[v], dist[u] + w(u, v))` (cumulative path cost from source).
+
+  - id: invariant-prim-vs-dijkstra
+    type: cloze
+    text: |
+      In **Array-Based Prim's** (`#1584`), `min_dist[v]` stores the minimum weight of a single edge from the current MST to `v`, so relaxing from newly added `u` updates {{c1::`min_dist[v] = min(min_dist[v], w(u, v))`}}. By contrast, **Dijkstra** (`#743`) updates {{c2::`dist[v] = min(dist[v], dist[u] + w(u, v))`}}.
+    extra: |
+      A Minimum Spanning Tree minimizes the **sum of all tree edges**, whereas a Shortest Path Tree minimizes each vertex's **distance from the source**.
+
+  - id: formula-manhattan-edges
+    type: cloze
+    text: |
+      An MST over $V$ vertices always contains exactly {{c1::$V - 1$}} edges and is acyclic. In **Min Cost to Connect All Points** (`#1584`), the edge weight between `(x1, y1)` and `(x2, y2)` is Manhattan distance {{c2::`abs(x1 - x2) + abs(y1 - y2)`}}, and there are {{c3::$\frac{V(V - 1)}{2}$}} total edges in the complete graph.
+    extra: |
+      Always use `abs()` on both coordinate differences since coordinates range over $[-10^6, 10^6]$.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity summary for **Min Cost to Connect All Points** (LeetCode #1584, $V \le 1000$):
+      - **Kruskal's (Sort + DSU):** {{c1::$O(V^2 \log V)$ time, $O(V^2)$ space}}
+      - **Heap-Based Prim's:** {{c2::$O(V^2 \log V)$ time, $O(V^2)$ worst-case heap space}}
+      - **Array-Based Prim's (Optimal):** {{c3::$O(V^2)$ time, $O(V)$ auxiliary space}}
+    extra: |
+      Array-Based Prim's saves both a $\log V$ time factor and a $V$ space factor on complete graphs.
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the optimal $O(V^2)$ **Array-Based Prim's** MST loop (`#1584`):
+
+      ```python
+      in_mst = [False] * n
+      min_dist = [float("inf")] * n
+      min_dist[0] = 0
+      total = 0
+      for _ in range(n):
+          u = min((i for i in range(n) if {{c1::not in_mst[i]}}), key=lambda i: min_dist[i])
+          in_mst[u] = True
+          total += int(min_dist[u])
+          x1, y1 = points[u]
+          for v in range(n):
+              if not in_mst[v]:
+                  d = {{c2::abs(x1 - points[v][0]) + abs(y1 - points[v][1])}}
+                  if {{c3::d < min_dist[v]}}:
+                      min_dist[v] = d
+      ```
+    extra: |
+      Starting from vertex `0` adds `min_dist[0] == 0` on iteration 0 and connects the remaining `n - 1` vertices on iterations `1 .. n - 1`.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace optimal Array-Based Prim's on `points = [[0,0],[2,2],[3,10],[5,2],[7,0]]`, logging `(u, int(best))` at each step. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_prim(points: list[list[int]]) -> int:
+            n = len(points)
+            in_mst = [False] * n
+            min_dist = [float("inf")] * n
+            min_dist[0] = 0
+            total = 0
+            picked: list[tuple[int, int]] = []
+            for _ in range(n):
+                u = -1
+                best = float("inf")
+                for i in range(n):
+                    if not in_mst[i] and min_dist[i] < best:
+                        best = min_dist[i]
+                        u = i
+                in_mst[u] = True
+                total += int(best)
+                picked.append((u, int(best)))
+                x1, y1 = points[u]
+                for v in range(n):
+                    if not in_mst[v]:
+                        d = abs(x1 - points[v][0]) + abs(y1 - points[v][1])
+                        if d < min_dist[v]:
+                            min_dist[v] = d
+            print("PICKED:", picked, "TOTAL:", total)
+            return total
+
+        trace_prim([[0, 0], [2, 2], [3, 10], [5, 2], [7, 0]])
+    output: "PICKED: [(0, 0), (1, 4), (3, 3), (4, 4), (2, 9)] TOTAL: 20"
+    explanation: |
+      - Pick `0 ([0,0])`, cost `0`: updates `min_dist = [0, 4, 13, 7, 7]`.
+      - Pick `1 ([2,2])`, cost `4`: relaxes `2 -> 9`, `3 -> 3` (`min_dist[4]` stays `7`).
+      - Pick `3 ([5,2])`, cost `3`: relaxes `4 -> 4` (`min_dist[2]` stays `9`).
+      - Pick `4 ([7,0])`, cost `4`: no further improvements.
+      - Pick `2 ([3,10])`, cost `9`: total = `0 + 4 + 3 + 4 + 9 = 20`.
+    gotcha: |
+      Notice vertex `2 ([3,10])` starts with distance `13` from `0`, gets relaxed down to `9` via `1`, and is picked last.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run optimal Array-Based Prim's on negative coordinates `[[3,12],[-2,5],[-4,1]]`, single point `[[0,0]]`, and collinear `[[0,0],[1,0],[2,0],[3,0]]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def min_cost_connect_points(points: list[list[int]]) -> int:
+            n = len(points)
+            in_mst = [False] * n
+            min_dist = [float("inf")] * n
+            min_dist[0] = 0
+            total = 0
+            for _ in range(n):
+                u = -1
+                best = float("inf")
+                for i in range(n):
+                    if not in_mst[i] and min_dist[i] < best:
+                        best = min_dist[i]
+                        u = i
+                in_mst[u] = True
+                total += int(best)
+                x1, y1 = points[u]
+                for v in range(n):
+                    if not in_mst[v]:
+                        d = abs(x1 - points[v][0]) + abs(y1 - points[v][1])
+                        if d < min_dist[v]:
+                            min_dist[v] = d
+            return total
+
+        print(
+            min_cost_connect_points([[3, 12], [-2, 5], [-4, 1]]),
+            min_cost_connect_points([[0, 0]]),
+            min_cost_connect_points([[0, 0], [1, 0], [2, 0], [3, 0]]),
+        )
+    output: "18 0 3"
+    explanation: |
+      1. `[[3,12],[-2,5],[-4,1]]`: `(3,12)-(-2,5)` = `12`, `(-2,5)-(-4,1)` = `6` -> `18`.
+      2. `[[0,0]]`: 1 point -> `0`.
+      3. Collinear 4 points -> 3 unit edges -> `3`.
+    gotcha: |
+      Even with 1 point, the loop runs once for `u = 0` with `best = 0` and cleanly returns `0`.
+
+  - id: bug-prim-heap-no-visited-check
+    type: bug-hunt
+    prompt: |
+      This heap-based Prim's omits `if visited[u]: continue` after popping from `pq`, returning `18` instead of `20` on `[[0,0],[2,2],[3,10],[5,2],[7,0]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import heapq
+
+        def min_cost_connect_points(points: list[list[int]]) -> int:
+            n = len(points)
+            visited = [False] * n
+            pq: list[tuple[int, int]] = [(0, 0)]
+            total = 0
+            count = 0
+            while count < n:
+                w, u = heapq.heappop(pq)
+                visited[u] = True
+                total += w
+                count += 1
+                x1, y1 = points[u]
+                for v in range(n):
+                    if not visited[v]:
+                        x2, y2 = points[v]
+                        heapq.heappush(pq, (abs(x1 - x2) + abs(y1 - y2), v))
+            return total
+    good_code:
+      lang: python
+      code: |
+        import heapq
+
+        def min_cost_connect_points(points: list[list[int]]) -> int:
+            n = len(points)
+            visited = [False] * n
+            pq: list[tuple[int, int]] = [(0, 0)]
+            total = 0
+            count = 0
+            while count < n:
+                w, u = heapq.heappop(pq)
+                if visited[u]:
+                    continue
+                visited[u] = True
+                total += w
+                count += 1
+                x1, y1 = points[u]
+                for v in range(n):
+                    if not visited[v]:
+                        x2, y2 = points[v]
+                        heapq.heappush(pq, (abs(x1 - x2) + abs(y1 - y2), v))
+            return total
+    bug: |
+      Without `if visited[u]: continue`, stale heap entries pointing to an already-connected vertex `u` are added to `total` and increment `count`, stopping before reaching distant vertex `2 ([3,10])`!
+    explanation: |
+      In heap-based Prim's, multiple candidate edges to the same vertex sit in `pq`; always skip `if visited[u]: continue` immediately after `heappop`.
+
+  - id: bug-dsu-missing-root-link
+    type: bug-hunt
+    prompt: |
+      This Kruskal's MST writes `parent[u] = v` instead of `parent[ra] = rb`, returning `6` instead of `12` on `[[0,0],[1,0],[0,2],[10,0]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def min_cost_connect_points(points: list[list[int]]) -> int:
+            n = len(points)
+            edges = []
+            for i in range(n):
+                for j in range(i + 1, n):
+                    d = abs(points[i][0] - points[j][0]) + abs(points[i][1] - points[j][1])
+                    edges.append((d, i, j))
+            edges.sort()
+            parent = list(range(n))
+
+            def find(x: int) -> int:
+                while parent[x] != x:
+                    x = parent[x]
+                return x
+
+            total = 0
+            used = 0
+            for w, u, v in edges:
+                ra, rb = find(u), find(v)
+                if ra != rb:
+                    parent[u] = v
+                    total += w
+                    used += 1
+                    if used == n - 1:
+                        break
+            return total
+    good_code:
+      lang: python
+      code: |
+        def min_cost_connect_points(points: list[list[int]]) -> int:
+            n = len(points)
+            edges = []
+            for i in range(n):
+                for j in range(i + 1, n):
+                    d = abs(points[i][0] - points[j][0]) + abs(points[i][1] - points[j][1])
+                    edges.append((d, i, j))
+            edges.sort()
+            parent = list(range(n))
+
+            def find(x: int) -> int:
+                while parent[x] != x:
+                    parent[x] = parent[parent[x]]
+                    x = parent[x]
+                return x
+
+            total = 0
+            used = 0
+            for w, u, v in edges:
+                ra, rb = find(u), find(v)
+                if ra != rb:
+                    parent[ra] = rb
+                    total += w
+                    used += 1
+                    if used == n - 1:
+                        break
+            return total
+    bug: |
+      On `[[0,0],[1,0],[0,2],[10,0]]`, edge `(0,1)` sets `parent[0] = 1`, then edge `(0,2)` overwrites `parent[0] = 2`, detaching `0` from `1`. Kruskal then accepts cycle edge `(1,2)` (weight 3) and stops at `used == 3` with `1 + 2 + 3 = 6`, leaving `[10,0]` disconnected instead of returning `12`.
+    explanation: |
+      Always link the **roots** (`parent[ra] = rb`), never the raw nodes `u` and `v`.
+
+  - id: bug-missing-abs-manhattan
+    type: bug-hunt
+    prompt: |
+      This Array-Based Prim's omits `abs()` in Manhattan distance, returning `-30` instead of `18` on `[[3,12],[-2,5],[-4,1]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def min_cost_connect_points(points: list[list[int]]) -> int:
+            n = len(points)
+            in_mst = [False] * n
+            min_dist = [float("inf")] * n
+            min_dist[0] = 0
+            total = 0
+            for _ in range(n):
+                u = -1
+                best = float("inf")
+                for i in range(n):
+                    if not in_mst[i] and min_dist[i] < best:
+                        best = min_dist[i]
+                        u = i
+                in_mst[u] = True
+                total += int(best)
+                x1, y1 = points[u]
+                for v in range(n):
+                    if not in_mst[v]:
+                        d = (points[v][0] - x1) + (points[v][1] - y1)
+                        if d < min_dist[v]:
+                            min_dist[v] = d
+            return total
+    good_code:
+      lang: python
+      code: |
+        def min_cost_connect_points(points: list[list[int]]) -> int:
+            n = len(points)
+            in_mst = [False] * n
+            min_dist = [float("inf")] * n
+            min_dist[0] = 0
+            total = 0
+            for _ in range(n):
+                u = -1
+                best = float("inf")
+                for i in range(n):
+                    if not in_mst[i] and min_dist[i] < best:
+                        best = min_dist[i]
+                        u = i
+                in_mst[u] = True
+                total += int(best)
+                x1, y1 = points[u]
+                for v in range(n):
+                    if not in_mst[v]:
+                        d = abs(points[v][0] - x1) + abs(points[v][1] - y1)
+                        if d < min_dist[v]:
+                            min_dist[v] = d
+            return total
+    bug: |
+      Omitting `abs()` produces negative distances whenever `x2 < x1` or `y2 < y1` (e.g., `(-4 - 3) + (1 - 12) = -18` and `(-2 - 3) + (5 - 12) = -12`), summing to `-30` instead of `18`.
+    explanation: |
+      Manhattan distance is strictly non-negative: `abs(x1 - x2) + abs(y1 - y2)`.
+
+  - id: api-dsu-path-halving
+    type: api
+    symbol: "Iterative DSU find with Path Halving"
+    signature: "while parent[x] != x: parent[x] = parent[parent[x]]; x = parent[x]"
+    summary: Iterative path-compression idiom achieving $O(\alpha(n))$ amortized `find`/`union` (with union by rank/size) without recursion overhead.
+    when_to_use:
+      - Kruskal's MST (`#1584`), Redundant Connection (`#684`), and connected-component problems.
+    code_examples:
+      - lang: python
+        title: Path-Halving Find
+        code: |
+          parent = [0, 0, 1, 2]
+          x = 3
+          while parent[x] != x:
+              parent[x] = parent[parent[x]]
+              x = parent[x]
+          print(x, parent)
+    alternatives:
+      - name: "Recursive path compression"
+        difference: Equally $O(\alpha(n))$ amortized, but uses call-stack frames on deep initial chains.
+    bidirectional: true
+    extra: |
+      Always combine path compression with union by rank/size to guarantee $O(\alpha(n))$ amortized complexity.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three MST approaches for Min Cost to Connect All Points (LeetCode #1584).'
+    items:
+      - Kruskal (Sort + DSU)
+      - Prim (Min-Heap)
+      - Prim (Array Scan)
+    criteria:
+      - aspect: Time (Complete Graph)
+        values:
+          - '$O(V^2 \log V)$'
+          - '$O(V^2 \log V)$'
+          - '$O(V^2)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(V^2)$ (edge list)'
+          - '$O(V^2)$ (heap)'
+          - '$O(V)$'
+      - aspect: Best Graph Density
+        values:
+          - Sparse ($E \ll V^2$)
+          - Sparse / Medium
+          - Dense / Complete ($E \approx V^2$)
+      - aspect: When to Pick
+        values:
+          - When edges are already given and sparse
+          - Good general-purpose MST
+          - 'Optimal for LeetCode #1584'
+    explanation: |
+      Because `#1584` is a complete graph ($E = \Theta(V^2)$), **Array-Based Prim's** dominates both Kruskal and Heap Prim in both time ($O(V^2)$) and space ($O(V)$).
+
+  - id: trap-prim-vs-dijkstra-confusion
+    type: mcq
+    prompt: |
+      What happens if you accidentally write **Dijkstra's relaxation** (`min_dist[v] = min(min_dist[v], best + d)`) instead of **Prim's relaxation** (`min_dist[v] = min(min_dist[v], d)`) in **Min Cost to Connect All Points (`#1584`)**?
+    options:
+      - text: You compute a **Shortest Path Tree** from point `0` instead of a **Minimum Spanning Tree**, overcounting edge weights and returning a wrong (too large) total cost.
+        correct: true
+        why: Prim's minimizes the edge weight attaching `v` to **any** vertex in the MST (`d`), whereas `best + d` adds cumulative distance from `0` and sums path lengths instead of tree edges!
+      - text: It produces the exact same MST cost, just slower.
+        correct: false
+        why: A Shortest Path Tree and a Minimum Spanning Tree are distinct objects; summing `best + d` even adds earlier edge weights multiple times!
+      - text: It causes an infinite loop because `best + d` is always smaller than `d`.
+        correct: false
+        why: Since `best >= 0` and `d >= 0`, `best + d >= d`, so it still terminates in $V$ rounds—just with the wrong answer.
+      - text: It only fails when coordinates are negative.
+        correct: false
+        why: It fails even on positive coordinates like `[[0,0],[1,0],[2,0]]` (returns `0 + 1 + 2 = 3` instead of `0 + 1 + 1 = 2`!).
+    explanation: |
+      Remember: **Prim's = `min(min_dist[v], w)`** (cost of 1 edge to the tree); **Dijkstra = `min(dist[v], dist[u] + w)`** (cumulative path cost from source).
+
+  - id: trap-dense-mst-choice
+    type: mcq
+    prompt: |
+      Why does **Array-Based Prim's** beat **Heap-Based Prim's** on **Min Cost to Connect All Points (`#1584`)**?
+    options:
+      - text: 'Because the graph is complete ($E = \Theta(V^2)$): array Prim''s scans $V$ vertices $V$ times ($O(V^2)$ time, $O(V)$ space), whereas heap Prim''s performs up to $O(V^2)$ heap pushes costing $O(V^2 \log V)$ time and $O(V^2)$ space.'
+        correct: true
+        why: When $E \approx V^2$, avoiding the $\log V$ heap overhead per edge relaxation saves both time and memory.
+      - text: Because `heapq` in Python does not support tuples of `(distance, node)`.
+        correct: false
+        why: '`heapq` handles `(distance, node)` tuples natively.'
+      - text: Because Heap-Based Prim's cannot find MSTs on undirected graphs.
+        correct: false
+        why: Heap-Based Prim's is 100% correct for undirected MSTs—it is just slower and heavier on dense complete graphs.
+      - text: Because Array-Based Prim's runs in $O(V \log V)$ time.
+        correct: false
+        why: Array-Based Prim's runs in $O(V^2)$ time (still faster than $O(V^2 \log V)$).
+    explanation: |
+      Calling out the **sparse vs. dense MST trade-off** ($O(E \log V)$ vs $O(V^2)$) is a standout interview signal on `#1584`.
+
+  - id: cue-min-cost-points
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #1584):** Connect $V \le 1000$ 2D points into a single connected component with minimum total Manhattan distance. What is the optimal algorithm and complexity?
+    back: |
+      **Pattern:** **Array-Based Prim's MST** (`min_dist = [inf] * n`, `in_mst = [False] * n`), picking the closest unvisited vertex in $O(V)$ and relaxing `min_dist[v] = min(min_dist[v], manhattan(u, v))` on the fly.
+
+      **Complexity:** **$O(V^2)$ time** and **$O(V)$ auxiliary space** (beating Kruskal/Heap Prim's $O(V^2 \log V)$ on this complete graph).
+    hint: Min cost to connect all points (complete graph) -> Array-Based Prim's MST in O(V^2) time, O(V) space.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **Min Cost to Connect All Points** (LeetCode #1584)?
+    back: |
+      **Edge Cases:**
+      - Single point `[[0, 0]]` -> `0`.
+      - Negative coordinates (`abs(x1 - x2) + abs(y1 - y2)`).
+      - Large coordinate span (`[-10^6, 10^6]` -> naive $(V - 1) \cdot 4 \times 10^6 \approx 4 \times 10^9$ bound motivates 64-bit `long` defensively in C++/Java, though geometrically the 2D Manhattan MST stays well below $2^{31} - 1$).
+
+      **Follow-Ups:**
+      1. **Sparse graph with explicit `edges` list:** Use **Kruskal's** ($O(E \log E)$) or **Heap Prim's** ($O(E \log V)$).
+      2. **$O(V \log V)$ Manhattan MST:** By dividing the plane around each point into 8 octants of $45^\circ$, only the nearest neighbor in each octant can belong to an MST (at most $8V$ candidate edges total), which can be found via sweep-line + Fenwick tree so Kruskal finishes in $O(V \log V)$!
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Min Cost to Connect All Points** (LeetCode #1584): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"All $V \le 1000$ points are distinct, cost is Manhattan distance `|x1 - x2| + |y1 - y2|`, and we want the minimum total weight connecting all points—so this is an MST on a complete graph."*
+      2. **Baseline:** *"Kruskal's (sort all $\frac{V(V-1)}{2}$ edges + DSU) and Heap Prim's both take $O(V^2 \log V)$ time and $O(V^2)$ space."*
+      3. **Optimize:** *"Because the graph is complete ($E = \Theta(V^2)$), **Array-Based Prim's** is strictly optimal: keep `in_mst` and `min_dist` arrays of length $V$, pick the closest unvisited node in $O(V)$, and relax `min_dist[v] = min(min_dist[v], manhattan(u, v))` on the fly -> **$O(V^2)$ time** and **$O(V)$ auxiliary space**."*
+      4. **Verify:** *"I'll trace `[[0,0],[2,2],[3,10],[5,2],[7,0]]` (`0 + 4 + 3 + 4 + 9 = 20`) and single point `[[0,0]]` (`0`)."*

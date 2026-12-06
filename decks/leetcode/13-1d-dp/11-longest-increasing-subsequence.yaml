@@ -1,0 +1,540 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #300: Longest Increasing Subsequence (1-D Dynamic Programming #11).
+# Covers O(n^2) DP, O(n log n) Patience Sorting with tails + bisect_left, why tails is not a valid subsequence, and bisect_left vs bisect_right.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0300
+  name: "11. Longest Increasing Subsequence"
+  summary: Compute the length of the longest strictly increasing subsequence in O(n log n) time and O(n) space using Patience Sorting (tails array + bisect_left).
+  problem:
+    number: 300
+    title: Longest Increasing Subsequence
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/longest-increasing-subsequence/
+    statement: >-
+      Given an integer array nums, return the length of the longest strictly increasing
+      subsequence (a subsequence is derived from an array by deleting some or no elements
+      without changing the order of the remaining elements).
+      Constraints: 1 <= len(nums) <= 2500, -10^4 <= nums[i] <= 10^4.
+      Follow-up: Can you come up with an algorithm that runs in O(n log n) time complexity?
+    io_examples:
+      - input: "nums = [10, 9, 2, 5, 3, 7, 101, 18]"
+        output: "4"
+        explanation: Longest strictly increasing subsequence is [2, 3, 7, 101] (or [2, 3, 7, 18]), length 4.
+      - input: "nums = [0, 1, 0, 3, 2, 3]"
+        output: "4"
+        explanation: Longest strictly increasing subsequence is [0, 1, 2, 3], length 4.
+      - input: "nums = [7, 7, 7, 7, 7, 7, 7]"
+        output: "1"
+        explanation: Strictly increasing forbids equal elements, so max length is 1.
+  tags:
+    - dynamic-programming
+    - 1d-dp
+    - binary-search
+    - patience-sorting
+  sources:
+    - https://leetcode.com/problems/longest-increasing-subsequence/
+  related:
+    - lc.1d-dp.overview
+    - lc.0139
+    - lc.0416
+    - lc.1143
+    - lc.0329
+    - lc.binary-search.overview
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - dynamic-programming
+      - 1d-dp
+      - binary-search
+    hint: For $O(n^2)$ DP, let `dp[i]` = LIS length **ending at `i`** and return `max(dp)`. For optimal $O(n \log n)$, maintain `tails[k]` = smallest tail of any LIS of length `k + 1`, replacing `tails[bisect_left(tails, x)] = x` (or appending).
+    intuition: |
+      In $O(n^2)$ DP, `dp[i]` checks every earlier `j < i` with `nums[j] < nums[i]`. To break the quadratic barrier, ask the **dual question**: *"For each subsequence length `L`, what is the **smallest possible ending value** `tails[L - 1]`?"* A smaller tail is strictly better because it leaves maximum room for future elements to extend it.
+
+      **Constraints:** $1 \le n \le 2500$, $-10^4 \le \text{nums}[i] \le 10^4$, **strictly increasing** (`<`), follow-up asks for **$O(n \log n)$** time.
+
+      **Core invariant:** `tails` is always **strictly increasing** (if a length-`k + 1` subsequence ended in a value `<=` the smallest length-`k` tail, its length-`k` prefix would end in an even smaller value—contradiction!). Thus `bisect_left(tails, x)` finds the exact slot to update or append in $O(\log n)$ time, and `len(tails)` equals the exact LIS length.
+    approaches:
+      - name: Top-Down Memoized DP
+        time: O(n^2)
+        space: O(n)
+        notes: Memoizes lis_ending_at(i) for i = 0..n-1; O(n^2) time and O(n) space (watch recursion depth if n > 1000 on increasing arrays).
+        implementations:
+          - lang: python
+            title: Memoized LIS Ending at Index i
+            code: |
+              from functools import lru_cache
+
+
+              def length_of_lis(nums: list[int]) -> int:
+                  @lru_cache(maxsize=None)
+                  def dp(i: int) -> int:
+                      best = 1
+                      for j in range(i):
+                          if nums[j] < nums[i]:
+                              best = max(best, dp(j) + 1)
+                      return best
+
+                  return max(dp(i) for i in range(len(nums)))
+            notes: Natural recursive form; bottom-up avoids recursion overhead and stack limits.
+      - name: Bottom-Up 1D DP
+        time: O(n^2)
+        space: O(n)
+        notes: Cleanest O(n^2) DP where dp[i] = length of LIS ending at index i; returns max(dp) (not dp[-1]!). Easily adapts to counting LIS (#673) or reconstructing the sequence.
+        implementations:
+          - lang: python
+            title: Bottom-Up O(n^2) DP
+            code: |
+              def length_of_lis(nums: list[int]) -> int:
+                  n = len(nums)
+                  dp = [1] * n
+                  for i in range(n):
+                      for j in range(i):
+                          if nums[j] < nums[i] and dp[j] + 1 > dp[i]:
+                              dp[i] = dp[j] + 1
+                  return max(dp)
+            notes: Passes n <= 2500 comfortably, though dominated by O(n log n) Patience Sorting.
+      - name: Patience Sorting (tails + bisect_left, Optimal)
+        time: O(n log n)
+        space: O(n)
+        notes: Maintains strictly increasing tails array via bisect_left; O(n log n) time and O(n) space. Remember len(tails) is the exact LIS length, NOT tails itself as a valid subsequence.
+        implementations:
+          - lang: python
+            title: O(n log n) Patience Sorting with bisect_left
+            code: |
+              from bisect import bisect_left
+
+
+              def length_of_lis(nums: list[int]) -> int:
+                  tails: list[int] = []
+                  for x in nums:
+                      idx = bisect_left(tails, x)
+                      if idx == len(tails):
+                          tails.append(x)
+                      else:
+                          tails[idx] = x
+                  return len(tails)
+            notes: Uses bisect_left (not bisect_right) so equal elements replace themselves rather than extending the subsequence.
+    edge_cases:
+      - 'All identical elements ([7, 7, 7, 7]): strictly increasing forbids equals -> returns 1 (catches bisect_right and <= bugs).'
+      - 'Strictly decreasing array ([5, 4, 3, 2, 1]): tails keeps overwriting tails[0] -> returns 1.'
+      - 'Strictly increasing array ([1, 2, 3, 4, 5]): appends every element -> returns n.'
+      - 'LIS ends before last index ([1, 2, 3, 0]): dp[-1] == 1 while max(dp) == 3.'
+      - 'Single element ([42]) and all negative values ([-5, -3, -1]): returns 1 and 3.'
+    pitfalls:
+      - Using bisect_right instead of bisect_left allows equal elements to extend tails (returning 4 instead of 1 on [7, 7, 7, 7]).
+      - Returning dp[-1] instead of max(dp) in O(n^2) DP fails whenever the LIS does not end at the final element (e.g., [1, 2, 3, 0]).
+      - Assuming tails itself is always a valid increasing subsequence (e.g., on [3, 4, 1], tails ends as [1, 4], which is NOT a subsequence of [3, 4, 1]!).
+      - Using nums[j] <= nums[i] instead of strict < in O(n^2) DP counts non-decreasing duplicates.
+    follow_ups:
+      - "Reconstruct an actual LIS in O(n log n): store tail_indices[k] (index in nums) and a parent[i] pointer to tail_indices[idx - 1] on every placement, then walk backward from tail_indices[-1]."
+      - "Longest Non-Decreasing Subsequence (<=): simply swap bisect_left for bisect_right!"
+      - "Number of Longest Increasing Subsequences (LeetCode #673): pair length[i] with count[i] in O(n^2) DP (or Fenwick/Segment Tree in O(n log n))."
+      - "Russian Doll Envelopes (LeetCode #354): sort by (width ASC, height DESC) and run O(n log n) LIS on heights!"
+    extra: |
+      **Must-remember caveat:** `len(tails)` is always the exact LIS length, **but `tails` itself is NOT guaranteed to be a valid subsequence** (e.g., `nums = [3, 4, 1]` yields `tails = [1, 4]`).
+
+  - id: constraints-and-signals
+    type: basic
+    front: |
+      For **Longest Increasing Subsequence** (LeetCode #300), what do the constraints ($1 \le n \le 2500$, follow-up $O(n \log n)$) imply about feasible algorithms?
+    back: |
+      **Constraints:** $1 \le n \le 2500$, $-10^4 \le \text{nums}[i] \le 10^4$, strictly increasing (`<`), follow-up asks for $O(n \log n)$.
+
+      - **$O(2^n)$ subset enumeration:** Completely ruled out.
+      - **$O(n^2)$ 1D DP:** $2500^2 / 2 \approx 3.1 \times 10^6$ comparisons—passes constraints cleanly and serves as a great baseline.
+      - **$O(n \log n)$ Patience Sorting (`tails` + `bisect_left`):** $2500 \times 12 \approx 3 \times 10^4$ ops—hits the follow-up and scales to $n = 10^5$ (like Russian Doll Envelopes `#354`).
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      Apply the **5-step DP framework** to the **$O(n^2)$ Bottom-Up DP** solution for **Longest Increasing Subsequence** (#300).
+    back: |
+      1. **State:** `dp[i]` = length of the longest strictly increasing subsequence **ending at index `i`**.
+      2. **Recurrence:** `dp[i] = 1 + max((dp[j] for j < i if nums[j] < nums[i]), default=0)`.
+      3. **Base case:** `dp[i] = 1` for all `i` (every element alone forms a length-1 subsequence).
+      4. **Evaluation order:** `i` from `0` to `n - 1`, `j` from `0` to `i - 1`; final answer is **`max(dp)`** (NOT `dp[-1]`).
+      5. **Complexity:** $\frac{n(n - 1)}{2} = \Theta(n^2)$ time, $O(n)$ space.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      In $O(n^2)$ **LIS DP** (#300), `dp[i]` stores the LIS length **ending at index `i`** (initialized to {{c1::`1`}}). The nested loop executes {{c2::$\frac{n(n - 1)}{2}$}} comparisons for $\Theta(n^2)$ time and $O(n)$ space, and the final answer is {{c3::`max(dp)`}} (never `dp[-1]`).
+    extra: |
+      Because the true LIS can end at any index (e.g., `[1, 2, 3, 0]`), taking `max(dp)` is mandatory.
+
+  - id: approach-patience-intuition
+    type: basic
+    front: |
+      Explain the **`tails` invariant** behind $O(n \log n)$ **Patience Sorting** for **Longest Increasing Subsequence** (#300).
+    back: |
+      **State invariant:** Maintain `tails` where `tails[k]` is the **smallest possible ending value** of any strictly increasing subsequence of length `k + 1` seen so far.
+
+      **Greedy update for each `x in nums`:**
+      - Find `idx = bisect_left(tails, x)` (the first position where `tails[idx] >= x`).
+      - If `idx == len(tails)`, `x` is strictly greater than every tail, so it extends the longest subsequence (`tails.append(x)`).
+      - Otherwise, `tails[idx] = x` lowers the minimum tail for length `idx + 1` (giving future elements a better chance to extend it) without changing `len(tails)`!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why `tails` is **always strictly sorted** (enabling binary search) and prove the **$O(n \log n)$ time / $O(n)$ space** bounds of Patience Sorting (#300).
+    back: |
+      **Sortedness proof (by contradiction):** Suppose `tails[k] >= tails[k + 1]` for some `k`. Take the length-`(k + 2)` strictly increasing subsequence ending in `tails[k + 1]`. Its length-`(k + 1)` prefix ends in some value `v < tails[k + 1] <= tails[k]`, contradicting that `tails[k]` is the *smallest* possible tail of a length-`(k + 1)` subsequence!
+
+      **Complexity proof:**
+      - **Time:** Each of the $n$ elements runs one `bisect_left` over `tails` (length $\le n$) in $O(\log n)$ plus $O(1)$ append/overwrite -> **$O(n \log n)$** worst case ($O(n)$ on strictly decreasing input where `len(tails) == 1`).
+      - **Space:** `len(tails) <= n` -> **$O(n)$ auxiliary space**.
+
+  - id: invariant-tails-meaning
+    type: cloze
+    text: |
+      In $O(n \log n)$ **LIS** (#300):
+      - `tails[k]` stores the {{c1::smallest possible ending value}} of any strictly increasing subsequence of length {{c2::`k + 1`}}.
+      - `len(tails)` is always the exact LIS length, **but `tails` itself is {{c3::NOT necessarily a valid subsequence}}** (e.g., `[3, 4, 1]` produces `tails = [1, 4]`).
+    extra: |
+      To reconstruct an actual LIS in $O(n \log n)$, store element indices in `tail_idx` plus a `parent[i] = tail_idx[pos - 1]` backpointer array!
+
+  - id: formula-bisect-left-vs-right
+    type: cloze
+    text: |
+      In Patience Sorting (#300):
+      - For **strictly increasing** (`<`), use {{c1::`bisect_left(tails, x)`}} so an equal element replaces itself rather than extending `tails`.
+      - For **non-decreasing** (`<=`), use {{c2::`bisect_right(tails, x)`}} so an equal element appends after existing copies.
+    extra: |
+      Test on `[2, 2, 2]`: `bisect_left` returns `1`; `bisect_right` returns `3`.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Longest Increasing Subsequence** (LeetCode #300):
+      - **Bottom-Up 1D DP (`dp[i]`):** {{c1::$O(n^2)$ time, $O(n)$ space}}
+      - **Patience Sorting (`tails` + `bisect_left`):** {{c2::$O(n \log n)$ time, $O(n)$ space}}
+      - **Patience Sorting + Parent Pointers (Reconstruct actual LIS):** {{c3::$O(n \log n)$ time, $O(n)$ space}}
+    extra: |
+      Even reconstructing the actual subsequence stays $O(n \log n)$ time and $O(n)$ space!
+
+  - id: code-optimal-core
+    type: cloze
+    text: |
+      Complete the optimal $O(n \log n)$ **Longest Increasing Subsequence** implementation:
+
+      ```python
+      from bisect import bisect_left
+
+      def length_of_lis(nums: list[int]) -> int:
+          tails: list[int] = []
+          for x in nums:
+              idx = {{c1::bisect_left(tails, x)}}
+              if {{c2::idx == len(tails)}}:
+                  tails.append(x)
+              else:
+                  {{c3::tails[idx] = x}}
+          return {{c4::len(tails)}}
+      ```
+    extra: |
+      In just 7 lines, this achieves the optimal $O(n \log n)$ follow-up complexity.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace $O(n \log n)$ Patience Sorting on `nums = [10, 9, 2, 5, 3, 7, 101, 18]`, printing the final `tails` array and LIS length. What does it print?
+    code:
+      lang: python
+      code: |
+        from bisect import bisect_left
+
+
+        def trace_lis(nums: list[int]) -> int:
+            tails: list[int] = []
+            for x in nums:
+                idx = bisect_left(tails, x)
+                if idx == len(tails):
+                    tails.append(x)
+                else:
+                    tails[idx] = x
+            print("TAILS:", tails, "LEN:", len(tails))
+            return len(tails)
+
+
+        trace_lis([10, 9, 2, 5, 3, 7, 101, 18])
+    output: "TAILS: [2, 3, 7, 18] LEN: 4"
+    explanation: |
+      - `10` -> `[10]`; `9` -> `[9]`; `2` -> `[2]`
+      - `5` -> `[2, 5]`; `3` -> `[2, 3]` (replaces `5`)
+      - `7` -> `[2, 3, 7]`
+      - `101` -> `[2, 3, 7, 101]`
+      - `18` -> `[2, 3, 7, 18]` (replaces `101`). Length = `4`.
+    gotcha: |
+      Here `[2, 3, 7, 18]` happens to be a valid subsequence, but don't be fooled—on `[3, 4, 1]`, `tails` ends as `[1, 4]`, which is NOT a valid subsequence!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run Patience Sorting on three edge cases: `[3, 4, 1]` (showing `tails` is not a subsequence), `[7, 7, 7, 7]` (all equal), and `[5, 4, 3, 2, 1]` (strictly decreasing). What does it print?
+    code:
+      lang: python
+      code: |
+        from bisect import bisect_left
+
+
+        def lis_with_tails(nums: list[int]) -> tuple[list[int], int]:
+            tails: list[int] = []
+            for x in nums:
+                idx = bisect_left(tails, x)
+                if idx == len(tails):
+                    tails.append(x)
+                else:
+                    tails[idx] = x
+            return tails, len(tails)
+
+
+        print(lis_with_tails([3, 4, 1]), lis_with_tails([7, 7, 7, 7]), lis_with_tails([5, 4, 3, 2, 1]))
+    output: "([1, 4], 2) ([7], 1) ([1], 1)"
+    explanation: |
+      - `[3, 4, 1]`: `3 -> [3]`, `4 -> [3, 4]`, `1 -> [1, 4]` (length `2` is exact, even though `[1, 4]` is not a subsequence of `[3, 4, 1]`).
+      - `[7, 7, 7, 7]`: `bisect_left([7], 7) == 0` overwrites `tails[0] = 7` every time -> length `1`.
+      - `[5, 4, 3, 2, 1]`: overwrites `tails[0]` down to `1` -> length `1`.
+    gotcha: |
+      `[3, 4, 1]` is the shortest possible counterexample proving `tails` itself cannot be returned as the subsequence.
+
+  - id: bug-lis-bisect-right
+    type: bug-hunt
+    prompt: |
+      This $O(n \log n)$ `length_of_lis` uses `bisect_right` instead of `bisect_left`, returning `4` instead of `1` on `[7, 7, 7, 7]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from bisect import bisect_right
+
+
+        def length_of_lis(nums: list[int]) -> int:
+            tails: list[int] = []
+            for x in nums:
+                idx = bisect_right(tails, x)
+                if idx == len(tails):
+                    tails.append(x)
+                else:
+                    tails[idx] = x
+            return len(tails)
+    good_code:
+      lang: python
+      code: |
+        from bisect import bisect_left
+
+
+        def length_of_lis(nums: list[int]) -> int:
+            tails: list[int] = []
+            for x in nums:
+                idx = bisect_left(tails, x)
+                if idx == len(tails):
+                    tails.append(x)
+                else:
+                    tails[idx] = x
+            return len(tails)
+    bug: |
+      `bisect_right([7], 7)` returns index `1 == len(tails)`, appending duplicate `7`s and computing the Longest **Non-Decreasing** Subsequence (`4`) instead of **Strictly Increasing** (`1`).
+    explanation: |
+      Use `bisect_left` so any value `x` equal to an existing `tails[idx]` replaces `tails[idx]` in place rather than extending `tails`.
+
+  - id: bug-dp-returns-last-element
+    type: bug-hunt
+    prompt: |
+      This $O(n^2)$ DP `length_of_lis` returns `dp[-1]` instead of `max(dp)`, returning `1` instead of `3` on `[1, 2, 3, 0]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def length_of_lis(nums: list[int]) -> int:
+            n = len(nums)
+            dp = [1] * n
+            for i in range(n):
+                for j in range(i):
+                    if nums[j] < nums[i] and dp[j] + 1 > dp[i]:
+                        dp[i] = dp[j] + 1
+            return dp[-1]
+    good_code:
+      lang: python
+      code: |
+        def length_of_lis(nums: list[int]) -> int:
+            n = len(nums)
+            dp = [1] * n
+            for i in range(n):
+                for j in range(i):
+                    if nums[j] < nums[i] and dp[j] + 1 > dp[i]:
+                        dp[i] = dp[j] + 1
+            return max(dp)
+    bug: |
+      `dp[i]` is the LIS length **ending specifically at `i`**, not the global LIS over `nums[:i + 1]`. On `[1, 2, 3, 0]`, `dp = [1, 2, 3, 1]`, so `dp[-1]` returns `1` instead of `3`.
+    explanation: |
+      The globally longest increasing subsequence can end at any index `0 .. n - 1`, so you must return `max(dp)`.
+
+  - id: bug-dp-non-strict-le
+    type: bug-hunt
+    prompt: |
+      This $O(n^2)$ DP `length_of_lis` checks `nums[j] <= nums[i]` instead of `<`, returning `4` instead of `1` on `[7, 7, 7, 7]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def length_of_lis(nums: list[int]) -> int:
+            n = len(nums)
+            dp = [1] * n
+            for i in range(n):
+                for j in range(i):
+                    if nums[j] <= nums[i] and dp[j] + 1 > dp[i]:
+                        dp[i] = dp[j] + 1
+            return max(dp)
+    good_code:
+      lang: python
+      code: |
+        def length_of_lis(nums: list[int]) -> int:
+            n = len(nums)
+            dp = [1] * n
+            for i in range(n):
+                for j in range(i):
+                    if nums[j] < nums[i] and dp[j] + 1 > dp[i]:
+                        dp[i] = dp[j] + 1
+            return max(dp)
+    bug: |
+      Using `<=` allows equal elements to chain together, returning `4` on `[7, 7, 7, 7]` instead of `1`.
+    explanation: |
+      LeetCode #300 requires a **strictly** increasing subsequence (`nums[j] < nums[i]`).
+
+  - id: api-bisect-left
+    type: api
+    symbol: "bisect.bisect_left(a, x)"
+    signature: "bisect_left(a: Sequence[T], x: T) -> int  # O(log n)"
+    summary: Returns the leftmost insertion index `i` in sorted sequence `a` such that all elements `a[:i]` are `< x` and all elements `a[i:]` are `>= x`.
+    when_to_use:
+      - Patience Sorting LIS (`#300`, `#354`) for strictly increasing replacement.
+      - Any binary search for the first element `>= x` (C++ `std::lower_bound`).
+    code_examples:
+      - lang: python
+        title: bisect_left vs bisect_right on Duplicates
+        code: |
+          from bisect import bisect_left, bisect_right
+
+          arr = [2, 5, 5, 9]
+          print(bisect_left(arr, 5), bisect_right(arr, 5))
+    alternatives:
+      - name: "bisect.bisect_right(a, x)"
+        difference: Returns the first index where `a[i] > x` (C++ `std::upper_bound`); use for **non-decreasing** (`<=`) subsequences.
+      - name: "Manual binary search"
+        difference: Identical $O(\log n)$ complexity, useful if an interviewer asks not to import `bisect`.
+    bidirectional: true
+    extra: |
+      Implemented in C in CPython (`_bisect`), making `bisect_left` significantly faster than a Python `while lo < hi:` loop.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Longest Increasing Subsequence (LeetCode #300).'
+    items:
+      - Top-Down Memoized DP
+      - Bottom-Up 1D DP
+      - Patience Sorting (tails + bisect_left)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^2)$'
+          - '$O(n^2)$'
+          - '$O(n \log n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Easily Counts Number of LIS (#673)?
+        values:
+          - "Yes"
+          - "Yes (add `count[i]` array)"
+          - "No (needs Fenwick / Segment Tree)"
+      - aspect: When to Pick
+        values:
+          - Quick recursive derivation
+          - Clean $O(n^2)$ baseline or `#673` counting
+          - Optimal follow-up & $n = 10^5$ scale (`#354`)
+    explanation: |
+      Start by explaining the $O(n^2)$ DP state (`dp[i]` = LIS ending at `i`), then upgrade to **$O(n \log n)$ Patience Sorting** (`tails` + `bisect_left`) to ace the follow-up.
+
+  - id: trap-tails-not-subsequence
+    type: mcq
+    prompt: |
+      In $O(n \log n)$ **Longest Increasing Subsequence** (#300), what is true about the `tails` array after processing `nums = [3, 4, 1]`?
+    options:
+      - text: '`tails` equals `[1, 4]`—its length (`2`) is the exact LIS length, but `[1, 4]` is NOT a valid subsequence of `[3, 4, 1]`.'
+        correct: true
+        why: Replacing `3` with `1` at `tails[0]` records the best length-1 tail without invalidating that a length-2 subsequence (`[3, 4]`) already exists, so `len(tails)` stays exact even though `tails` mixes elements out of order.
+      - text: '`tails` always equals the lexicographically smallest valid LIS of `nums`.'
+        correct: false
+        why: '`[1, 4]` is not even a subsequence of `[3, 4, 1]` because `1` appears *after* `4`.'
+      - text: '`tails` equals `[3, 4]` because `1` is ignored when `1 < tails[-1]`.'
+        correct: false
+        why: '`bisect_left([3, 4], 1) == 0`, so `1` overwrites `tails[0]` to `[1, 4]` (which is essential if `[2, 3]` appears later!).'
+      - text: '`tails` equals `[1]` because `1` resets the entire array.'
+        correct: false
+        why: Overwriting `tails[0] = 1` never shrinks `tails`, preserving the length-2 record.
+    explanation: |
+      Always distinguish **length** (`len(tails)`) from **sequence reconstruction** (which requires storing indices + `parent` pointers).
+
+  - id: trap-bisect-left-vs-right
+    type: mcq
+    prompt: |
+      In Patience Sorting for **Longest Increasing Subsequence** (#300), what happens if you replace `bisect_left(tails, x)` with `bisect_right(tails, x)`?
+    options:
+      - text: It computes the **Longest Non-Decreasing Subsequence** (`<=`), wrongly appending equal elements (e.g., returning `3` instead of `1` on `[2, 2, 2]`).
+        correct: true
+        why: '`bisect_right` returns the index *after* existing copies of `x`, so equal elements append to `tails` instead of replacing themselves.'
+      - text: It degrades the time complexity from $O(n \log n)$ to $O(n^2)$.
+        correct: false
+        why: '`bisect_right` is also $O(\log n)$; the difference is strict `<` vs non-strict `<=` semantics.'
+      - text: It raises `IndexError` on strictly increasing arrays.
+        correct: false
+        why: Both return `len(tails)` on strictly increasing arrays and append cleanly.
+      - text: It produces the exact same output on all inputs, including duplicates.
+        correct: false
+        why: They diverge on any input with duplicate values like `[2, 2, 2]`.
+    explanation: |
+      `bisect_left` = **strictly increasing** (`<`); `bisect_right` = **non-decreasing** (`<=`).
+
+  - id: cue-lis
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #300):** Find the length of the longest **strictly increasing** subsequence ($n \le 2500$, follow-up $O(n \log n)$). What are the $O(n^2)$ DP state and $O(n \log n)$ optimal pattern?
+    back: |
+      **$O(n^2)$ DP:** `dp[i]` = LIS length ending at `i`, `dp[i] = 1 + max(dp[j] for j < i if nums[j] < nums[i])`, return `max(dp)`.
+
+      **$O(n \log n)$ Optimal (Patience Sorting):** Maintain `tails[k]` = smallest tail of any length-`(k + 1)` LIS; update `tails[bisect_left(tails, x)] = x` (or append), return `len(tails)`.
+    hint: Longest strictly increasing subsequence -> tails array + bisect_left in O(n log n).
+
+  - id: edge-cases-lis
+    type: basic
+    front: |
+      List the 5 critical **edge cases** to verify before finishing **Longest Increasing Subsequence** (LeetCode #300).
+    back: |
+      1. **All identical (`[7, 7, 7, 7]`):** Returns `1` (tests strict `<` / `bisect_left`).
+      2. **Strictly decreasing (`[5, 4, 3, 2, 1]`):** Returns `1`.
+      3. **Strictly increasing (`[1, 2, 3, 4]`):** Returns `4`.
+      4. **LIS ends before last element (`[1, 2, 3, 0]`):** Returns `3` (tests `max(dp)`, not `dp[-1]`).
+      5. **Negative values (`[-5, -3, -1]`):** Returns `3` (never initialize tails with `0`).
+
+  - id: followup-lis
+    type: basic
+    front: |
+      How do you adapt **LIS** (#300) for: (1) **reconstructing the actual LIS in $O(n \log n)$**, (2) **Russian Doll Envelopes (#354)**, and (3) **Number of LIS (#673)**?
+    back: |
+      1. **Reconstruct actual LIS in $O(n \log n)$:** Store indices `tail_idx[k]` alongside `tails[k]` and a `parent = [-1] * n` array. When placing `nums[i]` at `pos`, set `parent[i] = tail_idx[pos - 1]` (if `pos > 0`). Walk backward from `tail_idx[-1]` via `parent` and reverse!
+      2. **Russian Doll Envelopes (`#354`, 2D LIS):** Sort by `(width ASC, height DESC)` so equal widths can never chain together, then run 1D $O(n \log n)$ LIS on `heights`!
+      3. **Number of LIS (`#673`):** In $O(n^2)$ DP, maintain `length[i]` and `count[i]`: if `length[j] + 1 > length[i]`, reset `count[i] = count[j]`; if equal, add `count[i] += count[j]`.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Longest Increasing Subsequence** (LeetCode #300): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Is the subsequence strictly increasing (`<`), and do we return only the length or the actual elements?"* (Strictly increasing, length only, $n \le 2500$.)
+      2. **Baseline:** *"Standard 1D DP defines `dp[i]` as the LIS length ending at `i`, checking all `j < i` with `nums[j] < nums[i]` in $O(n^2)$ time and $O(n)$ space, returning `max(dp)`."*
+      3. **Optimize:** *"For $O(n \log n)$, I'll use Patience Sorting: maintain `tails[k]` = smallest tail of any strictly increasing subsequence of length `k + 1`. Because `tails` is always strictly sorted, `bisect_left(tails, x)` finds the replacement or append slot in $O(\log n)$, giving $O(n \log n)$ time and $O(n)$ space (noting `len(tails)` is exact even though `tails` itself isn't always a valid subsequence)."*
+      4. **Verify:** *"I'll dry-run `[3, 4, 1]` (`tails = [1, 4]`, len `2`) and `[7, 7, 7, 7]` (confirming `bisect_left` returns `1`)."*

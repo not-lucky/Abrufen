@@ -1,0 +1,535 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #312: Burst Balloons (2-D DP #10).
+# Covers first-burst failure, top-down interval memoization, and bottom-up O(n^3) open-interval DP choosing the LAST balloon k.
+schema_version: 1
+defaults:
+  difficulty: hard
+topic:
+  id: lc.0312
+  name: "10. Burst Balloons"
+  summary: Maximize coins from bursting balloons in O(n^3) time and O(n^2) space via Interval DP by padding [1] + nums + [1] and choosing the LAST balloon k to burst in each open interval (l, r).
+  problem:
+    number: 312
+    title: Burst Balloons
+    difficulty: hard
+    platform: leetcode
+    url: https://leetcode.com/problems/burst-balloons/
+    statement: >-
+      You are given n balloons, indexed from 0 to n - 1. Each balloon is painted with a number on
+      it represented by an array nums. You are asked to burst all the balloons. If you burst the
+      ith balloon, you will get nums[i - 1] * nums[i] * nums[i + 1] coins. If i - 1 or i + 1 goes
+      out of bounds of the array, then treat it as if there is a balloon with a 1 painted on it.
+      Return the maximum coins you can collect by bursting the balloons wisely.
+      Constraints: n == nums.length, 1 <= n <= 300, 0 <= nums[i] <= 100.
+    io_examples:
+      - input: "nums = [3, 1, 5, 8]"
+        output: "167"
+        explanation: "Burst 1 (3*1*5=15) -> 5 (3*5*8=120) -> 3 (1*3*8=24) -> 8 (1*8*1=8); total = 167."
+      - input: "nums = [1, 5]"
+        output: "10"
+        explanation: "Burst 1 (1*1*5=5) -> 5 (1*5*1=5); total = 10."
+      - input: "nums = [7]"
+        output: "7"
+        explanation: "Single balloon yields 1 * 7 * 1 = 7."
+  tags:
+    - dynamic-programming
+    - interval-dp
+    - 2d-dp
+  sources:
+    - https://leetcode.com/problems/burst-balloons/
+  related:
+    - lc.2d-dp.overview
+    - lc.0005
+    - lc.0647
+    - lc.0329
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - interval-dp
+      - 2d-dp
+    hint: Pad `arr = [1] + nums + [1]` and define `dp[l][r]` on the **open** interval `(l, r)`. Pick `k` in `range(l + 1, r)` as the **LAST** balloon burst so `(l, k)` and `(k, r)` are independent and `k` earns `arr[l] * arr[k] * arr[r]`.
+    intuition: |
+      **Problem reframing:** Choosing which balloon to burst **first** breaks DP because deleting `k` makes `k - 1` and `k + 1` newly adjacent, coupling the left and right subproblems! Instead, reverse time and choose which balloon `k` is burst **LAST** inside open interval `(l, r)`.
+
+      **Constraints:** $1 \le n \le 300$ (classic **$O(n^3)$ Interval DP** ceiling; $n!$ and $2^n$ are impossible), $0 \le \text{nums}[i] \le 100$, out-of-bounds boundaries act as `1`.
+
+      **Core invariant:** Pad `arr = [1] + nums + [1]` (length `m = n + 2`). Define `dp[l][r]` as the max coins from bursting all balloons strictly inside open interval `(l, r)` while `arr[l]` and `arr[r]` stay intact as boundary walls. When `k` is burst **last** in `(l, r)`, everything in `(l, k)` and `(k, r)` is already gone—so `k`'s neighbors are guaranteed to be `arr[l]` and `arr[r]`, giving `dp[l][r] = max(dp[l][k] + arr[l] * arr[k] * arr[r] + dp[k][r])`.
+    approaches:
+      - name: Brute Force First-Burst Backtracking
+        time: O(n!)
+        space: O(n)
+        notes: Tries bursting every remaining balloon first by slicing it out; illustrates why forward deletion destroys subproblem independence.
+        implementations:
+          - lang: python
+            title: First-Burst Backtracking
+            code: |
+              def max_coins(nums: list[int]) -> int:
+                  def dfs(cur: list[int]) -> int:
+                      if not cur:
+                          return 0
+                      best = 0
+                      m = len(cur)
+                      for i in range(m):
+                          left = cur[i - 1] if i > 0 else 1
+                          right = cur[i + 1] if i + 1 < m else 1
+                          gain = left * cur[i] * right
+                          best = max(best, gain + dfs(cur[:i] + cur[i + 1 :]))
+                      return best
+
+                  return dfs(nums)
+            notes: Factorial O(n!) time; feasible only for n <= 10.
+      - name: Top-Down Interval DP Memoization
+        time: O(n^3)
+        space: O(n^2)
+        notes: Pads [1] + nums + [1] and caches dfs(l, r) choosing the last balloon k in (l, r) in O(n^3) time and O(n^2) space.
+        implementations:
+          - lang: python
+            title: Memoized Open-Interval DP
+            code: |
+              from functools import lru_cache
+
+
+              def max_coins(nums: list[int]) -> int:
+                  arr = [1] + nums + [1]
+                  m = len(arr)
+
+                  @lru_cache(maxsize=None)
+                  def dfs(l: int, r: int) -> int:
+                      if r - l < 2:
+                          return 0
+                      best = 0
+                      for k in range(l + 1, r):
+                          coins = arr[l] * arr[k] * arr[r] + dfs(l, k) + dfs(k, r)
+                          if coins > best:
+                              best = coins
+                      return best
+
+                  return dfs(0, m - 1)
+            notes: Clean recursive statement of open-interval (l, r) independence.
+      - name: Bottom-Up Interval DP by Length (Optimal)
+        time: O(n^3)
+        space: O(n^2)
+        notes: Iterates by increasing gap length = r - l from 2 to n + 1 so dp[l][k] and dp[k][r] are always ready before dp[l][r].
+        implementations:
+          - lang: python
+            title: Bottom-Up Open-Interval DP
+            code: |
+              def max_coins(nums: list[int]) -> int:
+                  arr = [1] + [x for x in nums if x > 0] + [1]
+                  m = len(arr)
+                  dp = [[0] * m for _ in range(m)]
+
+                  for length in range(2, m):
+                      for l in range(m - length):
+                          r = l + length
+                          left_right = arr[l] * arr[r]
+                          best = 0
+                          for k in range(l + 1, r):
+                              val = dp[l][k] + left_right * arr[k] + dp[k][r]
+                              if val > best:
+                                  best = val
+                          dp[l][r] = best
+                  return dp[0][m - 1]
+            notes: Filtering 0-value balloons upfront is safe because bursting a 0 yields 0 coins; hoists arr[l] * arr[r] out of the inner k loop.
+    edge_cases:
+      - Single balloon [7] -> padded [1, 7, 1], length = 2 -> 1 * 7 * 1 = 7.
+      - All zeros [0, 0, 0] -> returns 0 (after filtering zeros, arr = [1, 1], m = 2, range(2, 2) empty -> dp[0][1] = 0).
+      - Two balloons [1, 5] -> 10.
+      - Maximum n = 300 -> approx n^3 / 6 = 4.5 * 10^6 inner iterations.
+    pitfalls:
+      - Splitting on the FIRST balloon to burst couples left and right subproblems and breaks DP.
+      - Looping l ascending and r ascending reads uncomputed dp[k][r] (still 0!) because k > l.
+      - Forgetting [1] + nums + [1] padding leaves nums[0] and nums[-1] unburst in open interval (0, n - 1).
+      - Multiplying arr[k - 1] * arr[k] * arr[k + 1] instead of arr[l] * arr[k] * arr[r] assumes k's original neighbors are still alive.
+    follow_ups:
+      - "Minimum Cost to Cut a Stick (LeetCode #1547): identical padded open-interval DP choosing the first/last cut k in (l, r) in O(m^3) time."
+      - "Matrix Chain Multiplication: classic O(n^3) interval DP choosing the last matrix multiplication split k."
+      - "Reconstruct optimal burst order: store split[l][r] = best_k and output post-order of the split tree (children burst before parent k)."
+    extra: |
+      **Why open interval `(l, r)` is cleaner than closed `[l, r]`:** With `arr = [1] + nums + [1]`, the sentinels sit at `0` and `n + 1`, every empty interval has `r - l < 2` (`dp = 0`), and `arr[l] * arr[k] * arr[r]` never needs bounds checks!
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Burst Balloons** (LeetCode #312), what does `1 <= n <= 300` immediately tell you about the target DP family and complexity?
+    back: |
+      - **$n \le 300$ is the textbook Interval DP signature ($O(n^3)$ time, $O(n^2)$ space):** Total inner-loop triples `(l, k, r)` with `0 <= l < k < r <= n + 1` is $\binom{n + 2}{3} \approx \frac{300^3}{6} = 4.5 \times 10^6$, which runs fast.
+      - **Ruled out:** Both $O(n!)$ backtracking and $O(2^n \cdot n)$ bitmask DP are utterly impossible for $n = 300$.
+      - **`0 <= nums[i] <= 100`:** Zero-value balloons earn `0` coins whenever burst and can even be pre-filtered without changing the answer.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      Why does deciding which balloon to burst **FIRST** fail to decompose **Burst Balloons** (LeetCode #312) into independent DP subproblems?
+    back: |
+      If you burst balloon `k` **first**, `k` disappears and `k - 1` and `k + 1` become **newly adjacent**.
+      - Now the coins earned inside the left subarray depend on which balloon from the right subarray sits next to `k - 1` (and vice versa)!
+      - Because the two sides **interact across the gap**, you cannot solve `left` and `right` independently—you would have to cache the entire remaining subset ($2^n$ states).
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Trying every burst order by choosing the **first** balloon to burst takes {{c1::$O(n!)$::naive time}} time (or {{c2::$O(2^n \cdot n)$::bitmask time}} even with subset memoization), both infeasible for $n = 300$.
+
+  - id: approach-memo-intuition
+    type: basic
+    front: |
+      How does reversing the decision to choose the **LAST** balloon `k` burst in open interval `(l, r)` unlock $O(n^3)$ DP for **Burst Balloons** (LeetCode #312)?
+    back: |
+      Pad `arr = [1] + nums + [1]`. Define `dfs(l, r)` as the max coins from bursting all balloons strictly inside `(l, r)`, keeping `arr[l]` and `arr[r]` intact as permanent walls.
+
+      Suppose balloon `k` (`l < k < r`) is the **very last** balloon burst inside `(l, r)`:
+      1. Before `k` bursts, `k` acts as an **unbroken wall** separating `(l, k)` from `(k, r)`—so the two subproblems never touch and are 100% independent!
+      2. When `k` finally bursts, every balloon in `(l, k)` and `(k, r)` is already gone, so `k`'s immediate neighbors are **guaranteed to be `arr[l]` and `arr[r]`**, earning `arr[l] * arr[k] * arr[r]`.
+
+  - id: approach-memo-complexity
+    type: cloze
+    text: |
+      Top-down open-interval memoization `dfs(l, r)` for **Burst Balloons** (`#312`) caches $O(n^2)$ intervals and tries up to $O(n)$ last-balloon splits `k` per interval, giving {{c1::$O(n^3)$::time}} time and {{c2::$O(n^2)$::space}} space.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Walk through the **5-step Interval DP formulation** for bottom-up **Burst Balloons** (LeetCode #312).
+    back: |
+      1. **State:** With `arr = [1] + nums + [1]` (length `m = n + 2`), `dp[l][r]` = max coins from bursting all balloons strictly inside open interval `(l, r)`.
+      2. **Recurrence:** `dp[l][r] = max(dp[l][k] + arr[l] * arr[k] * arr[r] + dp[k][r])` for `k` in `range(l + 1, r)`.
+      3. **Base cases:** `dp[l][r] = 0` whenever `r - l < 2` (no balloons strictly between `l` and `r`).
+      4. **Evaluation order:** Outer loop on **gap length** `length = r - l` from `2` to `m - 1`, inner `l` from `0` to `m - 1 - length` (`r = l + length`), so shorter intervals `(l, k)` and `(k, r)` are always computed before `(l, r)`.
+      5. **Answer:** `dp[0][m - 1]`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Derive the **exact inner-loop iteration count** and verify why bottom-up length order satisfies all dependencies in **Burst Balloons** (LeetCode #312).
+    back: |
+      1. **Topological dependency check:** For every `k` with `l < k < r`, both sub-intervals satisfy `(k - l) < (r - l)` and `(r - k) < (r - l)`. Iterating `length = r - l` in strictly increasing order `2, 3, ..., m - 1` guarantees `dp[l][k]` and `dp[k][r]` are already finalized when computing `dp[l][r]`.
+      2. **Exact iteration count:** Every inner iteration corresponds to a unique ordered triple `0 <= l < k < r <= n + 1`, so there are exactly $\binom{n + 2}{3} = \frac{(n + 2)(n + 1)n}{6} = \Theta(n^3)$ iterations ($\approx 4.5 \times 10^6$ at $n = 300$), with $\Theta(n^2)$ table space.
+
+  - id: invariant-last-balloon-open-interval
+    type: cloze
+    text: |
+      In **Burst Balloons** (`#312`), pad `arr = {{c1::[1] + nums + [1]::boundary padding}}` (length `m = n + 2`). For open interval `(l, r)`, choosing `k` in `range(l + 1, r)` as the **last** balloon burst gives:
+      `dp[l][r] = max(dp[l][k] + {{c2::arr[l] * arr[k] * arr[r]::last-burst gain}} + dp[k][r])`,
+      and the final answer is `{{c3::dp[0][m - 1]::final cell}}`.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Burst Balloons** (LeetCode #312):
+      - **Brute Force First-Burst:** {{c1::$O(n!)$ time, $O(n)$ stack}}
+      - **Top-Down / Bottom-Up Interval DP (Optimal):** {{c2::$O(n^3)$ time ($\approx n^3 / 6$ ops), $O(n^2)$ space}}
+
+  - id: cloze-code
+    type: cloze
+    text: |
+      Complete the bottom-up Interval DP loops for **Burst Balloons** (`#312`):
+
+      ```python
+      arr = [1] + nums + [1]
+      m = len(arr)
+      dp = [[0] * m for _ in range(m)]
+      for length in range({{c1::2, m}}):
+          for l in range(m - length):
+              r = {{c2::l + length}}
+              for k in range({{c3::l + 1, r}}):
+                  dp[l][r] = max(dp[l][r], dp[l][k] + {{c4::arr[l] * arr[k] * arr[r]}} + dp[k][r])
+      return dp[0][m - 1]
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace bottom-up Interval DP on `nums = [3, 1, 5, 8]`, printing the max `dp[l][r]` found at each gap `length` (`2..5`) and final answer. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_balloons(nums: list[int]) -> int:
+            arr = [1] + nums + [1]
+            m = len(arr)
+            dp = [[0] * m for _ in range(m)]
+            by_len: list[tuple[int, list[int]]] = []
+            for length in range(2, m):
+                vals: list[int] = []
+                for l in range(m - length):
+                    r = l + length
+                    for k in range(l + 1, r):
+                        dp[l][r] = max(dp[l][r], dp[l][k] + arr[l] * arr[k] * arr[r] + dp[k][r])
+                    vals.append(dp[l][r])
+                by_len.append((length, vals))
+            print(by_len, "ANS:", dp[0][m - 1])
+            return dp[0][m - 1]
+
+
+        trace_balloons([3, 1, 5, 8])
+    output: "[(2, [3, 15, 40, 40]), (3, [30, 135, 48]), (4, [159, 159]), (5, [167])] ANS: 167"
+    explanation: |
+      `arr = [1, 3, 1, 5, 8, 1]` (`m = 6`):
+      - `length = 2` (1 balloon inside): `(0,2)->1*3*1=3`, `(1,3)->3*1*5=15`, `(2,4)->1*5*8=40`, `(3,5)->5*8*1=40`.
+      - `length = 3` (2 balloons inside): `(1,4)` bursts `1` then `5` -> `15 + 3*5*8 = 135`.
+      - `length = 4` (3 balloons inside): `(0,4)->159` (`3,1,5`), `(1,5)->159` (`1,5,8`).
+      - `length = 5` (all 4): `k = 4` (`8` burst last) gives `dp[0][4] (159) + 1*8*1 (8) + dp[4][5] (0) = 167`!
+    gotcha: |
+      At the top level `(0, 5)`, choosing `k = 4` (value `8`) as the **last** balloon burst earns `1 * 8 * 1 = 8` on top of `dp[0][4] = 159`, matching the optimal order `1 -> 5 -> 3 -> 8`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run optimal `max_coins` on `[1, 5]`, `[7]`, and `[0, 5, 0]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def max_coins(nums: list[int]) -> int:
+            arr = [1] + [x for x in nums if x > 0] + [1]
+            m = len(arr)
+            dp = [[0] * m for _ in range(m)]
+            for length in range(2, m):
+                for l in range(m - length):
+                    r = l + length
+                    lr = arr[l] * arr[r]
+                    best = 0
+                    for k in range(l + 1, r):
+                        val = dp[l][k] + lr * arr[k] + dp[k][r]
+                        if val > best:
+                            best = val
+                    dp[l][r] = best
+            return dp[0][m - 1]
+
+
+        print(max_coins([1, 5]), max_coins([7]), max_coins([0, 5, 0]))
+    output: "10 7 5"
+    explanation: |
+      1. `[1, 5]`: burst `1` (`5`) then `5` (`5`) -> `10`.
+      2. `[7]`: `1 * 7 * 1 = 7`.
+      3. `[0, 5, 0]`: `0` balloons contribute `0` coins, leaving `[5]` -> `5`.
+    gotcha: |
+      Even `[0, 0]` works cleanly: `arr = [1, 1]`, `m = 2`, `range(2, 2)` is empty, and `dp[0][1] == 0`.
+
+  - id: bug-interval-wrong-loop-order
+    type: bug-hunt
+    prompt: |
+      This Interval DP loops `l` ascending and `r` ascending instead of by increasing `length = r - l`. It returns `63` instead of `167` on `[3, 1, 5, 8]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def max_coins(nums: list[int]) -> int:
+            arr = [1] + nums + [1]
+            m = len(arr)
+            dp = [[0] * m for _ in range(m)]
+            for l in range(m):
+                for r in range(l + 2, m):
+                    for k in range(l + 1, r):
+                        dp[l][r] = max(dp[l][r], dp[l][k] + arr[l] * arr[k] * arr[r] + dp[k][r])
+            return dp[0][m - 1]
+    good_code:
+      lang: python
+      code: |
+        def max_coins(nums: list[int]) -> int:
+            arr = [1] + nums + [1]
+            m = len(arr)
+            dp = [[0] * m for _ in range(m)]
+            for length in range(2, m):
+                for l in range(m - length):
+                    r = l + length
+                    for k in range(l + 1, r):
+                        dp[l][r] = max(dp[l][r], dp[l][k] + arr[l] * arr[k] * arr[r] + dp[k][r])
+            return dp[0][m - 1]
+    bug: |
+      When `l` increases from `0` to `m - 1`, computing `dp[0][5]` reads `dp[k][5]` (`k = 1..4`) while rows `1..4` are still uninitialized `0`s—producing a wrong answer (`63` instead of `167`).
+    explanation: |
+      Interval DP must evaluate shorter intervals before longer ones: either loop `length = 2..m - 1` ascending, or loop `l` **descending** (`m - 3` down to `0`) with `r` ascending.
+
+  - id: bug-missing-boundary-padding
+    type: bug-hunt
+    prompt: |
+      This Interval DP forgets to pad `[1] + nums + [1]` and uses `nums` directly with open interval `(0, n - 1)`. It returns `0` instead of `7` on `[7]` (and `135` instead of `167` on `[3, 1, 5, 8]`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def max_coins(nums: list[int]) -> int:
+            m = len(nums)
+            dp = [[0] * m for _ in range(m)]
+            for length in range(2, m):
+                for l in range(m - length):
+                    r = l + length
+                    for k in range(l + 1, r):
+                        dp[l][r] = max(dp[l][r], dp[l][k] + nums[l] * nums[k] * nums[r] + dp[k][r])
+            return dp[0][m - 1]
+    good_code:
+      lang: python
+      code: |
+        def max_coins(nums: list[int]) -> int:
+            arr = [1] + nums + [1]
+            m = len(arr)
+            dp = [[0] * m for _ in range(m)]
+            for length in range(2, m):
+                for l in range(m - length):
+                    r = l + length
+                    for k in range(l + 1, r):
+                        dp[l][r] = max(dp[l][r], dp[l][k] + arr[l] * arr[k] * arr[r] + dp[k][r])
+            return dp[0][m - 1]
+    bug: |
+      In open-interval DP `(l, r)`, endpoints `l` and `r` are **never burst**. Without padding `1`s at both ends, `nums[0]` and `nums[-1]` act as unburst walls and are never popped!
+    explanation: |
+      Prepending and appending virtual boundary `1`s (`arr = [1] + nums + [1]`) puts every real balloon strictly inside `(0, n + 1)`.
+
+  - id: bug-multiply-adjacent-k
+    type: bug-hunt
+    prompt: |
+      This Interval DP multiplies `arr[k - 1] * arr[k] * arr[k + 1]` instead of `arr[l] * arr[k] * arr[r]`. It returns `98` instead of `167` on `[3, 1, 5, 8]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def max_coins(nums: list[int]) -> int:
+            arr = [1] + nums + [1]
+            m = len(arr)
+            dp = [[0] * m for _ in range(m)]
+            for length in range(2, m):
+                for l in range(m - length):
+                    r = l + length
+                    for k in range(l + 1, r):
+                        dp[l][r] = max(dp[l][r], dp[l][k] + arr[k - 1] * arr[k] * arr[k + 1] + dp[k][r])
+            return dp[0][m - 1]
+    good_code:
+      lang: python
+      code: |
+        def max_coins(nums: list[int]) -> int:
+            arr = [1] + nums + [1]
+            m = len(arr)
+            dp = [[0] * m for _ in range(m)]
+            for length in range(2, m):
+                for l in range(m - length):
+                    r = l + length
+                    for k in range(l + 1, r):
+                        dp[l][r] = max(dp[l][r], dp[l][k] + arr[l] * arr[k] * arr[r] + dp[k][r])
+            return dp[0][m - 1]
+    bug: |
+      Because `k` is burst **LAST** in `(l, r)`, its original neighbors `k - 1` and `k + 1` were already burst inside `dp[l][k]` and `dp[k][r]`—only the interval walls `arr[l]` and `arr[r]` remain adjacent to `k`!
+    explanation: |
+      Always multiply `arr[l] * arr[k] * arr[r]` (the surviving boundary walls of `(l, r)`), not `arr[k - 1] * arr[k] * arr[k + 1]`.
+
+  - id: api-interval-dp-template
+    type: api
+    symbol: Bottom-Up Open-Interval DP Loop
+    signature: 'for length in range(2, m): for l in range(m - length): r = l + length'
+    summary: Standard topological loop order for $O(n^3)$ open-interval DP (`#312` Burst Balloons, `#1547` Min Cost to Cut a Stick) ensuring all shorter sub-intervals are computed first.
+    when_to_use:
+      - 'Any interval DP where `dp[l][r]` splits at `k` in `range(l + 1, r)` into `dp[l][k]` and `dp[k][r]`.'
+      - 'Avoiding recursion overhead and stack limits in Python while keeping inner-loop hoisting (`lr = arr[l] * arr[r]`).'
+    code_examples:
+      - lang: python
+        title: Open-Interval Enumeration Order
+        code: |
+          m = 4
+          intervals = [(l, l + length) for length in range(2, m) for l in range(m - length)]
+          print(intervals)
+    alternatives:
+      - name: 'Descending l, ascending r (for l in range(m - 3, -1, -1): for r in range(l + 2, m):)'
+        difference: 'Equally valid topological order because `dp[l][k]` has smaller `r` (`k < r`) and `dp[k][r]` has larger `l` (`k > l`).'
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Burst Balloons (LeetCode #312).'
+    items:
+      - First-Burst Backtracking
+      - Top-Down Interval Memo
+      - Bottom-Up Interval DP
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n!)$'
+          - '$O(n^3)$'
+          - '$O(n^3)$ ($\approx n^3 / 6$)'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n)$'
+          - '$O(n^2)$ (dict + stack)'
+          - '$O(n^2)$ (2D list)'
+      - aspect: Passes $n = 300$
+        values:
+          - "No (TLE)"
+          - "Yes (slower constant)"
+          - "Yes (Fastest)"
+      - aspect: When to Pick
+        values:
+          - Motivation only
+          - Fast initial derivation
+          - Optimal interview solution
+    explanation: |
+      Bottom-up Interval DP avoids Python function-call and hash-lookup overhead across $4.5 \times 10^6$ transitions, making it noticeably faster than `@lru_cache` at $n = 300$.
+
+  - id: trap-why-last-not-first
+    type: mcq
+    prompt: |
+      In **Burst Balloons** (`#312`), why does choosing the **LAST** balloon `k` to burst inside `(l, r)` yield a valid $O(n^3)$ DP, whereas choosing the **FIRST** balloon fails?
+    options:
+      - text: 'Because when `k` is burst last, `k` stays intact as a wall separating `(l, k)` and `(k, r)` (making them independent) and its final neighbors are fixed as `arr[l]` and `arr[r]`.'
+        correct: true
+        why: 'Bursting `k` first causes `k - 1` and `k + 1` to merge across the gap, coupling the left and right subproblems so their answers depend on external deletions.'
+      - text: 'Because bursting the last balloon always earns more coins than bursting the first balloon.'
+        correct: false
+        why: 'Bursting last often earns *fewer* coins (`1 * arr[k] * 1`)—the reason is subproblem independence, not coin magnitude.'
+      - text: 'Because Python lists cannot delete elements from the middle in $O(1)$ time.'
+        correct: false
+        why: 'Even with a doubly linked list supporting $O(1)$ deletion, first-burst subproblems remain coupled and require $2^n$ states.'
+      - text: 'Because the last balloon is always the maximum element in `nums`.'
+        correct: false
+        why: 'We try **every** `k` in `range(l + 1, r)` as the candidate last balloon—the optimal last balloon is not always the maximum.'
+    explanation: |
+      **"Reverse the last action"** is a superpower DP trick whenever forward deletions mutate neighbor relationships.
+
+  - id: trap-zero-balloons
+    type: mcq
+    prompt: |
+      In **Burst Balloons** (`#312`), constraints allow `0 <= nums[i] <= 100`. Is pre-filtering `nums = [x for x in nums if x > 0]` before running Interval DP valid?
+    options:
+      - text: 'Yes—bursting any `0` balloon always yields `0` coins and can never increase any other balloon''s product, so bursting all `0`s first is always optimal.'
+        correct: true
+        why: 'Every product involving `0` is `0`, and removing `0` immediately lets positive neighbors become adjacent for higher products.'
+      - text: 'No—keeping a `0` balloon as a separator can increase the product of adjacent positive balloons.'
+        correct: false
+        why: 'All values are non-negative (`>= 0`), so multiplying by `0` can never beat multiplying by any positive value `>= 1`.'
+      - text: 'No—removing `0`s causes an `IndexError` when all elements are `0`.'
+        correct: false
+        why: 'With padding `[1] + [] + [1] = [1, 1]`, `m = 2`, `range(2, 2)` is empty, and `dp[0][1]` cleanly returns `0`.'
+      - text: 'Yes, but only when `n` is even.'
+        correct: false
+        why: 'Removing `0`s is unconditionally optimal regardless of `n`.'
+    explanation: |
+      Pre-filtering zeros shrinks `n` for free without altering the optimal score.
+
+  - id: cue-interval-dp-last-op
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #312):** Repeatedly remove elements from an array ($n \le 300$) where each removal's score depends on its *current* left and right neighbors. What is the optimal pattern and recurrence?
+    back: |
+      **Pattern:** **Padded Open-Interval DP choosing the LAST element removed** (`arr = [1] + nums + [1]`).
+
+      **Recurrence:** `dp[l][r] = max(dp[l][k] + arr[l] * arr[k] * arr[r] + dp[k][r])` for `k` in `(l, r)` in **$O(n^3)$ time, $O(n^2)$ space**.
+    hint: Score depends on current neighbors after deletions (n <= 300) -> pad + Interval DP on LAST removal.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **Burst Balloons** (LeetCode #312)?
+    back: |
+      **Edge Cases:**
+      - Single balloon `[7]` -> `7` (verifies `[1] + nums + [1]` padding).
+      - All zeros `[0, 0, 0]` -> `0`.
+      - Two balloons `[1, 5]` -> `10`.
+
+      **Follow-Ups:**
+      1. **Reconstruct optimal burst sequence:** Store `choice[l][r] = best_k`; output `order(l, k) + order(k, r) + [k]` (post-order, since `k` bursts *after* both halves!).
+      2. **Sibling $O(n^3)$ Interval DPs:** Minimum Cost to Cut a Stick (LC #1547), Matrix Chain Multiplication, Minimum Score Triangulation of Polygon (LC #1039).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Burst Balloons** (LeetCode #312).
+    back: |
+      1. **Clarify:** *"Can balloons have value `0`, and do out-of-bounds neighbors always count as `1`?"* (Yes; $1 \le n \le 300, 0 \le \text{nums}[i] \le 100$.)
+      2. **Baseline:** *"Choosing which balloon to burst first couples the left and right sides into $O(n!)$ / $O(2^n)$ states—impossible for $n = 300$."*
+      3. **Optimize:** *"Pad `arr = [1] + nums + [1]` and reverse the perspective: define `dp[l][r]` on open interval `(l, r)` and pick the **LAST** balloon `k` burst inside `(l, r)`. That decouples `(l, k)` and `(k, r)` and fixes `k`'s burst gain at `arr[l] * arr[k] * arr[r]`. Looping by increasing gap `length = 2..n + 1` runs in $O(n^3)$ time ($\approx n^3 / 6$ ops) and $O(n^2)$ space."*
+      4. **Verify:** *"I'll dry-run `[3, 1, 5, 8]` (`167`, with `8` burst last at top level) and `[7]` (`7`)."*

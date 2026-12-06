@@ -1,0 +1,612 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #424: Longest Repeating Character Replacement (Sliding Window #03).
+# Covers variable-size sliding window, monotonic max_freq invariant, and alphabet-independent O(n) analysis.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0424
+  name: "03. Longest Repeating Character Replacement"
+  summary: Find the longest substring made of one repeating letter after at most k replacements in O(n) time using a sliding window with a monotonic max_freq counter.
+  problem:
+    number: 424
+    title: Longest Repeating Character Replacement
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/longest-repeating-character-replacement/
+    statement: >-
+      You are given a string s and an integer k. You can choose any character of the string
+      and change it to any other uppercase English character. You can perform this operation
+      at most k times. Return the length of the longest substring containing the same letter
+      you can get after performing the above operations.
+      Constraints: 1 <= len(s) <= 10^5, s consists of only uppercase English letters ('A'-'Z'),
+      0 <= k <= len(s).
+    io_examples:
+      - input: 's = "ABAB", k = 2'
+        output: "4"
+        explanation: Replace the two 'A's with two 'B's (or vice versa) to get a uniform length-4 substring.
+      - input: 's = "AABABBA", k = 1'
+        output: "4"
+        explanation: Replace the middle 'A' with 'B' to form "AABBBBA"; the longest uniform substring "BBBB" has length 4.
+      - input: 's = "AAAA", k = 0'
+        output: "4"
+        explanation: With zero replacements allowed, the entire string already consists of identical characters.
+  tags:
+    - sliding-window
+    - frequency-counting
+    - monotonic-invariant
+  sources:
+    - https://leetcode.com/problems/longest-repeating-character-replacement/
+  related:
+    - lc.sliding-window.overview
+    - lc.0003
+    - lc.0567
+    - lc.0076
+    - lc.0242
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - sliding-window
+      - frequency-counting
+    hint: A window `[l..r]` is valid iff `(r - l + 1) - max_freq <= k`, and `max_freq` never needs to decrease when shrinking `l`.
+    intuition: |
+      Converting a substring `s[l..r]` into a single repeating letter takes the fewest replacements when you keep its **most frequent character** and replace every other character: $\text{replacements needed} = (r - l + 1) - \max_{c} \text{count}[c]$.
+
+      **Constraints:** $1 \le n \le 10^5$, uppercase English letters ($|\Sigma| = 26$), $0 \le k \le n$. Quadratic $O(n^2)$ substring enumeration times out, pointing to an $O(n)$ sliding window.
+
+      **Core invariant:** Maintain a variable-size window `[l..r]` with character frequencies `count` and a running historical peak `max_freq = max(max_freq, count[s[r]])`. Whenever `(r - l + 1) - max_freq > k`, decrement `count[s[l]]` and advance `l += 1`. Because we only care about beating the best window length seen so far, `max_freq` never needs to be recomputed downward when `l` moves.
+    approaches:
+      - name: Brute Force All Substrings
+        time: O(n^2)
+        space: O(1)
+        notes: Enumerates every substring [i..j], maintaining a 26-letter frequency array and running max_freq; O(|\Sigma|) = O(1) auxiliary space for uppercase English.
+        implementations:
+          - lang: python
+            title: Nested Substring Scan
+            code: |
+              def character_replacement(s: str, k: int) -> int:
+                  n = len(s)
+                  best = 0
+                  for i in range(n):
+                      count = [0] * 26
+                      max_freq = 0
+                      for j in range(i, n):
+                          idx = ord(s[j]) - ord("A")
+                          count[idx] += 1
+                          if count[idx] > max_freq:
+                              max_freq = count[idx]
+                          window_len = j - i + 1
+                          if window_len - max_freq <= k:
+                              if window_len > best:
+                                  best = window_len
+                  return best
+            notes: Clear baseline that proves the validity formula (j - i + 1) - max_freq <= k, but exceeds time limits for n = 10^5.
+      - name: Sliding Window with Recomputed Max Frequency
+        time: O(26n)
+        space: O(1)
+        notes: Expands r and shrinks l while (r - l + 1) - max(count) > k; O(|\Sigma| * n) time and O(|\Sigma|) auxiliary space (O(n) / O(1) for fixed 26-letter alphabet, slower on large alphabets).
+        implementations:
+          - lang: python
+            title: Exact Window Max Frequency
+            code: |
+              def character_replacement(s: str, k: int) -> int:
+                  count = [0] * 26
+                  left = 0
+                  best = 0
+                  for right, ch in enumerate(s):
+                      count[ord(ch) - ord("A")] += 1
+                      while (right - left + 1) - max(count) > k:
+                          count[ord(s[left]) - ord("A")] -= 1
+                          left += 1
+                      best = max(best, right - left + 1)
+                  return best
+            notes: Easy to reason about because max(count) is always exact, but rescans all 26 buckets on every shrink check.
+      - name: Sliding Window with Monotonic (Lazy) max_freq (Optimal)
+        time: O(n)
+        space: O(1)
+        notes: Tracks historical max_freq without decrementing on shrink; true O(n) time independent of alphabet size |\Sigma|, with O(min(n, |\Sigma|)) = O(1) auxiliary space for uppercase English.
+        implementations:
+          - lang: python
+            title: Monotonic max_freq Sliding Window
+            code: |
+              def character_replacement(s: str, k: int) -> int:
+                  count = [0] * 26
+                  left = 0
+                  max_freq = 0
+                  best = 0
+                  for right, ch in enumerate(s):
+                      idx = ord(ch) - ord("A")
+                      count[idx] += 1
+                      if count[idx] > max_freq:
+                          max_freq = count[idx]
+                      while (right - left + 1) - max_freq > k:
+                          count[ord(s[left]) - ord("A")] -= 1
+                          left += 1
+                      best = max(best, right - left + 1)
+                  return best
+            notes: Because window length only grows by 1 per step, the while loop executes at most once per right step and can even be written as an if statement (returning len(s) - left).
+    edge_cases:
+      - k == 0 allows zero replacements, so the answer is simply the longest contiguous run of identical characters (e.g., "AABBB" -> 3, "ABCD" -> 1).
+      - k >= len(s) - 1 allows turning the entire string into one uniform letter, returning len(s).
+      - Single-character string such as s = "A", k = 0 returns 1.
+      - All characters identical such as s = "AAAA", k = 0 returns len(s).
+      - All characters distinct such as s = "ABCDEF", k = 2 returns min(len(s), k + 1) == 3.
+    pitfalls:
+      - Off-by-one window length `(r - l) - max_freq > k` instead of `(r - l + 1) - max_freq > k` allows `k + 1` replacements.
+      - Incrementing `left += 1` before decrementing `count[s[left]]` corrupts the wrong character's frequency.
+      - Using `>= k` instead of `> k` in the shrink condition rejects valid windows that use all `k` allowed replacements.
+      - Assuming `max_freq` must be exact inside the current window and wasting time recomputing `max(count)` on every step (or trying to maintain a heap unnecessarily).
+    follow_ups:
+      - 'Arbitrary Unicode alphabet: replace `[0] * 26` with `collections.defaultdict(int)`; lazy `max_freq` stays true $O(n)$ time and $O(\min(n, |\Sigma|))$ space.'
+      - "Return the actual longest valid substring instead of its length: record `best_left = left` whenever `right - left + 1 > best` (use exact `max_freq` or note that `best` only increases on truly valid windows)."
+      - "Binary array variant (Max Consecutive Ones III, LeetCode #1004): simplify `max_freq` to just counting zeros in the window (`zeros > k`)."
+      - "Circular string (wrap-around substrings): run on `s + s` while capping window length at `len(s)`."
+    extra: |
+      **Constraints to remember:** $1 \le n \le 10^5$, uppercase English letters `'A'`–`'Z'`, $0 \le k \le n$.
+
+      **Why stale `max_freq` never overcounts:** Suppose the best valid window so far has length $L = \text{max\_freq} + k$. Even if shrinking `left` makes `max_freq` an overestimate of the current window's true peak, the window length is capped at $L$ until some character's actual count in the current window reaches $\text{max\_freq} + 1$—at which point the window is genuinely valid with length $L + 1$.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Longest Repeating Character Replacement** (LeetCode #424), what do the constraints ($1 \le n \le 10^5$, uppercase English letters, $0 \le k \le n$) tell you about the required time and space complexity?
+    back: |
+      - **$n \le 10^5$ rules out $O(n^2)$:** Enumerating all $\frac{n(n+1)}{2} \approx 5 \times 10^9$ substrings will TLE. You must target **$O(n)$** (or at worst $O(n \log n)$).
+      - **Contiguous substring + monotonic validity $\Rightarrow$ Variable-Size Sliding Window:** Replacing at most $k$ characters is monotonic under shrinking—if a window is valid, every sub-window inside it is also valid.
+      - **Uppercase English letters ($|\Sigma| = 26$):** Character frequencies fit in a fixed 26-element array `[0] * 26` using $O(1)$ auxiliary space, indexed via `ord(ch) - ord('A')`.
+      - **$k = 0$ is allowed:** Your validity guard must permit $0$ replacements (`(r - l + 1) - max_freq <= k`, shrinking only on strictly `> k`).
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does the **brute-force** approach solve **Longest Repeating Character Replacement** (LeetCode #424), why is `(j - i + 1) - max_freq <= k` the exact validity criterion, and what redundant work makes it slow?
+    back: |
+      **Approach:** Fix every start index `i` from `0` to `n - 1`, reset a 26-slot frequency array and `max_freq = 0`, and extend `j` from `i` to `n - 1`. At each step, increment `count[s[j]]`, update `max_freq`, and if `(j - i + 1) - max_freq <= k`, update `best = max(best, j - i + 1)`.
+
+      **Why the formula is exact:** To make all `L = j - i + 1` characters identical with the minimum number of edits, you must keep the **most frequent character** (appearing `max_freq` times) and replace the remaining `L - max_freq` characters. Thus `s[i..j]` is valid iff `L - max_freq <= k`.
+
+      **Bottleneck:** For every new start `i + 1`, brute force discards all frequency counts and rescans `s[i + 1..n - 1]` from scratch instead of incrementally dropping `s[i]` from the left of a sliding window.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      In brute-force **Longest Repeating Character Replacement** (LeetCode #424), scanning every substring `s[i..j]` with a 26-letter frequency array inspects {{c1::$\frac{n(n + 1)}{2} = \Theta(n^2)$}} substrings in {{c2::$O(n^2)$}} time and {{c3::$O(|\Sigma|) = O(1)$}} auxiliary space.
+    extra: |
+      For $n = 10^5$, $\frac{n(n+1)}{2} \approx 5 \times 10^9$ inner-loop iterations, far exceeding typical 1-second time limits.
+
+  - id: approach-recompute-intuition
+    type: basic
+    front: |
+      How does the **intermediate sliding window with recomputed `max(count)`** work for **Longest Repeating Character Replacement** (LeetCode #424), and what is its trade-off?
+    back: |
+      **Mechanism:** Maintain a single window `[left..right]` and a 26-element `count` array. As `right` advances, increment `count[s[right]]`. While `(right - left + 1) - max(count) > k`, decrement `count[s[left]]` and increment `left += 1`. After the `while` loop, the window is guaranteed valid, so update `best = max(best, right - left + 1)`.
+
+      **Trade-off:**
+      - **Pro:** `max(count)` is always the *exact* maximum frequency of the current window, making correctness immediately obvious.
+      - **Con:** Calling `max(count)` scans all $|\Sigma|$ buckets on every iteration, costing **$O(|\Sigma| \cdot n)$** time ($O(26n)$ for uppercase English, but degrades to $O(n^2)$ if $|\Sigma| = \Theta(n)$ on unbounded alphabets).
+
+  - id: approach-recompute-complexity
+    type: cloze
+    text: |
+      Recomputing `max(count)` on every step of the **Longest Repeating Character Replacement** sliding window takes {{c1::$O(|\Sigma| \cdot n)$}} time (which simplifies to {{c2::$O(26n) = O(n)$}} for uppercase English) and {{c3::$O(|\Sigma|)$}} auxiliary space.
+    extra: |
+      Tracking a monotonic (lazy) `max_freq` eliminates the $|\Sigma|$ factor completely, achieving true $O(n)$ time even on arbitrary Unicode strings.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      In the optimal **Longest Repeating Character Replacement** (LeetCode #424) solution, why does `max_freq` **never need to be decremented** when shrinking `left`?
+    back: |
+      We only care about finding a window **strictly longer** than the longest valid window `best` already discovered.
+
+      Suppose the longest valid window found so far has length $L = \text{max\_freq} + k$. To ever beat $L$ (reaching $L + 1$), a future valid window must satisfy:
+      $$(r - l + 1) - \text{true\_max\_freq} \le k \implies \text{true\_max\_freq} \ge (L + 1) - k = \text{max\_freq} + 1.$$
+
+      Therefore, any window whose true peak frequency is $\le \text{max\_freq}$ can **never** beat $L$ anyway. Keeping `max_freq` at its historical high prevents the window from expanding past $L$ until a genuinely larger character count exceeds `max_freq`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Give both the **correctness proof** (no false positives despite stale `max_freq`) and the **amortized $O(n)$ time proof** for the optimal solution to **Longest Repeating Character Replacement** (LeetCode #424).
+    back: |
+      **1. Correctness (No False Positives):**
+      - Let `max_freq` be the maximum count of any single character observed inside any window up to `right`.
+      - When `best` increases from $L$ to $L + 1$, the window length just became $L + 1$ without triggering `(r - l + 1) - max_freq > k`, meaning `max_freq` must have just increased to `L + 1 - k`.
+      - Because `max_freq` only increases via `max_freq = max(max_freq, count[s[right]])`, `s[right]` *currently* appears `max_freq` times inside `[left..right]`. Hence the window of length $L + 1$ is genuinely valid—stale `max_freq` can keep an invalid window at width $L$, never inflate `best` past the true optimum.
+
+      **2. Amortized $O(n)$ Time Proof:**
+      - `right` advances from `0` to `n - 1` ($n$ increments).
+      - `left` starts at `0`, only increments (`left += 1`), and never passes `right + 1` ($\le n$ increments).
+      - Every increment does $O(1)$ work (array index, integer add/sub, comparison). Total work is $\le 2n$ pointer moves = **$O(n)$** time, completely independent of $|\Sigma|$.
+
+  - id: invariant-validity-formula
+    type: cloze
+    text: |
+      In **Longest Repeating Character Replacement** (LeetCode #424), a sliding window `s[left..right]` is **invalid** and must shrink from the left whenever {{c1::`(right - left + 1) - max_freq > k`}}, where `right - left + 1` is {{c2::the current window length}} and `max_freq` is {{c3::the historical maximum frequency of any single character seen in a window}}.
+    extra: |
+      Using `>` (strictly greater than `k`) ensures windows requiring exactly `k` replacements remain valid.
+
+  - id: formula-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Longest Repeating Character Replacement** (LeetCode #424) over string length $n$ and alphabet size $|\Sigma|$:
+      - **Brute Force:** {{c1::$O(n^2)$ time, $O(|\Sigma|)$ space}}
+      - **Recomputed `max(count)` Window:** {{c2::$O(|\Sigma| \cdot n)$ time, $O(|\Sigma|)$ space}}
+      - **Monotonic `max_freq` Window (Optimal):** {{c3::$O(n)$ time (independent of $|\Sigma|$), $O(\min(n, |\Sigma|))$ space ($O(1)$ for 26 uppercase letters)}}
+    extra: |
+      Always clarify whether $|\Sigma| = 26$ is treated as a constant $O(1)$ or parameterized as $O(|\Sigma|)$ in interviews.
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the optimal $O(n)$ **Longest Repeating Character Replacement** implementation:
+
+      ```python
+      def character_replacement(s: str, k: int) -> int:
+          count = [0] * 26
+          left = max_freq = best = 0
+          for right, ch in enumerate(s):
+              idx = ord(ch) - ord("A")
+              count[idx] += 1
+              max_freq = {{c1::max(max_freq, count[idx])}}
+              while {{c2::(right - left + 1) - max_freq > k}}:
+                  count[ord(s[left]) - ord("A")] -= 1
+                  left += 1
+              best = max(best, {{c3::right - left + 1}})
+          return best
+      ```
+    extra: |
+      Decrement `count[ord(s[left]) - ord("A")]` *before* incrementing `left += 1` so you remove the character actually exiting the window.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace the optimal monotonic `max_freq` algorithm on `s = "AABABBA", k = 1`, logging `(right, ch, left, max_freq, best)` at each step. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_replacement(s: str, k: int) -> int:
+            count = [0] * 26
+            left = max_freq = best = 0
+            log: list[tuple[int, str, int, int, int]] = []
+            for right, ch in enumerate(s):
+                idx = ord(ch) - ord("A")
+                count[idx] += 1
+                max_freq = max(max_freq, count[idx])
+                while (right - left + 1) - max_freq > k:
+                    count[ord(s[left]) - ord("A")] -= 1
+                    left += 1
+                best = max(best, right - left + 1)
+                log.append((right, ch, left, max_freq, best))
+            print(log, "ANS:", best)
+            return best
+
+        trace_replacement("AABABBA", 1)
+    output: "[(0, 'A', 0, 1, 1), (1, 'A', 0, 2, 2), (2, 'B', 0, 2, 3), (3, 'A', 0, 3, 4), (4, 'B', 1, 3, 4), (5, 'B', 2, 3, 4), (6, 'A', 3, 3, 4)] ANS: 4"
+    explanation: |
+      - `r=0 ('A')`: window `"A"`, `count={A:1}`, `max_freq=1`, `1-1=0<=1`, `best=1`.
+      - `r=1 ('A')`: window `"AA"`, `count={A:2}`, `max_freq=2`, `2-2=0<=1`, `best=2`.
+      - `r=2 ('B')`: window `"AAB"`, `count={A:2,B:1}`, `max_freq=2`, `3-2=1<=1`, `best=3`.
+      - `r=3 ('A')`: window `"AABA"`, `count={A:3,B:1}`, `max_freq=3`, `4-3=1<=1`, `best=4`.
+      - `r=4 ('B')`: window `"AABAB"` has `5-3=2>1` -> drop `s[0]='A'`, `l=1`, window `"ABAB"` (`A:2,B:2`, stale `max_freq=3`), `4-3=1<=1`, `best=4`.
+      - `r=5 ('B')`: window `"ABABB"` (`B:3`) has `5-3=2>1` -> drop `s[1]='A'`, `l=2`, window `"BABB"` (`A:1,B:3`, valid!), `best=4`.
+      - `r=6 ('A')`: window `"BABBA"` has `5-3=2>1` -> drop `s[2]='B'`, `l=3`, window `"ABBA"` (`A:2,B:2`, stale `max_freq=3`), `best=4`.
+    gotcha: |
+      Notice at `r=4` and `r=6`, the window `"ABAB"` / `"ABBA"` is technically invalid for `k=1` (needs 2 edits), yet `best` stays `4`—stale `max_freq` caps window width at the already-proven optimum `4`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run the optimal `character_replacement` on four boundary inputs: `("AAAA", 0)`, `("ABCD", 0)`, `("A", 1)`, and `("ABBB", 2)`. What does it print?
+    code:
+      lang: python
+      code: |
+        def character_replacement(s: str, k: int) -> int:
+            count = [0] * 26
+            left = max_freq = best = 0
+            for right, ch in enumerate(s):
+                idx = ord(ch) - ord("A")
+                count[idx] += 1
+                max_freq = max(max_freq, count[idx])
+                while (right - left + 1) - max_freq > k:
+                    count[ord(s[left]) - ord("A")] -= 1
+                    left += 1
+                best = max(best, right - left + 1)
+            return best
+
+        print(
+            character_replacement("AAAA", 0),
+            character_replacement("ABCD", 0),
+            character_replacement("A", 1),
+            character_replacement("ABBB", 2),
+        )
+    output: "4 1 1 4"
+    explanation: |
+      1. `("AAAA", 0)`: `max_freq` tracks `right + 1` at every step, so `(r - l + 1) - max_freq == 0 <= 0` -> returns `4`.
+      2. `("ABCD", 0)`: `max_freq` stays `1`; whenever window length hits `2`, `2 - 1 = 1 > 0` shrinks `left` -> returns `1`.
+      3. `("A", 1)`: single character with `k = 1` (`k == len(s)`), window length `1` -> returns `1` (never exceeds `len(s)`).
+      4. `("ABBB", 2)`: replacing `'A'` uses only 1 of the 2 allowed edits -> full string length `4`.
+    gotcha: |
+      Even when `k > 0` exceeds the number of non-majority characters (as in `("A", 1)` or `("ABBB", 2)`), the answer is naturally bounded by `len(s)`.
+
+  - id: bug-off-by-one-window-len
+    type: bug-hunt
+    prompt: |
+      This sliding window solution returns `4` instead of `3` on `s = "ABAB", k = 1`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def character_replacement(s: str, k: int) -> int:
+            count = [0] * 26
+            left = max_freq = best = 0
+            for right, ch in enumerate(s):
+                idx = ord(ch) - ord("A")
+                count[idx] += 1
+                max_freq = max(max_freq, count[idx])
+                while (right - left) - max_freq > k:
+                    count[ord(s[left]) - ord("A")] -= 1
+                    left += 1
+                best = max(best, right - left + 1)
+            return best
+    good_code:
+      lang: python
+      code: |
+        def character_replacement(s: str, k: int) -> int:
+            count = [0] * 26
+            left = max_freq = best = 0
+            for right, ch in enumerate(s):
+                idx = ord(ch) - ord("A")
+                count[idx] += 1
+                max_freq = max(max_freq, count[idx])
+                while (right - left + 1) - max_freq > k:
+                    count[ord(s[left]) - ord("A")] -= 1
+                    left += 1
+                best = max(best, right - left + 1)
+            return best
+    bug: |
+      The shrink guard uses `(right - left)` instead of `(right - left + 1)` for the inclusive window length, undercounting the window size by 1 and allowing `k + 1` replacements.
+    explanation: |
+      On `s = "ABAB", k = 1`, at `right = 3, left = 0`, the inclusive window length is `4` and `max_freq = 2`, which needs `4 - 2 = 2 > 1` replacements. Computing `(3 - 0) - 2 == 1 <= 1` fails to shrink `left`, wrongly returning `4` instead of `3`.
+
+  - id: bug-decrement-after-left-increment
+    type: bug-hunt
+    prompt: |
+      This sliding window solution fails on `s = "ABCC", k = 0`, returning `1` instead of `2`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def character_replacement(s: str, k: int) -> int:
+            count = [0] * 26
+            left = max_freq = best = 0
+            for right, ch in enumerate(s):
+                idx = ord(ch) - ord("A")
+                count[idx] += 1
+                max_freq = max(max_freq, count[idx])
+                while (right - left + 1) - max_freq > k:
+                    left += 1
+                    count[ord(s[left]) - ord("A")] -= 1
+                best = max(best, right - left + 1)
+            return best
+    good_code:
+      lang: python
+      code: |
+        def character_replacement(s: str, k: int) -> int:
+            count = [0] * 26
+            left = max_freq = best = 0
+            for right, ch in enumerate(s):
+                idx = ord(ch) - ord("A")
+                count[idx] += 1
+                max_freq = max(max_freq, count[idx])
+                while (right - left + 1) - max_freq > k:
+                    count[ord(s[left]) - ord("A")] -= 1
+                    left += 1
+                best = max(best, right - left + 1)
+            return best
+    bug: |
+      Incrementing `left += 1` **before** decrementing `count[ord(s[left]) - ord("A")]` removes the *new* left character instead of the exiting character, corrupting frequency counts.
+    explanation: |
+      On `s = "ABCC", k = 0`, when `right = 1 ('B')` shrinks `left` from `0` to `1`, the buggy code decrements `'B'` instead of `'A'`, leaving `count['A'] == 1` and `count['B'] == 0`. Always read and update state for `s[left]` *before* advancing `left += 1`.
+
+  - id: bug-strict-inequality-shrink
+    type: bug-hunt
+    prompt: |
+      This sliding window solution returns `3` instead of `4` on `s = "ABAB", k = 2` (and `0` instead of `4` on `s = "AAAA", k = 0`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def character_replacement(s: str, k: int) -> int:
+            count = [0] * 26
+            left = max_freq = best = 0
+            for right, ch in enumerate(s):
+                idx = ord(ch) - ord("A")
+                count[idx] += 1
+                max_freq = max(max_freq, count[idx])
+                while (right - left + 1) - max_freq >= k:
+                    count[ord(s[left]) - ord("A")] -= 1
+                    left += 1
+                best = max(best, right - left + 1)
+            return best
+    good_code:
+      lang: python
+      code: |
+        def character_replacement(s: str, k: int) -> int:
+            count = [0] * 26
+            left = max_freq = best = 0
+            for right, ch in enumerate(s):
+                idx = ord(ch) - ord("A")
+                count[idx] += 1
+                max_freq = max(max_freq, count[idx])
+                while (right - left + 1) - max_freq > k:
+                    count[ord(s[left]) - ord("A")] -= 1
+                    left += 1
+                best = max(best, right - left + 1)
+            return best
+    bug: |
+      Using `>= k` instead of `> k` treats windows that use **exactly** `k` replacements as invalid, prematurely shrinking them (and shrinking `k = 0` windows to empty).
+    explanation: |
+      The problem allows **at most `k`** replacements, so valid windows satisfy `(right - left + 1) - max_freq <= k`. The negation (invalid window) is strictly `(right - left + 1) - max_freq > k`.
+
+  - id: api-ord-uppercase-array
+    type: api
+    symbol: '[0] * 26 + ord(ch) - ord("A")'
+    signature: "ord(c: str) -> int; count = [0] * 26; idx = ord(ch) - ord('A')"
+    summary: Fixed-size $O(1)$-space frequency table for uppercase English letters `'A'`–`'Z'` with zero hashing overhead and direct integer indexing.
+    when_to_use:
+      - String sliding-window or anagram problems constrained strictly to `'A'`–`'Z'` (or `'a'`–`'z'` with `ord('a')`).
+      - Tight inner loops where avoiding Python `dict` hashing overhead keeps runtime crisp and deterministic.
+    code_examples:
+      - lang: python
+        title: Fixed-Alphabet Frequency Update
+        code: |
+          count = [0] * 26
+          for ch in "AABABBA":
+              count[ord(ch) - ord("A")] += 1
+          print(count[0], count[1])
+    alternatives:
+      - name: "collections.defaultdict(int)"
+        difference: Handles arbitrary Unicode or mixed-case characters without index bounds assumptions, at slight hash-table overhead.
+      - name: "collections.Counter"
+        difference: Convenient for one-shot frequency maps or multiset subtraction, but slower than a 26-element list in tight per-character window loops.
+    bidirectional: true
+    extra: |
+      Verify the problem's exact character set before using `ord('A')` vs `ord('a')`—LeetCode #424 uses **uppercase** `'A'`–`'Z'`, whereas LeetCode #567 uses **lowercase** `'a'`–`'z'`.
+
+  - id: api-defaultdict-int
+    type: api
+    symbol: "collections.defaultdict(int)"
+    signature: "from collections import defaultdict; count: defaultdict[str, int] = defaultdict(int)"
+    summary: Dictionary subclass that initializes missing keys to `0` on access, ideal for general-alphabet sliding window frequency maps.
+    when_to_use:
+      - Sliding window follow-ups with Unicode, mixed-case ASCII, or integer arrays where `[0] * 26` does not apply.
+      - Eliminating repetitive `count[ch] = count.get(ch, 0) + 1` boilerplate.
+    code_examples:
+      - lang: python
+        title: General-Alphabet Window Counter
+        code: |
+          from collections import defaultdict
+
+          count: defaultdict[str, int] = defaultdict(int)
+          for ch in "aAαα":
+              count[ch] += 1
+          print(dict(count))
+    alternatives:
+      - name: "dict.get(ch, 0)"
+        difference: Requires no import and never inserts a key on read-only lookup, whereas `defaultdict[missing]` creates a `0` entry on read.
+      - name: "[0] * 26"
+        difference: Faster and strictly $O(1)$ space when the alphabet is guaranteed to be 26 ASCII letters.
+    bidirectional: true
+    extra: |
+      Be careful not to read `count[missing]` if you later check `len(count)`—missing reads insert zero-valued keys into a `defaultdict`.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Longest Repeating Character Replacement (LeetCode #424) over string length $n$ and alphabet size $|\Sigma|$.'
+    items:
+      - Brute Force Substrings
+      - Sliding Window (Recompute max)
+      - Sliding Window (Monotonic max_freq)
+    criteria:
+      - aspect: Time (26 Uppercase)
+        values:
+          - '$O(n^2)$'
+          - '$O(26n) = O(n)$'
+          - '$O(n)$'
+      - aspect: 'Time (General $|\Sigma|$)'
+        values:
+          - '$O(n^2)$'
+          - '$O(|\Sigma| \cdot n)$'
+          - '$O(n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(|\Sigma|)$ ($O(1)$ for 26)'
+          - '$O(|\Sigma|)$ ($O(1)$ for 26)'
+          - '$O(\min(n, |\Sigma|))$ ($O(1)$ for 26)'
+      - aspect: Exact Current `max_freq`?
+        values:
+          - "Yes"
+          - "Yes"
+          - "No (lazy historical peak)"
+      - aspect: When to Pick
+        values:
+          - Baseline derivation only
+          - Quick sanity check when $|\Sigma| = 26$
+          - Interview optimal (scales to any alphabet)
+    explanation: |
+      Both sliding windows run in linear time for uppercase English ($|\Sigma| = 26$), but the **monotonic `max_freq`** approach avoids scanning the frequency table on every step and remains strictly $O(n)$ even on arbitrary Unicode alphabets.
+
+  - id: trap-stale-max-freq
+    type: mcq
+    prompt: |
+      In the optimal sliding window for **Longest Repeating Character Replacement** (LeetCode #424), why does NOT decrementing `max_freq` when shrinking `left` still guarantee the exact right maximum length?
+    options:
+      - text: Because the window length can only exceed the current best length $L$ when a character's real count in the window exceeds the old `max_freq`, at which point the new length $L + 1$ is genuinely valid.
+        correct: true
+        why: Keeping `max_freq` stale prevents the window from expanding past $L = \text{max\_freq} + k$ until a true higher frequency arrives, so `best` can never be overcounted.
+      - text: Because shrinking `left` can never remove the most frequent character from the window.
+        correct: false
+        why: Shrinking `left` frequently removes the majority character (e.g., dropping `'A'` at `r = 4` in `"AABABBA", k = 1`), which is precisely why `max_freq` can become stale.
+      - text: Because Python's `max()` automatically recalculates `max_freq` lazily when `count` is mutated.
+        correct: false
+        why: '`max_freq` is a plain integer variable; mutating `count` never updates `max_freq` automatically.'
+      - text: Because the algorithm only works when `k >= 1`, which absorbs any off-by-one error in `max_freq`.
+        correct: false
+        why: The monotonic `max_freq` invariant works identically for `k == 0` as well (e.g., `"AABBB", k = 0` -> `3`).
+    explanation: |
+      Stale `max_freq` means the current window `[left..right]` is *not* guaranteed to be valid at every step, but its width never exceeds the length of a previously proven valid window until `max_freq` strictly increases.
+
+  - id: trap-complexity-alphabet
+    type: mcq
+    prompt: |
+      Suppose a follow-up removes the uppercase-English constraint in **Longest Repeating Character Replacement** (LeetCode #424) so `s` can contain arbitrary Unicode characters (alphabet size $|\Sigma|$ up to $n$). What happens to the time complexity of the two sliding-window variants?
+    options:
+      - text: Recomputing `max(count.values())` degrades to $O(n \cdot \min(n, |\Sigma|))$ (up to $O(n^2)$), whereas monotonic `max_freq` with a hash map stays $O(n)$ average time.
+        correct: true
+        why: Scanning all keys in `count` costs $O(\min(n, |\Sigma|))$ per step, while monotonic `max_freq` performs only $O(1)$ work per pointer move regardless of $|\Sigma|$.
+      - text: Both variants stay $O(n)$ because `max(count.values())` is always $O(1)$ in Python.
+        correct: false
+        why: '`max()` on a dict''s values iterates over every key in the dictionary, taking $O(|\text{count}|)$ time.'
+      - text: Both variants degrade to $O(n \log n)$ because a heap is required to track `max_freq` on Unicode.
+        correct: false
+        why: No heap is needed—monotonic `max_freq` updates in $O(1)$ with a single integer comparison `max(max_freq, count[ch])`.
+      - text: Monotonic `max_freq` breaks on Unicode and returns wrong answers unless $|\Sigma| \le 26$.
+        correct: false
+        why: The monotonic `max_freq` proof depends only on window length and character counts, not on alphabet size.
+    explanation: |
+      This follow-up is the strongest reason to prefer monotonic `max_freq` over `max(count)` in interviews: it is both faster by a $26\times$ constant factor on ASCII and asymptotically optimal $O(n)$ on arbitrary alphabets.
+
+  - id: cue-longest-k-replacements
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #424):** Given a string `s` ($n \le 10^5$) and budget `k`, find the **longest contiguous substring** that can be turned into a single repeating character with at most `k` edits. What is the optimal pattern and invariant?
+    back: |
+      **Pattern:** **Variable-Size Sliding Window with Monotonic `max_freq`**.
+
+      **Invariant:** Shrink `left += 1` whenever `(right - left + 1) - max_freq > k`, updating `max_freq = max(max_freq, count[s[right]])` without ever decreasing it. **Complexity:** $O(n)$ time, $O(\min(n, |\Sigma|))$ space ($O(1)$ for 26 uppercase letters).
+    hint: Longest contiguous substring + edit budget k -> variable sliding window with (window_len - max_freq) <= k.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **interview follow-ups** for **Longest Repeating Character Replacement** (LeetCode #424)?
+    back: |
+      **Edge Cases:**
+      - `k == 0`: reduces to the longest contiguous run of identical characters (`"AABBB"` -> `3`, `"ABCD"` -> `1`).
+      - `k >= len(s) - 1`: entire string can be unified -> returns `len(s)`.
+      - `len(s) == 1`: returns `1` for any `k >= 0`.
+      - All characters identical (`"AAAA", k = 0` -> `4`) or all distinct (`"ABCD", k = 2` -> `3`).
+
+      **Follow-Ups:**
+      1. **Arbitrary Unicode / large alphabet:** Swap `[0] * 26` for `defaultdict(int)`; monotonic `max_freq` remains $O(n)$ time and $O(\min(n, |\Sigma|))$ space.
+      2. **Return the actual substring (not just length):** Record `best_start = left` whenever `right - left + 1 > best`—because `best` only strictly increases on genuinely valid windows, `s[best_start : best_start + best]` is guaranteed valid!
+      3. **Binary array variant (Max Consecutive Ones III, LeetCode #1004):** Only one target value (`1`), so replace `max_freq` with a simple `zeros` count and shrink while `zeros > k`.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Longest Repeating Character Replacement** (LeetCode #424).
+    back: |
+      1. **Clarify:** *"Are characters guaranteed to be uppercase English letters only? Can `k` be `0` or larger than `len(s)`? Do we return only the length or the substring itself?"*
+      2. **Baseline:** *"For any substring `s[i..j]`, the minimum replacements needed is `(j - i + 1) - max_freq`. Checking all substrings takes $O(n^2)$ time because we recount overlapping substrings from scratch."*
+      3. **Optimize:** *"Use a variable-size sliding window `[left..right]` with a 26-slot frequency array and a monotonic `max_freq`. Expand `right`, update `max_freq = max(max_freq, count[ch])`, and shrink `left` whenever `(right - left + 1) - max_freq > k`. We never need to decrement `max_freq` because a shorter or equal window can't beat `best`. That runs in true $O(n)$ time and $O(1)$ space."*
+      4. **Verify:** *"I'll dry-run `s = "AABABBA", k = 1` (answer `4`, showing stale `max_freq` at `r = 4`) and `s = "ABCD", k = 0` (answer `1`, confirming `> k` handles `k = 0`)."*

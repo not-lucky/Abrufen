@@ -1,0 +1,739 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #130: Surrounded Regions (Graphs #07).
+# Covers reverse border-connected marking ('O' -> 'T'), two-phase flip/restore, and DFS vs BFS recursion safety.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0130
+  name: "07. Surrounded Regions"
+  summary: Capture all 'O' regions not connected to the board border in O(mn) time by marking border-connected 'O' cells as safe 'T', flipping remaining 'O' to 'X', and restoring 'T' to 'O'.
+  problem:
+    number: 130
+    title: Surrounded Regions
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/surrounded-regions/
+    statement: >-
+      You are given an m x n matrix board containing letters 'X' and 'O'. Capture regions that are
+      surrounded: connect adjacent cells horizontally or vertically; a region of 'O' cells is
+      surrounded if none of its cells lie on the edge of the board. Capture surrounded regions by
+      replacing all 'O's with 'X's in place.
+      Constraints: 1 <= m, n <= 200, board[i][j] is 'X' or 'O'.
+    io_examples:
+      - input: "board = [['X','X','X','X'],['X','O','O','X'],['X','X','O','X'],['X','O','X','X']]"
+        output: "[['X','X','X','X'],['X','X','X','X'],['X','X','X','X'],['X','O','X','X']]"
+        explanation: The interior 'O' region {(1,1),(1,2),(2,2)} is surrounded and flipped to 'X', while (3,1) lies on the bottom border and stays 'O'.
+      - input: "board = [['X']]"
+        output: "[['X']]"
+        explanation: Single-cell board has no surrounded 'O' regions.
+      - input: "board = [['O','O'],['O','O']]"
+        output: "[['O','O'],['O','O']]"
+        explanation: Every cell lies on the border, so nothing is captured.
+  tags:
+    - dfs
+    - bfs
+    - reverse-graph
+    - grid-graph
+  sources:
+    - https://leetcode.com/problems/surrounded-regions/
+  related:
+    - lc.graphs.overview
+    - lc.0200
+    - lc.0417
+    - lc.0286
+    - lc.0994
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - reverse-graph
+      - dfs
+      - bfs
+    hint: Instead of finding *surrounded* `'O'` regions, find the **unsurrounded** ones—DFS/BFS from every `'O'` on the 4 borders marking them `'T'`, then flip all remaining `'O'` -> `'X'` and restore `'T'` -> `'O'`.
+    intuition: |
+      Trying to decide whether an interior `'O'` is surrounded requires exploring its entire connected component to check if *any* cell touches the border. **Invert the problem:** a region is **unsurrounded (safe)** iff it is reachable from an `'O'` on one of the 4 board borders!
+
+      **Constraints:** $1 \le m, n \le 200$ ($mn \le 4 \times 10^4$), `board[i][j]` $\in \{\text{'X'}, \text{'O'}\}$, modify `board` **in place**.
+
+      **Core invariant (3-step border marking):**
+      1. **Mark safe:** From every `'O'` on the 4 borders (`r in (0, m-1)` or `c in (0, n-1)`), run BFS/DFS marking every reachable `'O'` as temporary sentinel `'T'`.
+      2. **Capture:** Every cell still equal to `'O'` is guaranteed **unreachable** from any border -> flip `'O'` to `'X'`.
+      3. **Restore:** Every `'T'` was border-connected -> restore `'T'` back to `'O'`. (Steps 2 and 3 execute together in a single scan!)
+    approaches:
+      - name: Per-Component Flood Fill + Border Flag
+        time: O(mn)
+        space: O(mn)
+        notes: Flood-fills every unvisited 'O' component into a temporary cells list while tracking touches_border; works in O(mn) but allocates extra visited set and component lists.
+        implementations:
+          - lang: python
+            title: Component Flood Fill with Border Check
+            code: |
+              from collections import deque
+
+
+              def solve(board: list[list[str]]) -> None:
+                  rows, cols = len(board), len(board[0])
+                  visited: set[tuple[int, int]] = set()
+                  for sr in range(rows):
+                      for sc in range(cols):
+                          if board[sr][sc] != "O" or (sr, sc) in visited:
+                              continue
+                          q: deque[tuple[int, int]] = deque([(sr, sc)])
+                          visited.add((sr, sc))
+                          comp: list[tuple[int, int]] = []
+                          touches_border = False
+                          while q:
+                              r, c = q.popleft()
+                              comp.append((r, c))
+                              if r == 0 or r == rows - 1 or c == 0 or c == cols - 1:
+                                  touches_border = True
+                              for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                                  nr, nc = r + dr, c + dc
+                                  if 0 <= nr < rows and 0 <= nc < cols and board[nr][nc] == "O" and (nr, nc) not in visited:
+                                      visited.add((nr, nc))
+                                      q.append((nr, nc))
+                          if not touches_border:
+                              for r, c in comp:
+                                  board[r][c] = "X"
+            notes: Direct forward translation of the problem statement; allocates visited + comp buffers unnecessarily.
+      - name: Reverse Border DFS (In-Place `'T'` Marking)
+        time: O(mn)
+        space: O(mn)
+        notes: Marks border-connected 'O's as 'T' in place via DFS, then single-pass flips 'O' -> 'X' and restores 'T' -> 'O'; watch recursion limit on 200x200 snakes.
+        implementations:
+          - lang: python
+            title: Reverse Border DFS
+            code: |
+              def solve(board: list[list[str]]) -> None:
+                  rows, cols = len(board), len(board[0])
+
+                  def dfs(r: int, c: int) -> None:
+                      if r < 0 or r >= rows or c < 0 or c >= cols or board[r][c] != "O":
+                          return
+                      board[r][c] = "T"
+                      dfs(r + 1, c)
+                      dfs(r - 1, c)
+                      dfs(r, c + 1)
+                      dfs(r, c - 1)
+
+                  for r in range(rows):
+                      dfs(r, 0)
+                      dfs(r, cols - 1)
+                  for c in range(cols):
+                      dfs(0, c)
+                      dfs(rows - 1, c)
+
+                  for r in range(rows):
+                      for c in range(cols):
+                          if board[r][c] == "O":
+                              board[r][c] = "X"
+                          elif board[r][c] == "T":
+                              board[r][c] = "O"
+            notes: Zero extra visited matrix; board[r][c] = 'T' doubles as visited marker.
+      - name: Reverse Border Multi-Source BFS (Optimal & Recursion-Safe)
+        time: O(mn)
+        space: O(mn)
+        notes: Enqueues all border 'O' cells at once, marks reachable 'O's as 'T' iteratively in O(mn) time, then flips 'O' -> 'X' and restores 'T' -> 'O' with zero RecursionError risk.
+        implementations:
+          - lang: python
+            title: Reverse Border Multi-Source BFS
+            code: |
+              from collections import deque
+
+
+              def solve(board: list[list[str]]) -> None:
+                  rows, cols = len(board), len(board[0])
+                  q: deque[tuple[int, int]] = deque()
+
+                  for r in range(rows):
+                      for c in (0, cols - 1):
+                          if board[r][c] == "O":
+                              board[r][c] = "T"
+                              q.append((r, c))
+                  for c in range(cols):
+                      for r in (0, rows - 1):
+                          if board[r][c] == "O":
+                              board[r][c] = "T"
+                              q.append((r, c))
+
+                  while q:
+                      r, c = q.popleft()
+                      for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                          nr, nc = r + dr, c + dc
+                          if 0 <= nr < rows and 0 <= nc < cols and board[nr][nc] == "O":
+                              board[nr][nc] = "T"
+                              q.append((nr, nc))
+
+                  for r in range(rows):
+                      for c in range(cols):
+                          if board[r][c] == "O":
+                              board[r][c] = "X"
+                          elif board[r][c] == "T":
+                              board[r][c] = "O"
+            notes: Combines zero visited set with recursion-safe iterative BFS; handles 200x200 snake regions cleanly.
+    edge_cases:
+      - 1x1, 2x2, or any board with rows <= 2 or cols <= 2—every cell is on the border, so NO 'O' can ever be captured.
+      - All 'X' board or all 'O' board remains completely unchanged.
+      - Interior 'O' connected to a border 'O' via a multi-hop chain (e.g., 2+ hops from the edge) must NOT be captured.
+      - Region anchored only on the left or right column (not top/bottom) tests that all 4 borders are scanned.
+      - Large 200x200 snake-shaped 'O' region can overflow Python's 1000 recursion limit in recursive DFS -> BFS succeeds safely.
+    pitfalls:
+      - Restoring `'T' -> 'O'` in one loop and then flipping `'O' -> 'X'` in a second loop wipes out the safe border regions too!
+      - Scanning only top/bottom rows and forgetting left/right columns wrongly captures regions anchored on the left or right border.
+      - Checking only direct border adjacency instead of full connected-component reachability wrongly captures interior `'O'`s linked to the border through another `'O'`.
+      - Forgetting to mark `board[r][c] = 'T'` **on enqueue** in BFS causes duplicate enqueues (especially on corners shared by row and column border loops).
+    follow_ups:
+      - "Number of Enclaves (LeetCode #1020): identical reverse-border marking—sink all border-connected `1`s to `0` and count remaining `1`s."
+      - "Pacific Atlantic Water Flow (LeetCode #417): same reverse-from-border paradigm, but with uphill (`>=`) constraints and two separate border sets."
+      - "Union-Find (DSU) alternative: connect all border `'O'`s to a dummy `BORDER` root and union adjacent `'O'`s; flip every `'O'` whose `find(cell) != find(BORDER)`."
+    extra: |
+      **Why `if board[r][c] == 'O': ... elif board[r][c] == 'T': ...` in ONE pass is safe:** The `elif` ensures a cell just restored from `'T'` to `'O'` is NOT re-checked and flipped to `'X'`!
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #130):** Capture every interior `'O'` connected component that does **not** touch any of the 4 board borders, modifying the grid in place. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Reverse Border Marking (`'O' -> 'T'`)** via Multi-Source BFS/DFS from all 4 borders, followed by a single pass flipping `'O' -> 'X'` and restoring `'T' -> 'O'`.
+
+      **Complexity:** $O(mn)$ time and $O(mn)$ worst-case auxiliary space (queue/stack, no separate `visited` matrix).
+    hint: Capture interior regions NOT touching border -> invert and mark border-connected regions safe (`'T'`), then flip the rest.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Surrounded Regions** (LeetCode #130), what do `1 <= m, n <= 200` and the in-place requirement imply about space, recursion depth, and small boards?
+    back: |
+      **Constraints:** $1 \le m, n \le 200$ ($mn \le 4 \times 10^4$), `board[i][j]` $\in \{\text{'X'}, \text{'O'}\}$, modify in place.
+
+      - **In-place temporary marker:** Because the board only holds `'X'` and `'O'`, using a third symbol `'T'` marks safe cells in place without allocating a separate $m \times n$ `visited` matrix.
+      - **Recursion limit at $200 \times 200$:** A single snaking `'O'` region can have length up to $40{,}000 \gg 1000$, so iterative **Multi-Source BFS** is strictly safer than recursive DFS in Python.
+      - **Small boards (`rows <= 2` or `cols <= 2`):** Every cell lies on a border, so zero cells can ever be surrounded.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does the forward **Per-Component Flood Fill + Border Flag** approach solve **Surrounded Regions** (LeetCode #130), and why is reverse border marking cleaner?
+    back: |
+      **Approach:** Scan every cell; for each unvisited `'O'`, BFS/DFS its entire connected component into a list `comp`, setting `touches_border = True` if any cell has `r in (0, m-1)` or `c in (0, n-1)`. If `not touches_border`, flip every cell in `comp` to `'X'`.
+
+      - **Why reverse border marking is cleaner:** Forward flood fill must maintain both a `visited` set AND a `comp` buffer for every interior region. Reverse border marking starts ONLY from border `'O'`s, never even runs BFS/DFS on interior `'O'`s, and needs zero `visited` set!
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Forward per-component flood fill takes {{c1::$O(mn)$}} time and {{c2::$O(mn)$}} space (for `visited` + `comp` lists), whereas **Reverse Border Marking** runs in {{c3::$O(mn)$}} time without a separate `visited` matrix and skips running BFS/DFS on interior `'O'` components altogether.
+    extra: |
+      If the entire board has no `'O'` on any border, Reverse Border BFS enqueues `0` cells and simply flips all `'O'`s to `'X'` in one linear scan!
+
+  - id: approach-dfs-intuition
+    type: basic
+    front: |
+      Explain the 3-phase **Reverse Border DFS** approach to **Surrounded Regions** (LeetCode #130) and its single practical caveat in Python.
+    back: |
+      1. Loop over all 4 borders (`col 0`, `col cols-1`, `row 0`, `row rows-1`) and call `dfs(r, c)` on every `'O'`, marking all reachable `'O'`s as `'T'`.
+      2. Scan the board once: if `'O'` -> set `'X'`; `elif 'T'` -> restore `'O'`.
+
+      **Python caveat:** On a $200 \times 200$ board with a single snaking border-connected `'O'` path, recursion depth can reach $40{,}000$, overflowing Python's default recursion limit (~1000)—which iterative **Reverse Border Multi-Source BFS** avoids completely.
+
+  - id: approach-dfs-complexity
+    type: cloze
+    text: |
+      Reverse Border DFS runs in {{c1::$O(mn)$}} time and {{c2::$O(mn)$}} worst-case call-stack space (on a $200 \times 200$ snake of `'O'`s). Replacing recursion with **Multi-Source BFS** keeps {{c3::$O(mn)$}} time while eliminating `RecursionError` risk.
+    extra: |
+      In both DFS and BFS, marking `board[r][c] = 'T'` in place eliminates any separate `visited` set.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Why does **"mark unsurrounded cells `'T'`, then flip remaining `'O'`s"** make **Surrounded Regions** (LeetCode #130) so much simpler than testing surroundedness directly?
+    back: |
+      "Surrounded" is a **negative** global property (no path to *any* border), whereas "unsurrounded" is a **positive** reachability property (reachable from *some* border `'O'`).
+
+      - Positive reachability from the 4 borders is a single standard BFS/DFS!
+      - Once every border-reachable `'O'` is safely tagged `'T'`, every remaining `'O'` on the board is guaranteed to be surrounded by complement—so a single linear pass captures every `'O'` and restores every `'T'`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove **correctness** and **$O(mn)$ complexity** for Reverse Border Multi-Source BFS in **Surrounded Regions** (LeetCode #130).
+    back: |
+      **Correctness:**
+      - By definition, an `'O'` cell `u` should survive iff there is a 4-connected path of `'O'` cells from `u` to some border cell `b`.
+      - Phase 1 seeds `q` with all border `'O'` cells and marks every `'O'` reachable via `'O'`-only edges as `'T'`. Thus after Phase 1, `board[r][c] == 'T'` iff `(r, c)` is unsurrounded, and `board[r][c] == 'O'` iff `(r, c)` is surrounded.
+      - Phase 2's `if board[r][c] == 'O': 'X' elif board[r][c] == 'T': 'O'` flips every surrounded `'O'` to `'X'` and restores every unsurrounded `'T'` to `'O'` without interference.
+
+      **Complexity:** Every cell transitions `'O' -> 'T'` at most once (enqueued at most once) and is scanned once in Phase 2 -> **$O(mn)$ time**, **$O(mn)$ auxiliary queue space**.
+
+  - id: invariant-three-phase-order
+    type: cloze
+    text: |
+      In **Surrounded Regions** (#130):
+      1. Mark every `'O'` reachable from the {{c1::4 board borders}} as temporary sentinel {{c2::`'T'`}}.
+      2. In a single `if / elif` pass: flip every remaining `'O'` to {{c3::`'X'`}} and restore every `'T'` back to {{c4::`'O'`}}.
+    extra: |
+      Using `if / elif` in one pass (or flipping `'O' -> 'X'` strictly **before** restoring `'T' -> 'O'`) prevents accidentally capturing the restored border regions!
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      For **Surrounded Regions** (LeetCode #130) on an $m \times n$ board:
+      - **Reverse Border Multi-Source BFS (Optimal):** {{c1::$O(mn)$ time, $O(mn)$ auxiliary queue space}} (zero separate `visited` matrix, recursion-safe).
+      - **Union-Find with dummy `BORDER` node:** {{c2::$O(mn \cdot \alpha(mn))$ time, $O(mn)$ space}}.
+    extra: |
+      BFS/DFS is simpler and faster than Union-Find for static boards; Union-Find shines if cells are dynamically added online.
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the final capture-and-restore pass of **Surrounded Regions**:
+
+      ```python
+      while q:
+          r, c = q.popleft()
+          for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+              nr, nc = r + dr, c + dc
+              if 0 <= nr < rows and 0 <= nc < cols and {{c1::board[nr][nc] == "O"}}:
+                  {{c2::board[nr][nc] = "T"}}
+                  q.append((nr, nc))
+
+      for r in range(rows):
+          for c in range(cols):
+              if board[r][c] == "O":
+                  {{c3::board[r][c] = "X"}}
+              elif board[r][c] == "T":
+                  {{c4::board[r][c] = "O"}}
+      ```
+    extra: |
+      Setting `board[nr][nc] = "T"` on enqueue also prevents corner cells (visited by both row and column border loops) from being enqueued twice.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Run optimal Reverse Border BFS `solve` on the standard 4x4 LeetCode example `[['X','X','X','X'],['X','O','O','X'],['X','X','O','X'],['X','O','X','X']]`. What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def solve(board: list[list[str]]) -> None:
+            rows, cols = len(board), len(board[0])
+            q: deque[tuple[int, int]] = deque()
+            for r in range(rows):
+                for c in (0, cols - 1):
+                    if board[r][c] == "O":
+                        board[r][c] = "T"
+                        q.append((r, c))
+            for c in range(cols):
+                for r in (0, rows - 1):
+                    if board[r][c] == "O":
+                        board[r][c] = "T"
+                        q.append((r, c))
+            while q:
+                r, c = q.popleft()
+                for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < rows and 0 <= nc < cols and board[nr][nc] == "O":
+                        board[nr][nc] = "T"
+                        q.append((nr, nc))
+            for r in range(rows):
+                for c in range(cols):
+                    if board[r][c] == "O":
+                        board[r][c] = "X"
+                    elif board[r][c] == "T":
+                        board[r][c] = "O"
+
+
+        b = [
+            ["X", "X", "X", "X"],
+            ["X", "O", "O", "X"],
+            ["X", "X", "O", "X"],
+            ["X", "O", "X", "X"],
+        ]
+        solve(b)
+        print(b)
+    output: "[['X', 'X', 'X', 'X'], ['X', 'X', 'X', 'X'], ['X', 'X', 'X', 'X'], ['X', 'O', 'X', 'X']]"
+    explanation: |
+      - Border scan finds only `(3, 1) == 'O'`, marks it `'T'`, and enqueues it.
+      - BFS from `(3, 1)` sees only `'X'` neighbors -> ends.
+      - Final pass flips interior `(1, 1), (1, 2), (2, 2)` from `'O'` to `'X'` and restores `(3, 1)` from `'T'` to `'O'`.
+    gotcha: |
+      Notice `(2, 2)` and `(3, 1)` are **diagonally** adjacent—diagonal adjacency does NOT connect regions, so `(2, 2)` is still captured!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `solve` on a board where an interior `'O'` connects to the bottom border via a 2-hop chain (`[['X','X','X','X'],['X','O','O','X'],['X','X','O','X'],['X','X','O','X']]`) and on `[['O','O'],['O','O']]`. What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def solve(board: list[list[str]]) -> None:
+            rows, cols = len(board), len(board[0])
+            q: deque[tuple[int, int]] = deque()
+            for r in range(rows):
+                for c in (0, cols - 1):
+                    if board[r][c] == "O":
+                        board[r][c] = "T"
+                        q.append((r, c))
+            for c in range(cols):
+                for r in (0, rows - 1):
+                    if board[r][c] == "O":
+                        board[r][c] = "T"
+                        q.append((r, c))
+            while q:
+                r, c = q.popleft()
+                for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < rows and 0 <= nc < cols and board[nr][nc] == "O":
+                        board[nr][nc] = "T"
+                        q.append((nr, nc))
+            for r in range(rows):
+                for c in range(cols):
+                    if board[r][c] == "O":
+                        board[r][c] = "X"
+                    elif board[r][c] == "T":
+                        board[r][c] = "O"
+
+
+        b1 = [
+            ["X", "X", "X", "X"],
+            ["X", "O", "O", "X"],
+            ["X", "X", "O", "X"],
+            ["X", "X", "O", "X"],
+        ]
+        b2 = [["O", "O"], ["O", "O"]]
+        solve(b1)
+        solve(b2)
+        print(b1[1], b2)
+    output: "['X', 'O', 'O', 'X'] [['O', 'O'], ['O', 'O']]"
+    explanation: |
+      1. `b1`: Border `(3, 2)` chains through `(2, 2)` and `(1, 2)` all the way to `(1, 1)`, marking all 4 as `'T'` and restoring them to `'O'`, so `b1[1]` stays `['X', 'O', 'O', 'X']`.
+      2. `b2`: Every cell is on the border -> all 4 stay `'O'`.
+    gotcha: |
+      A single border `'O'` rescues its entire connected component, no matter how deep inside the board it reaches.
+
+  - id: bug-flip-before-restore-order
+    type: bug-hunt
+    prompt: |
+      This `solve` restores `'T' -> 'O'` in pass 1 and then flips `'O' -> 'X'` in pass 2, wiping out `[['O', 'O'], ['O', 'O']]` into all `'X'`s. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def solve(board: list[list[str]]) -> None:
+            rows, cols = len(board), len(board[0])
+            q: deque[tuple[int, int]] = deque()
+            for r in range(rows):
+                for c in (0, cols - 1):
+                    if board[r][c] == "O":
+                        board[r][c] = "T"
+                        q.append((r, c))
+            for c in range(cols):
+                for r in (0, rows - 1):
+                    if board[r][c] == "O":
+                        board[r][c] = "T"
+                        q.append((r, c))
+            while q:
+                r, c = q.popleft()
+                for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < rows and 0 <= nc < cols and board[nr][nc] == "O":
+                        board[nr][nc] = "T"
+                        q.append((nr, nc))
+            for r in range(rows):
+                for c in range(cols):
+                    if board[r][c] == "T":
+                        board[r][c] = "O"
+            for r in range(rows):
+                for c in range(cols):
+                    if board[r][c] == "O":
+                        board[r][c] = "X"
+    good_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def solve(board: list[list[str]]) -> None:
+            rows, cols = len(board), len(board[0])
+            q: deque[tuple[int, int]] = deque()
+            for r in range(rows):
+                for c in (0, cols - 1):
+                    if board[r][c] == "O":
+                        board[r][c] = "T"
+                        q.append((r, c))
+            for c in range(cols):
+                for r in (0, rows - 1):
+                    if board[r][c] == "O":
+                        board[r][c] = "T"
+                        q.append((r, c))
+            while q:
+                r, c = q.popleft()
+                for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < rows and 0 <= nc < cols and board[nr][nc] == "O":
+                        board[nr][nc] = "T"
+                        q.append((nr, nc))
+            for r in range(rows):
+                for c in range(cols):
+                    if board[r][c] == "O":
+                        board[r][c] = "X"
+                    elif board[r][c] == "T":
+                        board[r][c] = "O"
+    bug: |
+      Restoring `'T' -> 'O'` BEFORE flipping `'O' -> 'X'` merges the safe cells back into `'O'`, so the second loop immediately overwrites the entire board with `'X'`!
+    explanation: |
+      Either combine both updates into a single `if board[r][c] == 'O': ... elif board[r][c] == 'T': ...` loop, or always capture `'O' -> 'X'` strictly **before** restoring `'T' -> 'O'`.
+
+  - id: bug-missing-left-right-borders
+    type: bug-hunt
+    prompt: |
+      This `solve` only scans the top and bottom rows (`r = 0, rows - 1`) for border `'O'`s, wrongly capturing `[['X','X','X'],['O','O','X'],['X','X','X']]` into all `'X'`s. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def solve(board: list[list[str]]) -> None:
+            rows, cols = len(board), len(board[0])
+            q: deque[tuple[int, int]] = deque()
+            for c in range(cols):
+                for r in (0, rows - 1):
+                    if board[r][c] == "O":
+                        board[r][c] = "T"
+                        q.append((r, c))
+            while q:
+                r, c = q.popleft()
+                for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < rows and 0 <= nc < cols and board[nr][nc] == "O":
+                        board[nr][nc] = "T"
+                        q.append((nr, nc))
+            for r in range(rows):
+                for c in range(cols):
+                    if board[r][c] == "O":
+                        board[r][c] = "X"
+                    elif board[r][c] == "T":
+                        board[r][c] = "O"
+    good_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def solve(board: list[list[str]]) -> None:
+            rows, cols = len(board), len(board[0])
+            q: deque[tuple[int, int]] = deque()
+            for r in range(rows):
+                for c in (0, cols - 1):
+                    if board[r][c] == "O":
+                        board[r][c] = "T"
+                        q.append((r, c))
+            for c in range(cols):
+                for r in (0, rows - 1):
+                    if board[r][c] == "O":
+                        board[r][c] = "T"
+                        q.append((r, c))
+            while q:
+                r, c = q.popleft()
+                for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < rows and 0 <= nc < cols and board[nr][nc] == "O":
+                        board[nr][nc] = "T"
+                        q.append((nr, nc))
+            for r in range(rows):
+                for c in range(cols):
+                    if board[r][c] == "O":
+                        board[r][c] = "X"
+                    elif board[r][c] == "T":
+                        board[r][c] = "O"
+    bug: |
+      Omitting the left/right column border scan (`c in (0, cols - 1)`) leaves `(1, 0)` unmarked, wrongly capturing `(1, 0)` and `(1, 1)` to `'X'`.
+    explanation: |
+      All **four** borders (`r in (0, rows - 1)` AND `c in (0, cols - 1)`) must seed the safe-region search.
+
+  - id: bug-local-border-only
+    type: bug-hunt
+    prompt: |
+      This naive `solve` flips every interior `'O'` (`0 < r < rows - 1 and 0 < c < cols - 1`) without checking border connectivity, wrongly capturing `(1, 1)` on `[['X','X','X'],['O','O','X'],['X','X','X']]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def solve(board: list[list[str]]) -> None:
+            rows, cols = len(board), len(board[0])
+            for r in range(1, rows - 1):
+                for c in range(1, cols - 1):
+                    if board[r][c] == "O":
+                        board[r][c] = "X"
+    good_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def solve(board: list[list[str]]) -> None:
+            rows, cols = len(board), len(board[0])
+            q: deque[tuple[int, int]] = deque()
+            for r in range(rows):
+                for c in (0, cols - 1):
+                    if board[r][c] == "O":
+                        board[r][c] = "T"
+                        q.append((r, c))
+            for c in range(cols):
+                for r in (0, rows - 1):
+                    if board[r][c] == "O":
+                        board[r][c] = "T"
+                        q.append((r, c))
+            while q:
+                r, c = q.popleft()
+                for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < rows and 0 <= nc < cols and board[nr][nc] == "O":
+                        board[nr][nc] = "T"
+                        q.append((nr, nc))
+            for r in range(rows):
+                for c in range(cols):
+                    if board[r][c] == "O":
+                        board[r][c] = "X"
+                    elif board[r][c] == "T":
+                        board[r][c] = "O"
+    bug: |
+      Assuming every interior `'O'` is surrounded ignores connected components anchored to the border—on `[['X','X','X'],['O','O','X'],['X','X','X']]`, `(1, 1)` is connected to border `(1, 0)` and must stay `'O'`.
+    explanation: |
+      Surroundedness is a **connected-component** property, not a single-cell coordinate check—you must traverse from border `'O'`s to find all safe interior `'O'`s.
+
+  - id: api-inplace-sentinel-restore
+    type: api
+    symbol: "In-Place Temporary Sentinel ('O' -> 'T' -> 'O')"
+    signature: "board[r][c] = 'T'  # mark;  if 'O': 'X' elif 'T': 'O'"
+    summary: Mutates a 2-symbol grid in place with a temporary 3rd character (`'T'`) to mark visited/safe cells without allocating a separate `visited` matrix, then restores `'T'` back to `'O'`.
+    when_to_use:
+      - 'In-place grid graph problems where only a subset of cells should be permanently flipped (Surrounded Regions #130, Word Search #79 backtracking).'
+      - Avoiding an $O(mn)$ `visited` boolean matrix or tuple hash set.
+    code_examples:
+      - lang: python
+        title: Single-Pass Capture & Restore
+        code: |
+          board = [["T", "T"], ["O", "X"]]
+          for r in range(len(board)):
+              for c in range(len(board[0])):
+                  if board[r][c] == "O":
+                      board[r][c] = "X"
+                  elif board[r][c] == "T":
+                      board[r][c] = "O"
+          print(board)
+    alternatives:
+      - name: "Separate safe: set[tuple[int, int]]"
+        difference: Required if you cannot temporarily write a 3rd character to `board`, at the cost of extra $O(mn)$ hash-set memory.
+    bidirectional: true
+    extra: |
+      Always use `if ... elif ...` (never two separate `if`s!) when flipping `'O' -> 'X'` and restoring `'T' -> 'O'` in the same loop.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Surrounded Regions (LeetCode #130) on an $m \times n$ board.'
+    items:
+      - Forward Per-Component Flood Fill
+      - Reverse Border DFS (`'T'`)
+      - Reverse Border Multi-Source BFS (`'T'`)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(mn)$'
+          - '$O(mn)$'
+          - '$O(mn)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(mn)$ (`visited` + `comp` + queue)'
+          - '$O(mn)$ (call stack only)'
+          - '$O(mn)$ (queue only)'
+      - aspect: Traverses Interior `'O'` Regions?
+        values:
+          - "Yes"
+          - "No"
+          - "No"
+      - aspect: Recursion-Safe at $200 \times 200$?
+        values:
+          - "Yes"
+          - "No (snake depth up to $40{,}000$)"
+          - "Yes"
+    explanation: |
+      **Reverse Border Multi-Source BFS** is optimal: $O(mn)$ time, zero separate `visited` matrix, skips interior `'O'` components completely, and never overflows Python's call stack.
+
+  - id: trap-why-if-elif-matters
+    type: mcq
+    prompt: |
+      After marking border-connected `'O'` cells as `'T'` in **Surrounded Regions** (LeetCode #130), what happens if you write two separate `if` statements—first `if board[r][c] == 'T': board[r][c] = 'O'`, then `if board[r][c] == 'O': board[r][c] = 'X'`—inside the same cell loop?
+    options:
+      - text: "Every safe `'T'` cell gets restored to `'O'` and then **immediately flipped to `'X'`** by the second `if`, turning the entire board into `'X'`."
+        correct: true
+        why: "Without `elif` (or flipping `'O' -> 'X'` first), the second `if` sees the newly restored `'O'` and captures it."
+      - text: 'Nothing goes wrong; the order of the two `if` statements does not matter.'
+        correct: false
+        why: 'Order matters critically when two consecutive `if` statements mutate the exact same cell!'
+      - text: "It raises a `ValueError` because `'T'` is not a valid board character."
+        correct: false
+        why: "Python strings allow any character; the bug silently corrupts the board to all `'X'`s."
+      - text: "It leaves all `'T'` cells unchanged on the board."
+        correct: false
+        why: "The first `if` converts `'T'` to `'O'`, and the second `if` converts `'O'` to `'X'`."
+    explanation: |
+      Always use `if board[r][c] == "O": board[r][c] = "X"` followed by `elif board[r][c] == "T": board[r][c] = "O"` so each cell is updated at most once.
+
+  - id: trap-diagonal-connectivity
+    type: mcq
+    prompt: |
+      In **Surrounded Regions** (LeetCode #130), if an interior `'O'` at `(2, 2)` is only **diagonally** adjacent to a border `'O'` at `(3, 1)` (with `'X'` at `(2, 1)` and `(3, 2)`), what happens to `(2, 2)`?
+    options:
+      - text: "`(2, 2)` IS captured and flipped to `'X'` because region connectivity is strictly 4-directional (horizontal and vertical only)."
+        correct: true
+        why: "This exact geometry appears in LeetCode Example 1: `(2, 2)` is diagonally adjacent to border `(3, 1)` yet is flipped to `'X'`."
+      - text: "`(2, 2)` stays `'O'` because diagonal contact connects it to `(3, 1)`."
+        correct: false
+        why: 'Grid adjacency in #130 is strictly 4-directional (`(1, 0), (-1, 0), (0, 1), (0, -1)`), never 8-directional.'
+      - text: "`(3, 1)` is also flipped to `'X'` because it has no horizontal or vertical `'O'` neighbors."
+        correct: false
+        why: '`(3, 1)` lies directly on the bottom border, so it can never be surrounded.'
+      - text: "The board is invalid input because diagonal `'O'`s are forbidden."
+        correct: false
+        why: "Diagonal `'O'`s are completely valid and explicitly tested in Example 1."
+    explanation: |
+      Always verify 4-directional vs. 8-directional adjacency with the interviewer—Surrounded Regions (#130) is strictly 4-directional.
+
+  - id: edge-cases-surrounded
+    type: basic
+    front: |
+      List the **5 key edge cases** for **Surrounded Regions** (LeetCode #130).
+    back: |
+      1. **`rows <= 2` or `cols <= 2` (`[['O', 'O'], ['O', 'O']]`, `[['X']]`):** Every cell touches a border -> nothing captured.
+      2. **All `'X'` or all `'O'`:** Board remains unchanged.
+      3. **Diagonal `'O'` next to border `'O'` (Example 1):** Strictly 4-directional -> interior diagonal `'O'` IS captured.
+      4. **Multi-hop interior chain anchored to left/right edge:** All 4 borders must be scanned, and full BFS/DFS reachability keeps the whole chain safe.
+      5. **200x200 snaking `'O'` region:** Iterative BFS avoids Python's `RecursionError`.
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How does **Surrounded Regions (#130)** extend to **Number of Enclaves (#1020)**, **Number of Closed Islands (#1254)**, and **Union-Find**?
+    back: |
+      1. **Number of Enclaves (LeetCode #1020):** Identical reverse-border flood fill—turn all border-connected `1`s into `0`s (no restore needed!), then return the count of remaining `1`s.
+      2. **Number of Closed Islands (LeetCode #1254):** Flood-fill all border-connected land `0`s into water `1`s, then count remaining connected components of `0`s (just like Number of Islands #200).
+      3. **Union-Find alternative:** Union every border `'O'` with a virtual `BORDER` node and union adjacent `'O'`s; flip every `'O'` where `find(r * cols + c) != find(BORDER)` in $O(mn \cdot \alpha(mn))$ time.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Surrounded Regions** (LeetCode #130): clarify -> baseline -> optimize -> verify.
+    back: |
+      1. **Clarify:** *"Is connectivity strictly 4-directional? Should we modify `board` in place, and are `'X'` and `'O'` the only characters?"* (Yes, 4-directional, in place, $1 \le m, n \le 200$.)
+      2. **Baseline:** *"Forward flood-filling every `'O'` component to test whether it touches a border works in $O(mn)$ time, but requires extra `visited` and component buffers."*
+      3. **Optimize:** *"Invert the condition: mark every `'O'` reachable from the 4 borders as `'T'` using Multi-Source BFS (zero extra `visited` matrix and recursion-safe at $200 \times 200$). Then do one pass: flip remaining `'O'` -> `'X'` and `elif 'T'` -> `'O'`. Time and space are $O(mn)$."*
+      4. **Verify:** *"I'll dry-run Example 1 (confirming diagonal `(2, 2)` is captured while border `(3, 1)` stays `'O'`) and a region anchored on the left border (confirming all 4 borders are seeded)."*

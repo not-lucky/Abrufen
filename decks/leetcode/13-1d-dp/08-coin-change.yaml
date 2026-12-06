@@ -1,0 +1,539 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #322: Coin Change (1-D DP #08).
+# Covers unbounded knapsack 1D DP, greedy counterexample [1, 3, 4] amount 6, forward loop invariant, and BFS comparison.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0322
+  name: "08. Coin Change"
+  summary: Find the minimum number of coins to make a target amount (unlimited supply) in O(amount * len(coins)) time and O(amount) space using bottom-up unbounded-knapsack 1D DP.
+  problem:
+    number: 322
+    title: Coin Change
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/coin-change/
+    statement: >-
+      You are given an integer array coins representing coins of different denominations and an
+      integer amount representing a total amount of money. Return the fewest number of coins that
+      you need to make up that amount. If that amount of money cannot be made up by any
+      combination of the coins, return -1. You may assume that you have an infinite number of
+      each kind of coin.
+      Constraints: 1 <= len(coins) <= 12, 1 <= coins[i] <= 2^31 - 1, 0 <= amount <= 10^4.
+    io_examples:
+      - input: "coins = [1, 2, 5], amount = 11"
+        output: "3"
+        explanation: "11 = 5 + 5 + 1 uses 3 coins."
+      - input: "coins = [2], amount = 3"
+        output: "-1"
+        explanation: Odd amount 3 cannot be formed using only coin 2.
+      - input: "coins = [1], amount = 0"
+        output: "0"
+        explanation: Amount 0 requires 0 coins.
+  tags:
+    - dynamic-programming
+    - unbounded-knapsack
+    - 1d-dp
+  sources:
+    - https://leetcode.com/problems/coin-change/
+  related:
+    - lc.1d-dp.overview
+    - lc.0518
+    - lc.0070
+    - lc.0416
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - dynamic-programming
+      - unbounded-knapsack
+    hint: 'Greedy fails on arbitrary denominations (e.g., `[1, 3, 4], amount = 6`). Initialize `dp = [amount + 1] * (amount + 1)` with `dp[0] = 0`, iterate `for a in range(coin, amount + 1):` **forward** so coins can be reused, and update `dp[a] = min(dp[a], dp[a - coin] + 1)`.'
+    intuition: |
+      Choosing the fewest coins to hit `amount` with **unlimited copies** is the canonical **Unbounded Knapsack (minimum-item)** DP. Greedy (always picking the largest coin `<= rem`) **fails** on non-canonical denominations like `coins = [1, 3, 4], amount = 6`: greedy picks `4 + 1 + 1` (3 coins), whereas optimal DP picks `3 + 3` (2 coins)!
+
+      **Constraints:** $1 \le C = \text{len}(\text{coins}) \le 12$, $0 \le A = \text{amount} \le 10^4$, `coins[i]` up to $2^{31} - 1$ (so `coin` can exceed `amount`!). $A \cdot C \le 1.2 \times 10^5$ makes $O(A \cdot C)$ DP instant.
+
+      **5-Step DP Invariant:** Let `dp[a]` = minimum coins needed to make sum `a` (sentinel `amount + 1` for unreachable, `dp[0] = 0`). Transition: `dp[a] = min(dp[a], dp[a - coin] + 1)` iterating `a` **forward** from `coin` to `amount` so each coin may be reused arbitrarily many times. Return `-1` if `dp[amount] > amount`.
+    approaches:
+      - name: Top-Down Memoized Recursion
+        time: O(A * C)
+        space: O(A)
+        notes: Caches dfs(rem) = min coins for rem using a memo dict; visits only reachable remainders, but risks recursion depth O(A) up to 10^4 (exceeding Python's default 1000 limit when coin 1 is present).
+        implementations:
+          - lang: python
+            title: Top-Down Memoized Remainder DFS
+            code: |
+              def coin_change(coins: list[int], amount: int) -> int:
+                  inf = amount + 1
+                  memo: dict[int, int] = {0: 0}
+
+                  def dfs(rem: int) -> int:
+                      if rem in memo:
+                          return memo[rem]
+                      best = inf
+                      for coin in coins:
+                          if coin <= rem:
+                              best = min(best, dfs(rem - coin) + 1)
+                      memo[rem] = best
+                      return best
+
+                  ans = dfs(amount)
+                  return -1 if ans > amount else ans
+            notes: Natural recursive recurrence; on amount = 10^4 with coin 1, bottom-up tabulation avoids Python's recursion limit.
+      - name: Shortest-Path BFS on Remainder Graph
+        time: O(A * C)
+        space: O(A)
+        notes: Treats each sum 0..amount as a node and each coin as an unweighted edge; first level reaching amount is guaranteed minimum coins (often exits early when answer is small).
+        implementations:
+          - lang: python
+            title: Level-Order BFS Shortest Path
+            code: |
+              from collections import deque
+
+
+              def coin_change(coins: list[int], amount: int) -> int:
+                  if amount == 0:
+                      return 0
+                  usable = [c for c in coins if c <= amount]
+                  visited = [False] * (amount + 1)
+                  visited[0] = True
+                  q = deque([(0, 0)])
+                  while q:
+                      cur, steps = q.popleft()
+                      for coin in usable:
+                          nxt = cur + coin
+                          if nxt == amount:
+                              return steps + 1
+                          if nxt < amount and not visited[nxt]:
+                              visited[nxt] = True
+                              q.append((nxt, steps + 1))
+                  return -1
+            notes: Great when a large coin hits amount in very few steps; same O(A * C) worst-case time and O(A) space.
+      - name: Bottom-Up Unbounded-Knapsack 1D DP (Optimal)
+        time: O(A * C)
+        space: O(A)
+        notes: Iterative cache-friendly 1D table with forward capacity loop for unlimited coin reuse; zero recursion limit risk.
+        implementations:
+          - lang: python
+            title: Bottom-Up 1D Unbounded Knapsack
+            code: |
+              def coin_change(coins: list[int], amount: int) -> int:
+                  inf = amount + 1
+                  dp = [inf] * (amount + 1)
+                  dp[0] = 0
+                  for coin in coins:
+                      for a in range(coin, amount + 1):
+                          if dp[a - coin] + 1 < dp[a]:
+                              dp[a] = dp[a - coin] + 1
+                  return -1 if dp[amount] > amount else dp[amount]
+            notes: Using amount + 1 as sentinel avoids float('inf') overhead and works because at most amount coins (all 1s) can ever be used.
+    edge_cases:
+      - amount == 0 must return 0 regardless of coins (e.g., coins = [2], amount = 0 -> 0).
+      - Impossible amount (e.g., coins = [2], amount = 3) must return -1.
+      - Greedy-defeating denominations (e.g., coins = [1, 3, 4], amount = 6 -> 2 via 3+3, NOT 3 via 4+1+1).
+      - Coin larger than amount (e.g., coins = [2**31 - 1], amount = 5) — range(coin, amount + 1) is naturally empty and returns -1.
+    pitfalls:
+      - Applying greedy largest-coin-first fails on `[1, 3, 4], amount = 6` (returns `3` instead of `2`) and `[2, 5], amount = 6` (returns `-1` instead of `3`).
+      - Iterating `a` **backward** (`range(amount, coin - 1, -1)`) turns Unbounded Knapsack into 0/1 Knapsack, allowing each coin only once!
+      - Initializing `dp = [0] * (amount + 1)` instead of sentinel `amount + 1` makes `min(dp[a], ...)` stay `0` everywhere.
+      - Using top-down recursion in Python without raising recursion limit can crash with `RecursionError` when `amount = 10^4` and `1 in coins`.
+    follow_ups:
+      - "Coin Change II (LeetCode #518 — count combinations): change `min` to `+=`, sentinel `0`, `dp[0] = 1`, and keep outer loop `coins`, inner loop `amount` forward."
+      - "Reconstruct the actual coins used: store `choice[a] = coin` whenever `dp[a]` improves, then backtrack `a -= choice[a]` from `amount` to `0`."
+      - 'Bounded coin counts (at most $k_i$ of each coin): use binary-splitting 0/1 Knapsack (backward inner loop).'
+    extra: |
+      **Why `inf = amount + 1` is a safe integer sentinel:** Since every coin has value $\ge 1$, any valid solution uses at most `amount` coins (all 1s). Thus `amount + 1` is strictly greater than every possible valid answer and never overflows!
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Coin Change** (LeetCode #322), what do `len(coins) <= 12`, `amount <= 10^4`, and `coins[i] <= 2^31 - 1` tell you about complexity and pitfalls?
+    back: |
+      - **$A \le 10^4$ and $C \le 12$:** $O(A \cdot C) \le 1.2 \times 10^5$ inner operations—pseudo-polynomial 1D DP is blazingly fast, whereas exponential recursion TLEs.
+      - **`amount = 10^4` vs. Python recursion limit (`1000`):** Top-down recursion on `coins = [1], amount = 10000` hits depth `10000` -> prefer **bottom-up 1D DP** (or BFS).
+      - **`coins[i]` up to $2^{31} - 1$:** A coin can be vastly larger than `amount`, so always guard `coin <= a` (or start `for a in range(coin, amount + 1):`).
+
+  - id: approach-greedy-counterexample
+    type: basic
+    front: |
+      Why does the **greedy largest-coin-first** algorithm fail on **Coin Change** (LeetCode #322)? Give **two** concrete counterexamples (one suboptimal, one false `-1`).
+    back: |
+      1. **Suboptimal count:** `coins = [1, 3, 4], amount = 6`
+         - **Greedy:** Picks `4`, leaving `2`, then `1 + 1` -> **`3` coins** (`4 + 1 + 1`).
+         - **Optimal DP:** Picks `3 + 3` -> **`2` coins**.
+      2. **False impossibility (`-1`):** `coins = [2, 5], amount = 6`
+         - **Greedy:** Picks `5`, leaving `1`, gets stuck -> returns **`-1`**.
+         - **Optimal DP:** Picks `2 + 2 + 2` -> **`3` coins**.
+
+      Greedy works only for special *canonical* coin systems (like US `[1, 5, 10, 25]`), never for arbitrary denominations.
+
+  - id: approach-bfs-intuition
+    type: basic
+    front: |
+      How can **Coin Change** (LeetCode #322) be reframed as a **Shortest-Path BFS** problem, and when does BFS beat bottom-up DP?
+    back: |
+      **Graph reframing:** Treat every sum `0..amount` as a vertex, with a directed edge `s -> s + coin` for each `coin in coins` (weight `1` coin). Finding the fewest coins to reach `amount` from `0` is literally **unweighted shortest-path BFS**!
+
+      **When BFS wins:** If `amount = 10^4` and `coins = [1, 5000]`, BFS discovers `0 -> 5000 -> 10000` in **2 levels** (visiting only ~4 nodes), whereas bottom-up DP fills all `10,000` entries. Both share $O(A \cdot C)$ worst-case time and $O(A)$ space.
+
+  - id: approach-bfs-complexity
+    type: cloze
+    text: |
+      Reframing **Coin Change** (`#322`) as unweighted shortest-path BFS from `0` to `amount` runs in {{c1::$O(A \cdot C)$}} worst-case time and {{c2::$O(A)$}} space, returning on the very first level that reaches {{c3::`amount`}}.
+    extra: |
+      Always mark `visited[nxt] = True` on enqueue so each sum `0..amount` is expanded at most once.
+
+  - id: approach-memo-complexity
+    type: cloze
+    text: |
+      Top-down memoized recursion for **Coin Change** (`#322`) takes {{c1::$O(A \cdot C)$}} time and {{c2::$O(A)$}} space, but risks hitting Python's default recursion limit (`1000`) when `amount` is up to {{c3::$10^4$}} and coin `1` is present.
+    extra: |
+      Bottom-up 1D tabulation eliminates call-stack depth completely while keeping the exact same $O(A \cdot C)$ time and $O(A)$ space.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Walk through the **5-step DP formulation** for **Bottom-Up Unbounded-Knapsack 1D DP** in **Coin Change** (LeetCode #322).
+    back: |
+      1. **State:** `dp[a]` = minimum number of coins required to form exact sum `a`.
+      2. **Recurrence:** `dp[a] = min(dp[a], dp[a - coin] + 1)` for every `coin <= a`.
+      3. **Base case & sentinel:** `dp[0] = 0`; all `dp[1..amount] = amount + 1` (unreachable sentinel).
+      4. **Topological order:** Inner loop `for a in range(coin, amount + 1):` runs **forward** (ascending `a`) so `dp[a - coin]` already reflects using `coin` zero, one, or more times (unlimited supply!).
+      5. **Answer extraction:** Return `-1` if `dp[amount] > amount` else `dp[amount]`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why iterating `a` **forward** (`range(coin, amount + 1)`) models **unlimited coin reuse** in **Coin Change** (LeetCode #322), and derive the exact time and space complexity.
+    back: |
+      **Induction on `a`:** When processing a fixed `coin` in ascending order `a = coin, coin + 1, ..., amount`:
+      - Before updating `dp[a]`, `dp[a - coin]` already holds the minimum coins to make `a - coin` using all prior coins **and any number ($\ge 0$) of copies of the current `coin`**.
+      - Taking `dp[a - coin] + 1` therefore considers adding *one more* copy of `coin` to the optimal solution for `a - coin`, naturally permitting $1, 2, 3, \dots$ copies of `coin`!
+      - (By contrast, iterating `a` **backward** reads the un-updated `dp[a - coin]` from the previous coin round, restricting each coin to $\le 1$ copy—0/1 Knapsack.)
+
+      **Complexity:** Outer loop $C$ coins $\times$ inner loop $\le A$ amounts = **$O(A \cdot C)$ time**; 1D table of length `amount + 1` = **$O(A)$ auxiliary space**.
+
+  - id: invariant-unbounded-forward
+    type: cloze
+    text: |
+      In 1D **Coin Change** (`#322`):
+      - Initialize `dp = [{{c1::amount + 1}}] * (amount + 1)` and `dp[0] = {{c2::0}}`.
+      - Because coins have **unlimited supply** (Unbounded Knapsack), the capacity loop runs **{{c3::forward (`range(coin, amount + 1)`)}}**—never backward.
+      - After filling `dp`, return `-1` iff `{{c4::dp[amount] > amount}}`.
+    extra: |
+      Note that for **minimum coins** (`min`), loop order (`coins` outer vs `amount` outer) gives the exact same answer; it only matters when **counting** combinations vs. permutations (LC #518 vs LC #377)!
+
+  - id: formula-complexity
+    type: cloze
+    text: |
+      For **Coin Change** (LeetCode #322) with $C = \text{len}(\text{coins})$ and $A = \text{amount}$, bottom-up 1D DP runs in {{c1::$O(A \cdot C)$}} time and {{c2::$O(A)$}} auxiliary space (pseudo-polynomial in $A$).
+    extra: |
+      Because $A$ is numeric (not array length), $O(A \cdot C)$ is called **pseudo-polynomial**—fast when $A \le 10^4$, infeasible if $A = 10^9$.
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the optimal bottom-up 1D DP for **Coin Change** (`#322`):
+
+      ```python
+      def coin_change(coins: list[int], amount: int) -> int:
+          inf = {{c1::amount + 1}}
+          dp = [inf] * (amount + 1)
+          dp[0] = {{c2::0}}
+          for coin in coins:
+              for a in range({{c3::coin, amount + 1}}):
+                  dp[a] = min(dp[a], {{c4::dp[a - coin] + 1}})
+          return -1 if dp[amount] > amount else dp[amount]
+      ```
+    extra: |
+      If `coin > amount`, `range(coin, amount + 1)` is empty and safely skipped.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace bottom-up `coin_change` on the greedy-trap input `coins = [1, 3, 4], amount = 6`, printing the `dp` array after each coin is processed and the final answer. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_coin_change(coins: list[int], amount: int) -> int:
+            inf = amount + 1
+            dp = [inf] * (amount + 1)
+            dp[0] = 0
+            snaps: list[tuple[int, list[int]]] = []
+            for coin in coins:
+                for a in range(coin, amount + 1):
+                    if dp[a - coin] + 1 < dp[a]:
+                        dp[a] = dp[a - coin] + 1
+                snaps.append((coin, dp[:]))
+            ans = -1 if dp[amount] > amount else dp[amount]
+            print(snaps, "ANS:", ans)
+            return ans
+
+        trace_coin_change([1, 3, 4], 6)
+    output: "[(1, [0, 1, 2, 3, 4, 5, 6]), (3, [0, 1, 2, 1, 2, 3, 2]), (4, [0, 1, 2, 1, 1, 2, 2])] ANS: 2"
+    explanation: |
+      - After coin `1`: `dp = [0, 1, 2, 3, 4, 5, 6]`.
+      - After coin `3`: `dp[3] = dp[0] + 1 = 1`, `dp[4] = 2`, `dp[5] = 3`, `dp[6] = dp[3] + 1 = 2` (`3 + 3`)!
+      - After coin `4`: `dp[4] = 1`, `dp[5] = 2`, `dp[6] = min(2, dp[2] + 1 = 3) = 2` -> keeps optimal `2`!
+    gotcha: |
+      Notice at `coin = 3, a = 6`, `dp[6]` reads the **just-updated** `dp[3] = 1` from the same forward loop, finding `3 + 3 = 2` coins.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `coin_change` on `([1, 2, 5], 11)`, `([2], 3)`, `([2], 0)`, and `([2, 5], 6)`. What does it print?
+    code:
+      lang: python
+      code: |
+        def coin_change(coins: list[int], amount: int) -> int:
+            inf = amount + 1
+            dp = [inf] * (amount + 1)
+            dp[0] = 0
+            for coin in coins:
+                for a in range(coin, amount + 1):
+                    if dp[a - coin] + 1 < dp[a]:
+                        dp[a] = dp[a - coin] + 1
+            return -1 if dp[amount] > amount else dp[amount]
+
+        print(
+            coin_change([1, 2, 5], 11),
+            coin_change([2], 3),
+            coin_change([2], 0),
+            coin_change([2, 5], 6),
+        )
+    output: "3 -1 0 3"
+    explanation: |
+      1. `([1, 2, 5], 11)` -> `3` (`5 + 5 + 1`).
+      2. `([2], 3)` -> `dp[3]` stays sentinel `4 > 3` -> `-1`.
+      3. `([2], 0)` -> `dp[0] == 0` -> `0`.
+      4. `([2, 5], 6)` -> `3` (`2 + 2 + 2`, defeating greedy `5 + stuck`).
+    gotcha: |
+      `amount == 0` works seamlessly without a separate `if` branch because `dp[0] = 0 <= 0`.
+
+  - id: bug-greedy-largest-coin
+    type: bug-hunt
+    prompt: |
+      This greedy largest-coin-first solution passes `[1, 2, 5], 11`, but returns `3` instead of `2` on `[1, 3, 4], 6` (and `-1` instead of `3` on `[2, 5], 6`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def coin_change(coins: list[int], amount: int) -> int:
+            count = 0
+            rem = amount
+            for coin in sorted(coins, reverse=True):
+                take, rem = divmod(rem, coin)
+                count += take
+            return count if rem == 0 else -1
+    good_code:
+      lang: python
+      code: |
+        def coin_change(coins: list[int], amount: int) -> int:
+            inf = amount + 1
+            dp = [inf] * (amount + 1)
+            dp[0] = 0
+            for coin in coins:
+                for a in range(coin, amount + 1):
+                    if dp[a - coin] + 1 < dp[a]:
+                        dp[a] = dp[a - coin] + 1
+            return -1 if dp[amount] > amount else dp[amount]
+    bug: |
+      Greedy commits to the largest coin `4` on `[1, 3, 4], 6`, forcing `4 + 1 + 1` (`3` coins) instead of `3 + 3` (`2` coins), and commits to `5` on `[2, 5], 6`, leaving unsolvable remainder `1` (`-1` instead of `2 + 2 + 2`).
+    explanation: |
+      Arbitrary coin sets lack the greedy-choice property; use Unbounded Knapsack 1D DP to evaluate all subproblem transitions.
+
+  - id: bug-backward-loop-01-knapsack
+    type: bug-hunt
+    prompt: |
+      This 1D DP iterates `a` **backward** (`range(amount, coin - 1, -1)`), wrongly returning `-1` instead of `3` on `coins = [1, 2, 5], amount = 11`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def coin_change(coins: list[int], amount: int) -> int:
+            inf = amount + 1
+            dp = [inf] * (amount + 1)
+            dp[0] = 0
+            for coin in coins:
+                for a in range(amount, coin - 1, -1):
+                    if dp[a - coin] + 1 < dp[a]:
+                        dp[a] = dp[a - coin] + 1
+            return -1 if dp[amount] > amount else dp[amount]
+    good_code:
+      lang: python
+      code: |
+        def coin_change(coins: list[int], amount: int) -> int:
+            inf = amount + 1
+            dp = [inf] * (amount + 1)
+            dp[0] = 0
+            for coin in coins:
+                for a in range(coin, amount + 1):
+                    if dp[a - coin] + 1 < dp[a]:
+                        dp[a] = dp[a - coin] + 1
+            return -1 if dp[amount] > amount else dp[amount]
+    bug: |
+      Iterating `a` backward enforces **0/1 Knapsack** (each coin usable at most once), so `[1, 2, 5]` can sum to at most `1 + 2 + 5 = 8 < 11`, returning `-1`!
+    explanation: |
+      Unbounded Knapsack (unlimited coin copies) requires iterating `a` **forward** (`range(coin, amount + 1)`).
+
+  - id: bug-zero-sentinel-min
+    type: bug-hunt
+    prompt: |
+      This 1D DP initializes `dp = [0] * (amount + 1)` instead of `amount + 1`, returning `0` instead of `3` on `[1, 2, 5], 11`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def coin_change(coins: list[int], amount: int) -> int:
+            dp = [0] * (amount + 1)
+            for coin in coins:
+                for a in range(coin, amount + 1):
+                    dp[a] = min(dp[a], dp[a - coin] + 1)
+            return dp[amount]
+    good_code:
+      lang: python
+      code: |
+        def coin_change(coins: list[int], amount: int) -> int:
+            inf = amount + 1
+            dp = [inf] * (amount + 1)
+            dp[0] = 0
+            for coin in coins:
+                for a in range(coin, amount + 1):
+                    dp[a] = min(dp[a], dp[a - coin] + 1)
+            return -1 if dp[amount] > amount else dp[amount]
+    bug: |
+      In a **minimization** DP, initializing unreachable states to `0` makes `min(0, dp[a - coin] + 1)` always choose `0`, so `dp` never updates!
+    explanation: |
+      Minimization DP requires an **upper-bound sentinel** (`amount + 1` or `float("inf")`) for all states `1..amount`, with only `dp[0] = 0`.
+
+  - id: api-sentinel-tabulation
+    type: api
+    symbol: "dp = [amount + 1] * (amount + 1); dp[0] = 0"
+    signature: "inf = amount + 1; dp = [inf] * (amount + 1); dp[0] = 0"
+    summary: Exact integer infinity sentinel for minimum-count DP tables, avoiding `float('inf')` float/int conversion and remaining strictly larger than any valid answer.
+    when_to_use:
+      - Minimum-cost / minimum-count 1D DP (`#322` Coin Change, `#279` Perfect Squares) where any valid answer is bounded by `amount`.
+      - Tight inner loops where integer comparisons (`dp[a - coin] + 1 < dp[a]`) outperform `min()` + `float('inf')`.
+    code_examples:
+      - lang: python
+        title: Integer Sentinel DP Initialization
+        code: |
+          amount = 6
+          dp = [amount + 1] * (amount + 1)
+          dp[0] = 0
+          print(dp)
+    alternatives:
+      - name: "float('inf')"
+        difference: Convenient and general when an upper bound is non-obvious, though slightly slower than integer sentinels and requires `int(dp[amount])` for strict typing.
+    bidirectional: true
+    extra: |
+      Check `dp[amount] > amount` (or `== inf`) at the end to detect unreachable targets cleanly.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three optimal-class approaches for Coin Change (LeetCode #322) with $A = \text{amount}$ and $C = \text{len}(\text{coins})$.'
+    items:
+      - Top-Down Memoization
+      - Shortest-Path BFS
+      - Bottom-Up 1D DP (Optimal)
+    criteria:
+      - aspect: Worst-Case Time
+        values:
+          - '$O(A \cdot C)$'
+          - '$O(A \cdot C)$'
+          - '$O(A \cdot C)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(A)$ (memo + stack)'
+          - '$O(A)$ (visited + queue)'
+          - '$O(A)$ (`dp` array)'
+      - aspect: Recursion-Limit Risk
+        values:
+          - 'Yes (at $A = 10^4$)'
+          - "No"
+          - "No"
+      - aspect: Early Exit on Small Answer
+        values:
+          - "No"
+          - "Yes"
+          - "No"
+      - aspect: When to Pick
+        values:
+          - Initial derivation only
+          - When shortest coin count is tiny
+          - Standard optimal interview solution
+    explanation: |
+      **Bottom-Up 1D DP** is the fastest, cleanest, and safest interview default (no recursion-depth risk and tight integer array loops).
+
+  - id: trap-greedy-coin-change
+    type: mcq
+    prompt: |
+      Why does a greedy algorithm (always taking the largest coin `<= remaining`) fail on **Coin Change** (LeetCode #322) with `coins = [1, 3, 4]` and `amount = 6`?
+    options:
+      - text: Because picking `4` forces `4 + 1 + 1` (`3` coins), whereas skipping `4` allows `3 + 3` (`2` coins)—proving arbitrary coin sets lack the greedy-choice property.
+        correct: true
+        why: Local optimality (maximizing the single coin subtracted) does not guarantee global optimality unless the denomination system is canonical.
+      - text: Because `coins` is unsorted so greedy picks `1` first.
+        correct: false
+        why: Even after sorting descending (`[4, 3, 1]`), greedy still picks `4 + 1 + 1 = 3` coins instead of `3 + 3 = 2`.
+      - text: Because `amount = 6` cannot be formed by `[1, 3, 4]`.
+        correct: false
+        why: '`6` is easily formed (`3 + 3` or `4 + 1 + 1`); greedy finds a valid but suboptimal solution.'
+      - text: Because greedy takes $O(A \cdot C)$ time.
+        correct: false
+        why: Greedy is fast ($O(C \log C)$)—its failure is **correctness**, not speed.
+    explanation: |
+      Keep `coins = [1, 3, 4], amount = 6` memorized as the instant proof that Coin Change requires DP rather than Greedy.
+
+  - id: trap-forward-vs-backward-knapsack
+    type: mcq
+    prompt: |
+      In 1D DP for **Coin Change** (`for coin in coins:`), what happens if you accidentally loop `a` **backward** (`for a in range(amount, coin - 1, -1):`) instead of **forward** (`range(coin, amount + 1)`)?
+    options:
+      - text: Each coin can be used **at most once** (turning Unbounded Knapsack into 0/1 Knapsack), which fails whenever the optimal answer reuses a coin (like `5 + 5 + 1` for `amount = 11`).
+        correct: true
+        why: Going backward guarantees `dp[a - coin]` has NOT yet been updated with the current `coin`, preventing reuse of that coin.
+      - text: It counts permutations instead of combinations.
+        correct: false
+        why: Counting permutations vs. combinations is controlled by **which loop is outer** (`amount` vs. `coins`) in Coin Change II, not loop direction.
+      - text: It produces the exact same answer in reverse order.
+        correct: false
+        why: Backward iteration strictly forbids reusing the same coin, returning `-1` on `[1, 2, 5], amount = 11`.
+      - text: It causes an `IndexError` on `dp[a - coin]`.
+        correct: false
+        why: '`a >= coin` ensures `a - coin >= 0`, so there is no index error—only wrong 0/1-knapsack semantics.'
+    explanation: |
+      **Knapsack 1D loop-direction rule:** **Forward** = Unbounded (unlimited copies, LC #322/#518); **Backward** = 0/1 (at most 1 copy, LC #416/#494).
+
+  - id: cue-min-coins-unbounded
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #322):** Given unlimited copies of arbitrary coin denominations ($C \le 12$) and target `amount` ($\le 10^4$), find the **minimum number of coins** (or `-1`). What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Bottom-Up Unbounded Knapsack 1D DP** (`dp[0] = 0`, sentinel `amount + 1`, **forward** capacity loop `range(coin, amount + 1)`).
+
+      **Complexity:** $O(A \cdot C)$ time, $O(A)$ auxiliary space.
+    hint: Minimum items from unlimited supply to hit target -> Unbounded Knapsack 1D DP (forward loop).
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **Coin Change** (LeetCode #322)?
+    back: |
+      **Edge Cases:**
+      - `amount == 0` -> `0` coins.
+      - Unreachable target (`coins = [2], amount = 3`) -> `-1`.
+      - Greedy traps (`[1, 3, 4], 6 -> 2`; `[2, 5], 6 -> 3`).
+      - `coins[i] > amount` (`[2**31 - 1], 5 -> -1`).
+
+      **Follow-Ups:**
+      1. **Coin Change II (LeetCode #518 — number of combinations):** `dp[0] = 1`, `dp[a] += dp[a - coin]` with **outer loop `coins`**, inner loop `a` forward (swapping loops counts permutations, Combination Sum IV #377).
+      2. **Reconstruct actual coins:** Store `parent_coin[a] = coin` whenever `dp[a]` improves, then walk `a -= parent_coin[a]` back to `0`.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Coin Change** (LeetCode #322).
+    back: |
+      1. **Clarify:** *"Are coin values positive integers with unlimited supply, can `amount` be `0`, and should impossible amounts return `-1`?"* (Yes to all; $C \le 12, A \le 10^4$.)
+      2. **Eliminate greedy:** *"Greedy fails on `[1, 3, 4], amount = 6` (`4+1+1 = 3` vs optimal `3+3 = 2`), so we need DP."*
+      3. **Optimize:** *"Use bottom-up Unbounded Knapsack 1D DP: `dp[a]` = min coins for sum `a`, initialized to sentinel `amount + 1` with `dp[0] = 0`. For each `coin`, loop `a` **forward** from `coin` to `amount` updating `dp[a] = min(dp[a], dp[a - coin] + 1)`. That runs in $O(A \cdot C)$ time and $O(A)$ space without recursion-limit risk."*
+      4. **Verify:** *"I'll dry-run `[1, 3, 4], 6` (`2`), `[2], 3` (`-1`), and `amount = 0` (`0`)."*

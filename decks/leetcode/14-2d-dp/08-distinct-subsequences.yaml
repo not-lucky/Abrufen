@@ -1,0 +1,555 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #115: Distinct Subsequences (2-D DP #08).
+# Covers 2D prefix counting DP, 1D backward-loop rolled O(n) space DP, and base-case/skip-branch traps.
+schema_version: 1
+defaults:
+  difficulty: hard
+topic:
+  id: lc.0115
+  name: "08. Distinct Subsequences"
+  summary: Count distinct subsequences of s equal to t in O(m * n) time and O(n) auxiliary space using 2D prefix DP rolled into a 1D backward-iterated array.
+  problem:
+    number: 115
+    title: Distinct Subsequences
+    difficulty: hard
+    platform: leetcode
+    url: https://leetcode.com/problems/distinct-subsequences/
+    statement: >-
+      Given two strings s and t, return the number of distinct subsequences of s which equals t.
+      The test cases are generated so that the answer fits on a 32-bit signed integer.
+      Constraints: 1 <= s.length, t.length <= 1000; s and t consist of English letters.
+    io_examples:
+      - input: 's = "rabbbit", t = "rabbit"'
+        output: "3"
+        explanation: Three ways to choose two 'b's from the three 'b's in "rabbbit" to form "rabbit".
+      - input: 's = "babgbag", t = "bag"'
+        output: "5"
+        explanation: Five distinct index triples in "babgbag" spell "bag".
+      - input: 's = "a", t = "aa"'
+        output: "0"
+        explanation: Since len(s) < len(t), no subsequence of s can match t.
+  tags:
+    - dynamic-programming
+    - 2d-dp
+    - subsequence
+    - string
+  sources:
+    - https://leetcode.com/problems/distinct-subsequences/
+  related:
+    - lc.2d-dp.overview
+    - lc.1143
+    - lc.0072
+    - lc.0097
+    - lc.0518
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - 2d-dp
+      - rolling-array
+      - subsequence-counting
+    hint: Let `dp[i][j]` count subsequences of `s[:i]` equaling `t[:j]`. You can always skip `s[i - 1]` (`dp[i - 1][j]`), and when `s[i - 1] == t[j - 1]`, also add `dp[i - 1][j - 1]`. Roll to 1D by iterating `j` **backward**!
+    intuition: |
+      At each character `s[i - 1]`, we face a binary choice: **skip `s[i - 1]`** (always allowed) or, if `s[i - 1] == t[j - 1]`, **match `s[i - 1]` with `t[j - 1]`**—and we **sum** both disjoint counts!
+
+      **Constraints:** $1 \le m, n \le 1000$, English letters (both uppercase and lowercase), final answer fits in 32-bit signed integer (though intermediate unused states in C++/Java can overflow 32-bit `int`—safe in Python).
+
+      **Core invariant:** `dp[i][j]` = number of distinct subsequences of `s[:i]` equal to `t[:j]`, with base cases `dp[i][0] = 1` (empty `t` appears once in any prefix of `s`) and `dp[0][j] = 0` for `j >= 1`. Rolling to 1D `dp[0..n]` requires iterating `j` **backward (`n` down to `1`)** so `dp[j - 1]` still holds the previous row's value `dp[i - 1][j - 1]`.
+    approaches:
+      - name: Top-Down Memoized DFS
+        time: O(m * n)
+        space: O(m * n)
+        notes: Caches (i, j) suffix counts with early length pruning (m - i < n - j -> 0); clean recursive derivation.
+        implementations:
+          - lang: python
+            title: Memoized Suffix DFS
+            code: |
+              from functools import lru_cache
+
+
+              def num_distinct(s: str, t: str) -> int:
+                  m, n = len(s), len(t)
+
+                  @lru_cache(maxsize=None)
+                  def dfs(i: int, j: int) -> int:
+                      if j == n:
+                          return 1
+                      if m - i < n - j:
+                          return 0
+                      ways = dfs(i + 1, j)
+                      if s[i] == t[j]:
+                          ways += dfs(i + 1, j + 1)
+                      return ways
+
+                  return dfs(0, 0)
+            notes: Checking j == n BEFORE i == m (or m - i < n - j) is mandatory so a match on the final character returns 1.
+      - name: 2D Bottom-Up DP Table
+        time: O(m * n)
+        space: O(m * n)
+        notes: Fills (m + 1) x (n + 1) table iteratively; eliminates recursion stack overhead (important since m, n <= 1000).
+        implementations:
+          - lang: python
+            title: 2D Prefix Tabulation
+            code: |
+              def num_distinct(s: str, t: str) -> int:
+                  m, n = len(s), len(t)
+                  if m < n:
+                      return 0
+                  dp = [[0] * (n + 1) for _ in range(m + 1)]
+                  for i in range(m + 1):
+                      dp[i][0] = 1
+                  for i in range(1, m + 1):
+                      for j in range(1, n + 1):
+                          dp[i][j] = dp[i - 1][j]
+                          if s[i - 1] == t[j - 1]:
+                              dp[i][j] += dp[i - 1][j - 1]
+                  return dp[m][n]
+            notes: Directly mirrors the skip-plus-match recurrence; easy to verify before rolling to 1D.
+      - name: 1D Backward-Loop Rolled DP (Optimal)
+        time: O(m * n)
+        space: O(n)
+        notes: Collapses the 2D table to a single array of length n + 1 by iterating j from n down to 1 (exact same principle as 0/1 Knapsack).
+        implementations:
+          - lang: python
+            title: 1D Space-Optimized DP
+            code: |
+              def num_distinct(s: str, t: str) -> int:
+                  m, n = len(s), len(t)
+                  if m < n:
+                      return 0
+                  dp = [0] * (n + 1)
+                  dp[0] = 1
+                  for ch in s:
+                      for j in range(n, 0, -1):
+                          if ch == t[j - 1]:
+                              dp[j] += dp[j - 1]
+                  return dp[n]
+            notes: Concise 10-line optimal solution in O(m * n) time and O(n) auxiliary space.
+    edge_cases:
+      - len(s) < len(t) (e.g., s = "a", t = "aa") must return 0.
+      - Exact single match (s = "a", t = "a" -> 1); catches wrong base-case order in top-down DFS.
+      - Identical repeated characters (s = "aaa", t = "aa" -> C(3, 2) = 3); catches 1D forward-loop bug.
+      - Case sensitivity ("A" != "a") since constraints allow English letters (upper and lower).
+    pitfalls:
+      - Iterating `j` forward (`range(1, n + 1)`) in 1D rolled DP allows one character `ch` in `s` to match multiple consecutive characters of `t` (returns 1 instead of 0 on `s = "a", t = "aa"`).
+      - 'In top-down DFS, checking `if i == m: return 0` BEFORE `if j == n: return 1` returns 0 whenever the last character of `s` completes `t`.'
+      - Writing `dp[i][j] = dp[i - 1][j - 1]` instead of `dp[i - 1][j] + dp[i - 1][j - 1]` on a match drops the skip-`s[i - 1]` count.
+      - In C++/Java, intermediate cells for unreachable prefixes can overflow 32-bit signed `int` even though `dp[m][n]` fits—use 64-bit `unsigned long long` / `double` (Python `int` is arbitrary precision).
+    follow_ups:
+      - "Distinct Subsequences II (LeetCode #940 — count all distinct non-empty subsequences of a single string s): 1D DP `dp[i] = 2 * dp[i - 1] - dp[last[ch] - 1]` in O(n) time."
+      - "Edit Distance (#72) & LCS (#1143): same 2D prefix table over (s[:i], t[:j]), replacing sum of ways with min-edits or max-length."
+    extra: |
+      **0/1 Knapsack analogy:** Each character `ch` in `s` is an item that can be used **at most once** to advance `j - 1 -> j` in `t`. That is why the 1D space optimization uses the exact same **backward inner loop** (`range(n, 0, -1)`) as 0/1 Knapsack!
+
+  - id: cue-distinct-subsequences
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #115):** Two strings `s, t` ($m, n \le 1000$); count the number of distinct **subsequences** of `s` equaling `t`. What is the optimal DP recurrence and 1D space-optimization trick?
+    back: |
+      **Recurrence:** `dp[i][j] = dp[i - 1][j] + (dp[i - 1][j - 1] if s[i - 1] == t[j - 1] else 0)`, with `dp[i][0] = 1`.
+
+      **1D Trick & Complexity:** Roll to `dp[0..n]` (`dp[0] = 1`) and iterate `j` **backward** (`range(n, 0, -1)`): `if ch == t[j - 1]: dp[j] += dp[j - 1]` -> **$O(m \cdot n)$ time, $O(n)$ space**.
+    hint: Count subsequences of s matching t -> skip + match 2D prefix DP rolled backward in 1D.
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Distinct Subsequences** (LeetCode #115), what do $1 \le m, n \le 1000$ and *"answer fits in a 32-bit signed integer"* imply?
+    back: |
+      - **Time target ($m, n \le 1000$):** $m \cdot n \le 10^6$ transitions runs fast in **$O(m \cdot n)$** DP, while unmemoized recursion ($O(2^m)$) TLEs immediately.
+      - **Recursion depth:** With $m = 1000$, recursive DFS can hit Python's default recursion limit (`1000`), favoring **bottom-up 1D DP**.
+      - **Intermediate overflow (C++/Java):** Although `dp[m][n]` fits in 32-bit signed `int`, intermediate `dp[i][j]` cells (for prefixes that don't finish matching `t`) can exceed $2^{31} - 1$; Python arbitrary-precision `int` avoids this automatically.
+
+  - id: approach-memo-intuition
+    type: basic
+    front: |
+      In top-down memoized DFS `dfs(i, j)` for **Distinct Subsequences** (LeetCode #115), why must `if j == n: return 1` be checked **before** `if i == m: return 0`?
+    back: |
+      When the very last character of `s` (`i = m - 1`) matches the very last character of `t` (`j = n - 1`), the recursive call is `dfs(m, n)` where **both** `i == m` and `j == n` are `True`! That state represents a **completed match** (`1`), not an exhausted failure (`0`). Checking `j == n` first ensures `dfs(m, n)` returns `1`.
+
+  - id: approach-memo-complexity
+    type: cloze
+    text: |
+      Unmemoized recursion for **Distinct Subsequences** takes {{c1::$O(2^m)$ worst-case time}}, whereas memoizing `(i, j)` (with pruning `m - i < n - j`) runs in {{c2::$O(m \cdot n)$ time}} and {{c3::$O(m \cdot n)$ space}}.
+
+  - id: approach-2d-intuition
+    type: basic
+    front: |
+      State the **5-step DP formulation** (state, recurrence, base cases, evaluation order, space optimization) for **Distinct Subsequences** (LeetCode #115).
+    back: |
+      1. **State:** `dp[i][j]` = number of distinct subsequences of `s[:i]` equal to `t[:j]`.
+      2. **Recurrence:** `dp[i][j] = dp[i - 1][j]` (skip `s[i - 1]`) `+ (dp[i - 1][j - 1] if s[i - 1] == t[j - 1] else 0)` (use `s[i - 1]`).
+      3. **Base cases:** `dp[i][0] = 1` for all `0 <= i <= m` (1 way to form `""`: delete everything); `dp[0][j] = 0` for `1 <= j <= n`.
+      4. **Evaluation order:** `i = 1..m`, `j = 1..n`.
+      5. **Space optimization:** Roll to 1D `dp[0..n]` iterating `j` **backward** (`n` down to `1`) for $O(n)$ space.
+
+  - id: approach-2d-complexity
+    type: cloze
+    text: |
+      2D tabulation for **Distinct Subsequences** takes {{c1::$O(m \cdot n)$ time}} and {{c2::$O(m \cdot n)$ space}}, while rolling to a 1D backward-iterated array reduces auxiliary space to {{c3::$O(n)$}}.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Why must the inner `j` loop in 1D rolled **Distinct Subsequences** run **backward** (`for j in range(n, 0, -1):`) instead of forward?
+    back: |
+      In the 2D recurrence, `dp[i][j]` adds `dp[i - 1][j - 1]` (the **previous row's** `j - 1`, NOT the current row's!).
+      - **Backward (`n` down to `1`):** When updating `dp[j]`, index `j - 1` has **not** been modified yet for the current character `ch`, so `dp[j - 1]` still holds `dp[i - 1][j - 1]`—exact!
+      - **Forward (`1` up to `n`):** Updating `dp[1]` first overwrites `dp[1]` with row `i`, so `dp[2]` reads `dp[i][1]` instead of `dp[i - 1][1]`, allowing a **single** character `ch` in `s` to match multiple consecutive characters in `t`!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why `dp[i][j]` sums **both** `dp[i - 1][j]` and `dp[i - 1][j - 1]` when `s[i - 1] == t[j - 1]` without double-counting any subsequence.
+    back: |
+      Partition all subsequences of `s[:i]` equaling `t[:j]` into two **mutually exclusive** sets based on whether index `i - 1` is selected:
+      1. **Does NOT include index `i - 1`:** Must be a subsequence of `s[:i - 1]` equaling `t[:j]` -> count is **`dp[i - 1][j]`**.
+      2. **DOES include index `i - 1`:** Possible only if `s[i - 1] == t[j - 1]`, and the remaining prefix must be a subsequence of `s[:i - 1]` equaling `t[:j - 1]` -> count is **`dp[i - 1][j - 1]`**.
+
+      Because the two sets are disjoint and exhaustive, their sum is exact. Running `m * n` constant-time updates gives **$\Theta(m \cdot n)$ time** and **$O(n)$ space** in 1D.
+
+  - id: invariant-distinct-subseq-recurrence
+    type: cloze
+    text: |
+      In **Distinct Subsequences** (LeetCode #115):
+      - Base case: `dp[i][0] =` {{c1::`1`}} for all `0 <= i <= m` (empty `t` matches once).
+      - When `s[i - 1] != t[j - 1]`: `dp[i][j] =` {{c2::`dp[i - 1][j]`}}.
+      - When `s[i - 1] == t[j - 1]`: `dp[i][j] =` {{c3::`dp[i - 1][j] + dp[i - 1][j - 1]`}}.
+
+  - id: invariant-backward-loop
+    type: cloze
+    text: |
+      In 1D rolled **Distinct Subsequences** (`dp = [1] + [0] * n`), iterating `j` {{c1::backward from `n` down to `1`}} ensures `dp[j - 1]` still holds {{c2::`dp[i - 1][j - 1]` from the previous row}}, preventing one character of `s` from matching multiple characters of `t` (same rule as {{c3::0/1 Knapsack}}).
+
+  - id: code-optimal-1d
+    type: cloze
+    text: |
+      Complete the optimal 1D rolled DP for **Distinct Subsequences** (LeetCode #115):
+
+      ```python
+      def num_distinct(s: str, t: str) -> int:
+          m, n = len(s), len(t)
+          if m < n:
+              return 0
+          dp = [0] * (n + 1)
+          dp[0] = {{c1::1}}
+          for ch in s:
+              for j in range({{c2::n, 0, -1}}):
+                  if ch == t[j - 1]:
+                      dp[j] += {{c3::dp[j - 1]}}
+          return dp[n]
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace 1D backward DP on `s = "babgbag", t = "bag"`, printing `dp` after each character of `s` and the final answer. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_distinct(s: str, t: str) -> int:
+            n = len(t)
+            dp = [0] * (n + 1)
+            dp[0] = 1
+            rows: list[list[int]] = []
+            for ch in s:
+                for j in range(n, 0, -1):
+                    if ch == t[j - 1]:
+                        dp[j] += dp[j - 1]
+                rows.append(dp.copy())
+            print("ROWS:", rows, "ANS:", dp[n])
+            return dp[n]
+
+
+        trace_distinct("babgbag", "bag")
+    output: "ROWS: [[1, 1, 0, 0], [1, 1, 1, 0], [1, 2, 1, 0], [1, 2, 1, 1], [1, 3, 1, 1], [1, 3, 4, 1], [1, 3, 4, 5]] ANS: 5"
+    explanation: |
+      - `'b'`: `dp[1] += dp[0]` -> `[1, 1, 0, 0]` (`"b"` = 1).
+      - `'a'`: `dp[2] += dp[1]` -> `[1, 1, 1, 0]` (`"ba"` = 1).
+      - `'b'`: `dp[1] += dp[0]` -> `[1, 2, 1, 0]` (`"b"` = 2).
+      - `'g'`: `dp[3] += dp[2]` -> `[1, 2, 1, 1]` (`"bag"` = 1).
+      - `'b'`: `dp[1] += dp[0]` -> `[1, 3, 1, 1]` (`"b"` = 3).
+      - `'a'`: `dp[2] += dp[1]` -> `[1, 3, 4, 1]` (`"ba"` = 4).
+      - `'g'`: `dp[3] += dp[2]` -> `[1, 3, 4, 5]` (`"bag"` = 5).
+    gotcha: |
+      `dp[j]` already holds `dp[i - 1][j]` before the loop, so `dp[j] += dp[j - 1]` automatically implements `skip + match`!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run optimal `num_distinct` on `("rabbbit", "rabbit")`, `("a", "aa")`, `("aaa", "aa")`, and `("a", "a")`. What does it print?
+    code:
+      lang: python
+      code: |
+        def num_distinct(s: str, t: str) -> int:
+            m, n = len(s), len(t)
+            if m < n:
+                return 0
+            dp = [0] * (n + 1)
+            dp[0] = 1
+            for ch in s:
+                for j in range(n, 0, -1):
+                    if ch == t[j - 1]:
+                        dp[j] += dp[j - 1]
+            return dp[n]
+
+
+        print(
+            num_distinct("rabbbit", "rabbit"),
+            num_distinct("a", "aa"),
+            num_distinct("aaa", "aa"),
+            num_distinct("a", "a"),
+        )
+    output: "3 0 3 1"
+    explanation: |
+      - `("rabbbit", "rabbit")`: $\binom{3}{2} = 3$.
+      - `("a", "aa")`: `m < n` -> `0`.
+      - `("aaa", "aa")`: $\binom{3}{2} = 3$.
+      - `("a", "a")`: `1`.
+    gotcha: |
+      On `("aaa", "aa")`, backward iteration gives `dp = [1, 1, 0] -> [1, 2, 1] -> [1, 3, 3]`, matching $\binom{3}{2} = 3$ exactly.
+
+  - id: bug-1d-forward-loop
+    type: bug-hunt
+    prompt: |
+      This 1D rolled `num_distinct` iterates `j` **forward** instead of backward, returning `6` instead of `3` on `("rabbbit", "rabbit")` and `1` instead of `0` on `("a", "aa")` (without the `m < n` guard). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def num_distinct(s: str, t: str) -> int:
+            n = len(t)
+            dp = [0] * (n + 1)
+            dp[0] = 1
+            for ch in s:
+                for j in range(1, n + 1):
+                    if ch == t[j - 1]:
+                        dp[j] += dp[j - 1]
+            return dp[n]
+    good_code:
+      lang: python
+      code: |
+        def num_distinct(s: str, t: str) -> int:
+            n = len(t)
+            dp = [0] * (n + 1)
+            dp[0] = 1
+            for ch in s:
+                for j in range(n, 0, -1):
+                    if ch == t[j - 1]:
+                        dp[j] += dp[j - 1]
+            return dp[n]
+    bug: |
+      Forward iteration (`range(1, n + 1)`) overwrites `dp[j - 1]` in the current row before `dp[j]` reads it, letting a single `'a'` in `"a"` match both `'a'`s in `"aa"` (`1` instead of `0`) and overcounting consecutive `'b'`s in `"rabbbit"` (`6` instead of `3`).
+    explanation: |
+      Iterate `j` backward (`range(n, 0, -1)`) so `dp[j - 1]` always refers to the previous row `dp[i - 1][j - 1]`.
+
+  - id: bug-wrong-base-case-order
+    type: bug-hunt
+    prompt: |
+      This top-down `num_distinct` checks `if i == m: return 0` **before** `if j == n: return 1`, returning `0` instead of `1` on `("a", "a")` and `0` instead of `3` on `("rabbbit", "rabbit")`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from functools import lru_cache
+
+
+        def num_distinct(s: str, t: str) -> int:
+            m, n = len(s), len(t)
+
+            @lru_cache(maxsize=None)
+            def dfs(i: int, j: int) -> int:
+                if i == m:
+                    return 0
+                if j == n:
+                    return 1
+                ways = dfs(i + 1, j)
+                if s[i] == t[j]:
+                    ways += dfs(i + 1, j + 1)
+                return ways
+
+            return dfs(0, 0)
+    good_code:
+      lang: python
+      code: |
+        from functools import lru_cache
+
+
+        def num_distinct(s: str, t: str) -> int:
+            m, n = len(s), len(t)
+
+            @lru_cache(maxsize=None)
+            def dfs(i: int, j: int) -> int:
+                if j == n:
+                    return 1
+                if i == m:
+                    return 0
+                ways = dfs(i + 1, j)
+                if s[i] == t[j]:
+                    ways += dfs(i + 1, j + 1)
+                return ways
+
+            return dfs(0, 0)
+    bug: |
+      When the last character of `s` matches the last character of `t`, the recursive call reaches `dfs(m, n)` where both `i == m` and `j == n`. Checking `i == m` first wrongly returns `0` instead of `1`!
+    explanation: |
+      Always check `if j == n: return 1` **first**—matching all of `t` succeeds even if `s` is simultaneously exhausted.
+
+  - id: bug-overwrite-instead-of-add
+    type: bug-hunt
+    prompt: |
+      This 2D DP writes `dp[i][j] = dp[i - 1][j - 1]` on a character match instead of adding `dp[i - 1][j]`, returning `1` instead of `3` on `("rabbbit", "rabbit")`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def num_distinct(s: str, t: str) -> int:
+            m, n = len(s), len(t)
+            dp = [[0] * (n + 1) for _ in range(m + 1)]
+            for i in range(m + 1):
+                dp[i][0] = 1
+            for i in range(1, m + 1):
+                for j in range(1, n + 1):
+                    if s[i - 1] == t[j - 1]:
+                        dp[i][j] = dp[i - 1][j - 1]
+                    else:
+                        dp[i][j] = dp[i - 1][j]
+            return dp[m][n]
+    good_code:
+      lang: python
+      code: |
+        def num_distinct(s: str, t: str) -> int:
+            m, n = len(s), len(t)
+            dp = [[0] * (n + 1) for _ in range(m + 1)]
+            for i in range(m + 1):
+                dp[i][0] = 1
+            for i in range(1, m + 1):
+                for j in range(1, n + 1):
+                    dp[i][j] = dp[i - 1][j]
+                    if s[i - 1] == t[j - 1]:
+                        dp[i][j] += dp[i - 1][j - 1]
+            return dp[m][n]
+    bug: |
+      Replacing `dp[i - 1][j]` with `dp[i - 1][j - 1]` forces you to **always** use `s[i - 1]` whenever it matches `t[j - 1]`, discarding all valid subsequences that skip `s[i - 1]` and match an earlier copy of that letter.
+    explanation: |
+      Even when `s[i - 1] == t[j - 1]`, skipping `s[i - 1]` remains a valid choice—always **sum** `dp[i - 1][j] + dp[i - 1][j - 1]`.
+
+  - id: api-reverse-range-dp
+    type: api
+    symbol: "range(n, 0, -1) for 1D rolled 0/1-style DP"
+    signature: "for j in range(n, 0, -1): ..."
+    summary: Iterates indices `n, n - 1, ..., 1` in reverse so in-place 1D updates read unmodified previous-row values at `j - 1`.
+    when_to_use:
+      - '1D space optimization whenever `dp[i][j]` reads the diagonal `dp[i - 1][j - 1]` (Distinct Subsequences `#115`, 0/1 Knapsack `#416`/`#494`).'
+      - Avoiding a second row array or manual `prev_diag` bookkeeping.
+    code_examples:
+      - lang: python
+        title: Backward 1D Update for "aaa" vs "aa"
+        code: |
+          t = "aa"
+          dp = [1, 0, 0]
+          for ch in "aaa":
+              for j in range(len(t), 0, -1):
+                  if ch == t[j - 1]:
+                      dp[j] += dp[j - 1]
+          print(dp)
+    alternatives:
+      - name: "Two-row rolling (`prev`, `curr`)"
+        difference: Uses $2 \times O(n)$ space and allows a forward `j` loop without worrying about overwrite direction.
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three DP approaches for Distinct Subsequences (LeetCode #115).'
+    items:
+      - Top-Down Memoized DFS
+      - 2D Bottom-Up DP
+      - 1D Backward-Loop DP (Optimal)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(m \cdot n)$'
+          - '$O(m \cdot n)$'
+          - '$O(m \cdot n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(m \cdot n)$ (cache + stack)'
+          - '$O(m \cdot n)$'
+          - '$O(n)$'
+      - aspect: Recursion Limit Risk ($m = 1000$)?
+        values:
+          - "Yes (near Python default 1000)"
+          - "No"
+          - "No"
+      - aspect: Interview Pick
+        values:
+          - Easy first derivation
+          - Clear table bridge
+          - Optimal space-efficient answer
+    explanation: |
+      **1D Backward-Loop DP** achieves optimal $O(m \cdot n)$ time and $O(n)$ space in just 10 lines with zero recursion risk.
+
+  - id: trap-forward-vs-backward-1d
+    type: mcq
+    prompt: |
+      Why does 1D rolled **Distinct Subsequences** (`#115`) require iterating `j` **backward**, whereas 1D rolled **Interleaving String** (`#97`) iterates `j` **forward**?
+    options:
+      - text: '`#115` reads `dp[i - 1][j - 1]` (previous row, left column), which backward iteration preserves; `#97` reads `dp[i][j - 1]` (current row, left column), which forward iteration provides.'
+        correct: true
+        why: Loop direction in 1D rolled DP is dictated strictly by whether `dp[j - 1]` must come from row `i - 1` (backward) or row `i` (forward).
+      - text: '`#115` scans `s` from right to left while `#97` scans `s1` from left to right.'
+        correct: false
+        why: Both scan their outer string left-to-right; only the inner `j` loop direction differs.
+      - text: '`#115` counts ways (integers) while `#97` uses booleans, and integers always require backward loops.'
+        correct: false
+        why: Unbounded Knapsack / Coin Change II (`#518`) counts integers with a **forward** loop—value type has nothing to do with loop direction.
+      - text: Both `#115` and `#97` work identically with either loop direction.
+        correct: false
+        why: Reversing either loop direction breaks the recurrence immediately!
+    explanation: |
+      Always inspect the dependency stencil (`(i-1, j-1)` -> backward vs. `(i, j-1)` -> forward) before rolling any 2D DP table!
+
+  - id: trap-base-case-dp-i-0
+    type: mcq
+    prompt: |
+      In 2D **Distinct Subsequences** (`dp[i][j]` = ways `s[:i]` forms `t[:j]`), why is `dp[i][0] = 1` for every `0 <= i <= m` (including `dp[0][0] = 1`)?
+    options:
+      - text: Because there is exactly **1** way to form the empty string `t[:0] = ""` as a subsequence of any prefix `s[:i]`—by choosing zero characters.
+        correct: true
+        why: Empty subsequence is a unique valid subsequence of every string, and seeding `dp[i][0] = 1` feeds the first character matches `dp[i][1] += dp[i - 1][0]`.
+      - text: Because `0` would cause a division-by-zero error in the transition.
+        correct: false
+        why: The recurrence uses only addition, never division.
+      - text: Because every prefix `s[:i]` contains at least one copy of `t[0]`.
+        correct: false
+        why: '`s[:i]` may not contain `t[0]` at all; `dp[i][0]` refers to the empty target prefix `t[:0]`.'
+      - text: Because `dp[0][j]` is also initialized to `1` for all `j`.
+        correct: false
+        why: '`dp[0][j] = 0` for all `j >= 1` because an empty `s` cannot form any non-empty `t`.'
+    explanation: |
+      `dp[i][0] = 1` and `dp[0][j] = 0` (`j >= 1`) is the exact empty-string boundary condition for subsequence counting.
+
+  - id: edge-cases-distinct-subseq
+    type: basic
+    front: |
+      List the 4 must-test edge cases for **Distinct Subsequences** (LeetCode #115).
+    back: |
+      1. **`len(s) < len(t)` (`"a", "aa"`):** Expected `0` (catches 1D forward-loop bug).
+      2. **Exact single-char match (`"a", "a"`):** Expected `1` (catches `i == m` checked before `j == n`).
+      3. **Repeated identical chars (`"aaa", "aa"`):** Expected `3` ($\binom{3}{2}$).
+      4. **Case sensitivity (`"Aa", "a"`):** Expected `1` (English letters include upper and lower case).
+
+  - id: followup-distinct-subseq
+    type: basic
+    front: |
+      How do you optimize the 1D backward loop slightly further in practice, and how does **Distinct Subsequences (#115)** differ from **Distinct Subsequences II (#940)**?
+    back: |
+      1. **Tighter inner loop bounds:** At index `i` (`0`-indexed in `s`), you can bound `j` to `range(min(n, i + 1), max(0, n - (m - i)), -1)`—skipping prefixes longer than `i + 1` and suffixes that don't leave enough characters in `s` to finish `t`.
+      2. **Distinct Subsequences II (#940):** Counts all distinct non-empty subsequences of a **single** string `s` (no target `t`): with `dp[0] = 1`, `dp[i] = (2 * dp[i - 1] - (dp[last_seen[ch] - 1] if ch in last_seen else 0)) % (10^9 + 7)` and return `(dp[n] - 1) % (10^9 + 7)` in $O(n)$ time and $O(n)$ space (or $O(|\Sigma|) = O(1)$ space by storing only the previous `dp` count per character in a 26-entry map).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a 45-second **interview narration script** for **Distinct Subsequences** (LeetCode #115): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Strings contain case-sensitive English letters up to length 1000, and the final count fits in a 32-bit signed int, right?"*
+      2. **Baseline:** *"At each `(i, j)`, we can always skip `s[i]` and, if `s[i] == t[j]`, also match it. Memoizing `(i, j)` or filling a 2D table `dp[i][j] = dp[i - 1][j] + (dp[i - 1][j - 1] if match)` takes $O(m \cdot n)$ time and space."*
+      3. **Optimize:** *"Since row `i` only reads `dp[i - 1][j]` and `dp[i - 1][j - 1]`, we can roll it into a 1D array `dp = [1] + [0] * n` and iterate `j` **backward** from `n` down to `1` (just like 0/1 Knapsack) for $O(m \cdot n)$ time and $O(n)$ auxiliary space."*
+      4. **Verify:** *"I'll dry-run `("rabbbit", "rabbit")` (`3`), `("a", "aa")` (`0`, confirming backward loop prevents single-char reuse), and `("a", "a")` (`1`)."*

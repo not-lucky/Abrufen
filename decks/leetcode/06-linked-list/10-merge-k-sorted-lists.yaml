@@ -1,0 +1,738 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #23: Merge k Sorted Lists (Linked List #10).
+# Covers min-heap with tie-breaker index, bottom-up divide-and-conquer pairwise merge, and O(N log k) vs O(Nk) analysis.
+schema_version: 1
+defaults:
+  difficulty: hard
+topic:
+  id: lc.0023
+  name: "10. Merge k Sorted Lists"
+  summary: Merge k ascending linked lists containing N total nodes in O(N log k) time using either a size-k min-heap with tie-breaker indices or O(1)-space bottom-up pairwise divide-and-conquer.
+  problem:
+    number: 23
+    title: Merge k Sorted Lists
+    difficulty: hard
+    platform: leetcode
+    url: https://leetcode.com/problems/merge-k-sorted-lists/
+    statement: >-
+      You are given an array of k linked-lists lists, each linked-list is sorted in ascending
+      order. Merge all the linked-lists into one sorted linked-list and return it.
+      Constraints: k == len(lists), 0 <= k <= 10^4, 0 <= len(lists[i]) <= 500,
+      -10^4 <= lists[i][j] <= 10^4, lists[i] is sorted in ascending order, and the sum of
+      len(lists[i]) across all lists (N) will not exceed 10^4.
+    io_examples:
+      - input: "lists = [[1, 4, 5], [1, 3, 4], [2, 6]]"
+        output: "[1, 1, 2, 3, 4, 4, 5, 6]"
+        explanation: Merging the three ascending lists produces a single sorted list of all 8 nodes.
+      - input: "lists = []"
+        output: "[]"
+        explanation: Empty input list array returns None (empty linked list).
+      - input: "lists = [[]]"
+        output: "[]"
+        explanation: Array containing only empty (None) linked lists returns None.
+  tags:
+    - linked-list
+    - min-heap
+    - divide-and-conquer
+  sources:
+    - https://leetcode.com/problems/merge-k-sorted-lists/
+  related:
+    - lc.linked-list.overview
+    - lc.0021
+    - lc.0206
+    - lc.0025
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - min-heap
+      - divide-and-conquer
+      - linked-list
+    hint: Keep only the $k$ current heads in a min-heap `(node.val, idx, node)` ($O(N \log k)$ time, $O(k)$ space), OR merge lists pairwise in $\lceil \log_2 k \rceil$ bottom-up rounds ($O(N \log k)$ time, $O(1)$ auxiliary space).
+    intuition: |
+      At any step of merging $k$ sorted lists, the next smallest node in the final answer must be the minimum among the **at most $k$ current front nodes**. Scanning all $k$ heads linearly costs $O(N \cdot k)$ (just like merging lists one-by-one), whereas organizing the $k$ heads hierarchically drops the per-node factor from $k$ to $\log k$.
+
+      **Constraints:** $0 \le k \le 10^4$, total nodes $N \le 10^4$, values in $[-10^4, 10^4]$, lists may be empty (`None`) or `lists` itself may be empty.
+
+      **Two optimal $O(N \log k)$ strategies:**
+      1. **Min-Heap of Size $\le k$:** Push `(node.val, idx, node)` for each non-empty list (`idx` breaks ties so Python never compares `ListNode < ListNode`). Pop the smallest node, attach it to `tail`, and push its `.next` if non-`None`.
+      2. **Bottom-Up Pairwise Divide-and-Conquer:** Merge lists in pairs `(0,1), (2,3), ...` with $O(1)$-space `merge_two_lists`, doubling the stride `interval *= 2` until 1 list remains—achieving $O(N \log k)$ time and **$O(1)$ auxiliary space**.
+    approaches:
+      - name: Collect All Values and Sort
+        time: O(N log N)
+        space: O(N)
+        notes: Extracts all N node values into a list, sorts them, and rebuilds a new linked list; wastes pre-sorted order of each input list and allocates O(N) extra space.
+        implementations:
+          - lang: python
+            title: Flatten and Sort
+            code: |
+              class ListNode:
+                  def __init__(self, val: int = 0, next: "ListNode | None" = None) -> None:
+                      self.val = val
+                      self.next = next
+
+
+              def merge_k_lists(lists: list[ListNode | None]) -> ListNode | None:
+                  vals: list[int] = []
+                  for head in lists:
+                      curr = head
+                      while curr is not None:
+                          vals.append(curr.val)
+                          curr = curr.next
+                  vals.sort()
+                  dummy = tail = ListNode()
+                  for v in vals:
+                      tail.next = ListNode(v)
+                      tail = tail.next
+                  return dummy.next
+            notes: Simple baseline, but O(N log N) time and O(N) space are strictly worse than O(N log k) when k << N.
+      - name: Min-Heap (Priority Queue) of Size k
+        time: O(N log k)
+        space: O(k)
+        notes: Maintains at most k active list heads in heapq using (node.val, list_idx, node) tuples to prevent ListNode tie-comparison TypeError; ideal for streaming inputs.
+        implementations:
+          - lang: python
+            title: Min-Heap with Tie-Breaker Index
+            code: |
+              import heapq
+
+
+              class ListNode:
+                  def __init__(self, val: int = 0, next: "ListNode | None" = None) -> None:
+                      self.val = val
+                      self.next = next
+
+
+              def merge_k_lists(lists: list[ListNode | None]) -> ListNode | None:
+                  heap: list[tuple[int, int, ListNode]] = []
+                  for idx, head in enumerate(lists):
+                      if head is not None:
+                          heapq.heappush(heap, (head.val, idx, head))
+
+                  dummy = tail = ListNode()
+                  while heap:
+                      _, idx, node = heapq.heappop(heap)
+                      tail.next = node
+                      tail = tail.next
+                      if node.next is not None:
+                          heapq.heappush(heap, (node.next.val, idx, node.next))
+                  tail.next = None
+                  return dummy.next
+            notes: Reusing each list's unique idx as tie-breaker guarantees no two tuples in the heap ever share the same (val, idx).
+      - name: Bottom-Up Divide-and-Conquer Pairwise Merge (Optimal Space)
+        time: O(N log k)
+        space: O(1)
+        notes: Merges lists pairwise in log2(k) bottom-up rounds using in-place merge_two_lists; achieves O(N log k) time with O(1) auxiliary space (reusing the input list array).
+        implementations:
+          - lang: python
+            title: Iterative Pairwise Merge
+            code: |
+              class ListNode:
+                  def __init__(self, val: int = 0, next: "ListNode | None" = None) -> None:
+                      self.val = val
+                      self.next = next
+
+
+              def merge_two(a: ListNode | None, b: ListNode | None) -> ListNode | None:
+                  dummy = tail = ListNode()
+                  while a is not None and b is not None:
+                      if a.val <= b.val:
+                          tail.next = a
+                          a = a.next
+                      else:
+                          tail.next = b
+                          b = b.next
+                      tail = tail.next
+                  tail.next = a if a is not None else b
+                  return dummy.next
+
+
+              def merge_k_lists(lists: list[ListNode | None]) -> ListNode | None:
+                  if not lists:
+                      return None
+                  interval = 1
+                  n = len(lists)
+                  while interval < n:
+                      for i in range(0, n - interval, interval * 2):
+                          lists[i] = merge_two(lists[i], lists[i + interval])
+                      interval *= 2
+                  return lists[0]
+            notes: Each node participates in at most ceil(log2 k) pairwise merges, giving O(N log k) time and O(1) auxiliary space.
+    edge_cases:
+      - lists = [] (k == 0) must return None without raising IndexError on lists[0].
+      - lists = [None] or [None, None] (all empty lists) must return None without pushing None into the heap.
+      - Mixed empty and non-empty lists such as [None, [2], None, [1, 3]] must skip None entries cleanly.
+      - Duplicate node values across different lists (e.g., [[1, 4], [1, 3]]) trigger Python tuple tie-breaking in heapq.
+      - Single list lists = [[1, 2, 3]] returns that list directly in 0 merge rounds.
+    pitfalls:
+      - Pushing `(node.val, node)` into `heapq` raises `TypeError` in Python whenever two lists have equal `.val` because `ListNode` does not define `__lt__`.
+      - 'Forgetting `if head is not None:` before pushing into the heap raises `AttributeError` on empty sublists.'
+      - 'Returning `lists[0]` in divide-and-conquer without `if not lists: return None` raises `IndexError` on `lists = []`.'
+      - Merging lists sequentially one-by-one (`res = merge_two(res, lists[i])`) degrades time from $O(N \log k)$ to $O(N \cdot k)$!
+    follow_ups:
+      - 'External / streaming k-way merge (data on disk): min-heap is mandatory because you stream one element at a time per source in $O(k)$ memory rather than holding full lists.'
+      - 'Smallest Range Covering Elements from K Lists (LeetCode #632): same size-$k$ min-heap frontier plus a running `current_max` tracker.'
+      - 'Top-down recursive divide-and-conquer: cleaner to write if you avoid mutating `lists`, using $O(\log k)$ call-stack space.'
+    extra: |
+      **Why `idx` alone is a unique tie-breaker:** At any moment, at most **one** node from list `idx` sits inside the min-heap. Reusing `idx` when pushing `node.next` guarantees every heap entry has a distinct second tuple element—so Python never falls through to comparing `ListNode` objects!
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Merge k Sorted Lists** (LeetCode #23), what do the constraints ($0 \le k \le 10^4$, total nodes $N \le 10^4$, empty lists possible) tell you about feasible complexities and edge guards?
+    back: |
+      - **$k \le 10^4$ and $N \le 10^4$ rule out $O(N \cdot k)$:** Merging lists sequentially one-by-one or linearly scanning $k$ heads per node can perform up to $N \cdot k \approx 10^8$ comparisons (TLE).
+      - **Target $O(N \log k)$:** With $\log_2(10^4) \approx 14$, $O(N \log k) \approx 1.4 \times 10^5$ operations—instantaneous.
+      - **$k = 0$ and `len(lists[i]) == 0` are explicitly allowed:** Must guard both `if not lists: return None` and `if head is not None:` for empty sublists.
+
+  - id: approach-sort-intuition
+    type: basic
+    front: |
+      What is the **Collect & Sort** baseline for **Merge k Sorted Lists** (LeetCode #23), and why is it asymptotically suboptimal when $k \ll N$?
+    back: |
+      **Approach:** Traverse every list to collect all $N$ integer values into a Python list, call `vals.sort()`, and build a fresh linked list from the sorted values.
+
+      - **Suboptimality:** It completely ignores that each of the $k$ input lists is **already sorted**, paying $O(N \log N)$ time and $O(N)$ auxiliary space instead of $O(N \log k)$ time and $O(k)$ or $O(1)$ space. (For example, if $k = 2$ and $N = 10^6$, $O(N \log 2) = O(N)$ beats $O(N \log N)$ by $20\times$.)
+
+  - id: approach-sort-complexity
+    type: cloze
+    text: |
+      Collecting all $N$ values across $k$ sorted lists and sorting them takes {{c1::$O(N \log N)$}} time and {{c2::$O(N)$}} auxiliary space, whereas exploiting each list's sorted order drops time to {{c3::$O(N \log k)$}}.
+    extra: |
+      When $k \ll N$, $\log k$ is dramatically smaller than $\log N$, and in-place pointer rewiring avoids allocating $N$ new nodes.
+
+  - id: approach-heap-intuition
+    type: basic
+    front: |
+      How does the **Min-Heap** approach solve **Merge k Sorted Lists** (LeetCode #23), and why is `(node.val, idx, node)` required in Python?
+    back: |
+      **Mechanism:**
+      1. Push `(head.val, idx, head)` for every non-empty list head into `heap` (at most $k$ entries).
+      2. While `heap` is non-empty: `heappop` the smallest `(val, idx, node)`, append `node` to `tail.next`, advance `tail`, and if `node.next` exists, push `(node.next.val, idx, node.next)`.
+
+      **Why `idx` is required in Python:** When two nodes have the same `.val`, `heapq` compares the next tuple element. Without a unique integer `idx`, Python tries `node1 < node2` and crashes with `TypeError: '<' not supported between instances of 'ListNode' and 'ListNode'`.
+
+  - id: approach-heap-complexity
+    type: cloze
+    text: |
+      In the **Min-Heap** solution to **Merge k Sorted Lists** ($N$ total nodes, $k$ lists), the heap holds at most {{c1::$k$}} nodes at any time. Each of the $N$ nodes is pushed once and popped once in $O(\log k)$ time, giving {{c2::$O(N \log k)$}} time and {{c3::$O(k)$}} auxiliary space.
+    extra: |
+      Total space is $O(N + k)$ including the input lists, while auxiliary space beyond the input/output nodes is $O(k)$ for the heap.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      How does **Bottom-Up Divide-and-Conquer Pairwise Merge** solve **Merge k Sorted Lists** (LeetCode #23) in $O(1)$ auxiliary space?
+    back: |
+      **Tournament-tree merging:** Instead of merging list 0 with list 1, then with list 2, then list 3 (which re-walks the growing accumulator $k$ times), pair lists up in rounds:
+      - **Round 1 (`interval = 1`):** Merge `(0,1) -> 0`, `(2,3) -> 2`, `(4,5) -> 4`, ... (cuts $k$ lists to $\lceil k/2 \rceil$).
+      - **Round 2 (`interval = 2`):** Merge `(0,2) -> 0`, `(4,6) -> 4`, ... (cuts to $\lceil k/4 \rceil$).
+      - Repeat `interval *= 2` until `interval >= k`; return `lists[0]`.
+
+      Because each `merge_two` rewires existing `.next` pointers in $O(1)$ space and the outer loop is iterative (no recursion stack), auxiliary space is **$O(1)$**!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why **sequential one-by-one merging** is $O(N \cdot k)$ whereas **pairwise divide-and-conquer merging** is $O(N \log k)$ for **Merge k Sorted Lists** (LeetCode #23).
+    back: |
+      Assume for simplicity $k$ lists each of length $m = N / k$:
+      1. **Sequential one-by-one (`res = merge(res, lists[i])`):**
+         - Merge $i$ walks `res` (length $i \cdot m$) plus `lists[i]` (length $m$).
+         - Total work: $\sum_{i=1}^{k-1} (i + 1)m = m \cdot \Theta(k^2) = \Theta(N \cdot k)$!
+      2. **Pairwise divide-and-conquer:**
+         - There are $\lceil \log_2 k \rceil$ rounds (`interval = 1, 2, 4, ..., < k`).
+         - In **each round**, every one of the $N$ nodes belongs to at most one merged pair and is visited at most once ($O(N)$ work per round).
+         - Total work: $\lceil \log_2 k \rceil \times O(N) = \mathbf{O(N \log k)}$, with **$O(1)$ auxiliary space** (iterative bottom-up).
+
+  - id: invariant-heap-tiebreaker
+    type: cloze
+    text: |
+      In Python's `heapq` solution for **Merge k Sorted Lists**, each heap item is stored as {{c1::`(node.val, idx, node)`}} where `idx` is the list index. Because {{c2::at most one node from list `idx` is in the heap at any time}}, `idx` is guaranteed unique among all heap entries and prevents Python from ever comparing {{c3::two `ListNode` objects}}.
+    extra: |
+      Using a monotonically increasing counter (`itertools.count()`) also works, though reusing `idx` avoids even needing a counter.
+
+  - id: formula-merge-levels
+    type: cloze
+    text: |
+      In bottom-up pairwise **Merge k Sorted Lists**, `interval` starts at `1` and doubles (`interval *= 2`) while `interval < len(lists)`. Each round merges `lists[i]` with {{c1::`lists[i + interval]`}} for `i in range(0, n - interval, interval * 2)`, executing {{c2::$\lceil \log_2 k \rceil$}} rounds of $O(N)$ work for {{c3::$O(N \log k)$}} total time and {{c4::$O(1)$}} auxiliary space.
+    extra: |
+      Notice the upper bound `n - interval`: when `n` is odd, the unpaired last list `lists[n - 1]` is untouched in that round and automatically participates in a later round.
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the core min-heap loop of **Merge k Sorted Lists**:
+
+      ```python
+      heap: list[tuple[int, int, ListNode]] = []
+      for idx, head in enumerate(lists):
+          if {{c1::head is not None}}:
+              heapq.heappush(heap, {{c2::(head.val, idx, head)}})
+
+      dummy = tail = ListNode()
+      while heap:
+          _, idx, node = heapq.heappop(heap)
+          tail.next = node
+          tail = tail.next
+          if node.next is not None:
+              heapq.heappush(heap, {{c3::(node.next.val, idx, node.next)}})
+      return dummy.next
+      ```
+    extra: |
+      Always guard `if head is not None:` when seeding the heap so empty lists (`[]` / `None`) never cause `AttributeError`.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Run the min-heap `merge_k_lists` on `[[1, 4, 5], [1, 3, 4], [2, 6]]` and print the merged values. What does it print?
+    code:
+      lang: python
+      code: |
+        import heapq
+
+
+        class ListNode:
+            def __init__(self, val: int = 0, next: "ListNode | None" = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def build(vals: list[int]) -> ListNode | None:
+            dummy = tail = ListNode()
+            for v in vals:
+                tail.next = ListNode(v)
+                tail = tail.next
+            return dummy.next
+
+
+        def to_list(head: ListNode | None) -> list[int]:
+            out: list[int] = []
+            while head is not None:
+                out.append(head.val)
+                head = head.next
+            return out
+
+
+        def merge_k_lists(lists: list[ListNode | None]) -> ListNode | None:
+            heap: list[tuple[int, int, ListNode]] = []
+            for idx, head in enumerate(lists):
+                if head is not None:
+                    heapq.heappush(heap, (head.val, idx, head))
+            dummy = tail = ListNode()
+            while heap:
+                _, idx, node = heapq.heappop(heap)
+                tail.next = node
+                tail = tail.next
+                if node.next is not None:
+                    heapq.heappush(heap, (node.next.val, idx, node.next))
+            tail.next = None
+            return dummy.next
+
+
+        merged = merge_k_lists([build([1, 4, 5]), build([1, 3, 4]), build([2, 6])])
+        print(to_list(merged))
+    output: "[1, 1, 2, 3, 4, 4, 5, 6]"
+    explanation: |
+      - Initial heap: `[(1, 0, n1), (1, 1, n1'), (2, 2, n2)]`.
+      - Pop `(1, 0)` -> push `(4, 0)`; pop `(1, 1)` -> push `(3, 1)`; pop `(2, 2)` -> push `(6, 2)`.
+      - Pop `(3, 1)` -> push `(4, 1)`; pop `(4, 0)` -> push `(5, 0)`; pop `(4, 1)` (end of list 1).
+      - Pop `(5, 0)` (end of list 0); pop `(6, 2)` (end of list 2) -> `[1, 1, 2, 3, 4, 4, 5, 6]`.
+    gotcha: |
+      Notice `(1, 0)` and `(1, 1)` tie on `.val == 1`, and later `(4, 0)` and `(4, 1)` tie on `.val == 4`—both ties are resolved cleanly by `idx` without comparing `ListNode` objects.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run bottom-up divide-and-conquer `merge_k_lists` on `[]`, `[None]`, and `[None, [2], None, [1, 3]]`. What does it print?
+    code:
+      lang: python
+      code: |
+        class ListNode:
+            def __init__(self, val: int = 0, next: "ListNode | None" = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def build(vals: list[int]) -> ListNode | None:
+            dummy = tail = ListNode()
+            for v in vals:
+                tail.next = ListNode(v)
+                tail = tail.next
+            return dummy.next
+
+
+        def to_list(head: ListNode | None) -> list[int]:
+            out: list[int] = []
+            while head is not None:
+                out.append(head.val)
+                head = head.next
+            return out
+
+
+        def merge_two(a: ListNode | None, b: ListNode | None) -> ListNode | None:
+            dummy = tail = ListNode()
+            while a is not None and b is not None:
+                if a.val <= b.val:
+                    tail.next, a = a, a.next
+                else:
+                    tail.next, b = b, b.next
+                tail = tail.next
+            tail.next = a if a is not None else b
+            return dummy.next
+
+
+        def merge_k_lists(lists: list[ListNode | None]) -> ListNode | None:
+            if not lists:
+                return None
+            interval = 1
+            n = len(lists)
+            while interval < n:
+                for i in range(0, n - interval, interval * 2):
+                    lists[i] = merge_two(lists[i], lists[i + interval])
+                interval *= 2
+            return lists[0]
+
+
+        print(
+            to_list(merge_k_lists([])),
+            to_list(merge_k_lists([None])),
+            to_list(merge_k_lists([None, build([2]), None, build([1, 3])])),
+        )
+    output: "[] [] [1, 2, 3]"
+    explanation: |
+      1. `[]`: early `if not lists: return None` -> `[]`.
+      2. `[None]`: `n = 1`, `while 1 < 1` does 0 iterations, returns `lists[0] == None` -> `[]`.
+      3. `[None, [2], None, [1, 3]]`: Round 1 merges `(None, [2]) -> [2]` at index 0 and `(None, [1, 3]) -> [1, 3]` at index 2; Round 2 merges `([2], [1, 3]) -> [1, 2, 3]` at index 0.
+    gotcha: |
+      `merge_two(None, b)` naturally returns `b`, so empty sublists require zero extra guards inside the pairwise merge loop.
+
+  - id: bug-heap-missing-tiebreaker
+    type: bug-hunt
+    prompt: |
+      This min-heap `merge_k_lists` works when all node values are unique, but crashes with `TypeError` on `[[1, 4], [1, 3]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        class ListNode:
+            def __init__(self, val: int = 0, next: "ListNode | None" = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def merge_k_lists(lists: list[ListNode | None]) -> ListNode | None:
+            heap: list[tuple[int, ListNode]] = []
+            for head in lists:
+                if head is not None:
+                    heapq.heappush(heap, (head.val, head))
+            dummy = tail = ListNode()
+            while heap:
+                _, node = heapq.heappop(heap)
+                tail.next = node
+                tail = tail.next
+                if node.next is not None:
+                    heapq.heappush(heap, (node.next.val, node.next))
+            return dummy.next
+    good_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        class ListNode:
+            def __init__(self, val: int = 0, next: "ListNode | None" = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def merge_k_lists(lists: list[ListNode | None]) -> ListNode | None:
+            heap: list[tuple[int, int, ListNode]] = []
+            for idx, head in enumerate(lists):
+                if head is not None:
+                    heapq.heappush(heap, (head.val, idx, head))
+            dummy = tail = ListNode()
+            while heap:
+                _, idx, node = heapq.heappop(heap)
+                tail.next = node
+                tail = tail.next
+                if node.next is not None:
+                    heapq.heappush(heap, (node.next.val, idx, node.next))
+            return dummy.next
+    bug: |
+      Pushing `(head.val, head)` without a tie-breaker causes Python's tuple comparison to evaluate `node1 < node2` when two nodes share the same `.val` (`1 == 1`), raising `TypeError: '<' not supported between instances of 'ListNode' and 'ListNode'`.
+    explanation: |
+      Inserting the unique list index `idx` as the second tuple element (`(node.val, idx, node)`) ensures tuple comparisons always terminate on `idx` before touching `ListNode`.
+
+  - id: bug-heap-push-none-head
+    type: bug-hunt
+    prompt: |
+      This min-heap `merge_k_lists` works on non-empty lists, but crashes with `AttributeError` on `[None, ListNode(1)]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        class ListNode:
+            def __init__(self, val: int = 0, next: "ListNode | None" = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def merge_k_lists(lists: list[ListNode | None]) -> ListNode | None:
+            heap: list[tuple[int, int, ListNode]] = []
+            for idx, head in enumerate(lists):
+                heapq.heappush(heap, (head.val, idx, head))
+            dummy = tail = ListNode()
+            while heap:
+                _, idx, node = heapq.heappop(heap)
+                tail.next = node
+                tail = tail.next
+                if node.next is not None:
+                    heapq.heappush(heap, (node.next.val, idx, node.next))
+            return dummy.next
+    good_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        class ListNode:
+            def __init__(self, val: int = 0, next: "ListNode | None" = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def merge_k_lists(lists: list[ListNode | None]) -> ListNode | None:
+            heap: list[tuple[int, int, ListNode]] = []
+            for idx, head in enumerate(lists):
+                if head is not None:
+                    heapq.heappush(heap, (head.val, idx, head))
+            dummy = tail = ListNode()
+            while heap:
+                _, idx, node = heapq.heappop(heap)
+                tail.next = node
+                tail = tail.next
+                if node.next is not None:
+                    heapq.heappush(heap, (node.next.val, idx, node.next))
+            return dummy.next
+    bug: |
+      Accessing `head.val` without checking `if head is not None:` raises `AttributeError: 'NoneType' object has no attribute 'val'` whenever any input list is empty (`[]` / `None`).
+    explanation: |
+      The constraints explicitly allow `0 <= len(lists[i]) <= 500`, so `lists` can contain `None` entries like `[[]]` or `[[], [1]]`. Always filter `if head is not None:` before pushing.
+
+  - id: bug-dnc-empty-lists-crash
+    type: bug-hunt
+    prompt: |
+      This bottom-up divide-and-conquer `merge_k_lists` works on `[None]` and non-empty inputs, but crashes with `IndexError` on `lists = []`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        class ListNode:
+            def __init__(self, val: int = 0, next: "ListNode | None" = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def merge_two(a: ListNode | None, b: ListNode | None) -> ListNode | None:
+            dummy = tail = ListNode()
+            while a is not None and b is not None:
+                if a.val <= b.val:
+                    tail.next, a = a, a.next
+                else:
+                    tail.next, b = b, b.next
+                tail = tail.next
+            tail.next = a if a is not None else b
+            return dummy.next
+
+
+        def merge_k_lists(lists: list[ListNode | None]) -> ListNode | None:
+            interval = 1
+            n = len(lists)
+            while interval < n:
+                for i in range(0, n - interval, interval * 2):
+                    lists[i] = merge_two(lists[i], lists[i + interval])
+                interval *= 2
+            return lists[0]
+    good_code:
+      lang: python
+      code: |
+        class ListNode:
+            def __init__(self, val: int = 0, next: "ListNode | None" = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def merge_two(a: ListNode | None, b: ListNode | None) -> ListNode | None:
+            dummy = tail = ListNode()
+            while a is not None and b is not None:
+                if a.val <= b.val:
+                    tail.next, a = a, a.next
+                else:
+                    tail.next, b = b, b.next
+                tail = tail.next
+            tail.next = a if a is not None else b
+            return dummy.next
+
+
+        def merge_k_lists(lists: list[ListNode | None]) -> ListNode | None:
+            if not lists:
+                return None
+            interval = 1
+            n = len(lists)
+            while interval < n:
+                for i in range(0, n - interval, interval * 2):
+                    lists[i] = merge_two(lists[i], lists[i + interval])
+                interval *= 2
+            return lists[0]
+    bug: |
+      When `lists == []`, `n = 0` skips the `while` loop and `return lists[0]` raises `IndexError: list index out of range`.
+    explanation: |
+      Always guard `if not lists: return None` at the top of divide-and-conquer `merge_k_lists` because `k == 0` is a valid input.
+
+  - id: api-heapq-tuple
+    type: api
+    symbol: "heapq.heappush / heappop with (priority, tie_breaker, item)"
+    signature: "heapq.heappush(heap: list[T], item: T) -> None; heapq.heappop(heap: list[T]) -> T"
+    summary: Binary min-heap operations in $O(\log k)$ time; storing a unique integer tie-breaker prevents `TypeError` when heap payloads (`ListNode`, `TreeNode`, `dict`) are unorderable.
+    when_to_use:
+      - 'Merging $k$ sorted linked lists or streams (LC #23), Dijkstra''s algorithm, or k-way top-k problems with custom objects.'
+      - Whenever two elements can have equal priority keys in Python `heapq`.
+    code_examples:
+      - lang: python
+        title: Tie-Broken Min-Heap with Unorderable Objects
+        code: |
+          import heapq
+
+
+          class Box:
+              def __init__(self, val: int) -> None:
+                  self.val = val
+
+
+          h: list[tuple[int, int, Box]] = []
+          for i, b in enumerate([Box(1), Box(1), Box(0)]):
+              heapq.heappush(h, (b.val, i, b))
+          print([heapq.heappop(h)[0] for _ in range(3)])
+    alternatives:
+      - name: "heapq.merge(*iterables)"
+        difference: Built-in lazy k-way merge for Python iterables, but does not directly operate on `ListNode` chains without wrapper generators.
+      - name: "dataclass(order=True) wrapper"
+        difference: Works via `field(compare=False)` on the node attribute, though a `(val, idx, node)` tuple is faster and more concise in interviews.
+    bidirectional: true
+    extra: |
+      Python's `heapq` is always a **min-heap**; negate numeric priorities for a max-heap, and always place the unique tie-breaker *before* any unorderable object.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the four approaches for Merge k Sorted Lists (LeetCode #23) with $k$ lists and $N$ total nodes.'
+    items:
+      - Collect & Sort
+      - Sequential One-by-One Merge
+      - Min-Heap (Size $k$)
+      - Bottom-Up Pairwise Merge
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(N \log N)$'
+          - '$O(N \cdot k)$'
+          - '$O(N \log k)$'
+          - '$O(N \log k)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(N)$'
+          - '$O(1)$'
+          - '$O(k)$'
+          - '$O(1)$'
+      - aspect: Supports Streaming Inputs?
+        values:
+          - "No"
+          - "No"
+          - "Yes"
+          - "No"
+      - aspect: When to Pick
+        values:
+          - Quick baseline only
+          - Never (quadratic in $k$)
+          - Streaming / external merge or fast interview code
+          - Optimal $O(1)$ auxiliary space
+    explanation: |
+      Both **Min-Heap** and **Bottom-Up Pairwise Merge** achieve optimal $O(N \log k)$ time. Choose **Pairwise Merge** for $O(1)$ auxiliary space, and **Min-Heap** when inputs arrive as streams or cannot be mutated in place.
+
+  - id: trap-sequential-vs-pairwise
+    type: mcq
+    prompt: |
+      Why is merging $k$ sorted lists **sequentially one-by-one** (`res = merge_two(res, lists[i])`) $O(N \cdot k)$ time, whereas **pairwise divide-and-conquer** is $O(N \log k)$?
+    options:
+      - text: Because sequential merging repeatedly re-traverses the growing merged prefix up to $k - 1$ times ($\sum_{i=1}^{k-1} i \cdot \frac{N}{k} = \Theta(N \cdot k)$), whereas pairwise merging touches each node only once per round across $\lceil \log_2 k \rceil$ rounds.
+        correct: true
+        why: In sequential merge, nodes from list 0 are visited $k - 1$ times; in a balanced merge tree of height $\lceil \log_2 k \rceil$, every node is visited only $\lceil \log_2 k \rceil$ times.
+      - text: Because `merge_two` takes $O(n^2)$ time when called sequentially.
+        correct: false
+        why: '`merge_two(a, b)` is always $O(|a| + |b|)$ linear time; the blow-up comes from unbalanced merge tree depth $k$ vs $\log_2 k$.'
+      - text: Because sequential merging allocates $O(N \cdot k)$ new `ListNode` objects.
+        correct: false
+        why: In-place `merge_two` allocates $O(1)$ auxiliary memory regardless of merge order.
+      - text: Because pairwise merging skips empty lists while sequential merging cannot.
+        correct: false
+        why: Both handle empty lists in $O(1)$; the asymptotic difference comes purely from tree height ($\log k$ vs $k$).
+    explanation: |
+      Sequential merging is a **degenerate skewed merge tree** of height $k - 1$, whereas pairwise divide-and-conquer builds a **balanced merge tree** of height $\lceil \log_2 k \rceil$.
+
+  - id: trap-heap-tiebreaker-python
+    type: mcq
+    prompt: |
+      In Python, why does `heapq.heappush(heap, (node.val, node))` crash with `TypeError` on `lists = [[1, 4], [1, 3]]` even though `node.val` is an `int`?
+    options:
+      - text: Because Python compares tuples lexicographically—when two tuples tie on `node.val == 1`, it compares the second element `node1 < node2`, which fails because `ListNode` does not implement `__lt__`.
+        correct: true
+        why: Adding a unique integer `idx` as `(node.val, idx, node)` breaks all ties before Python ever inspects `node`.
+      - text: Because `heapq` only accepts single integers and cannot store tuples.
+        correct: false
+        why: '`heapq` natively supports tuples of any length as long as comparison resolves without encountering unorderable types.'
+      - text: Because `node.val` is negative on some LeetCode test cases.
+        correct: false
+        why: Negative integers compare normally in Python; the crash is strictly from equal `.val` falling through to `ListNode < ListNode`.
+      - text: Because `heapq.heappush` mutates `node.val` in place.
+        correct: false
+        why: '`heapq` never mutates object attributes; it only compares and reorders list elements.'
+    explanation: |
+      Whenever you push custom objects into Python `heapq`, always use `(priority, unique_tie_breaker, obj)`.
+
+  - id: cue-merge-k-sorted
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #23):** Merge $k$ ascending sorted linked lists ($N$ total nodes) into one sorted list faster than $O(N \cdot k)$. What are the two optimal patterns and their complexities?
+    back: |
+      1. **Size-$k$ Min-Heap** (`(node.val, idx, node)`): **$O(N \log k)$** time, **$O(k)$** auxiliary space (streaming-friendly).
+      2. **Bottom-Up Pairwise Divide-and-Conquer** (`interval = 1, 2, 4, ...`): **$O(N \log k)$** time, **$O(1)$** auxiliary space.
+    hint: k sorted lists -> min-heap frontier of size k OR balanced pairwise merge tree.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **Merge k Sorted Lists** (LeetCode #23)?
+    back: |
+      **Edge Cases:**
+      - `lists = []` (`k == 0`) -> return `None` (guard `lists[0]` in D&C).
+      - `lists = [None]` or `[None, None]` -> return `None` (guard `if head is not None:` in heap).
+      - Equal values across lists (`[[1, 4], [1, 3]]`) -> requires tie-breaker `idx` in Python `heapq`.
+      - Single list (`k == 1`) -> returns `lists[0]` with 0 merge work.
+
+      **Follow-Ups:**
+      1. **External / disk-based k-way merge:** Use the **min-heap** because only $k$ buffered elements reside in RAM at once ($O(k)$ memory).
+      2. **Immutable `lists` array:** Use top-down recursive divide-and-conquer (`merge_range(lo, hi)`) in $O(N \log k)$ time and $O(\log k)$ stack space without mutating `lists`.
+      3. **Smallest Range Covering Elements from K Lists (LeetCode #632):** Maintain the exact same size-$k$ min-heap frontier while tracking `current_max` to minimize `current_max - heap[0][0]`.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Merge k Sorted Lists** (LeetCode #23).
+    back: |
+      1. **Clarify:** *"Can `lists` be empty or contain empty (`None`) sublists? Can node values repeat across lists, and may we reuse existing nodes in place?"* (Yes to all three.)
+      2. **Baseline:** *"Collecting and sorting all values takes $O(N \log N)$ time and $O(N)$ space; merging one-by-one takes $O(N \cdot k)$ because early nodes are re-walked $k$ times."*
+      3. **Optimize:** *"We have two $O(N \log k)$ solutions: a size-$k$ min-heap storing `(node.val, idx, node)` ($O(k)$ space, great for streams) or bottom-up pairwise divide-and-conquer doubling `interval = 1, 2, 4, ...` ($O(1)$ auxiliary space, reusing `merge_two`)."*
+      4. **Verify:** *"I'll dry-run `[[1, 4, 5], [1, 3, 4], [2, 6]]` (verifying tie-breaking on `1` and `4`) and the empty cases `[]` and `[[]]`."*

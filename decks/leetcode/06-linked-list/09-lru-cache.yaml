@@ -1,0 +1,855 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #146: LRU Cache (Linked List #09).
+# Covers Hash Map + Doubly Linked List with dummy head/tail sentinels, O(1) eviction invariants, and OrderedDict comparison.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0146
+  name: "09. LRU Cache"
+  summary: Implement an LRU Cache supporting O(1) average-time get and put by pairing a hash map with a doubly linked list using dummy head and tail sentinels.
+  problem:
+    number: 146
+    title: LRU Cache
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/lru-cache/
+    statement: >-
+      Design a data structure that follows the constraints of a Least Recently Used (LRU) cache.
+      Implement the LRUCache class: LRUCache(int capacity) initializes the LRU cache with positive
+      size capacity; int get(int key) returns the value of the key if the key exists, otherwise
+      returns -1; void put(int key, int value) updates the value of the key if it exists,
+      otherwise adds the key-value pair to the cache. If the number of keys exceeds capacity from
+      this operation, evict the least recently used key. The functions get and put must each run
+      in O(1) average time complexity.
+      Constraints: 1 <= capacity <= 3000, 0 <= key <= 10^4, 0 <= value <= 10^5, at most 2 * 10^5
+      calls will be made to get and put.
+    io_examples:
+      - input: 'LRUCache(2): put(1,1), put(2,2), get(1), put(3,3), get(2), put(4,4), get(1), get(3), get(4)'
+        output: "[1, -1, -1, 3, 4]"
+        explanation: get(1) refreshes key 1 so put(3,3) evicts LRU key 2; put(4,4) then evicts LRU key 1.
+      - input: 'LRUCache(1): put(2,1), get(2), put(3,2), get(2), get(3)'
+        output: "[1, -1, 2]"
+        explanation: With capacity 1, inserting key 3 immediately evicts key 2.
+  tags:
+    - doubly-linked-list
+    - hash-map
+    - design
+  sources:
+    - https://leetcode.com/problems/lru-cache/
+  related:
+    - lc.linked-list.overview
+    - lc.0206
+    - lc.0138
+    - lc.0001
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - doubly-linked-list
+      - hash-map
+      - design
+    hint: Pair `dict[int, Node]` (for $O(1)$ key lookup) with a **doubly linked list** using dummy `head` (LRU) and `tail` (MRU) sentinels (for $O(1)$ unlink, promote, and eviction).
+    intuition: |
+      An LRU cache needs three operations in $O(1)$ time: **lookup by key**, **promote an accessed entry to most-recently-used (MRU)**, and **evict the least-recently-used (LRU) entry**. No single primitive does all three in $O(1)$—a hash map gives $O(1)$ lookup without order, while a doubly linked list gives $O(1)$ arbitrary unlink/append without key lookup.
+
+      **Constraints:** $1 \le \text{capacity} \le 3000$, up to $2 \times 10^5$ calls to `get`/`put`, **$O(1)$ average time per operation**.
+
+      **Core invariant:** Maintain `cache: dict[int, Node]` mapping every active `key` to its exact `Node(key, val)` inside a doubly linked list bounded by dummy sentinels `head` (LRU end) and `tail` (MRU end). Every `get` or `put` on an existing key unlinks its node and inserts it right before `tail`; whenever `len(cache) > capacity`, evict `lru = head.next` from both the list and `cache[lru.key]`.
+    approaches:
+      - name: Brute Force List of (key, value) Pairs
+        time: O(C) per op
+        space: O(C)
+        notes: Linearly scans a list of up to C = capacity pairs on every get/put and shifts elements on pop(i); violates O(1) time.
+        implementations:
+          - lang: python
+            title: Linear List LRU Cache
+            code: |
+              class LRUCache:
+                  def __init__(self, capacity: int) -> None:
+                      self.capacity = capacity
+                      self.items: list[tuple[int, int]] = []
+
+                  def get(self, key: int) -> int:
+                      for i, (k, v) in enumerate(self.items):
+                          if k == key:
+                              self.items.pop(i)
+                              self.items.append((k, v))
+                              return v
+                      return -1
+
+                  def put(self, key: int, value: int) -> None:
+                      for i, (k, _) in enumerate(self.items):
+                          if k == key:
+                              self.items.pop(i)
+                              self.items.append((key, value))
+                              return
+                      if len(self.items) == self.capacity:
+                          self.items.pop(0)
+                      self.items.append((key, value))
+            notes: Clear behavioral baseline, but O(capacity) per call yields up to 6 * 10^8 operations at capacity = 3000 and 2 * 10^5 calls.
+      - name: Python collections.OrderedDict
+        time: O(1) avg per op
+        space: O(C)
+        notes: Uses CPython's built-in hash-map + doubly-linked-list OrderedDict (move_to_end and popitem(last=False)); concise in production, though interviews usually ask to build the DLL manually.
+        implementations:
+          - lang: python
+            title: OrderedDict LRU Cache
+            code: |
+              from collections import OrderedDict
+
+
+              class LRUCache:
+                  def __init__(self, capacity: int) -> None:
+                      self.capacity = capacity
+                      self.cache: OrderedDict[int, int] = OrderedDict()
+
+                  def get(self, key: int) -> int:
+                      if key not in self.cache:
+                          return -1
+                      self.cache.move_to_end(key)
+                      return self.cache[key]
+
+                  def put(self, key: int, value: int) -> None:
+                      if key in self.cache:
+                          self.cache.move_to_end(key)
+                      self.cache[key] = value
+                      if len(self.cache) > self.capacity:
+                          self.cache.popitem(last=False)
+            notes: Internally backed by a hash table + doubly linked list, giving O(1) average get/put.
+      - name: Hash Map + Doubly Linked List with Dummy Sentinels (Optimal)
+        time: O(1) avg per op
+        space: O(C)
+        notes: Self-contained interview-grade O(1) implementation; dummy head/tail sentinels eliminate all empty-list and single-node edge cases.
+        implementations:
+          - lang: python
+            title: Hash Map + Doubly Linked List
+            code: |
+              class Node:
+                  def __init__(self, key: int = 0, val: int = 0) -> None:
+                      self.key = key
+                      self.val = val
+                      self.prev: Node | None = None
+                      self.next: Node | None = None
+
+
+              class LRUCache:
+                  def __init__(self, capacity: int) -> None:
+                      self.capacity = capacity
+                      self.cache: dict[int, Node] = {}
+                      self.head = Node()  # LRU sentinel
+                      self.tail = Node()  # MRU sentinel
+                      self.head.next = self.tail
+                      self.tail.prev = self.head
+
+                  def _remove(self, node: Node) -> None:
+                      assert node.prev is not None and node.next is not None
+                      node.prev.next = node.next
+                      node.next.prev = node.prev
+
+                  def _insert_mru(self, node: Node) -> None:
+                      assert self.tail.prev is not None
+                      prev_mru = self.tail.prev
+                      prev_mru.next = node
+                      node.prev = prev_mru
+                      node.next = self.tail
+                      self.tail.prev = node
+
+                  def get(self, key: int) -> int:
+                      if key not in self.cache:
+                          return -1
+                      node = self.cache[key]
+                      self._remove(node)
+                      self._insert_mru(node)
+                      return node.val
+
+                  def put(self, key: int, value: int) -> None:
+                      if key in self.cache:
+                          node = self.cache[key]
+                          node.val = value
+                          self._remove(node)
+                          self._insert_mru(node)
+                          return
+                      node = Node(key, value)
+                      self.cache[key] = node
+                      self._insert_mru(node)
+                      if len(self.cache) > self.capacity:
+                          lru = self.head.next
+                          assert lru is not None and lru is not self.tail
+                          self._remove(lru)
+                          del self.cache[lru.key]
+            notes: Storing key on Node allows O(1) deletion from self.cache when evicting self.head.next.
+    edge_cases:
+      - capacity == 1 evicts the single existing key whenever a distinct key is inserted (dummy head/tail make this seamless).
+      - Updating an existing key via put(key, new_val) when the cache is already at full capacity must NOT evict any key, and MUST promote that key to MRU.
+      - Repeated get(key) calls on a missing key return -1 without mutating order or size.
+      - key == 0 or value == 0 are valid inputs (never test truthiness like `if val:` instead of `key in self.cache`).
+    pitfalls:
+      - Omitting `key` on `Node` makes it impossible to `del self.cache[lru.key]` in O(1) when evicting `head.next`.
+      - Forgetting to promote an existing node to MRU on `put(existing_key, new_val)` causes the freshly updated key to be evicted prematurely.
+      - Forgetting to promote on `get(key)` breaks LRU recency tracking.
+      - Checking `len(self.cache) == self.capacity` *before* checking if `key in self.cache` wrongly evicts a key during an in-place update!
+    follow_ups:
+      - "LFU Cache (LeetCode #460): track frequency buckets (`freq -> DLL`) plus `min_freq` for O(1) least-frequently-used eviction with LRU tie-breaking."
+      - "Thread-safe LRU cache: guard `get` and `put` with a mutex (note that `get` mutates linked-list pointers, so a read-write lock still needs an exclusive write lock on `get`)."
+      - "TTL expiration: store `(key, val, expiry_ts)` and either lazily expire on `get` or pair with a min-heap / timing wheel."
+    extra: |
+      **Two-helper discipline:** Factoring out `_remove(node)` and `_insert_mru(node)` keeps `get` and `put` short, readable, and nearly immune to pointer bugs.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **LRU Cache** (LeetCode #146), what do the constraints (`1 <= capacity <= 3000`, up to $2 \times 10^5$ calls, $O(1)$ average time) dictate about the underlying data structures?
+    back: |
+      - **Up to $2 \times 10^5$ calls at `capacity = 3000`:** Any $O(C)$ scan or list shift costs up to $6 \times 10^8$ operations (TLE) and violates the explicit **$O(1)$ average time** requirement.
+      - **Need $O(1)$ key lookup + $O(1)$ arbitrary reordering + $O(1)$ oldest eviction:**
+        - **Hash map** (`dict[int, Node]`): $O(1)$ lookup by `key`.
+        - **Doubly linked list** (with dummy `head`/`tail`): $O(1)$ unlink of any node given its pointer, $O(1)$ append at MRU end, and $O(1)$ eviction at LRU end.
+      - **Space bound:** Storing at most `capacity` nodes + `capacity` map entries uses **$O(\text{capacity})$** space.
+
+  - id: approach-list-intuition
+    type: basic
+    front: |
+      What is the naive list-based baseline for **LRU Cache** (LeetCode #146), and which two operations bottleneck it?
+    back: |
+      **Approach:** Store `(key, value)` pairs in a Python `list` ordered from LRU (index `0`) to MRU (index `-1`). On `get`/`put`, scan for `key`, `pop(i)`, and `append((key, val))`; evict with `pop(0)`.
+
+      **Two $O(C)$ bottlenecks:**
+      1. Finding `key` requires an $O(C)$ linear scan.
+      2. Calling `list.pop(i)` or `list.pop(0)` shifts up to $C - 1$ trailing elements in memory ($O(C)$).
+
+  - id: approach-list-complexity
+    type: cloze
+    text: |
+      A naive Python `list`-backed **LRU Cache** of capacity $C$ takes {{c1::$O(C)$}} time per `get` and `put` (both linear search and element shifting on `pop(i)`/`pop(0)`) and {{c2::$O(C)$}} space, failing the {{c3::$O(1)$ average time}} requirement.
+    extra: |
+      Even `collections.deque` only makes `popleft()` $O(1)$—finding and removing an arbitrary middle key still costs $O(C)$.
+
+  - id: approach-ordereddict-intuition
+    type: basic
+    front: |
+      How does Python's `collections.OrderedDict` implement **LRU Cache** (LeetCode #146) in $O(1)$ time, and what should you clarify in an interview before using it?
+    back: |
+      **Mechanism:** `OrderedDict` internally pairs a hash table with a doubly linked list:
+      - `get(key)`: if present, call `self.cache.move_to_end(key)` ($O(1)$) and return `self.cache[key]`.
+      - `put(key, val)`: if present, `move_to_end(key)`; assign `self.cache[key] = val`; if `len(self.cache) > capacity`, call `self.cache.popitem(last=False)` ($O(1)$ FIFO/LRU eviction).
+
+      **Interview rule:** Mention `OrderedDict` as the idiomatic Python production choice, then immediately offer to implement the **hash map + doubly linked list** from scratch (which is what interviewers actually want to test).
+
+  - id: approach-ordereddict-complexity
+    type: cloze
+    text: |
+      In Python's `collections.OrderedDict`-based **LRU Cache**, `move_to_end(key)` promotes an entry to MRU in {{c1::$O(1)$}} average time, and `popitem(last=False)` evicts the LRU entry in {{c2::$O(1)$}} average time, with {{c3::$O(\text{capacity})$}} total space.
+    extra: |
+      Note that plain Python `dict` preserves insertion order since 3.7, but lacks `move_to_end` and `popitem(last=False)` (you'd have to `del` + reinsert and `next(iter(d))`).
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Why does the optimal **LRU Cache** (LeetCode #146) use **both** a hash map and a doubly linked list with **dummy `head` and `tail` sentinels**?
+    back: |
+      - **Hash map (`key -> Node`):** Jumps directly to any key's node in $O(1)$ average time without traversing the list.
+      - **Doubly linked list (`prev` and `next`):** Unlinks an arbitrary middle node in $O(1)$ because `node.prev` is directly accessible (impossible in a singly linked list without scanning).
+      - **Dummy `head` (LRU) and `tail` (MRU) sentinels:** Every real node always has a non-`None` `prev` and `next`, eliminating all special-case `if head is None` / `if node == head` / `if capacity == 1` branches!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      State the **representation invariants** and **time/space complexity** of the Hash Map + Doubly Linked List **LRU Cache** (LeetCode #146).
+    back: |
+      **Representation invariants (maintained after every `get` and `put`):**
+      1. **1-to-1 bijection:** `cache` contains key `k` mapped to `node` iff `node` (with `node.key == k`) is reachable strictly between `head` and `tail`.
+      2. **Recency order:** Nodes from `head.next` to `tail.prev` are ordered strictly from **least recently used** to **most recently used**.
+      3. **Capacity bound:** `len(cache) <= capacity` always holds (temporarily `capacity + 1` inside `put` right before evicting `head.next`).
+
+      **Complexity:**
+      - `get` and `put`: 1–2 dict operations + 1 `_remove` (2 pointer writes) + 1 `_insert_mru` (4 pointer writes) = **$O(1)$ average time**.
+      - **Auxiliary space:** At most `capacity` nodes + `capacity` dict entries + 2 sentinels = **$O(\text{capacity})$**.
+
+  - id: invariant-dll-sentinels
+    type: cloze
+    text: |
+      In the sentinel-bounded doubly linked list **LRU Cache**:
+      - `self.head.next` always points to the {{c1::least recently used (LRU) node}} (or `self.tail` if empty).
+      - `self.tail.prev` always points to the {{c2::most recently used (MRU) node}} (or `self.head` if empty).
+      - Each `Node` stores both `val` and {{c3::`key`}} so eviction can delete `self.cache[lru.key]` in $O(1)$.
+    extra: |
+      Initializing `head.next = tail` and `tail.prev = head` guarantees that `_remove` and `_insert_mru` never encounter `None` pointers.
+
+  - id: formula-unlink-insert
+    type: cloze
+    text: |
+      In the doubly linked list **LRU Cache**:
+      - `_remove(node)` unlinks `node` in 2 assignments: `node.prev.next = {{c1::node.next}}` and `node.next.prev = {{c2::node.prev}}`.
+      - `_insert_mru(node)` places `node` right before `self.tail`: let `prev = self.tail.prev`; set `prev.next = node`, `node.prev = prev`, `node.next = {{c3::self.tail}}`, and `self.tail.prev = {{c4::node}}`.
+    extra: |
+      Always save `prev = self.tail.prev` before overwriting `self.tail.prev = node`!
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete `put` in the Hash Map + Doubly Linked List **LRU Cache**:
+
+      ```python
+      def put(self, key: int, value: int) -> None:
+          if key in self.cache:
+              node = self.cache[key]
+              node.val = value
+              self._remove(node)
+              self._insert_mru(node)
+              return
+          node = Node(key, value)
+          self.cache[key] = node
+          self._insert_mru(node)
+          if {{c1::len(self.cache) > self.capacity}}:
+              lru = {{c2::self.head.next}}
+              self._remove(lru)
+              {{c3::del self.cache[lru.key]}}
+      ```
+    extra: |
+      Handling `if key in self.cache:` first guarantees updating an existing key never triggers eviction even when the cache is full.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace the canonical capacity-2 `LRUCache` sequence: `put(1,1), put(2,2), get(1), put(3,3), get(2), put(4,4), get(1), get(3), get(4)`. What list of `get` results does it print?
+    code:
+      lang: python
+      code: |
+        class Node:
+            def __init__(self, key: int = 0, val: int = 0) -> None:
+                self.key = key
+                self.val = val
+                self.prev: Node | None = None
+                self.next: Node | None = None
+
+
+        class LRUCache:
+            def __init__(self, capacity: int) -> None:
+                self.capacity = capacity
+                self.cache: dict[int, Node] = {}
+                self.head, self.tail = Node(), Node()
+                self.head.next, self.tail.prev = self.tail, self.head
+
+            def _remove(self, node: Node) -> None:
+                assert node.prev is not None and node.next is not None
+                node.prev.next = node.next
+                node.next.prev = node.prev
+
+            def _insert_mru(self, node: Node) -> None:
+                assert self.tail.prev is not None
+                prev = self.tail.prev
+                prev.next = node
+                node.prev = prev
+                node.next = self.tail
+                self.tail.prev = node
+
+            def get(self, key: int) -> int:
+                if key not in self.cache:
+                    return -1
+                node = self.cache[key]
+                self._remove(node)
+                self._insert_mru(node)
+                return node.val
+
+            def put(self, key: int, value: int) -> None:
+                if key in self.cache:
+                    node = self.cache[key]
+                    node.val = value
+                    self._remove(node)
+                    self._insert_mru(node)
+                    return
+                node = Node(key, value)
+                self.cache[key] = node
+                self._insert_mru(node)
+                if len(self.cache) > self.capacity:
+                    lru = self.head.next
+                    assert lru is not None
+                    self._remove(lru)
+                    del self.cache[lru.key]
+
+
+        lru = LRUCache(2)
+        lru.put(1, 1)
+        lru.put(2, 2)
+        out = [lru.get(1)]
+        lru.put(3, 3)
+        out.append(lru.get(2))
+        lru.put(4, 4)
+        out.extend([lru.get(1), lru.get(3), lru.get(4)])
+        print(out)
+    output: "[1, -1, -1, 3, 4]"
+    explanation: |
+      - `put(1,1), put(2,2)`: order `[1, 2]` (LRU -> MRU).
+      - `get(1)` -> `1`, promotes `1`: order `[2, 1]`.
+      - `put(3,3)`: evicts LRU `2`, order `[1, 3]`.
+      - `get(2)` -> `-1`.
+      - `put(4,4)`: evicts LRU `1`, order `[3, 4]`.
+      - `get(1)` -> `-1`; `get(3)` -> `3` (order `[4, 3]`); `get(4)` -> `4` (order `[3, 4]`).
+    gotcha: |
+      `get(1)` mutates the list order (`[1, 2] -> [2, 1]`), which is why `put(3, 3)` evicts `2` instead of `1`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace `LRUCache` on two tricky scenarios: (1) updating an existing key at full capacity (`put(1, 10)` refreshes `1` before `put(3, 3)`), and (2) `capacity == 1`. What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import OrderedDict
+
+
+        class LRUCache:
+            def __init__(self, capacity: int) -> None:
+                self.capacity = capacity
+                self.cache: OrderedDict[int, int] = OrderedDict()
+
+            def get(self, key: int) -> int:
+                if key not in self.cache:
+                    return -1
+                self.cache.move_to_end(key)
+                return self.cache[key]
+
+            def put(self, key: int, value: int) -> None:
+                if key in self.cache:
+                    self.cache.move_to_end(key)
+                self.cache[key] = value
+                if len(self.cache) > self.capacity:
+                    self.cache.popitem(last=False)
+
+
+        c1 = LRUCache(2)
+        c1.put(1, 1)
+        c1.put(2, 2)
+        c1.put(1, 10)
+        c1.put(3, 3)
+        r1 = [c1.get(1), c1.get(2), c1.get(3)]
+
+        c2 = LRUCache(1)
+        c2.put(2, 1)
+        a = c2.get(2)
+        c2.put(3, 2)
+        r2 = [a, c2.get(2), c2.get(3)]
+        print(r1, r2)
+    output: "[10, -1, 3] [1, -1, 2]"
+    explanation: |
+      1. `c1`: `put(1, 10)` updates value to `10` AND promotes key `1` to MRU (`[2, 1]`), so `put(3, 3)` evicts `2` (not `1`), yielding `[10, -1, 3]`.
+      2. `c2` (`capacity = 1`): `put(2, 1)` -> `get(2) == 1`; `put(3, 2)` evicts `2` -> `get(2) == -1`, `get(3) == 2`.
+    gotcha: |
+      Overwriting an existing key counts as a **use** and must refresh its recency without triggering eviction.
+
+  - id: bug-missing-cache-delete
+    type: bug-hunt
+    prompt: |
+      This `LRUCache` unlinks the LRU node from the doubly linked list on eviction, but fails the standard capacity-2 test (`get(2)` returns `2` instead of `-1` after `put(3, 3)`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        class Node:
+            def __init__(self, key: int = 0, val: int = 0) -> None:
+                self.key, self.val = key, val
+                self.prev: Node | None = None
+                self.next: Node | None = None
+
+
+        class LRUCache:
+            def __init__(self, capacity: int) -> None:
+                self.capacity = capacity
+                self.cache: dict[int, Node] = {}
+                self.head, self.tail = Node(), Node()
+                self.head.next, self.tail.prev = self.tail, self.head
+
+            def _remove(self, node: Node) -> None:
+                assert node.prev is not None and node.next is not None
+                node.prev.next = node.next
+                node.next.prev = node.prev
+
+            def _insert_mru(self, node: Node) -> None:
+                assert self.tail.prev is not None
+                prev = self.tail.prev
+                prev.next = node
+                node.prev = prev
+                node.next = self.tail
+                self.tail.prev = node
+
+            def get(self, key: int) -> int:
+                if key not in self.cache:
+                    return -1
+                node = self.cache[key]
+                self._remove(node)
+                self._insert_mru(node)
+                return node.val
+
+            def put(self, key: int, value: int) -> None:
+                if key in self.cache:
+                    node = self.cache[key]
+                    node.val = value
+                    self._remove(node)
+                    self._insert_mru(node)
+                    return
+                node = Node(key, value)
+                self.cache[key] = node
+                self._insert_mru(node)
+                if len(self.cache) > self.capacity:
+                    lru = self.head.next
+                    assert lru is not None
+                    self._remove(lru)
+    good_code:
+      lang: python
+      code: |
+        class Node:
+            def __init__(self, key: int = 0, val: int = 0) -> None:
+                self.key, self.val = key, val
+                self.prev: Node | None = None
+                self.next: Node | None = None
+
+
+        class LRUCache:
+            def __init__(self, capacity: int) -> None:
+                self.capacity = capacity
+                self.cache: dict[int, Node] = {}
+                self.head, self.tail = Node(), Node()
+                self.head.next, self.tail.prev = self.tail, self.head
+
+            def _remove(self, node: Node) -> None:
+                assert node.prev is not None and node.next is not None
+                node.prev.next = node.next
+                node.next.prev = node.prev
+
+            def _insert_mru(self, node: Node) -> None:
+                assert self.tail.prev is not None
+                prev = self.tail.prev
+                prev.next = node
+                node.prev = prev
+                node.next = self.tail
+                self.tail.prev = node
+
+            def get(self, key: int) -> int:
+                if key not in self.cache:
+                    return -1
+                node = self.cache[key]
+                self._remove(node)
+                self._insert_mru(node)
+                return node.val
+
+            def put(self, key: int, value: int) -> None:
+                if key in self.cache:
+                    node = self.cache[key]
+                    node.val = value
+                    self._remove(node)
+                    self._insert_mru(node)
+                    return
+                node = Node(key, value)
+                self.cache[key] = node
+                self._insert_mru(node)
+                if len(self.cache) > self.capacity:
+                    lru = self.head.next
+                    assert lru is not None
+                    self._remove(lru)
+                    del self.cache[lru.key]
+    bug: |
+      Eviction unlinks `lru` from the doubly linked list (`self._remove(lru)`) but forgets `del self.cache[lru.key]`, leaving evicted keys alive in `self.cache` and breaking the 1-to-1 invariant.
+    explanation: |
+      Always remove an evicted node from **both** structures: unlink from the DLL AND delete `lru.key` from `self.cache`.
+
+  - id: bug-put-existing-no-refresh
+    type: bug-hunt
+    prompt: |
+      This `LRUCache` fails when updating an existing key: after `put(1,1), put(2,2), put(1,10), put(3,3)`, `get(1)` returns `-1` instead of `10`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        class Node:
+            def __init__(self, key: int = 0, val: int = 0) -> None:
+                self.key, self.val = key, val
+                self.prev: Node | None = None
+                self.next: Node | None = None
+
+
+        class LRUCache:
+            def __init__(self, capacity: int) -> None:
+                self.capacity = capacity
+                self.cache: dict[int, Node] = {}
+                self.head, self.tail = Node(), Node()
+                self.head.next, self.tail.prev = self.tail, self.head
+
+            def _remove(self, node: Node) -> None:
+                assert node.prev is not None and node.next is not None
+                node.prev.next = node.next
+                node.next.prev = node.prev
+
+            def _insert_mru(self, node: Node) -> None:
+                assert self.tail.prev is not None
+                prev = self.tail.prev
+                prev.next = node
+                node.prev = prev
+                node.next = self.tail
+                self.tail.prev = node
+
+            def get(self, key: int) -> int:
+                if key not in self.cache:
+                    return -1
+                node = self.cache[key]
+                self._remove(node)
+                self._insert_mru(node)
+                return node.val
+
+            def put(self, key: int, value: int) -> None:
+                if key in self.cache:
+                    self.cache[key].val = value
+                    return
+                node = Node(key, value)
+                self.cache[key] = node
+                self._insert_mru(node)
+                if len(self.cache) > self.capacity:
+                    lru = self.head.next
+                    assert lru is not None
+                    self._remove(lru)
+                    del self.cache[lru.key]
+    good_code:
+      lang: python
+      code: |
+        class Node:
+            def __init__(self, key: int = 0, val: int = 0) -> None:
+                self.key, self.val = key, val
+                self.prev: Node | None = None
+                self.next: Node | None = None
+
+
+        class LRUCache:
+            def __init__(self, capacity: int) -> None:
+                self.capacity = capacity
+                self.cache: dict[int, Node] = {}
+                self.head, self.tail = Node(), Node()
+                self.head.next, self.tail.prev = self.tail, self.head
+
+            def _remove(self, node: Node) -> None:
+                assert node.prev is not None and node.next is not None
+                node.prev.next = node.next
+                node.next.prev = node.prev
+
+            def _insert_mru(self, node: Node) -> None:
+                assert self.tail.prev is not None
+                prev = self.tail.prev
+                prev.next = node
+                node.prev = prev
+                node.next = self.tail
+                self.tail.prev = node
+
+            def get(self, key: int) -> int:
+                if key not in self.cache:
+                    return -1
+                node = self.cache[key]
+                self._remove(node)
+                self._insert_mru(node)
+                return node.val
+
+            def put(self, key: int, value: int) -> None:
+                if key in self.cache:
+                    node = self.cache[key]
+                    node.val = value
+                    self._remove(node)
+                    self._insert_mru(node)
+                    return
+                node = Node(key, value)
+                self.cache[key] = node
+                self._insert_mru(node)
+                if len(self.cache) > self.capacity:
+                    lru = self.head.next
+                    assert lru is not None
+                    self._remove(lru)
+                    del self.cache[lru.key]
+    bug: |
+      Updating an existing key's value (`self.cache[key].val = value`) without calling `_remove(node)` and `_insert_mru(node)` leaves key `1` at the LRU head, so `put(3, 3)` wrongly evicts key `1` instead of key `2`.
+    explanation: |
+      Both `get(key)` and `put(existing_key, value)` count as accessing `key` and must move its node to the MRU tail.
+
+  - id: bug-get-no-refresh
+    type: bug-hunt
+    prompt: |
+      This `LRUCache` fails the standard sequence `put(1,1), put(2,2), get(1), put(3,3), get(2)`: `get(2)` returns `2` instead of `-1` (and `get(1)` becomes `-1`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import OrderedDict
+
+
+        class LRUCache:
+            def __init__(self, capacity: int) -> None:
+                self.capacity = capacity
+                self.cache: OrderedDict[int, int] = OrderedDict()
+
+            def get(self, key: int) -> int:
+                return self.cache.get(key, -1)
+
+            def put(self, key: int, value: int) -> None:
+                if key in self.cache:
+                    self.cache.move_to_end(key)
+                self.cache[key] = value
+                if len(self.cache) > self.capacity:
+                    self.cache.popitem(last=False)
+    good_code:
+      lang: python
+      code: |
+        from collections import OrderedDict
+
+
+        class LRUCache:
+            def __init__(self, capacity: int) -> None:
+                self.capacity = capacity
+                self.cache: OrderedDict[int, int] = OrderedDict()
+
+            def get(self, key: int) -> int:
+                if key not in self.cache:
+                    return -1
+                self.cache.move_to_end(key)
+                return self.cache[key]
+
+            def put(self, key: int, value: int) -> None:
+                if key in self.cache:
+                    self.cache.move_to_end(key)
+                self.cache[key] = value
+                if len(self.cache) > self.capacity:
+                    self.cache.popitem(last=False)
+    bug: |
+      `get(key)` returns `self.cache.get(key, -1)` without calling `self.cache.move_to_end(key)`, turning the cache into a FIFO queue instead of an LRU cache.
+    explanation: |
+      In an LRU cache, every cache hit in `get` must promote the key to MRU so recently read keys are protected from eviction.
+
+  - id: api-ordereddict
+    type: api
+    symbol: "collections.OrderedDict (move_to_end / popitem)"
+    signature: "od.move_to_end(key, last=True) -> None; od.popitem(last=True) -> tuple[K, V]"
+    summary: Ordered hash map backed by a doubly linked list supporting $O(1)$ recency promotion (`move_to_end`) and $O(1)$ FIFO/LRU eviction (`popitem(last=False)`).
+    when_to_use:
+      - Production Python LRU caches or ordered-map utilities where writing a manual doubly linked list is boilerplate.
+      - Checking `last=False` for oldest-first (LRU/FIFO) eviction vs `last=True` for newest-first (LIFO).
+    code_examples:
+      - lang: python
+        title: OrderedDict Recency & Eviction
+        code: |
+          from collections import OrderedDict
+
+          od: OrderedDict[int, str] = OrderedDict([(1, "a"), (2, "b")])
+          od.move_to_end(1)
+          evicted = od.popitem(last=False)
+          print(evicted, list(od.items()))
+    alternatives:
+      - name: "functools.lru_cache"
+        difference: Decorator for memoizing pure functions; cannot be used when you need an explicit mutable `get`/`put` cache object.
+      - name: "Manual dict + Doubly Linked List"
+        difference: Preferred in coding interviews to demonstrate $O(1)$ pointer manipulation without hiding the data structure behind stdlib.
+    bidirectional: true
+    extra: |
+      Remember the default for `popitem()` is `last=True` (LIFO)! For LRU eviction you MUST pass `last=False`.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the four data-structure designs for LRU Cache (LeetCode #146) with capacity $C$.'
+    items:
+      - List of Pairs
+      - Hash Map + Singly Linked List
+      - '`collections.OrderedDict`'
+      - Hash Map + Doubly Linked List
+    criteria:
+      - aspect: '`get` / `put` Time'
+        values:
+          - '$O(C)$'
+          - '$O(C)$ (unlink needs prev)'
+          - '$O(1)$ avg'
+          - '$O(1)$ avg'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(C)$'
+          - '$O(C)$'
+          - '$O(C)$'
+          - '$O(C)$'
+      - aspect: Meets $O(1)$ Requirement?
+        values:
+          - "No"
+          - "No"
+          - "Yes"
+          - "Yes"
+      - aspect: When to Pick
+        values:
+          - Toy baseline only
+          - Never (broken unlink cost)
+          - Production Python
+          - Optimal interview implementation
+    explanation: |
+      Both `OrderedDict` and a custom **Hash Map + Doubly Linked List** achieve $O(1)$ average time and $O(C)$ space; interviewers generally expect the custom DLL with dummy sentinels.
+
+  - id: trap-why-store-key-in-node
+    type: mcq
+    prompt: |
+      In the Hash Map + Doubly Linked List **LRU Cache** (LeetCode #146), why must each `Node` store `key` in addition to `val`?
+    options:
+      - text: Because when evicting `lru = self.head.next` from the list, you need `lru.key` to delete the corresponding entry from `self.cache` in $O(1)$ time.
+        correct: true
+        why: Without `lru.key`, you would have to scan the entire `self.cache` dictionary ($O(C)$) to find which key mapped to `lru`.
+      - text: Because Python dictionaries cannot map integer keys to custom class instances.
+        correct: false
+        why: Python `dict` values can be any object, including `Node` instances.
+      - text: Because `get(key)` traverses the linked list comparing `node.key == key`.
+        correct: false
+        why: '`get(key)` looks up `self.cache[key]` in $O(1)$ and never traverses the list.'
+      - text: Because doubly linked list nodes require `key` for `prev` and `next` pointer arithmetic.
+        correct: false
+        why: Pointer manipulation only touches `prev` and `next`; `key` is strictly for $O(1)$ reverse-deletion from the hash map.
+    explanation: |
+      Whenever two data structures stay in 1-to-1 sync (here `dict` and DLL), each side needs a handle back to the other: `dict` holds `Node` references, and `Node` holds `key`.
+
+  - id: trap-why-doubly-not-singly
+    type: mcq
+    prompt: |
+      Why does replacing the doubly linked list with a **singly linked list** (still paired with a hash map `key -> Node`) fail to achieve $O(1)$ `get` and `put` in **LRU Cache** (LeetCode #146)?
+    options:
+      - text: Because moving an accessed middle node to the MRU end requires updating `node.prev.next = node.next`, and finding `node.prev` in a singly linked list takes $O(C)$ traversal.
+        correct: true
+        why: A hash map gives you `node` in $O(1)$, not its predecessor; without a `prev` pointer, unlinking an arbitrary node cannot be done cleanly in $O(1)$.
+      - text: Because a singly linked list cannot evict from its head in $O(1)$ time.
+        correct: false
+        why: Popping the head of a singly linked list (`head = head.next`) is already $O(1)$; the bottleneck is unlinking an arbitrary middle node.
+      - text: Because a singly linked list uses $O(C^2)$ space.
+        correct: false
+        why: Both singly and doubly linked lists use $O(C)$ space (differing only by one pointer per node).
+      - text: Because Python does not support `None` pointers in singly linked lists.
+        correct: false
+        why: Python supports `None` identically in both singly and doubly linked lists.
+    explanation: |
+      O(1) arbitrary-node removal is the defining superpower of a **doubly** linked list over a singly linked list.
+
+  - id: cue-o1-lru-cache
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #146):** Design a bounded cache supporting **$O(1)$** key lookup, recency promotion on read/write, and least-recently-used eviction. What data structures achieve this?
+    back: |
+      **Pattern:** **Hash Map (`key -> Node`) + Doubly Linked List with Dummy `head`/`tail` Sentinels** (or `collections.OrderedDict` in production Python).
+
+      **Complexity:** $O(1)$ average time for both `get` and `put`, $O(\text{capacity})$ auxiliary space.
+    hint: O(1) lookup + O(1) arbitrary reorder + O(1) oldest eviction -> Hash Map + Doubly Linked List.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **LRU Cache** (LeetCode #146)?
+    back: |
+      **Edge Cases:**
+      - `capacity == 1`: single real node sits between `head` and `tail`; every distinct `put` evicts it cleanly.
+      - Updating an existing key at full capacity: must update `val`, promote to MRU, and **not** evict any key.
+      - `key == 0` or `val == 0`: valid integers—always check `if key in self.cache:` (never truthiness of value).
+
+      **Follow-Ups:**
+      1. **LFU Cache (LeetCode #460):** Map `freq -> DoublyLinkedList` + `key -> Node` + `min_freq` for $O(1)$ least-frequently-used eviction with LRU tie-breaking.
+      2. **Concurrency / thread safety:** Even `get()` mutates DLL pointers, so protect both `get` and `put` with a mutex (or shard by key hash to reduce contention).
+      3. **TTL-based expiration:** Attach an expiration timestamp to each node and lazily evict expired entries on `get` (plus optional background sweep).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **LRU Cache** (LeetCode #146).
+    back: |
+      1. **Clarify:** *"Is `capacity >= 1` guaranteed? Does updating an existing key via `put` refresh its recency? Would you like me to build the doubly linked list manually rather than using `OrderedDict`?"*
+      2. **Baseline:** *"A list of `(key, val)` pairs takes $O(C)$ per operation for search and shifting; a singly linked list + hash map still takes $O(C)$ to unlink a middle node."*
+      3. **Optimize:** *"Pair `cache: dict[int, Node]` with a doubly linked list bounded by dummy `head` (LRU) and `tail` (MRU) sentinels, storing `key` on each node. Factor out `_remove(node)` and `_insert_mru(node)` so `get`, `put`, and `head.next` eviction (including `del cache[lru.key]`) all run in $O(1)$ average time and $O(C)$ space."*
+      4. **Verify:** *"I'll dry-run `capacity = 2` (`get(1)` protecting `1` from eviction) and updating an existing key at full capacity (confirming no spurious eviction)."*

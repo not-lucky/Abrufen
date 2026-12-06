@@ -1,0 +1,632 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #215: Kth Largest Element in an Array (Heap / Priority Queue #04).
+# Covers sorting, size-k min-heap, 3-way randomized Quickselect, and counting sort trade-offs.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0215
+  name: "04. Kth Largest Element in an Array"
+  summary: Find the kth largest element in an unsorted array in O(n log k) time with a size-k min-heap or O(n) expected time with 3-way randomized Quickselect.
+  problem:
+    number: 215
+    title: Kth Largest Element in an Array
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/kth-largest-element-in-an-array/
+    statement: >-
+      Given an integer array nums and an integer k, return the kth largest element in the array.
+      Note that it is the kth largest element in the sorted order, not the kth distinct element.
+      Can you solve it without sorting?
+      Constraints: 1 <= k <= nums.length <= 10^5, -10^4 <= nums[i] <= 10^4.
+    io_examples:
+      - input: "nums = [3, 2, 1, 5, 6, 4], k = 2"
+        output: "5"
+        explanation: Sorted ascending is [1, 2, 3, 4, 5, 6]; the 2nd largest element is 5.
+      - input: "nums = [3, 2, 3, 1, 2, 4, 5, 5, 6], k = 4"
+        output: "4"
+        explanation: Sorted ascending is [1, 2, 2, 3, 3, 4, 5, 5, 6]; duplicates count, so the 4th largest is 4.
+      - input: "nums = [1], k = 1"
+        output: "1"
+        explanation: Single-element array with k = 1 returns that sole element.
+  tags:
+    - heap
+    - min-heap
+    - quickselect
+    - divide-and-conquer
+  sources:
+    - https://leetcode.com/problems/kth-largest-element-in-an-array/
+  related:
+    - lc.heap-priority-queue.overview
+    - lc.0703
+    - lc.0973
+    - lc.0347
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - min-heap
+      - quickselect
+      - top-k
+    hint: Keep a **size-$k$ min-heap** holding the $k$ largest values seen so far (`heap[0]` is the $k$-th largest), or run **3-way randomized Quickselect** targeting ascending index `n - k`.
+    intuition: |
+      The $k$-th largest element in `nums` is the element that would sit at index `n - k` if `nums` were sorted ascending—which means we only need to separate the top $k$ elements from the rest, **not** fully sort the array.
+
+      **Constraints:** $1 \le k \le n \le 10^5$, $-10^4 \le \text{nums}[i] \le 10^4$, duplicates **count** (sorted order, not distinct).
+
+      **Core invariants:**
+      1. **Size-$k$ Min-Heap ($O(n \log k)$ time, $O(k)$ space):** Maintain a min-heap of at most $k$ elements. Whenever size exceeds $k$, pop the **smallest** element—leaving the $k$ largest elements in the heap, with the $k$-th largest sitting at the root `heap[0]`.
+      2. **3-Way Randomized Quickselect ($O(n)$ expected time, $O(1)$ space):** Partition around a random pivot into `< pivot`, `== pivot`, `> pivot` (Dutch National Flag) and recurse/loop only into the side containing index `n - k`. Grouping `== pivot` prevents $O(n^2)$ blowup on all-duplicate inputs.
+    approaches:
+      - name: Sort and Index (Baseline)
+        time: O(n log n)
+        space: O(n)
+        notes: Sorts the entire array and returns nums[len(nums) - k]; violates the "without sorting" follow-up and wastes work ordering all n elements.
+        implementations:
+          - lang: python
+            title: Full Sort Baseline
+            code: |
+              def find_kth_largest(nums: list[int], k: int) -> int:
+                  return sorted(nums)[len(nums) - k]
+            notes: Clean baseline (Timsort uses O(n) auxiliary space); motivates O(n log k) heap or O(n) Quickselect.
+      - name: Size-k Min-Heap
+        time: O(n log k)
+        space: O(k)
+        notes: Keeps the k largest elements in a min-heap; works on streaming data without mutating nums and beats sorting when k << n.
+        implementations:
+          - lang: python
+            title: Size-k Min-Heap
+            code: |
+              import heapq
+
+
+              def find_kth_largest(nums: list[int], k: int) -> int:
+                  heap: list[int] = []
+                  for num in nums:
+                      if len(heap) < k:
+                          heapq.heappush(heap, num)
+                      elif num > heap[0]:
+                          heapq.heappushpop(heap, num)
+                  return heap[0]
+            notes: Using heappushpop when num > heap[0] avoids redundant sift operations and keeps heap size strictly <= k.
+      - name: Randomized 3-Way Quickselect (Optimal General)
+        time: O(n) average (O(n^2) worst)
+        space: O(1)
+        notes: Dutch National Flag 3-way partition around a random pivot handles heavy duplicates in O(n) expected time and O(1) iterative auxiliary space.
+        implementations:
+          - lang: python
+            title: Iterative 3-Way Randomized Quickselect
+            code: |
+              import random
+
+
+              def find_kth_largest(nums: list[int], k: int) -> int:
+                  target = len(nums) - k
+                  left, right = 0, len(nums) - 1
+                  while left <= right:
+                      pivot = nums[random.randint(left, right)]
+                      lt, i, gt = left, left, right
+                      while i <= gt:
+                          if nums[i] < pivot:
+                              nums[lt], nums[i] = nums[i], nums[lt]
+                              lt += 1
+                              i += 1
+                          elif nums[i] > pivot:
+                              nums[i], nums[gt] = nums[gt], nums[i]
+                              gt -= 1
+                          else:
+                              i += 1
+                      if target < lt:
+                          right = lt - 1
+                      elif target > gt:
+                          left = gt + 1
+                      else:
+                          return nums[target]
+                  return nums[target]
+            notes: Mutates nums in place; 3-way partition avoids O(n^2) TLE on LeetCode's all-duplicate stress test.
+      - name: Counting Sort (Domain-Specific Optimal)
+        time: O(n + R)
+        space: O(R)
+        notes: Exploits the bounded value range [-10^4, 10^4] (R = 20001) for guaranteed deterministic O(n + R) worst-case time.
+        implementations:
+          - lang: python
+            title: Bounded-Range Counting Scan
+            code: |
+              def find_kth_largest(nums: list[int], k: int) -> int:
+                  min_val = min(nums)
+                  max_val = max(nums)
+                  counts = [0] * (max_val - min_val + 1)
+                  for num in nums:
+                      counts[num - min_val] += 1
+                  remaining = k
+                  for offset in range(len(counts) - 1, -1, -1):
+                      remaining -= counts[offset]
+                      if remaining <= 0:
+                          return offset + min_val
+                  return min_val
+            notes: Deterministic O(n + R) worst-case time; breaks down if values span [-10^9, 10^9].
+    edge_cases:
+      - Single-element array ([1], k = 1) returns 1.
+      - 'Boundary k values: k = 1 (global max) and k = len(nums) (global min).'
+      - Heavy or all duplicates ([2, 2, 2, 2, 2], k = 3) must NOT deduplicate and must NOT degrade Quickselect to O(n^2).
+      - All negative numbers ([-5, -1, -3], k = 2 -> -3) must handle negative offsets properly in counting sort.
+      - Already sorted or reverse-sorted input of size 10^5 (adversarial for fixed-pivot Quickselect).
+    pitfalls:
+      - Converting nums to a set finds the kth DISTINCT element instead of the kth largest in sorted order.
+      - Maintaining a size-k MAX-heap (evicting the largest when len > k) returns the kth SMALLEST instead of kth LARGEST.
+      - Using 2-way Lomuto Quickselect even with a random pivot degrades to O(n^2) when all elements are equal.
+      - Targeting index `k` or `k - 1` instead of `len(nums) - k` in ascending Quickselect returns the kth smallest element.
+    follow_ups:
+      - "Kth Largest Element in a Stream (LeetCode #703): maintain a persistent size-k min-heap; each add(val) takes O(log k) time and returns heap[0]."
+      - "Guaranteed O(n) worst-case time for arbitrary unbounded values: Median-of-Medians (BFPRT) pivot selection achieves deterministic O(n) worst-case time (higher constant factor)."
+      - "Huge n that does not fit in RAM (external streaming): size-k min-heap uses only O(k) memory in a single pass."
+    extra: |
+      **Interview strategy:** Mention the size-$k$ min-heap ($O(n \log k)$ time, $O(k)$ space, streaming-friendly) AND 3-way randomized Quickselect ($O(n)$ expected time, $O(1)$ space). Also note the bounded range $[-10^4, 10^4]$ unlocks deterministic $O(n + R)$ counting sort.
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #215):** Unsorted integer array ($n \le 10^5$), return the **$k$-th largest** element (duplicates count) **without full sorting**. What are the two canonical patterns and their complexities?
+    back: |
+      **Patterns:**
+      1. **Size-$k$ Min-Heap:** Keep $k$ largest values; evict smallest when `len(heap) > k` -> $O(n \log k)$ time, $O(k)$ space (streaming-safe).
+      2. **3-Way Randomized Quickselect:** Partition around random pivot into `<, ==, >`, descend into side containing `n - k` -> $O(n)$ expected time, $O(1)$ space.
+    hint: Top-k / kth largest without sorting -> size-k min-heap OR 3-way randomized Quickselect.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Kth Largest Element in an Array** (LeetCode #215), what do the constraints (`1 <= k <= n <= 10^5`, `-10^4 <= nums[i] <= 10^4`) imply?
+    back: |
+      **Constraints:** $1 \le k \le n \le 10^5$, $-10^4 \le \text{nums}[i] \le 10^4$, duplicates count.
+
+      - **$O(n^2)$ ruled out:** $n = 10^5$ makes $O(n^2)$ ($10^{10}$ ops) TLE—meaning naive fixed-pivot or 2-way all-duplicate Quickselect will TLE!
+      - **Target complexities:** $O(n \log k)$ (size-$k$ min-heap) or $O(n)$ expected (3-way randomized Quickselect).
+      - **Hidden domain bonus:** Because values span at most $R = 20{,}001$ integers, counting sort runs in deterministic $O(n + R)$ time—though interviewers still test heap / Quickselect for general unbounded inputs.
+
+  - id: approach-sort-intuition
+    type: basic
+    front: |
+      Why is sorting (`sorted(nums)[len(nums) - k]`) suboptimal for **Kth Largest Element in an Array** (#215), even though it is 1 line of Python?
+    back: |
+      Sorting establishes the **total order** of all $n$ elements in $O(n \log n)$ time, even though we only need **one** order statistic (index `n - k`).
+
+      - A size-$k$ min-heap avoids ordering the $n - k$ smaller elements ($O(n \log k)$ time, $O(k)$ space).
+      - 3-way Quickselect avoids ordering *either* side completely, shrinking the active range geometrically in $O(n)$ expected time and $O(1)$ space.
+
+  - id: approach-sort-complexity
+    type: cloze
+    text: |
+      Sorting `nums` and indexing `nums[len(nums) - k]` takes {{c1::$O(n \log n)$::time}} time and {{c2::$O(n)$::Timsort space}} auxiliary space in Python, performing unnecessary work to order all {{c3::$n - 1$::other elements}} non-target elements.
+    extra: |
+      Note the index mapping: 1st largest -> `n - 1`, $k$-th largest -> `n - k`, $n$-th largest (minimum) -> `0`.
+
+  - id: approach-minheap-intuition
+    type: basic
+    front: |
+      Why does finding the **$k$-th largest** element use a **min-heap** of size $k$ rather than a max-heap?
+    back: |
+      Maintain the invariant: **`heap` holds the $k$ largest elements seen so far**.
+      - When a new element `num` arrives and `len(heap) == k`, we want to evict the **weakest (smallest)** member of our top-$k$ club if `num` beats it.
+      - A **min-heap** exposes that exact weakest member at `heap[0]` in $O(1)$ time!
+      - After scanning all $n$ elements, `heap` contains the $k$ largest values overall, so its minimum `heap[0]` is precisely the **$k$-th largest** element.
+
+  - id: approach-minheap-complexity
+    type: cloze
+    text: |
+      Maintaining a size-$k$ min-heap over $n$ elements performs at most $n$ heap operations of cost $O(\log k)$, yielding {{c1::$O(n \log k)$::time}} worst-case time and {{c2::$O(k)$::auxiliary space}} auxiliary space—strictly beating $O(n \log n)$ sorting whenever {{c3::$k \ll n$::condition}}.
+    extra: |
+      When $k > n / 2$, you can even flip the problem to finding the `(n - k + 1)`-th smallest with a size-`(n - k + 1)` max-heap!
+
+  - id: approach-quickselect-intuition
+    type: basic
+    front: |
+      Explain how **3-Way Randomized Quickselect** (Dutch National Flag) finds the $k$-th largest element without sorting—and why 3-way partitioning is critical.
+    back: |
+      Target ascending index `target = len(nums) - k`. Pick a random `pivot` inside `[left, right]` and partition `[left, right]` into three contiguous bands:
+      - `[left .. lt - 1]`: strictly `< pivot`
+      - `[lt .. gt]`: strictly `== pivot`
+      - `[gt + 1 .. right]`: strictly `> pivot`
+
+      **Next step:**
+      - If `target < lt`: recurse/loop left (`right = lt - 1`).
+      - Else if `target > gt`: recurse/loop right (`left = gt + 1`).
+      - Else (`lt <= target <= gt`): `nums[target]` equals `pivot` -> **return immediately!**
+
+      **Why 3-way matters:** If `nums` is `[5] * 100000`, 3-way partition puts all $n$ elements in `[lt .. gt]` and finishes in **1 pass ($O(n)$)**, whereas 2-way Lomuto shrinks by only 1 element per step and hits **$O(n^2)$ TLE**.
+
+  - id: approach-quickselect-proof
+    type: basic
+    front: |
+      Derive the **$O(n)$ expected time** geometric series for **Randomized Quickselect** and state its worst-case time and iterative auxiliary space.
+    back: |
+      - **Expected time — $O(n)$:** Unlike Quicksort (which recurses on **both** halves, $T(n) = 2T(n/2) + O(n) = O(n \log n)$), Quickselect recurses on **only one** side! With a random pivot, each partition shrinks the active subarray by a constant expected factor (roughly $1/2$):
+        $$n + \frac{n}{2} + \frac{n}{4} + \frac{n}{8} + \dots < 2n = O(n)$$
+      - **Worst-case time — $O(n^2)$:** Theoretically possible if every random pivot lands at an extreme (vanishingly unlikely; probability $\approx 1/n!$).
+      - **Auxiliary space — $O(1)$:** Implementing the tail-recursive narrowing with `while left <= right:` uses zero recursion stack.
+
+  - id: invariant-kth-index-and-heap
+    type: cloze
+    text: |
+      Key invariants for **Kth Largest Element in an Array** (#215):
+
+      - **Ascending index conversion:** The $k$-th largest element in an array of length $n$ sits at 0-based ascending index {{c1::`n - k`::target index}}.
+      - **Size-$k$ min-heap:** After scanning all elements while keeping `len(heap) <= k`, the $k$-th largest element sits at {{c2::`heap[0]`::root}}.
+      - **3-way Quickselect early exit:** Once partitioned into `[left..lt-1] < pivot`, `[lt..gt] == pivot`, `[gt+1..right] > pivot`, return `pivot` immediately whenever {{c3::`lt <= target <= gt`::hit condition}}.
+    extra: |
+      Always double-check `target = n - k`: for `n = 6, k = 1` (max) -> index `5`; for `k = 6` (min) -> index `0`.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexities across the four approaches to **Kth Largest Element in an Array** (#215, range $R = \max - \min + 1$):
+
+      - **Sort & Index:** {{c1::$O(n \log n)$ time, $O(n)$ space}}
+      - **Size-$k$ Min-Heap:** {{c2::$O(n \log k)$ time, $O(k)$ space}}
+      - **Iterative 3-Way Randomized Quickselect:** {{c3::$O(n)$ expected time ($O(n^2)$ worst), $O(1)$ space}}
+      - **Counting Sort:** {{c4::$O(n + R)$ deterministic time, $O(R)$ space}}
+    extra: |
+      Notice that **only** the size-$k$ min-heap works cleanly on an unbounded **data stream** without storing all $n$ elements.
+
+  - id: cloze-code-minheap
+    type: cloze
+    text: |
+      Complete the **Size-$k$ Min-Heap** solution to **Kth Largest Element in an Array**:
+
+      ```python
+      import heapq
+
+      def find_kth_largest(nums: list[int], k: int) -> int:
+          heap: list[int] = []
+          for num in nums:
+              if len(heap) < k:
+                  heapq.heappush(heap, num)
+              elif {{c1::num > heap[0]}}:
+                  {{c2::heapq.heappushpop(heap, num)}}
+          return {{c3::heap[0]}}
+      ```
+    extra: |
+      Skipping `heappushpop` whenever `num <= heap[0]` avoids unnecessary heap modifications on small elements.
+
+  - id: cloze-code-quickselect
+    type: cloze
+    text: |
+      Complete the 3-way Dutch National Flag partition step inside **Quickselect**:
+
+      ```python
+      lt, i, gt = left, left, right
+      while i <= gt:
+          if nums[i] < pivot:
+              nums[lt], nums[i] = nums[i], nums[lt]
+              lt += 1
+              i += 1
+          elif nums[i] > pivot:
+              nums[i], nums[gt] = nums[gt], nums[i]
+              {{c1::gt -= 1}}
+          else:
+              {{c2::i += 1}}
+      ```
+    extra: |
+      Notice we do **not** increment `i` in the `nums[i] > pivot` branch, because the element swapped in from `nums[gt]` has not been inspected yet!
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace the size-$k$ min-heap on `nums = [3, 2, 1, 5, 6, 4], k = 2`, recording `sorted(heap)` after each element and the returned answer. What does it print?
+    code:
+      lang: python
+      code: |
+        import heapq
+
+        def trace_kth(nums: list[int], k: int) -> int:
+            heap: list[int] = []
+            snaps: list[list[int]] = []
+            for num in nums:
+                if len(heap) < k:
+                    heapq.heappush(heap, num)
+                elif num > heap[0]:
+                    heapq.heappushpop(heap, num)
+                snaps.append(sorted(heap))
+            print(snaps, heap[0])
+            return heap[0]
+
+        trace_kth([3, 2, 1, 5, 6, 4], 2)
+    output: "[[3], [2, 3], [2, 3], [3, 5], [5, 6], [5, 6]] 5"
+    explanation: |
+      - `3`: push -> `[3]`.
+      - `2`: push -> `[2, 3]` (`heap[0] = 2`).
+      - `1`: `1 <= 2`, ignored -> `[2, 3]`.
+      - `5`: `5 > 2`, pushpop evicts `2` -> `[3, 5]` (`heap[0] = 3`).
+      - `6`: `6 > 3`, pushpop evicts `3` -> `[5, 6]` (`heap[0] = 5`).
+      - `4`: `4 <= 5`, ignored -> `[5, 6]`. Returns `heap[0] = 5`.
+    gotcha: |
+      `heap` keeps the 2 **largest** numbers (`5, 6`) and returns their **minimum** (`5`), which is the 2nd largest overall.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run the size-$k$ min-heap on two edge cases: all duplicates `[2, 2, 2, 2, 2], k = 3` and all negatives `[-1, -5, -2], k = 2`. What does it print?
+    code:
+      lang: python
+      code: |
+        import heapq
+
+        def find_kth_largest(nums: list[int], k: int) -> int:
+            heap: list[int] = []
+            for num in nums:
+                if len(heap) < k:
+                    heapq.heappush(heap, num)
+                elif num > heap[0]:
+                    heapq.heappushpop(heap, num)
+            return heap[0]
+
+        print(find_kth_largest([2, 2, 2, 2, 2], 3), find_kth_largest([-1, -5, -2], 2))
+    output: "2 -2"
+    explanation: |
+      - `[2, 2, 2, 2, 2], k = 3`: heap fills with `[2, 2, 2]`, remaining `2`s do not exceed `heap[0]`, returns `2`.
+      - `[-1, -5, -2], k = 2`: heap fills `[-5, -1]`, then `-2 > -5` evicts `-5` leaving `[-2, -1]`, returns `-2`.
+    gotcha: |
+      Python's min-heap handles negative numbers natively without any offset adjustment.
+
+  - id: bug-deduping-input-set
+    type: bug-hunt
+    prompt: |
+      This `find_kth_largest` deduplicates `nums` with `set(nums)` first, returning `3` instead of `4` on `[3, 2, 3, 1, 2, 4, 5, 5, 6], k = 4`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import heapq
+
+        def find_kth_largest(nums: list[int], k: int) -> int:
+            heap: list[int] = []
+            for num in set(nums):
+                if len(heap) < k:
+                    heapq.heappush(heap, num)
+                elif num > heap[0]:
+                    heapq.heappushpop(heap, num)
+            return heap[0]
+    good_code:
+      lang: python
+      code: |
+        import heapq
+
+        def find_kth_largest(nums: list[int], k: int) -> int:
+            heap: list[int] = []
+            for num in nums:
+                if len(heap) < k:
+                    heapq.heappush(heap, num)
+                elif num > heap[0]:
+                    heapq.heappushpop(heap, num)
+            return heap[0]
+    bug: |
+      Iterating over `set(nums)` finds the $k$-th **distinct** largest element (`3` from `{1, 2, 3, 4, 5, 6}`), violating the problem statement ("$k$-th largest in the sorted order, not the $k$-th distinct element", which is `4`).
+    explanation: |
+      Duplicates occupy separate positions in sorted order (`[1, 2, 2, 3, 3, 4, 5, 5, 6]`), so `5` appears twice and pushes `4` to the 4th-largest position. Always iterate over `nums` directly.
+
+  - id: bug-maxheap-instead-of-minheap
+    type: bug-hunt
+    prompt: |
+      This heap solution negates values to build a size-$k$ **max-heap** (evicting the largest when `len > k`), returning `2` instead of `5` on `[3, 2, 1, 5, 6, 4], k = 2`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import heapq
+
+        def find_kth_largest(nums: list[int], k: int) -> int:
+            heap: list[int] = []
+            for num in nums:
+                heapq.heappush(heap, -num)
+                if len(heap) > k:
+                    heapq.heappop(heap)
+            return -heap[0]
+    good_code:
+      lang: python
+      code: |
+        import heapq
+
+        def find_kth_largest(nums: list[int], k: int) -> int:
+            heap: list[int] = []
+            for num in nums:
+                heapq.heappush(heap, num)
+                if len(heap) > k:
+                    heapq.heappop(heap)
+            return heap[0]
+    bug: |
+      Negating values turns `heap` into a **max-heap**, so `heappop` evicts the **largest** elements (`6, 5, 4, 3`) and leaves the $k$ **smallest** (`[1, 2]`), returning the 2nd smallest (`2`) instead of the 2nd largest (`5`).
+    explanation: |
+      A size-$k$ **min-heap** evicts the smallest element whenever size exceeds $k$, keeping the $k$ largest values; a size-$k$ **max-heap** solves the opposite problem ($k$-th smallest).
+
+  - id: bug-quickselect-wrong-target-index
+    type: bug-hunt
+    prompt: |
+      This Quickselect targets `k - 1` instead of `len(nums) - k` while partitioning `< pivot` on the left, returning `2` instead of `5` on `[3, 2, 1, 5, 6, 4], k = 2`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import random
+
+        def find_kth_largest(nums: list[int], k: int) -> int:
+            target = k - 1
+            left, right = 0, len(nums) - 1
+            while left <= right:
+                pivot = nums[random.randint(left, right)]
+                lt, i, gt = left, left, right
+                while i <= gt:
+                    if nums[i] < pivot:
+                        nums[lt], nums[i] = nums[i], nums[lt]
+                        lt += 1
+                        i += 1
+                    elif nums[i] > pivot:
+                        nums[i], nums[gt] = nums[gt], nums[i]
+                        gt -= 1
+                    else:
+                        i += 1
+                if target < lt:
+                    right = lt - 1
+                elif target > gt:
+                    left = gt + 1
+                else:
+                    return nums[target]
+            return nums[target]
+    good_code:
+      lang: python
+      code: |
+        import random
+
+        def find_kth_largest(nums: list[int], k: int) -> int:
+            target = len(nums) - k
+            left, right = 0, len(nums) - 1
+            while left <= right:
+                pivot = nums[random.randint(left, right)]
+                lt, i, gt = left, left, right
+                while i <= gt:
+                    if nums[i] < pivot:
+                        nums[lt], nums[i] = nums[i], nums[lt]
+                        lt += 1
+                        i += 1
+                    elif nums[i] > pivot:
+                        nums[i], nums[gt] = nums[gt], nums[i]
+                        gt -= 1
+                    else:
+                        i += 1
+                if target < lt:
+                    right = lt - 1
+                elif target > gt:
+                    left = gt + 1
+                else:
+                    return nums[target]
+            return nums[target]
+    bug: |
+      Partitioning smaller elements to the left puts the array in **ascending** order, so index `k - 1` is the $k$-th **smallest** (`2`), not the $k$-th **largest** (`len(nums) - k` -> `5`).
+    explanation: |
+      Either convert `target = len(nums) - k` for ascending partition, or partition `> pivot` to the left and target `k - 1`.
+
+  - id: api-heapq-pushpop-nlargest
+    type: api
+    symbol: "heapq.heappushpop & heapq.nlargest"
+    signature: "heapq.heappushpop(heap, item) -> T; heapq.nlargest(k, iterable) -> list[T]"
+    summary: '`heappushpop` pushes `item` and pops the minimum in a **single** $O(\log k)$ sift (faster than separate `heappush` + `heappop`); `nlargest(k, nums)` returns the top $k$ elements in $O(n \log k)$ time.'
+    when_to_use:
+      - 'Maintaining a bounded size-$k$ min-heap (`if num > heap[0]: heapq.heappushpop(heap, num)`).'
+      - Understanding what `heapq.nlargest(k, nums)[-1]` does internally (builds a size-$k$ min-heap and uses `heapreplace`).
+    code_examples:
+      - lang: python
+        title: heappushpop vs nlargest
+        code: |
+          import heapq
+
+          nums, k = [3, 2, 1, 5, 6, 4], 2
+          h = nums[:k]
+          heapq.heapify(h)
+          for x in nums[k:]:
+              if x > h[0]:
+                  heapq.heappushpop(h, x)
+          print(h[0], heapq.nlargest(k, nums)[-1])
+    alternatives:
+      - name: heapq.heapreplace(heap, item)
+        difference: Pops **first** then pushes (even if `item < heap[0]`); only safe when you already checked `item > heap[0]`!
+    bidirectional: true
+    extra: |
+      Never call `heapq.heapreplace(h, x)` without first confirming `x > h[0]`, or it will pop a larger element and insert the smaller `x`!
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the four approaches to Kth Largest Element in an Array (LeetCode #215).'
+    items:
+      - Sort & Index
+      - Size-k Min-Heap
+      - 3-Way Quickselect
+      - Counting Sort
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n \log n)$'
+          - '$O(n \log k)$'
+          - '$O(n)$ avg ($O(n^2)$ worst)'
+          - '$O(n + R)$ deterministic'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n)$ (Timsort)'
+          - '$O(k)$'
+          - '$O(1)$ (iterative)'
+          - '$O(R)$ ($R = 20001$)'
+      - aspect: Supports Streaming?
+        values:
+          - "No"
+          - "Yes"
+          - "No"
+          - "Yes (if bounded range)"
+      - aspect: Mutates Input?
+        values:
+          - "No (if `sorted`)"
+          - "No"
+          - "Yes (in-place partition)"
+          - "No"
+    explanation: |
+      Pick **Size-$k$ Min-Heap** for streaming, non-mutating, or guaranteed $O(n \log k)$ worst-case bounds; pick **3-Way Randomized Quickselect** for $O(n)$ expected time and $O(1)$ space on in-memory arrays.
+
+  - id: trap-why-minheap-not-maxheap
+    type: mcq
+    prompt: |
+      Why does finding the **$k$-th largest** element with a bounded heap of size $k$ require a **min-heap** rather than a max-heap?
+    options:
+      - text: 'Because evicting the smallest element whenever `len(heap) > k` retains the $k$ largest elements overall, placing the $k$-th largest right at `heap[0]`.'
+        correct: true
+        why: 'The $k$-th largest element is by definition the **minimum** of the top $k$ elements—which is exactly the root of a size-$k$ min-heap.'
+      - text: 'Because Python''s `heapq` module cannot represent a max-heap even if you negate values.'
+        correct: false
+        why: 'Negating numbers trivially creates a max-heap in `heapq`; the reason is algorithmic—a size-$k$ max-heap keeps the $k$ smallest, not the $k$ largest.'
+      - text: 'Because a max-heap takes $O(n^2)$ time to build from an array.'
+        correct: false
+        why: 'Building a heap of all $n$ elements with `heapify` takes $O(n)$ time (followed by $k$ pops in $O(k \log n)$, which uses $O(n)$ space instead of $O(k)$).'
+      - text: 'Because a min-heap automatically removes duplicate values.'
+        correct: false
+        why: 'Heaps store duplicates normally, which is required by LC #215.'
+    explanation: |
+      Memory hook: **$k$-th largest -> size-$k$ min-heap**; **$k$-th smallest -> size-$k$ max-heap** (always evict the opposite extreme!).
+
+  - id: trap-quickselect-duplicates
+    type: mcq
+    prompt: |
+      Why does standard **2-way Lomuto Quickselect** (putting `<= pivot` on the left) degrade to **$O(n^2)$** on `[5] * 100000` even when choosing a **uniformly random pivot**?
+    options:
+      - text: 'Because every element equals `pivot`, so every element goes to the `<= pivot` side and the partition shrinks the active range by only 1 element per pass—whereas **3-way Dutch National Flag** groups all `== pivot` elements into `[lt..gt]` and finishes in 1 pass ($O(n)$).'
+        correct: true
+        why: 'Randomizing the pivot cannot help when all elements have the same value; only 3-way partitioning (or Hoare symmetric partitioning) avoids lopsided splits on duplicates.'
+      - text: 'Because `random.randint` takes $O(n)$ time per call.'
+        correct: false
+        why: '`random.randint` is $O(1)$.'
+      - text: 'Because Quickselect only works when all elements in `nums` are distinct.'
+        correct: false
+        why: '3-way Quickselect handles arbitrary duplicates in $O(n)$ expected time.'
+      - text: 'Because Python lists cannot be swapped in place in $O(1)$ time.'
+        correct: false
+        why: 'Swapping two list indices `nums[i], nums[j] = nums[j], nums[i]` is $O(1)$.'
+    explanation: |
+      LeetCode #215 explicitly includes a massive all-duplicates test case specifically to catch 2-way Lomuto Quickselect!
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **interview follow-ups** for **Kth Largest Element in an Array** (LeetCode #215)?
+    back: |
+      **Edge cases:**
+      - `k = 1` (maximum) and `k = n` (minimum).
+      - Single-element array (`[1], k = 1`).
+      - All elements identical (`[2, 2, 2, 2], k = 2`) — tests duplicate handling and 3-way Quickselect.
+      - All negative elements (`[-5, -1, -3], k = 2 -> -3`).
+
+      **Follow-ups:**
+      1. **Streaming input (`#703` Kth Largest in a Stream):** Quickselect cannot run on a stream; maintain a persistent size-$k$ min-heap (`add` in $O(\log k)$).
+      2. **Top-$k$ elements by frequency (`#347`) or distance (`#973`):** Same size-$k$ heap ($O(n \log k)$) or Quickselect ($O(n)$ expected) keyed by frequency or squared Euclidean distance.
+      3. **Deterministic $O(n)$ worst-case without bounded range:** Median-of-Medians (BFPRT) pivot selection guarantees $O(n)$ worst-case time.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Kth Largest Element in an Array** (LeetCode #215): clarify -> baseline -> optimize -> verify.
+    back: |
+      1. **Clarify:** *"Do duplicates count (sorted order, not distinct)? Can I mutate `nums`? Is $k$ guaranteed in `[1, len(nums)]`?"* (Duplicates count, mutation usually allowed unless streaming, $1 \le k \le n \le 10^5$.)
+      2. **Baseline:** *"Sorting takes $O(n \log n)$ time and $O(n)$ Timsort space, doing extra work to order elements we don't care about."*
+      3. **Optimize:** *"For a clean, non-mutating, streaming-safe solution, maintain a **size-$k$ min-heap** of the $k$ largest values seen so far in $O(n \log k)$ time and $O(k)$ space. For $O(n)$ expected time and $O(1)$ space in place, run **3-way randomized Quickselect** targeting index `n - k` (3-way Dutch National Flag prevents $O(n^2)$ on heavy duplicates)."*
+      4. **Verify:** *"Dry-run `[3, 2, 1, 5, 6, 4], k = 2 -> 5` and duplicate-heavy `[3, 2, 3, 1, 2, 4, 5, 5, 6], k = 4 -> 4`, plus `k = 1` and `k = n`."*

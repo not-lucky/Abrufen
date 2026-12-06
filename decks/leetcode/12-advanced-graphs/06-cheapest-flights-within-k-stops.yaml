@@ -1,0 +1,595 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #787: Cheapest Flights Within K Stops (Advanced Graphs #06).
+# Covers Bellman-Ford k+1 rounds with tmp array copy, level-limited BFS, and stop-pruned Dijkstra.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0787
+  name: "06. Cheapest Flights Within K Stops"
+  summary: Find the cheapest flight from src to dst with at most k stops in O((k + 1)(V + E)) time using Bellman-Ford for k + 1 rounds with a per-round distance copy.
+  problem:
+    number: 787
+    title: Cheapest Flights Within K Stops
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/cheapest-flights-within-k-stops/
+    statement: >-
+      There are n cities connected by some number of flights. You are given an array flights where
+      flights[i] = [from_i, to_i, price_i] indicates that there is a flight from city from_i to
+      city to_i with cost price_i. You are also given three integers src, dst, and k, return the
+      cheapest price from src to dst with at most k stops. If there is no such route, return -1.
+      Constraints: 1 <= n <= 100, 0 <= len(flights) <= n * (n - 1) / 2, 0 <= from_i, to_i < n,
+      from_i != to_i, 1 <= price_i <= 10^4, no multiple flights between two cities,
+      0 <= src, dst, k < n, src != dst.
+    io_examples:
+      - input: "n = 4, flights = [[0,1,100],[1,2,100],[2,0,100],[1,3,600],[2,3,200]], src = 0, dst = 3, k = 1"
+        output: "700"
+        explanation: "0 -> 1 -> 3 uses 1 stop (cost 700); 0 -> 1 -> 2 -> 3 is cheaper (400) but uses 2 stops > k."
+      - input: "n = 3, flights = [[0,1,100],[1,2,100],[0,2,500]], src = 0, dst = 2, k = 1"
+        output: "200"
+        explanation: "0 -> 1 -> 2 uses 1 stop (2 edges) and costs 200 < 500."
+      - input: "n = 3, flights = [[0,1,100],[1,2,100],[0,2,500]], src = 0, dst = 2, k = 0"
+        output: "500"
+        explanation: "0 stops means at most 1 direct flight (0 -> 2, cost 500)."
+  tags:
+    - graphs
+    - bellman-ford
+    - bfs
+    - dijkstra
+    - shortest-path
+  sources:
+    - https://leetcode.com/problems/cheapest-flights-within-k-stops/
+  related:
+    - lc.advanced-graphs.overview
+    - lc.0743
+    - lc.0778
+    - lc.0286
+    - lc.0127
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - bellman-ford
+      - bfs
+      - dijkstra
+    hint: 'At most `k` **stops** means at most **`k + 1` edges**! Run Bellman-Ford for `k + 1` rounds, reading from `dist` and writing relaxations into a fresh copy `tmp = dist[:]` so one round never chains multiple flights.'
+    intuition: |
+      Standard Dijkstra fails if you prune purely by minimum cost, because a slightly more expensive path to an intermediate city with **fewer stops** may be the only path able to reach `dst` within `k` stops.
+
+      **Constraints:** $1 \le n \le 100$, $E \le \frac{n(n - 1)}{2} \le 4950$, $1 \le \text{price} \le 10^4$, $0 \le k < n$.
+
+      **Core invariant:** At most `k` intermediate stops equals at most **`k + 1` edges**. In **Bellman-Ford**, after round `r` (`1 <= r <= k + 1`), `dist[v]` holds the minimum cost to reach `v` using **at most `r` edges**—provided we read from the previous round's `dist` and write into a snapshot copy `tmp = dist[:]` before swapping `dist = tmp`.
+    approaches:
+      - name: Modified Dijkstra with Stop-Count Pruning
+        time: O((V + E * (k + 1)) log(V + E * (k + 1)))
+        space: O(V + E * (k + 1))
+        notes: Pops cheapest (cost, node, stops_used) first, skipping a node only if we already popped it with fewer-or-equal stops (min_stops[u]).
+        implementations:
+          - lang: python
+            title: Stop-Pruned Dijkstra
+            code: |
+              import heapq
+
+
+              def find_cheapest_price(
+                  n: int, flights: list[list[int]], src: int, dst: int, k: int
+              ) -> int:
+                  adj: list[list[tuple[int, int]]] = [[] for _ in range(n)]
+                  for u, v, w in flights:
+                      adj[u].append((v, w))
+                  heap: list[tuple[int, int, int]] = [(0, src, 0)]  # (cost, node, edges_used)
+                  min_edges = [n + 1] * n
+                  while heap:
+                      cost, u, edges = heapq.heappop(heap)
+                      if u == dst:
+                          return cost
+                      if edges > k or edges >= min_edges[u]:
+                          continue
+                      min_edges[u] = edges
+                      for v, w in adj[u]:
+                          heapq.heappush(heap, (cost + w, v, edges + 1))
+                  return -1
+            notes: Since heap pops in non-decreasing cost order, any later pop of u has cost >= earlier pop, so it is only worth expanding if it uses strictly fewer edges!
+      - name: Level-Limited BFS (Layer-by-Layer Relaxation)
+        time: O((k + 1) * E + V)
+        space: O(V + E)
+        notes: Runs at most k + 1 BFS levels; deduplicates relaxed vertices per layer in a next_layer dict so each vertex is expanded at most once per layer.
+        implementations:
+          - lang: python
+            title: Level-Limited BFS
+            code: |
+              from collections import deque
+
+
+              def find_cheapest_price(
+                  n: int, flights: list[list[int]], src: int, dst: int, k: int
+              ) -> int:
+                  adj: list[list[tuple[int, int]]] = [[] for _ in range(n)]
+                  for u, v, w in flights:
+                      adj[u].append((v, w))
+                  dist = [float("inf")] * n
+                  dist[src] = 0
+                  q = deque([(src, 0)])
+                  stops = 0
+                  while q and stops <= k:
+                      next_layer: dict[int, int] = {}
+                      for _ in range(len(q)):
+                          u, cost = q.popleft()
+                          for v, w in adj[u]:
+                              nc = cost + w
+                              if nc < dist[v]:
+                                  dist[v] = nc
+                                  next_layer[v] = nc
+                      q = deque(next_layer.items())
+                      stops += 1
+                  return -1 if dist[dst] == float("inf") else int(dist[dst])
+            notes: Storing (u, cost) in the queue decouples this layer's cost from in-place dist[v] updates, and deduplicating via next_layer ensures each node enters the next layer at most once (guaranteeing O((k + 1) * E + V) time)!
+      - name: Bellman-Ford (k + 1 Rounds with tmp Copy — Canonical Optimal)
+        time: O((k + 1) * (V + E))
+        space: O(V)
+        notes: Works directly on the flights edge list without even building an adjacency list; cleanest O((k + 1)(V + E)) time (O((k + 1) * E) when E = Omega(V)) and O(V) space implementation.
+        implementations:
+          - lang: python
+            title: Bellman-Ford with Per-Round Copy
+            code: |
+              def find_cheapest_price(
+                  n: int, flights: list[list[int]], src: int, dst: int, k: int
+              ) -> int:
+                  dist = [float("inf")] * n
+                  dist[src] = 0
+                  for _ in range(k + 1):
+                      tmp = dist[:]
+                      changed = False
+                      for u, v, w in flights:
+                          if dist[u] != float("inf") and dist[u] + w < tmp[v]:
+                              tmp[v] = dist[u] + w
+                              changed = True
+                      dist = tmp
+                      if not changed:
+                          break
+                  return -1 if dist[dst] == float("inf") else int(dist[dst])
+            notes: Early break when changed is False stops immediately once shortest paths converge; O(V) auxiliary space with zero adjacency-list overhead!
+    edge_cases:
+      - "k = 0 (direct flights only): must run exactly 1 round (range(k + 1)); returns direct flight cost or -1."
+      - "Unreachable destination (disconnected graph or all paths need > k stops) -> returns -1."
+      - "Cheaper path exceeds k stops (Example 1: 0->1->2->3 costs 400 with 2 stops, while 0->1->3 costs 700 with 1 stop) -> must return 700."
+      - "Graph with directed cycles (Example 1 has 0->1->2->0) -> Bellman-Ford handles cycles cleanly."
+      - "Empty flights list ([]) -> returns -1."
+    pitfalls:
+      - "Updating dist[v] in place inside Bellman-Ford instead of writing to tmp = dist[:] allows multiple edges to chain within a single round (breaks k = 0 on 0->1->2)."
+      - "Looping range(k) instead of range(k + 1) confuses stops (intermediate nodes) with edges (flights)."
+      - "Using standard Dijkstra with a cost-only visited set discards a more expensive path with fewer stops that is needed to reach dst within k stops."
+      - "Comparing dist[u] + w < dist[v] instead of dist[u] + w < tmp[v] overwrites an even better relaxation found earlier in the same round!"
+    follow_ups:
+      - "Return the actual cheapest itinerary (path of cities): store parent[r][v] per round r (not a single 1D parent array, since earlier rounds' paths can be needed)."
+      - "Negative flight credits / rebates (no negative cycles): Bellman-Ford already handles negative edge weights natively, whereas Dijkstra breaks!"
+      - "Network Delay Time (LeetCode #743 — no stop limit): standard Dijkstra in O((V + E) log V) beats Bellman-Ford's O(V * E)."
+    extra: |
+      **Subtle Bellman-Ford bug to watch (`tmp[v]` vs `dist[v]`):** Always check `if dist[u] + w < tmp[v]: tmp[v] = dist[u] + w`! If two flights `u1 -> v` and `u2 -> v` both relax `v` in the same round, checking `< dist[v]` instead of `< tmp[v]` would let the second (worse) flight overwrite the first (better) flight in `tmp[v]`!
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Cheapest Flights Within K Stops** (LeetCode #787), what do the constraints ($n \le 100$, $E \le 4950$, $k < n$) imply about Bellman-Ford vs. Dijkstra?
+    back: |
+      - **Bellman-Ford ($O((k + 1)(V + E))$ time, $O(V)$ space):** At most $100 \times 4950 \approx 5 \times 10^5$ simple array operations—blazingly fast in Python and uses **$O(V)$** space without even building an adjacency list!
+      - **Stop constraint:** Unlike `#743 Network Delay Time` (unconstrained shortest path -> Dijkstra), the `<= k` stops limit directly maps to **`k + 1` Bellman-Ford rounds** (or `k + 1` BFS layers).
+
+  - id: approach-dijkstra-intuition
+    type: basic
+    front: |
+      Why does standard **Dijkstra** (with a `visited` set) fail on **Cheapest Flights Within K Stops** (LeetCode #787), and how does **Stop-Pruned Dijkstra** fix it?
+    back: |
+      **Why standard Dijkstra fails:** On `0->1 (1), 1->2 (1), 0->2 (5), 2->3 (1)` with `k = 1`, standard Dijkstra pops node `2` first via `0->1->2` (cost `2`, 2 edges = 1 stop already used), marks `2` visited, cannot reach `3` within `k = 1`, and later **skips** `0->2` (cost `5`, 1 edge = 0 stops used), wrongly returning `-1` instead of `6`!
+
+      **Fix (`min_edges[u]` pruning):** Because the min-heap pops in non-decreasing `cost` order, if we revisit `u` later, its cost is $\ge$ the earlier pop—so it is worth expanding **if and only if** `edges < min_edges[u]` (strictly fewer edges used so far).
+
+  - id: approach-dijkstra-complexity
+    type: cloze
+    text: |
+      In **Stop-Pruned Dijkstra** for **Cheapest Flights Within K Stops**, each node `u` can be popped and expanded at most `k + 1` times (only when {{c1::`edges < min_edges[u]`}}), giving worst-case time {{c2::$O((V + E(k + 1)) \log(V + E(k + 1)))$}} and space $O(V + E(k + 1))$—asymptotically slower than Bellman-Ford's {{c3::$O((k + 1)(V + E))$ time and $O(V)$ space}}.
+    extra: |
+      Stop-pruned Dijkstra can still be faster in practice on sparse graphs when `dst` is close to `src`, because it exits on the very first pop of `dst`.
+
+  - id: approach-bfs-intuition
+    type: basic
+    front: |
+      How does **Level-Limited BFS** solve **Cheapest Flights Within K Stops** (LeetCode #787) in $O((k + 1) \cdot E + V)$ time without needing a `tmp` copy of `dist`?
+    back: |
+      Store `(node, cost_at_this_level)` pairs in a `deque` and process one layer at a time (`for _ in range(len(q)):`) for `stops = 0..k` (`k + 1` layers):
+      - When relaxing `u -> v`, use the **queued** `cost` (`nc = cost + w < dist[v]`), NOT `dist[u]`!
+      - Record improvements in a per-layer `next_layer[v] = nc` dict and set `q = deque(next_layer.items())` at layer end: this deduplicates multiple relaxations of `v` in the same layer, preventing intra-layer chaining and guaranteeing each vertex is expanded at most once per layer ($O((k + 1) \cdot E + V)$ time).
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the **two critical rules** of **Bellman-Ford** for **Cheapest Flights Within K Stops** (LeetCode #787): **`k + 1` rounds** and **`tmp = dist[:]`**.
+    back: |
+      1. **`k + 1` rounds:** `k` intermediate stops means at most **`k + 1` directed flights (edges)** (e.g., `k = 0` stops = 1 direct flight `src -> dst`).
+      2. **Snapshot copy `tmp = dist[:]`:** On every round, read source costs from `dist[u]` (distances using $\le r - 1$ edges) and write relaxed costs into `tmp[v]` (`if dist[u] + w < tmp[v]: tmp[v] = dist[u] + w`), then set `dist = tmp`. Without `tmp`, relaxing `0 -> 1` and then `1 -> 2` in the same round would use 2 edges in 1 round!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove by induction that **Bellman-Ford with `tmp = dist[:]`** computes the exact cheapest price within `k` stops in $O((k + 1)(V + E))$ time and $O(V)$ auxiliary space.
+    back: |
+      **Inductive invariant:** After `r` rounds (`0 <= r <= k + 1`), `dist[v]` equals the minimum cost of any path from `src` to `v` using **at most `r` edges** (`inf` if none exists).
+      - **Base (`r = 0`):** `dist[src] = 0`, all other `dist[v] = inf` (exact for 0 edges).
+      - **Inductive step (`r - 1 -> r`):** Any shortest path to `v` of $\le r$ edges either has $\le r - 1$ edges (preserved by `tmp = dist[:]`) or consists of a shortest path of $\le r - 1$ edges to some `u` followed by edge `(u, v, w)`. Reading `dist[u]` (fixed from round `r - 1`) and taking the minimum into `tmp[v]` across all edges `(u, v, w)` guarantees `tmp[v]` is exact for $\le r$ edges without exceeding `r` edges.
+      - **Complexity:** `k + 1` rounds $\times$ $O(V + E)$ copy+scan = **$O((k + 1)(V + E))$** (which simplifies to $O((k + 1) \cdot E)$ only when $E = \Omega(V)$; note $k = 0$ still runs `1` round) and **$O(V)$** space (`dist` and `tmp`).
+
+  - id: invariant-bf-snapshot
+    type: cloze
+    text: |
+      In **Bellman-Ford** for **Cheapest Flights Within K Stops**:
+      - Number of relaxation rounds: {{c1::`k + 1`}} (since `k` stops = `k + 1` edges).
+      - Per-round isolation: allocate {{c2::`tmp = dist[:]`}} before iterating `flights`.
+      - Relaxation guard: `if dist[u] != float("inf") and {{c3::dist[u] + w < tmp[v]}}: tmp[v] = dist[u] + w`.
+    extra: |
+      Checking `< tmp[v]` (not `< dist[v]`) ensures that if multiple flights enter `v` during the same round, `tmp[v]` keeps the cheapest among them!
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Cheapest Flights Within K Stops** (LeetCode #787):
+      - **Bellman-Ford (`k + 1` rounds + `tmp` copy):** {{c1::$O((k + 1)(V + E))$ time, $O(V)$ auxiliary space}}
+      - **Level-Limited BFS:** {{c2::$O((k + 1) \cdot E + V)$ time, $O(V + E)$ space}}
+      - **Stop-Pruned Dijkstra:** {{c3::$O((V + E(k + 1)) \log(V + E(k + 1)))$ time, $O(V + E(k + 1))$ space}}
+    extra: |
+      Bellman-Ford uses only $O(V)$ space because it iterates directly over the `flights` edge list without building an adjacency list.
+
+  - id: code-optimal-bf
+    type: cloze
+    text: |
+      Complete the **Bellman-Ford** solution to **Cheapest Flights Within K Stops**:
+
+      ```python
+      def find_cheapest_price(n: int, flights: list[list[int]], src: int, dst: int, k: int) -> int:
+          dist = [float("inf")] * n
+          dist[src] = 0
+          for _ in range({{c1::k + 1}}):
+              tmp = {{c2::dist[:]}}
+              for u, v, w in flights:
+                  if dist[u] != float("inf") and {{c3::dist[u] + w < tmp[v]}}:
+                      tmp[v] = dist[u] + w
+              dist = tmp
+          return -1 if dist[dst] == float("inf") else int(dist[dst])
+      ```
+    extra: |
+      Adding a `changed` boolean to `break` early speeds up graphs that converge in fewer than `k + 1` rounds.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace Bellman-Ford on Example 1 (`n = 4, flights = [[0,1,100],[1,2,100],[2,0,100],[1,3,600],[2,3,200]], src = 0, dst = 3, k = 1`), printing `dist` after each round and the final answer. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_bf(n: int, flights: list[list[int]], src: int, dst: int, k: int) -> int:
+            dist = [float("inf")] * n
+            dist[src] = 0
+            rounds = []
+            for _ in range(k + 1):
+                tmp = dist[:]
+                for u, v, w in flights:
+                    if dist[u] != float("inf") and dist[u] + w < tmp[v]:
+                        tmp[v] = dist[u] + w
+                dist = tmp
+                rounds.append([int(x) if x != float("inf") else -1 for x in dist])
+            ans = -1 if dist[dst] == float("inf") else int(dist[dst])
+            print("ROUNDS:", rounds, "ANS:", ans)
+            return ans
+
+
+        trace_bf(4, [[0, 1, 100], [1, 2, 100], [2, 0, 100], [1, 3, 600], [2, 3, 200]], 0, 3, 1)
+    output: "ROUNDS: [[0, 100, -1, -1], [0, 100, 200, 700]] ANS: 700"
+    explanation: |
+      - Start: `[0, inf, inf, inf]`.
+      - Round 1 (1 edge, 0 stops): only `0 -> 1 (100)` relaxes -> `[0, 100, inf, inf]`.
+      - Round 2 (2 edges, 1 stop): `1 -> 2 (200)` and `1 -> 3 (700)` relax -> `[0, 100, 200, 700]`.
+      - Loop stops after `k + 1 = 2` rounds, so `2 -> 3 (400)` (which needs 3 edges / 2 stops) is never used -> returns `700`.
+    gotcha: |
+      Notice how `tmp = dist[:]` prevents `1 -> 2` and `2 -> 3` from firing in the same round!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `find_cheapest_price` on `k = 0` (`n = 3, [[0,1,100],[1,2,100],[0,2,500]], 0, 2, 0`) and unreachable `k = 0` (`n = 3, [[0,1,100],[1,2,100]], 0, 2, 0`). What does it print?
+    code:
+      lang: python
+      code: |
+        def find_cheapest_price(
+            n: int, flights: list[list[int]], src: int, dst: int, k: int
+        ) -> int:
+            dist = [float("inf")] * n
+            dist[src] = 0
+            for _ in range(k + 1):
+                tmp = dist[:]
+                for u, v, w in flights:
+                    if dist[u] != float("inf") and dist[u] + w < tmp[v]:
+                        tmp[v] = dist[u] + w
+                dist = tmp
+            return -1 if dist[dst] == float("inf") else int(dist[dst])
+
+
+        print(
+            find_cheapest_price(3, [[0, 1, 100], [1, 2, 100], [0, 2, 500]], 0, 2, 0),
+            find_cheapest_price(3, [[0, 1, 100], [1, 2, 100]], 0, 2, 0),
+        )
+    output: "500 -1"
+    explanation: |
+      - With `k = 0`, Bellman-Ford runs `k + 1 = 1` round: only direct edges from `0` relax (`dist[1] = 100`, `dist[2] = 500`).
+      - Without the direct edge `[0, 2, 500]`, `dist[2]` stays `inf`, returning `-1`.
+    gotcha: |
+      Both cases immediately catch in-place updates (`200` instead of `500` / `-1`) and `range(k)` bugs (`-1` instead of `500`).
+
+  - id: bug-bf-in-place-update
+    type: bug-hunt
+    prompt: |
+      This Bellman-Ford `find_cheapest_price` updates `dist[v]` in place instead of using `tmp = dist[:]`. It fails on `n = 3, flights = [[0, 1, 100], [1, 2, 100], [0, 2, 500]], src = 0, dst = 2, k = 0`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def find_cheapest_price(
+            n: int, flights: list[list[int]], src: int, dst: int, k: int
+        ) -> int:
+            dist = [float("inf")] * n
+            dist[src] = 0
+            for _ in range(k + 1):
+                for u, v, w in flights:
+                    if dist[u] != float("inf") and dist[u] + w < dist[v]:
+                        dist[v] = dist[u] + w
+            return -1 if dist[dst] == float("inf") else int(dist[dst])
+    good_code:
+      lang: python
+      code: |
+        def find_cheapest_price(
+            n: int, flights: list[list[int]], src: int, dst: int, k: int
+        ) -> int:
+            dist = [float("inf")] * n
+            dist[src] = 0
+            for _ in range(k + 1):
+                tmp = dist[:]
+                for u, v, w in flights:
+                    if dist[u] != float("inf") and dist[u] + w < tmp[v]:
+                        tmp[v] = dist[u] + w
+                dist = tmp
+            return -1 if dist[dst] == float("inf") else int(dist[dst])
+    bug: |
+      Updating `dist` in place lets round 1 relax `0 -> 1` (`dist[1] = 100`) and immediately relax `1 -> 2` (`dist[2] = 200`) within the **same** round—violating the `k = 0` (1-edge) limit and wrongly returning `200` instead of `500`!
+    explanation: |
+      Reading from `dist` and writing to `tmp = dist[:]` enforces that each round extends paths by at most **one** edge.
+
+  - id: bug-bf-k-instead-of-k-plus-1
+    type: bug-hunt
+    prompt: |
+      This Bellman-Ford `find_cheapest_price` loops `for _ in range(k):` instead of `range(k + 1)`. It fails on `n = 3, flights = [[0, 1, 100], [1, 2, 100], [0, 2, 500]], src = 0, dst = 2, k = 0`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def find_cheapest_price(
+            n: int, flights: list[list[int]], src: int, dst: int, k: int
+        ) -> int:
+            dist = [float("inf")] * n
+            dist[src] = 0
+            for _ in range(k):
+                tmp = dist[:]
+                for u, v, w in flights:
+                    if dist[u] != float("inf") and dist[u] + w < tmp[v]:
+                        tmp[v] = dist[u] + w
+                dist = tmp
+            return -1 if dist[dst] == float("inf") else int(dist[dst])
+    good_code:
+      lang: python
+      code: |
+        def find_cheapest_price(
+            n: int, flights: list[list[int]], src: int, dst: int, k: int
+        ) -> int:
+            dist = [float("inf")] * n
+            dist[src] = 0
+            for _ in range(k + 1):
+                tmp = dist[:]
+                for u, v, w in flights:
+                    if dist[u] != float("inf") and dist[u] + w < tmp[v]:
+                        tmp[v] = dist[u] + w
+                dist = tmp
+            return -1 if dist[dst] == float("inf") else int(dist[dst])
+    bug: |
+      `range(k)` executes `0` rounds when `k = 0`, leaving `dist[2] = inf` and wrongly returning `-1` instead of `500` (and for `k = 1`, it only allows 1 edge instead of 2 edges!).
+    explanation: |
+      A route with `k` intermediate **stops** consists of `k + 1` **flights (edges)**, so Bellman-Ford must run `k + 1` rounds.
+
+  - id: bug-dijkstra-cost-only-visited
+    type: bug-hunt
+    prompt: |
+      This Dijkstra `find_cheapest_price` marks each popped node in a cost-only `visited` set. It fails on `n = 5, flights = [[0, 1, 1], [1, 2, 1], [0, 2, 5], [2, 3, 1], [3, 4, 1]], src = 0, dst = 4, k = 2` (returns `-1` instead of `7`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def find_cheapest_price(
+            n: int, flights: list[list[int]], src: int, dst: int, k: int
+        ) -> int:
+            adj: list[list[tuple[int, int]]] = [[] for _ in range(n)]
+            for u, v, w in flights:
+                adj[u].append((v, w))
+            heap = [(0, src, 0)]
+            visited: set[int] = set()
+            while heap:
+                cost, u, edges = heapq.heappop(heap)
+                if u == dst:
+                    return cost
+                if edges > k or u in visited:
+                    continue
+                visited.add(u)
+                for v, w in adj[u]:
+                    heapq.heappush(heap, (cost + w, v, edges + 1))
+            return -1
+    good_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def find_cheapest_price(
+            n: int, flights: list[list[int]], src: int, dst: int, k: int
+        ) -> int:
+            adj: list[list[tuple[int, int]]] = [[] for _ in range(n)]
+            for u, v, w in flights:
+                adj[u].append((v, w))
+            heap = [(0, src, 0)]
+            min_edges = [n + 1] * n
+            while heap:
+                cost, u, edges = heapq.heappop(heap)
+                if u == dst:
+                    return cost
+                if edges > k or edges >= min_edges[u]:
+                    continue
+                min_edges[u] = edges
+                for v, w in adj[u]:
+                    heapq.heappush(heap, (cost + w, v, edges + 1))
+            return -1
+    bug: |
+      `0 -> 1 -> 2` pops node `2` first at cost `2` with `edges = 2 <= k = 2` and adds `2` to `visited`, but `2 -> 3 -> 4` then exceeds `k = 2` stops. When the shorter-hop path `0 -> 2` (`cost = 5, edges = 1`) pops later, `2 in visited` skips it, blocking `0 -> 2 -> 3 -> 4` (cost `7`, 2 stops) and wrongly returning `-1`!
+    explanation: |
+      A cheaper path that uses more edges does NOT dominate a pricier path that uses fewer edges. Track `min_edges[u]` and allow revisiting `u` whenever `edges < min_edges[u]`.
+
+  - id: api-list-slice-copy
+    type: api
+    symbol: "tmp = dist[:] (Shallow List Copy for Layered DP / Bellman-Ford)"
+    signature: "tmp = dist[:]  # or dist.copy() -> list[float]"
+    summary: Creates an independent $O(V)$ copy of a 1D list of immutables so round `r` can read from `dist` while writing into `tmp` without aliasing.
+    when_to_use:
+      - 'Bellman-Ford with hop limits (`#787 Cheapest Flights Within K Stops`).'
+      - 'Space-optimized 1D rolling DP (`prev`, `curr`) when updating in place would corrupt earlier-row values.'
+    code_examples:
+      - lang: python
+        title: Isolated Round Update
+        code: |
+          dist = [0, float("inf"), float("inf")]
+          tmp = dist[:]
+          tmp[1] = 100
+          print(dist, tmp)
+    alternatives:
+      - name: "tmp = dist"
+        difference: Creates an **alias** to the exact same list object—mutating `tmp[v]` silently mutates `dist[v]`!
+    bidirectional: true
+    extra: |
+      For 1D lists of `int`/`float`, `dist[:]` and `dist.copy()` are fast C-level shallow copies; for 2D lists, use `[row[:] for row in grid]`.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Cheapest Flights Within K Stops (LeetCode #787).'
+    items:
+      - Bellman-Ford (k + 1 + tmp)
+      - Level-Limited BFS
+      - Stop-Pruned Dijkstra
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O((k + 1)(V + E))$'
+          - '$O((k + 1) \cdot E + V)$'
+          - '$O((V + E(k + 1)) \log(V + E(k + 1)))$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(V)$'
+          - '$O(V + E)$'
+          - '$O(V + E(k + 1))$'
+      - aspect: Needs Adjacency List?
+        values:
+          - "No (uses `flights` directly)"
+          - "Yes"
+          - "Yes"
+      - aspect: Handles Negative Weights?
+        values:
+          - "Yes"
+          - "Yes (with layer cap)"
+          - "No"
+      - aspect: When to Pick
+        values:
+          - Best default interview answer
+          - Great when graph is sparse & `dst` is near `src`
+          - When early exit on `dst` pop matters on sparse graphs
+    explanation: |
+      **Bellman-Ford (`k + 1` rounds + `tmp` copy)** is the cleanest, lowest-space ($O(V)$), and most bug-resistant optimal solution for hop-constrained shortest paths.
+
+  - id: trap-tmp-vs-dist-check
+    type: mcq
+    prompt: |
+      Inside Bellman-Ford's edge loop for **Cheapest Flights Within K Stops**, why must you compare `if dist[u] + w < tmp[v]:` instead of `if dist[u] + w < dist[v]:`?
+    options:
+      - text: 'If two flights `u1 -> v` (cost `200`) and `u2 -> v` (cost `300`) both beat the previous round''s `dist[v] = 500`, comparing against `dist[v]` lets the worse flight (`300`) overwrite `tmp[v] = 200`!'
+        correct: true
+        why: '`tmp[v]` tracks the best cost found *so far* in the current round; comparing against stale `dist[v]` discards earlier improvements made within the same round.'
+      - text: 'Because `dist[v]` is always `0`.'
+        correct: false
+        why: 'Only `dist[src]` starts at `0`; all other `dist[v]` start at `inf`.'
+      - text: 'Because `tmp[v]` is not initialized until after the loop.'
+        correct: false
+        why: '`tmp = dist[:]` initializes every `tmp[v]` to `dist[v]` before the edge loop starts.'
+      - text: 'Because `dist[u] + w < dist[v]` raises `IndexError`.'
+        correct: false
+        why: 'Both `dist` and `tmp` have length `n`; the bug is silent wrong-answer overwriting, not an `IndexError`.'
+    explanation: |
+      Memorize the exact relaxation pair: **read `dist[u]`**, **compare & write `tmp[v]`** (`if dist[u] + w < tmp[v]: tmp[v] = dist[u] + w`).
+
+  - id: trap-stops-vs-edges
+    type: mcq
+    prompt: |
+      In **Cheapest Flights Within K Stops** (LeetCode #787), how many **edges (flights)** are permitted on a valid path from `src` to `dst` when `k = 2`?
+    options:
+      - text: 'At most `3` edges (`k + 1`), because `2` intermediate stops mean `src -> c1 -> c2 -> dst`.'
+        correct: true
+        why: 'Each intermediate stop splits the path into one additional flight segment: `0` stops = `1` edge, `k` stops = `k + 1` edges.'
+      - text: 'At most `2` edges (`k`).'
+        correct: false
+        why: '`2` edges only allows `1` intermediate stop (`src -> c1 -> dst`), undercounting by 1.'
+      - text: 'At most `1` edge (`k - 1`).'
+        correct: false
+        why: 'That would allow `0` stops when `k = 2`.'
+      - text: 'Unlimited edges as long as each city is visited once.'
+        correct: false
+        why: 'The stop constraint strictly caps the path length at `k + 1` edges.'
+    explanation: |
+      Always translate **"at most $k$ stops"** to **"at most $k + 1$ edges"** before writing the loop bound (`range(k + 1)`).
+
+  - id: cue-k-stops-shortest-path
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #787):** Weighted directed graph; find the **cheapest path** from `src` to `dst` using **at most `k` stops** (`k + 1` edges). What is the optimal pattern and key invariant?
+    back: |
+      **Pattern:** **Bellman-Ford for `k + 1` rounds with `tmp = dist[:]`** (or **Level-Limited BFS**).
+
+      **Invariant & Complexity:** Read from `dist[u]`, relax into `tmp[v]` (`dist[u] + w < tmp[v]`), then swap `dist = tmp` -> **$O((k + 1)(V + E))$ time, $O(V)$ auxiliary space**.
+    hint: Shortest weighted path with at most k stops -> Bellman-Ford k + 1 rounds with tmp = dist[:].
+
+  - id: edge-cases-787
+    type: basic
+    front: |
+      List the **4 key edge cases** to verify for **Cheapest Flights Within K Stops** (LeetCode #787).
+    back: |
+      1. **`k = 0` (direct flights only):** Catches `range(k)` bug and in-place Bellman-Ford chaining -> returns direct cost or `-1`.
+      2. **Cheaper path exceeds `k` stops (Example 1):** `0->1->2->3` (`400`, 2 stops) must be rejected in favor of `0->1->3` (`700`, 1 stop).
+      3. **Two flights relaxing the same `v` in one round:** Catches `dist[u] + w < dist[v]` overwriting `tmp[v]`.
+      4. **Unreachable `dst` or `flights = []`:** Must convert `float("inf")` to `-1` at return.
+
+  - id: followup-path-and-negatives
+    type: basic
+    front: |
+      How do you extend **Cheapest Flights Within K Stops** (LeetCode #787) to **reconstruct the exact city itinerary**, and what if some flights have **negative costs** (rebates)?
+    back: |
+      1. **Reconstruct itinerary:** Store a 2D parent table `parent[r][v] = u` whenever round `r` relaxes `v` via `u` (or `parent[r][v] = -1` if carried over from round `r - 1`). Backtrack from `(best_r, dst)` down to `src`, decrementing `r` on each edge. (A single 1D `parent[v]` array gets overwritten by later rounds!)
+      2. **Negative edge weights:** Bellman-Ford with `k + 1` rounds and `tmp = dist[:]` works **unchanged** on negative weights (even with negative cycles, because path length is capped at `k + 1` edges!), whereas Dijkstra breaks immediately.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Cheapest Flights Within K Stops** (LeetCode #787).
+    back: |
+      1. **Clarify:** *"Does `k = 0` allow a direct flight (1 edge)? Are all prices positive, and should unreachable routes return `-1`?"* (Yes, `k` stops = `k + 1` edges, positive prices, `-1` if unreachable.)
+      2. **Why not standard Dijkstra:** *"Cost-only `visited` pruning fails because a pricier path with fewer stops may be the only one able to reach `dst` within `k` stops."*
+      3. **Optimize:** *"Run **Bellman-Ford** for **`k + 1` rounds** directly on `flights`. On each round, copy `tmp = dist[:]`, read `dist[u]`, and if `dist[u] + w < tmp[v]` update `tmp[v] = dist[u] + w`, then swap `dist = tmp` (breaking early if nothing changed). That guarantees exact $\le k + 1$-edge costs in **$O((k + 1)(V + E))$ time** and **$O(V)$ auxiliary space**."*
+      4. **Verify:** *"I'll dry-run `k = 0` on `0->1->2` (confirming `tmp` prevents 2-hop chaining in 1 round) and Example 1 (confirming `700` beats the 2-stop `400` path)."*

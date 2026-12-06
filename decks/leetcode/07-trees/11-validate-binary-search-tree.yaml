@@ -1,0 +1,739 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #98: Validate Binary Search Tree (Trees #11).
+# Covers top-down (low, high) range DFS, early-exit in-order traversal, and local-check / duplicate / int32 traps.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0098
+  name: "11. Validate Binary Search Tree"
+  summary: Validate a binary search tree in O(n) time and O(h) space by propagating strict (low, high) ancestor bounds top-down or verifying strictly increasing in-order traversal.
+  problem:
+    number: 98
+    title: Validate Binary Search Tree
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/validate-binary-search-tree/
+    statement: >-
+      Given the root of a binary tree, determine if it is a valid binary search tree (BST). A
+      valid BST is defined as follows: the left subtree of a node contains only nodes with keys
+      strictly less than the node's key; the right subtree of a node contains only nodes with keys
+      strictly greater than the node's key; both the left and right subtrees must also be binary
+      search trees.
+      Constraints: The number of nodes in the tree is in the range [1, 10^4].
+      -2^31 <= Node.val <= 2^31 - 1.
+    io_examples:
+      - input: "root = [2, 1, 3]"
+        output: "true"
+        explanation: Left child 1 < 2 and right child 3 > 2, so the tree is a valid BST.
+      - input: "root = [5, 1, 4, null, null, 3, 6]"
+        output: "false"
+        explanation: Root is 5, but its right child is 4 <= 5.
+      - input: "root = [5, 4, 6, null, null, 3, 7]"
+        output: "false"
+        explanation: Node 3 is locally < 6, but it lies in root 5's right subtree where every node must be strictly > 5.
+  tags:
+    - trees
+    - bst
+    - dfs
+    - inorder
+  sources:
+    - https://leetcode.com/problems/validate-binary-search-tree/
+  related:
+    - lc.trees.overview
+    - lc.0230
+    - lc.0235
+    - lc.1448
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - trees
+      - bst
+      - top-down-dfs
+      - inorder
+    hint: Checking only immediate children fails on deep subtrees; propagate strict `(low, high)` bounds down from ancestors (`low < node.val < high`), or verify that in-order traversal is strictly increasing.
+    intuition: |
+      The BST property is **global across entire subtrees**, not just parent-child edges: every node in `root.left` must be strictly `< root.val`, and every node in `root.right` must be strictly `> root.val`.
+
+      **Constraints:** $1 \le n \le 10^4$, $-2^{31} \le \text{node.val} \le 2^{31} - 1$ (full 32-bit signed integer range, so never use `-2**31` or `2**31 - 1` as finite sentinels), and **strict inequalities** (no duplicates).
+
+      **Core invariant:** Maintain open bounds `(low, high)` (initially `(-math.inf, math.inf)`) representing the allowed range for every node in the current subtree. A subtree rooted at `node` is valid iff `low < node.val < high`, its left subtree is valid within `(low, node.val)`, and its right subtree is valid within `(node.val, high)`. Equivalently, an **in-order traversal** visits values in **strictly increasing** order.
+    approaches:
+      - name: Brute Force Subtree Min/Max Scan
+        time: O(n^2)
+        space: O(h)
+        notes: At every node, scans the entire left subtree for max and right subtree for min; O(n log n) balanced, O(n^2) skewed.
+        implementations:
+          - lang: python
+            title: Repeated Subtree Extrema Check
+            code: |
+              import math
+              from typing import Optional
+
+
+              class TreeNode:
+                  def __init__(
+                      self,
+                      val: int = 0,
+                      left: Optional["TreeNode"] = None,
+                      right: Optional["TreeNode"] = None,
+                  ) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              def is_valid_bst(root: Optional[TreeNode]) -> bool:
+                  def subtree_max(node: Optional[TreeNode]) -> float:
+                      if not node:
+                          return -math.inf
+                      return max(node.val, subtree_max(node.left), subtree_max(node.right))
+
+                  def subtree_min(node: Optional[TreeNode]) -> float:
+                      if not node:
+                          return math.inf
+                      return min(node.val, subtree_min(node.left), subtree_min(node.right))
+
+                  if not root:
+                      return True
+                  if subtree_max(root.left) >= root.val or subtree_min(root.right) <= root.val:
+                      return False
+                  return is_valid_bst(root.left) and is_valid_bst(root.right)
+            notes: Directly translates the definition, but re-scans every subtree repeatedly.
+      - name: Full In-Order Traversal to Array
+        time: O(n)
+        space: O(n)
+        notes: Collects all values via in-order DFS and checks strict monotonicity vals[i - 1] < vals[i]; always uses O(n) space and never early-exits.
+        implementations:
+          - lang: python
+            title: In-Order List Monotonicity Check
+            code: |
+              from typing import Optional
+
+
+              class TreeNode:
+                  def __init__(
+                      self,
+                      val: int = 0,
+                      left: Optional["TreeNode"] = None,
+                      right: Optional["TreeNode"] = None,
+                  ) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              def is_valid_bst(root: Optional[TreeNode]) -> bool:
+                  vals: list[int] = []
+
+                  def inorder(node: Optional[TreeNode]) -> None:
+                      if not node:
+                          return
+                      inorder(node.left)
+                      vals.append(node.val)
+                      inorder(node.right)
+
+                  inorder(root)
+                  return all(vals[i - 1] < vals[i] for i in range(1, len(vals)))
+            notes: Easy to explain, but allocates an O(n) list even when the tree is balanced (O(log n) height).
+      - name: Top-Down (low, high) Bounds DFS & Early-Exit In-Order (Optimal)
+        time: O(n)
+        space: O(h)
+        notes: Validates every node in O(n) time and O(h) auxiliary space with immediate short-circuiting on the first violation.
+        implementations:
+          - lang: python
+            title: Top-Down Range Bounds DFS
+            code: |
+              import math
+              from typing import Optional
+
+
+              class TreeNode:
+                  def __init__(
+                      self,
+                      val: int = 0,
+                      left: Optional["TreeNode"] = None,
+                      right: Optional["TreeNode"] = None,
+                  ) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              def is_valid_bst(root: Optional[TreeNode]) -> bool:
+                  def dfs(node: Optional[TreeNode], low: float, high: float) -> bool:
+                      if not node:
+                          return True
+                      if not (low < node.val < high):
+                          return False
+                      return dfs(node.left, low, node.val) and dfs(node.right, node.val, high)
+
+                  return dfs(root, -math.inf, math.inf)
+            notes: Canonical top-down solution; short-circuits immediately on any violation.
+          - lang: python
+            title: Iterative In-Order with Early Exit
+            code: |
+              import math
+              from typing import Optional
+
+
+              class TreeNode:
+                  def __init__(
+                      self,
+                      val: int = 0,
+                      left: Optional["TreeNode"] = None,
+                      right: Optional["TreeNode"] = None,
+                  ) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              def is_valid_bst(root: Optional[TreeNode]) -> bool:
+                  stack: list[TreeNode] = []
+                  curr = root
+                  prev = -math.inf
+                  while curr or stack:
+                      while curr:
+                          stack.append(curr)
+                          curr = curr.left
+                      curr = stack.pop()
+                      if curr.val <= prev:
+                          return False
+                      prev = curr.val
+                      curr = curr.right
+                  return True
+            notes: Replaces the O(n) array with a single scalar prev, keeping O(h) space and avoiding recursion limits.
+    edge_cases:
+      - Single node with 32-bit boundary value [-2^31] or [2^31 - 1] must return True (catches finite int32 sentinels).
+      - Duplicate values such as [2, 2, 2] or [1, 1] must return False (BST inequalities are strict).
+      - Deep ancestor violation such as [5, 4, 6, null, null, 3, 7] or [5, 1, 7, null, null, 3, 8] must return False.
+      - Skewed valid BST (e.g., [1, null, 2, null, 3]) must return True in O(n) time.
+      - Negative node values such as [0, -1] must return True.
+    pitfalls:
+      - Checking only immediate children (node.left.val < node.val < node.right.val) fails on [5, 1, 7, null, null, 3, 8] because 3 < 7 locally yet 3 < 5 in root's right subtree.
+      - Allowing equality (low <= node.val <= high or curr.val < prev) wrongly accepts duplicate values like [2, 2, 2].
+      - Using finite int32 sentinels (-2**31, 2**31 - 1) fails when a valid BST contains Node.val == -2**31 or 2**31 - 1.
+      - Storing the full in-order array wastes O(n) space on balanced trees and misses early-exit short-circuiting.
+    follow_ups:
+      - "O(1) auxiliary space (Morris In-Order Traversal): temporarily thread right pointers of in-order predecessors to check curr.val > prev without a stack, restoring all links before returning."
+      - "Recover Binary Search Tree (LeetCode #99): exactly two nodes were swapped—find the 1 or 2 inversions during in-order traversal and swap their values."
+      - "Largest BST Subtree (LeetCode #333): bottom-up post-order DFS returning (is_bst, size, min_val, max_val) per subtree in O(n) time."
+      - "Allowing duplicates on the left subtree (left <= node < right): enforce low < node.val <= high at every node (strict lower bound from right turns, inclusive upper bound from left turns)."
+    extra: |
+      **Language note:** In C++/Java, `-2^31 <= Node.val <= 2^31 - 1` means `INT_MIN`/`INT_MAX` sentinels fail on boundary nodes—use `LONG_MIN`/`LONG_MAX` (64-bit) or nullable `TreeNode* low, TreeNode* high` pointers. In Python, `-math.inf` / `math.inf` (or `None`) is completely safe.
+
+  - id: cue-validate-bst
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #98):** Binary tree ($n \le 10^4$, values in $[-2^{31}, 2^{31} - 1]$); determine whether it is a strictly valid BST. What are the two optimal $O(n)$ / $O(h)$ patterns?
+    back: |
+      1. **Top-Down `(low, high)` Bounds DFS:** Pass `(-math.inf, math.inf)` from root, verify `low < node.val < high`, and narrow to `(low, node.val)` left / `(node.val, high)` right.
+      2. **Early-Exit In-Order Traversal:** Track `prev = -math.inf`; return `False` immediately if `curr.val <= prev`.
+
+      **Complexity:** $O(n)$ time, $O(h)$ auxiliary space ($O(\log n)$ balanced, $O(n)$ skewed).
+    hint: Global BST ordering -> top-down (low, high) ancestor bounds OR strictly increasing in-order traversal.
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Validate Binary Search Tree** (LeetCode #98), what do $1 \le n \le 10^4$ and $-2^{31} \le \text{node.val} \le 2^{31} - 1$ imply about complexity and sentinel choices?
+    back: |
+      - **Time target ($n \le 10^4$):** Naive $O(n^2)$ subtree min/max rescans perform up to $\approx 5 \times 10^7$ visits on a skewed tree; target **$O(n)$** single-pass validation.
+      - **Full 32-bit signed range (`[-2^31, 2^31 - 1]`):** Both endpoints `-2**31` and `2**31 - 1` are **legal node values**! Never initialize `low = -2**31`, `high = 2**31 - 1`, or `prev = -2**31`—use **`-math.inf` / `math.inf`** (or `None`).
+      - **Strict inequalities:** No duplicate values are allowed anywhere in a valid BST (`low < node.val < high`, never `<=`).
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does the brute-force subtree min/max approach validate a BST (LeetCode #98), and why is it slow?
+    back: |
+      **Approach:** At each node, traverse its entire left subtree to find `subtree_max(node.left)` and its entire right subtree to find `subtree_min(node.right)`, checking `left_max < node.val < right_min`, then recurse on both children.
+
+      **Bottleneck:** Each descendant is re-visited once for every ancestor above it. On a skewed chain of $n$ nodes, node $k$ is scanned $k$ times, yielding $\frac{n(n - 1)}{2} = \Theta(n^2)$ work instead of $O(n)$.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Repeatedly computing `subtree_max(left)` and `subtree_min(right)` at every node in **Validate BST** takes {{c1::$O(n \log n)$ time}} on a balanced tree and {{c2::$O(n^2)$ worst-case time}} on a skewed tree, with {{c3::$O(h)$ auxiliary call-stack space}}.
+
+  - id: approach-inorder-list-intuition
+    type: basic
+    front: |
+      How does the **In-Order List** approach validate a BST (LeetCode #98), and what two weaknesses motivate the optimal $O(h)$-space approaches?
+    back: |
+      **Mechanism:** Run in-order DFS (`Left -> Node -> Right`) appending every `node.val` to `vals`, then return `all(vals[i - 1] < vals[i] for i in range(1, len(vals)))`.
+
+      **Two weaknesses:**
+      1. **Extra space:** Always allocates an **$O(n)$** list even on a balanced tree where $h = O(\log n)$.
+      2. **No early exit:** Always traverses all $n$ nodes even when the very first pair violates BST order. Keeping only a single scalar `prev` fixes both!
+
+  - id: approach-inorder-list-complexity
+    type: cloze
+    text: |
+      Collecting the full in-order traversal into a list for **Validate BST** takes {{c1::$O(n)$ time (no early exit)}} and {{c2::$O(n)$ auxiliary space}}, whereas replacing the list with a single scalar `prev` reduces space to {{c3::$O(h)$}} and enables immediate short-circuiting.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain how **Top-Down `(low, high)` Bounds DFS** enforces the global BST property without scanning entire subtrees.
+    back: |
+      **Mental model:** Every time you step **left** from a node `p`, every descendant in that subtree must stay strictly `< p.val`, so `p.val` tightens the **upper bound** (`high = p.val`). Every time you step **right** from `p`, every descendant must stay strictly `> p.val`, so `p.val` tightens the **lower bound** (`low = p.val`).
+
+      Thus, by the time DFS reaches any deep node `x`, the single pair `(low, high)` already summarizes the **tightest constraint imposed by every ancestor** above `x` in $O(1)$ space per frame!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why **strictly increasing in-order traversal** is both necessary and sufficient for a binary tree to be a valid BST (LeetCode #98).
+    back: |
+      - **Necessity (Valid BST $\implies$ Strictly Increasing In-Order):** By induction on subtree size, every node in `root.left` is strictly `< root.val` and visited before `root`, and every node in `root.right` is strictly `> root.val` and visited after `root`. Both subtrees are strictly increasing by hypothesis, so `in(left) + [root.val] + in(right)` is strictly increasing.
+      - **Sufficiency (Strictly Increasing In-Order $\implies$ Valid BST):** For any node `u`, every node in `u.left` appears strictly before `u` in the in-order sequence, so strict monotonicity forces all keys in `u.left` to be `< u.val`. Symmetrically, all keys in `u.right` appear strictly after `u`, so all are `> u.val`. This holds for every node `u`, satisfying the BST definition.
+      - **Complexity:** Each node is pushed and popped at most once $\implies$ **$O(n)$ worst-case time**, **$O(h)$ auxiliary space**.
+
+  - id: invariant-bst-bounds
+    type: cloze
+    text: |
+      In top-down **Validate BST**, each recursive call `dfs(node, low, high)` enforces {{c1::`low < node.val < high`}}, passes {{c2::`(low, node.val)`}} to `node.left`, and passes {{c3::`(node.val, high)`}} to `node.right`.
+    extra: |
+      Going left tightens `high`; going right tightens `low`. Neither bound is ever relaxed as you descend.
+
+  - id: invariant-inorder-strict
+    type: cloze
+    text: |
+      In iterative in-order **Validate BST**, initialize `prev = {{c1::-math.inf}}`. When popping `curr` from the stack, return `False` immediately if {{c2::`curr.val <= prev`}} (using `<=` so duplicate keys are rejected), otherwise set `prev = curr.val` and advance {{c3::`curr = curr.right`}}.
+
+  - id: code-optimal-bounds
+    type: cloze
+    text: |
+      Complete the optimal top-down bounds DFS for **Validate Binary Search Tree**:
+
+      ```python
+      def is_valid_bst(root: Optional[TreeNode]) -> bool:
+          def dfs(node: Optional[TreeNode], low: float, high: float) -> bool:
+              if not node:
+                  return True
+              if not ({{c1::low < node.val < high}}):
+                  return False
+              return {{c2::dfs(node.left, low, node.val)}} and {{c3::dfs(node.right, node.val, high)}}
+
+          return dfs(root, -math.inf, math.inf)
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace top-down `is_valid_bst` on the classic ancestor-violation trap `[5, 4, 6, null, null, 3, 7]`, logging `(node.val, low, high)` visited before short-circuiting. What does it print?
+    code:
+      lang: python
+      code: |
+        import math
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def trace_bst(root: Optional[TreeNode]) -> bool:
+            log: list[tuple[int, float, float]] = []
+
+            def dfs(node: Optional[TreeNode], low: float, high: float) -> bool:
+                if not node:
+                    return True
+                log.append((node.val, low, high))
+                if not (low < node.val < high):
+                    return False
+                return dfs(node.left, low, node.val) and dfs(node.right, node.val, high)
+
+            ans = dfs(root, -math.inf, math.inf)
+            print("LOG:", log, "ANS:", ans)
+            return ans
+
+
+        tree = TreeNode(5, TreeNode(4), TreeNode(6, TreeNode(3), TreeNode(7)))
+        trace_bst(tree)
+    output: "LOG: [(5, -inf, inf), (4, -inf, 5), (6, 5, inf), (3, 5, 6)] ANS: False"
+    explanation: |
+      - Node `5` in `(-inf, inf)` -> valid.
+      - Left child `4` in `(-inf, 5)` -> valid.
+      - Right child `6` in `(5, inf)` -> valid.
+      - Left child `3` of `6` inherits `(5, 6)`: `5 < 3 < 6` is **False** -> short-circuits immediately without visiting `7`, returning `False`!
+    gotcha: |
+      Node `3` satisfies `3 < 6` locally, but fails the inherited lower bound `low = 5` from root `5`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run optimal `is_valid_bst` on three edge trees: `[-2**31]` (int32 min), `[2, 2, 2]` (duplicates), and `[2, 1, 3]` (valid). What does it print?
+    code:
+      lang: python
+      code: |
+        import math
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def is_valid_bst(root: Optional[TreeNode]) -> bool:
+            def dfs(node: Optional[TreeNode], low: float, high: float) -> bool:
+                if not node:
+                    return True
+                if not (low < node.val < high):
+                    return False
+                return dfs(node.left, low, node.val) and dfs(node.right, node.val, high)
+
+            return dfs(root, -math.inf, math.inf)
+
+
+        t1 = TreeNode(-(2**31))
+        t2 = TreeNode(2, TreeNode(2), TreeNode(2))
+        t3 = TreeNode(2, TreeNode(1), TreeNode(3))
+        print(is_valid_bst(t1), is_valid_bst(t2), is_valid_bst(t3))
+    output: "True False True"
+    explanation: |
+      1. `[-2**31]`: `-inf < -2147483648 < inf` is `True`.
+      2. `[2, 2, 2]`: left child `2` fails `-inf < 2 < 2` -> `False`.
+      3. `[2, 1, 3]`: `1` in `(-inf, 2)` and `3` in `(2, inf)` -> `True`.
+    gotcha: |
+      Using `-2**31` as a sentinel would fail `t1` because `-2**31 < -2**31` is `False`.
+
+  - id: bug-bst-local-check
+    type: bug-hunt
+    prompt: |
+      This `is_valid_bst` checks each node against its immediate children and passes `[2, 1, 3]` and `[5, 1, 4, null, null, 3, 6]`, but wrongly returns `True` on `[5, 1, 7, null, null, 3, 8]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def is_valid_bst(root: Optional[TreeNode]) -> bool:
+            if not root:
+                return True
+            if root.left and root.left.val >= root.val:
+                return False
+            if root.right and root.right.val <= root.val:
+                return False
+            return is_valid_bst(root.left) and is_valid_bst(root.right)
+    good_code:
+      lang: python
+      code: |
+        import math
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def is_valid_bst(root: Optional[TreeNode]) -> bool:
+            def dfs(node: Optional[TreeNode], low: float, high: float) -> bool:
+                if not node:
+                    return True
+                if not (low < node.val < high):
+                    return False
+                return dfs(node.left, low, node.val) and dfs(node.right, node.val, high)
+
+            return dfs(root, -math.inf, math.inf)
+    bug: |
+      Checking only immediate children (`root.left.val < root.val < root.right.val`) misses violations against higher ancestors. On `[5, 1, 7, null, null, 3, 8]`, `3 < 7` passes locally, yet `3 < 5` violates the right-subtree invariant of root `5`.
+    explanation: |
+      Every node in `root.right` must exceed `root.val`, not just its parent. Propagating `(low, high)` bounds down from ancestors enforces all ancestor constraints in $O(1)$ per node.
+
+  - id: bug-allow-duplicates
+    type: bug-hunt
+    prompt: |
+      This bounds-based `is_valid_bst` wrongly returns `True` on `[2, 2, 2]` and `[1, 1]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import math
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def is_valid_bst(root: Optional[TreeNode]) -> bool:
+            def dfs(node: Optional[TreeNode], low: float, high: float) -> bool:
+                if not node:
+                    return True
+                if not (low <= node.val <= high):
+                    return False
+                return dfs(node.left, low, node.val) and dfs(node.right, node.val, high)
+
+            return dfs(root, -math.inf, math.inf)
+    good_code:
+      lang: python
+      code: |
+        import math
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def is_valid_bst(root: Optional[TreeNode]) -> bool:
+            def dfs(node: Optional[TreeNode], low: float, high: float) -> bool:
+                if not node:
+                    return True
+                if not (low < node.val < high):
+                    return False
+                return dfs(node.left, low, node.val) and dfs(node.right, node.val, high)
+
+            return dfs(root, -math.inf, math.inf)
+    bug: |
+      Using non-strict `low <= node.val <= high` permits duplicate keys in both left and right subtrees, wrongly returning `True` on `[2, 2, 2]`.
+    explanation: |
+      LeetCode #98 defines a valid BST with **strict** inequalities (`<` and `>`). Always enforce `low < node.val < high` (or `curr.val > prev` in in-order traversal).
+
+  - id: bug-int32-sentinel
+    type: bug-hunt
+    prompt: |
+      This `is_valid_bst` uses 32-bit integer limits as initial bounds and wrongly returns `False` on the valid single-node BST `[-2**31]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def is_valid_bst(root: Optional[TreeNode]) -> bool:
+            def dfs(node: Optional[TreeNode], low: int, high: int) -> bool:
+                if not node:
+                    return True
+                if not (low < node.val < high):
+                    return False
+                return dfs(node.left, low, node.val) and dfs(node.right, node.val, high)
+
+            return dfs(root, -(2**31), 2**31 - 1)
+    good_code:
+      lang: python
+      code: |
+        import math
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def is_valid_bst(root: Optional[TreeNode]) -> bool:
+            def dfs(node: Optional[TreeNode], low: float, high: float) -> bool:
+                if not node:
+                    return True
+                if not (low < node.val < high):
+                    return False
+                return dfs(node.left, low, node.val) and dfs(node.right, node.val, high)
+
+            return dfs(root, -math.inf, math.inf)
+    bug: |
+      `-2**31` and `2**31 - 1` are **inclusive** legal values per `-2^31 <= Node.val <= 2^31 - 1`, so `-(2**31) < -(2**31)` evaluates to `False` on `[-2**31]`.
+    explanation: |
+      Use `-math.inf` and `math.inf` (or `Optional[int] = None` bounds) so no finite integer value can ever collide with the initial sentinels.
+
+  - id: api-math-inf-bounds
+    type: api
+    symbol: "-math.inf / math.inf (or Optional[int] bounds)"
+    signature: "math.inf: float; -math.inf < x < math.inf -> bool"
+    summary: Unbounded float infinities in Python that compare strictly less/greater than every finite `int`, preventing sentinel collisions at `-2^31` and `2^31 - 1`.
+    when_to_use:
+      - 'Top-down range propagation such as Validate BST (LeetCode #98) where constraints span the entire signed 32-bit range.'
+      - Initializing `prev = -math.inf` in early-exit in-order BST validation.
+    code_examples:
+      - lang: python
+        title: Sentinel-Safe Bound Check
+        code: |
+          import math
+
+          for val in (-(2**31), 0, 2**31 - 1):
+              print(val, -math.inf < val < math.inf)
+    alternatives:
+      - name: "Optional[int] (None for unbounded)"
+        difference: Avoids float comparisons altogether (ideal in statically typed languages or when keys are arbitrary comparable objects like strings).
+      - name: "Finite int32 constants (-2**31, 2**31 - 1)"
+        difference: Buggy on boundary inputs `[-2**31]` and `[2**31 - 1]` under strict `<` comparisons.
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the four approaches for Validate Binary Search Tree (LeetCode #98).'
+    items:
+      - Brute Force Subtree Min/Max
+      - In-Order List Check
+      - Top-Down (low, high) DFS
+      - Iterative Early-Exit In-Order
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^2)$ worst ($O(n \log n)$ balanced)'
+          - '$O(n)$ (always full traversal)'
+          - '$O(n)$ (early exit)'
+          - '$O(n)$ (early exit)'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(h)$'
+          - '$O(n)$'
+          - '$O(h)$'
+          - '$O(h)$'
+      - aspect: Short-Circuits on First Violation?
+        values:
+          - "Yes"
+          - "No"
+          - "Yes"
+          - "Yes"
+      - aspect: Interview Pick
+        values:
+          - Baseline only
+          - Good conceptual warm-up
+          - Cleanest canonical answer
+          - Best iterative / recursion-safe answer
+    explanation: |
+      Both **Top-Down `(low, high)` DFS** and **Iterative Early-Exit In-Order** achieve optimal $O(n)$ time and $O(h)$ space with immediate short-circuiting.
+
+  - id: trap-duplicates-in-bst
+    type: mcq
+    prompt: |
+      In **Validate Binary Search Tree** (LeetCode #98), is the tree `[2, 2, null]` (root `2` with left child `2`) considered a valid BST?
+    options:
+      - text: '"No" — LeetCode #98 requires strictly less (`<`) in the left subtree and strictly greater (`>`) in the right subtree, so duplicates make the tree invalid.'
+        correct: true
+        why: Both `low < node.val < high` (`-inf < 2 < 2` -> False) and in-order `curr.val > prev` (`2 > 2` -> False) reject `[2, 2, null]`.
+      - text: '"Yes" — duplicates are always allowed in the left subtree of every BST.'
+        correct: false
+        why: 'While some textbook BST variants allow `<=` on the left, LeetCode #98 explicitly requires strict `<` and `>`.'
+      - text: '"Yes" — duplicates are valid as long as they appear only at leaf nodes.'
+        correct: false
+        why: Strict inequality applies to every node in the subtree, including leaves.
+      - text: '"No" — only because the right child is missing.'
+        correct: false
+        why: Missing children are completely valid in a BST (e.g., `[2, 1, null]` is valid); the violation is equality `2 == 2`.
+    explanation: |
+      Always clarify duplicate policy in interviews ("are duplicate keys allowed, and if so, on which side?"). For LeetCode #98, the answer is strictly **no duplicates**.
+
+  - id: trap-local-vs-global-bst
+    type: mcq
+    prompt: |
+      Why does checking `node.left.val < node.val < node.right.val` at every node fail to validate a BST?
+    options:
+      - text: It ignores constraints imposed by higher ancestors—for example, in `[5, 1, 7, null, null, 3, 8]`, node `3` is `< 7` locally but violates `> 5` from the root.
+        correct: true
+        why: The BST property requires *all* nodes in `root.right` to be strictly greater than `root.val`, not merely smaller/larger than their direct parent.
+      - text: It runs in $O(n^2)$ time and times out when $n = 10^4$.
+        correct: false
+        why: Local parent-child checking runs in $O(n)$ time; its flaw is **correctness**, not time complexity.
+      - text: It fails whenever a node has only one child.
+        correct: false
+        why: Guarding `if node.left:` and `if node.right:` handles single-child nodes fine; the real flaw is ignoring ancestor bounds.
+      - text: It cannot handle negative node values.
+        correct: false
+        why: Local comparisons work on negative numbers identically to positive ones.
+    explanation: |
+      `[5, 1, 7, null, null, 3, 8]` (or `[5, 4, 6, null, null, 3, 7]`) is the canonical counterexample to memorize and cite in interviews.
+
+  - id: edge-cases-validate-bst
+    type: basic
+    front: |
+      List the 5 critical edge cases to test for **Validate Binary Search Tree** (LeetCode #98).
+    back: |
+      1. **32-bit int boundaries (`[-2**31]` and `[2**31 - 1]`):** Expected `True` — catches finite `INT_MIN`/`INT_MAX` sentinel bugs.
+      2. **Duplicate keys (`[2, 2, 2]` and `[1, 1]`):** Expected `False` — verifies strict `<` / `>`.
+      3. **Deep ancestor violation (`[5, 4, 6, null, null, 3, 7]`):** Expected `False` — catches local parent-child check bug.
+      4. **Single node (`[0]`):** Expected `True` — base case.
+      5. **Valid skewed chain (`[1, null, 2, null, 3]`):** Expected `True` — exercises worst-case $O(n)$ stack height.
+
+  - id: followup-validate-bst
+    type: basic
+    front: |
+      How does **Validate Binary Search Tree** (LeetCode #98) connect to **Morris $O(1)$-space traversal**, **Recover BST (#99)**, and **Largest BST Subtree (#333)**?
+    back: |
+      1. **Morris In-Order Traversal ($O(n)$ time, $O(1)$ auxiliary space):** Thread each node's in-order predecessor's `right` pointer back to `curr` temporarily to traverse in-order without a stack, checking `curr.val > prev` (remember to restore all threads even when returning `False` early!).
+      2. **Recover BST (LeetCode #99):** When two nodes in a BST are swapped, in-order traversal exhibits either 1 adjacent inversion or 2 non-adjacent inversions; record `first` and `second` and swap their values in $O(n)$ time.
+      3. **Largest BST Subtree (LeetCode #333):** Flip to **bottom-up post-order DFS** returning `(is_bst, size, min_val, max_val)` per subtree so each parent validates `left_max < node.val < right_min` in $O(1)$ per node ($O(n)$ total).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a 45-second **interview narration script** for **Validate Binary Search Tree** (LeetCode #98): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Are duplicate values allowed, or must inequalities be strict? What is the value range—can nodes hit `-2^31` or `2^31 - 1`?"* (Strict `<` and `>`, full 32-bit signed range.)
+      2. **Baseline:** *"Checking only immediate children is wrong on `[5, 4, 6, null, null, 3, 7]`. Computing full subtree min/max at each node is correct but takes $O(n^2)$ on skewed trees."*
+      3. **Optimize:** *"I'll run top-down DFS passing strict `(low, high)` bounds initialized to `(-math.inf, math.inf)`. Each node must satisfy `low < node.val < high`, tightening `high = node.val` when going left and `low = node.val` when going right. That validates in $O(n)$ time and $O(h)$ auxiliary space with early exit."*
+      4. **Verify:** *"I'll dry-run `[5, 4, 6, null, null, 3, 7]` (node `3` fails `(5, 6)`), `[2, 2, 2]` (strict inequality rejects duplicates), and `[-2**31]` (`-math.inf` avoids int32 sentinel bugs)."*

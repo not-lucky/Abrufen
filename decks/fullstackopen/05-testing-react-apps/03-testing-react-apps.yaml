@@ -1,0 +1,1028 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Full Stack Open — Part 5c: Testing React apps.
+# Covers Vitest and jsdom setup, @testing-library/react, @testing-library/jest-dom/vitest,
+# @testing-library/user-event, query methods (getBy/queryBy/findBy/Role/Label/Placeholder),
+# vi.fn() mocks, testing Togglable visibility and forms, V8 test coverage, snapshot testing,
+# and Blog List Tests Exercises 5.13–5.16.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: fso.05.testing-react-apps
+  name: "5c. Testing React apps"
+  summary: Unit testing React components with Vitest, jsdom, React Testing Library, jest-dom matchers, user-event simulation, vi.fn() mocks, Togglable and form testing, V8 coverage reports, and Blog List Exercises 5.13–5.16 from Full Stack Open Part 5c.
+  tags:
+    - subpart::5c
+    - vitest
+    - react-testing-library
+    - unit-testing
+    - jsdom
+  sources:
+    - https://fullstackopen.com/en/part5
+    - https://fullstackopen.com/en/part5/testing_react_apps
+  related:
+    - fso.05.props-children-and-component-refs
+cards:
+  # ---------------------------------------------------------------------------
+  # Setup, Tooling & Configuration (10 cards)
+  # ---------------------------------------------------------------------------
+  - id: vitest-dev-dependencies-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::vitest-setup
+    text: |
+      Part 5c installs five dev dependencies for React component testing: `{{c1::vitest}}` (test runner), `{{c2::jsdom}}` (simulated DOM), `@testing-library/react`, `@testing-library/jest-dom`, and `{{c3::@testing-library/user-event}}`.
+
+  - id: vitest-vs-jest-why-vitest
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::vitest-setup
+    front: |
+      Why does Full Stack Open Part 5c use **Vitest** instead of Jest for Vite-based React projects?
+    back: |
+      Vitest integrates natively with Vite (reusing `vite.config.js` and ESM/JSX transforms with minimal setup) while exposing a nearly identical test API (`describe`, `test`, `expect`, `beforeEach`) to Jest.
+
+  - id: package-json-vitest-run-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::vitest-setup
+    text: |
+      In `package.json`, set `"test": "{{c1::vitest run}}"` so tests execute once and exit rather than staying open in interactive watch mode.
+
+  - id: vite-config-test-block-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::vitest-setup
+    text: |
+      In `vite.config.js`, configure Vitest inside `defineConfig({ test: { environment: '{{c1::jsdom}}', {{c2::globals: true}}, setupFiles: '{{c3::./testSetup.js}}' } })`.
+
+  - id: test-setup-js-exact-role
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::vitest-setup
+    front: |
+      What two critical responsibilities does `testSetup.js` perform before and after React component tests?
+    back: |
+      1. Registers custom DOM matchers (`toBeVisible`, `toHaveTextContent`, etc.) with Vitest by importing `'@testing-library/jest-dom/vitest'`.
+      2. Calls `afterEach(() => { cleanup() })` from `@testing-library/react` to reset the `jsdom` DOM after every test so rendered components never leak between tests.
+
+  - id: bug-wrong-jest-dom-import-vitest
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::vitest-setup
+    prompt: |
+      Running `expect(element).toBeVisible()` fails with `Invalid Chai property: toBeVisible` even though `@testing-library/jest-dom` is installed and `setupFiles: './testSetup.js'` is set. Find and fix the bug in `testSetup.js`.
+    bad_code:
+      lang: javascript
+      code: |
+        import { afterEach } from 'vitest'
+        import { cleanup } from '@testing-library/react'
+        import '@testing-library/jest-dom'
+
+        afterEach(() => {
+          cleanup()
+        })
+    good_code:
+      lang: javascript
+      code: |
+        import { afterEach } from 'vitest'
+        import { cleanup } from '@testing-library/react'
+        import '@testing-library/jest-dom/vitest'
+
+        afterEach(() => {
+          cleanup()
+        })
+    bug: |
+      Importing `'@testing-library/jest-dom'` without the `/vitest` subpath fails to extend Vitest's `expect` instance with DOM matchers.
+    explanation: |
+      Always import `'@testing-library/jest-dom/vitest'` inside `testSetup.js` when using Vitest.
+
+  - id: bug-missing-cleanup-in-testsetup
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::vitest-setup
+      - topic::test-lifecycle
+    prompt: |
+      Each test in `Note.test.jsx` passes individually, but running the full file fails on the second test with `TestingLibraryElementError: Found multiple elements with the text: Component testing is done with react-testing-library`. Find and fix the bug in `testSetup.js`.
+    bad_code:
+      lang: javascript
+      code: |
+        import '@testing-library/jest-dom/vitest'
+    good_code:
+      lang: javascript
+      code: |
+        import { afterEach } from 'vitest'
+        import { cleanup } from '@testing-library/react'
+        import '@testing-library/jest-dom/vitest'
+
+        afterEach(() => {
+          cleanup()
+        })
+    bug: |
+      Without `afterEach(() => { cleanup() })`, `jsdom` retains previously rendered React trees across tests in the same file, causing duplicate DOM nodes.
+    explanation: |
+      Calling `cleanup()` in `afterEach` unmounts previous renders and resets `document.body` cleanly between tests.
+
+  - id: eslint-vitest-globals-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::eslint
+      - topic::vitest-setup
+    text: |
+      To stop ESLint from flagging `test`, `expect`, and `describe` as undefined (`no-undef`) in test files, add a config entry in `eslint.config.js` with `files: [{{c1::'**/*.test.{js,jsx}'}}], {{c2::languageOptions}}: { globals: { ...globals.{{c3::vitest}} } }`.
+
+  - id: test-file-location-conventions
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::vitest-setup
+    front: |
+      What are the two common locations for React component test files, and which convention does Part 5c adopt?
+    back: |
+      1. **Co-located** alongside each component (e.g., `src/components/Note.test.jsx`) — adopted by Part 5c as the standard convention in small React projects.
+      2. In a separate top-level `test/` directory.
+
+  - id: vite-config-globals-true-why
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::vitest-setup
+    front: |
+      What does setting `globals: true` inside `vite.config.js`'s `test` block accomplish?
+    back: |
+      It injects `describe`, `test`, `expect`, `beforeEach`, `afterEach`, and `vi` globally into every test file so you do not have to manually `import { test, expect, vi } from 'vitest'` in every file.
+
+  # ---------------------------------------------------------------------------
+  # Rendering & Querying Elements (13 cards)
+  # ---------------------------------------------------------------------------
+  - id: api-rtl-render-and-screen
+    type: api
+    difficulty: easy
+    tags:
+      - topic::rtl-queries
+    symbol: render(<Component />) & screen
+    signature: const { container } = render(<Note note={note} />)
+    summary: |
+      Renders a React component into `jsdom`'s virtual DOM for testing and exposes `screen` (bound to `document.body`) for querying elements the way users find them.
+    when_to_use:
+      - Mounting any React component (`Note`, `Togglable`, `NoteForm`, `Blog`, `BlogForm`) inside a Vitest unit test.
+    code_examples:
+      - lang: javascript
+        title: Rendering and asserting text in Note.test.jsx
+        code: |
+          import { render, screen } from '@testing-library/react'
+          import Note from './Note'
+
+          test('renders content', () => {
+            const note = { content: 'Component testing is done with react-testing-library', important: true }
+            render(<Note note={note} />)
+            const element = screen.getByText('Component testing is done with react-testing-library')
+            expect(element).toBeDefined()
+          })
+    alternatives:
+      - name: "`container.querySelector('.note')`"
+        difference: Uses CSS selectors directly on the rendered container; discouraged as a primary strategy because CSS classes are implementation details invisible to users.
+    bidirectional: true
+
+  - id: rtl-query-variants-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::rtl-queries
+    prompt: Compare the three React Testing Library query prefixes (`getBy*`, `queryBy*`, `findBy*`).
+    items:
+      - "`getByText(...)`"
+      - "`queryByText(...)`"
+      - "`findByText(...)`"
+    criteria:
+      - aspect: Sync or Async
+        values:
+          - Synchronous
+          - Synchronous
+          - Asynchronous (returns a `Promise`)
+      - aspect: Behavior when element is NOT found
+        values:
+          - Throws an error immediately
+          - Returns `null` (does not throw)
+          - Rejects the `Promise` after waiting/timeout
+      - aspect: Primary use case
+        values:
+          - Asserting an element IS currently rendered
+          - "Asserting an element is NOT rendered (`expect(el).toBeNull()`)"
+          - Waiting for an element that appears asynchronously
+    explanation: |
+      Choosing `queryBy*` for negative assertions and `await findBy*` for async appearances prevents false failures and false passes.
+
+  - id: getbytext-exact-match-default-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::rtl-queries
+    text: |
+      By default, `screen.getByText('hello')` requires an **exact** full-element text match; to match an element that merely *contains* `'hello'` alongside other text, pass `{ {{c1::exact: false}} }` (or a regex).
+
+  - id: bug-getbytext-exact-match-fails-on-prefix
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::rtl-queries
+    prompt: |
+      `Note` renders `<li>Your awesome note: {note.content}</li>`, causing `screen.getByText('Does not work anymore :(')` to throw `Unable to find an element with the text`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        render(<Note note={note} />)
+        const element = screen.getByText('Does not work anymore :(')
+        expect(element).toBeDefined()
+    good_code:
+      lang: javascript
+      code: |
+        render(<Note note={note} />)
+        const element = screen.getByText('Does not work anymore :(', { exact: false })
+        expect(element).toBeDefined()
+    bug: |
+      `getByText` defaults to `{ exact: true }`, which fails when surrounding text (`Your awesome note: `) shares the same DOM element.
+    explanation: |
+      Pass `{ exact: false }` (or a regex like `/Does not work anymore/`) to match a substring within an element.
+
+  - id: bug-using-getbytext-to-assert-absence
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::rtl-queries
+    prompt: |
+      This test tries to verify that a hidden string is not rendered in the DOM, but throws an error before `expect(...).toBeNull()` ever runs. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        test('does not render secret text', () => {
+          render(<Note note={note} />)
+          const element = screen.getByText('do not want this thing to be rendered')
+          expect(element).toBeNull()
+        })
+    good_code:
+      lang: javascript
+      code: |
+        test('does not render secret text', () => {
+          render(<Note note={note} />)
+          const element = screen.queryByText('do not want this thing to be rendered')
+          expect(element).toBeNull()
+        })
+    bug: |
+      `screen.getByText(...)` throws an exception immediately when no element matches, so execution never reaches `expect(element).toBeNull()`.
+    explanation: |
+      Always use `screen.queryByText(...)` (which returns `null` instead of throwing) when asserting that an element is absent from the DOM.
+
+  - id: findbytext-async-and-exact-caveat
+    type: basic
+    difficulty: hard
+    tags:
+      - topic::rtl-queries
+      - topic::async-await
+    front: |
+      What does `screen.findByText(...)` return, and what two pitfalls should you watch out for when using it?
+    back: |
+      `findByText` returns a **Promise** (combining `waitFor` + `getByText`). Two pitfalls:
+      1. Forgetting `await` causes the test to finish before the promise settles.
+      2. Despite being shown alongside `{ exact: false }` in Part 5c, in React Testing Library `findByText` still defaults to `exact: true`—pass `{ exact: false }` or a regex if matching a substring.
+
+  - id: redundant-expect-tobedefined-after-getby
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::rtl-queries
+    front: |
+      Why is `expect(element).toBeDefined()` technically redundant right after `const element = screen.getByText('...')`?
+    back: |
+      Because `screen.getByText(...)` **already throws** and fails the test if no matching element exists—execution only reaches the next line when `element` is guaranteed to be defined.
+
+  - id: form-input-queries-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::rtl-queries
+      - topic::forms
+    prompt: Compare the four ways Part 5c locates `<input>` elements in React form tests (`NoteForm`, `BlogForm`).
+    items:
+      - "`getByRole('textbox')`"
+      - "`getAllByRole('textbox')[i]`"
+      - "`getByLabelText('...')`"
+      - "`getByPlaceholderText('...')`"
+    criteria:
+      - aspect: Works when form has 2+ inputs
+        values:
+          - "No (throws multiple-element error)"
+          - "Yes (returns array in DOM order)"
+          - "Yes (matches associated `<label>`)"
+          - "Yes (matches `placeholder` attribute)"
+      - aspect: Resilient to reordering form fields
+        values:
+          - "N/A (single input only)"
+          - "No (breaks if input order changes)"
+          - "Yes"
+          - "Yes"
+      - aspect: Accessibility alignment
+        values:
+          - High (ARIA role)
+          - Medium (order-coupled)
+          - Highest (verifies proper `<label>` link)
+          - Medium-High (user-visible hint)
+    explanation: |
+      Part 5c discourages `getAllByRole('textbox')[0]` because it couples tests to DOM order, favoring `getByLabelText` or `getByPlaceholderText` for multi-input forms (like Exercise 5.16's 3-field `BlogForm`).
+
+  - id: bug-getbyrole-textbox-multiple-inputs
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::rtl-queries
+      - topic::exercises
+    prompt: |
+      After adding `author` and `url` inputs to `BlogForm` (Exercise 5.16), `screen.getByRole('textbox')` throws `Found multiple elements with the role "textbox"`. Fix the test cleanly without relying on fragile array indices.
+    bad_code:
+      lang: javascript
+      code: |
+        const input = screen.getByRole('textbox')
+        await user.type(input, 'Clean Code')
+    good_code:
+      lang: javascript
+      code: |
+        const titleInput = screen.getByPlaceholderText('write blog title here')
+        // or: const titleInput = screen.getByLabelText('title')
+        await user.type(titleInput, 'Clean Code')
+    bug: |
+      `getByRole('textbox')` expects exactly one matching input in the DOM and throws when a form has multiple text inputs.
+    explanation: |
+      Query each input semantically via `getByLabelText(...)` (when paired with `<label>`) or `getByPlaceholderText(...)` so tests stay clear and independent of DOM order.
+
+  - id: container-queryselector-why-discouraged
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::rtl-queries
+    front: |
+      How do you query by CSS class or ID using `const { container } = render(<Note note={note} />)`, and why does Part 5c discourage it as a primary strategy?
+    back: |
+      Call `const div = container.querySelector('.note')` and assert `expect(div).toHaveTextContent('...')`. It is discouraged because CSS classes and IDs are **implementation details** invisible to users—renaming a class breaks tests even when the UI still works perfectly.
+
+  - id: getbytestid-escape-hatch
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::rtl-queries
+    front: |
+      What Testing Library query finds an element via an explicit `data-testid="..."` attribute when visible text, roles, and labels are ambiguous?
+    back: |
+      `screen.getByTestId('...')` (escape hatch when semantic queries are impractical).
+
+  - id: rtl-query-priority-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::rtl-queries
+    prompt: Which query strategy best follows React Testing Library's philosophy taught in Part 5c ("About finding the elements")?
+    options:
+      - text: Query elements the way real users find them (`getByRole`, `getByLabelText`, `getByPlaceholderText`, `getByText`), falling back to `getByTestId` or `container.querySelector` only when needed
+        correct: true
+        why: User-facing queries test real accessibility and behavior while staying resilient to CSS and markup refactors.
+      - text: Always use `container.querySelector('.css-class')` because CSS classes never change
+        correct: false
+        why: Part 5c explicitly notes CSS classes are implementation details that change without affecting user-visible behavior.
+      - text: Always use `getAllByRole('textbox')[0]`, `[1]`, `[2]` for multi-input forms
+        correct: false
+        why: Indexing by DOM position breaks whenever inputs are reordered or a new field is inserted above them.
+      - text: Never render components in `jsdom`; test only by reading JSX source strings with regex
+        correct: false
+        why: React Testing Library renders real components into `jsdom` to test actual DOM output and user interactions.
+
+  - id: container-tohavetextcontent-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::rtl-queries
+    text: |
+      When inspecting an element retrieved via `container.querySelector('.note')`, assert its text using the `jest-dom` matcher `expect(div).{{c1::toHaveTextContent}}('Component testing is done with react-testing-library')`.
+
+  # ---------------------------------------------------------------------------
+  # Debugging, Mocks (vi.fn) & User Events (10 cards)
+  # ---------------------------------------------------------------------------
+  - id: screen-debug-full-vs-element
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::debugging
+    front: |
+      What is the difference between calling `screen.debug()` vs. `screen.debug(element)` inside a Vitest React test?
+    back: |
+      - `screen.debug()` prints the **entire** rendered `document.body` HTML tree to the terminal.
+      - `screen.debug(element)` prints only the HTML subtree of that specific queried element, keeping terminal output focused.
+
+  - id: api-vi-fn
+    type: api
+    difficulty: easy
+    tags:
+      - topic::mocking
+      - topic::vitest
+    symbol: vi.fn()
+    signature: const mockHandler = vi.fn()
+    summary: |
+      Creates a Vitest mock/stub function that replaces a real callback prop (such as `toggleImportance` or `createNote`) and records every invocation and its arguments in `mockHandler.mock.calls`.
+    when_to_use:
+      - Verifying how many times a component invoked a prop callback (`expect(mockHandler.mock.calls).toHaveLength(1)`).
+      - Inspecting the exact payload passed by a form submit handler (`expect(createNote.mock.calls[0][0].content).toBe('...')`).
+    code_examples:
+      - lang: javascript
+        title: Asserting button click calls prop handler once
+        code: |
+          const mockHandler = vi.fn()
+          render(<Note note={note} toggleImportance={mockHandler} />)
+          const user = userEvent.setup()
+          await user.click(screen.getByText('make not important'))
+          expect(mockHandler.mock.calls).toHaveLength(1)
+    alternatives:
+      - name: Passing a real Axios-calling handler from `App`
+        difference: Couples unit tests to network/backend state instead of testing the component in isolation.
+    bidirectional: true
+
+  - id: api-userevent-setup
+    type: api
+    difficulty: easy
+    tags:
+      - topic::user-event
+    symbol: userEvent.setup()
+    signature: const user = userEvent.setup()
+    summary: |
+      Initializes a `@testing-library/user-event` session that dispatches realistic asynchronous browser events (`await user.click(el)`, `await user.type(input, text)`).
+    when_to_use:
+      - Simulating button clicks (`toggleImportance`, `Togglable` open/cancel, `Blog` view/like) and form typing (`NoteForm`, `BlogForm`) in React component tests.
+    code_examples:
+      - lang: javascript
+        title: Typing into a form and submitting
+        code: |
+          const user = userEvent.setup()
+          const input = screen.getByRole('textbox')
+          const sendButton = screen.getByText('save')
+
+          await user.type(input, 'testing a form...')
+          await user.click(sendButton)
+    alternatives:
+      - name: "`fireEvent.click` / `fireEvent.change`"
+        difference: Lower-level single-event dispatch; `userEvent` simulates full realistic sequences (focus, keydown, keypress, input, keyup).
+    bidirectional: true
+
+  - id: bug-missing-await-user-click
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::user-event
+      - topic::async-await
+    prompt: |
+      This button-click test fails with `expected [] to have a length of 1 but got 0` even though `Note` wires `onClick={toggleImportance}` properly. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        test('clicking the button calls event handler once', () => {
+          const mockHandler = vi.fn()
+          render(<Note note={note} toggleImportance={mockHandler} />)
+
+          const user = userEvent.setup()
+          const button = screen.getByText('make not important')
+          user.click(button)
+
+          expect(mockHandler.mock.calls).toHaveLength(1)
+        })
+    good_code:
+      lang: javascript
+      code: |
+        test('clicking the button calls event handler once', async () => {
+          const mockHandler = vi.fn()
+          render(<Note note={note} toggleImportance={mockHandler} />)
+
+          const user = userEvent.setup()
+          const button = screen.getByText('make not important')
+          await user.click(button)
+
+          expect(mockHandler.mock.calls).toHaveLength(1)
+        })
+    bug: |
+      `user.click(button)` is asynchronous; omitting `async` on the test callback and `await` before `user.click(button)` runs `expect(...)` before the click event finishes dispatching.
+    explanation: |
+      Always mark tests using `userEvent` as `async` and `await` every `user.click(...)` and `user.type(...)` call.
+
+  - id: bug-mock-calls-1d-vs-2d-indexing
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::mocking
+      - topic::forms
+    prompt: |
+      This `NoteForm` test fails with `expected undefined to be 'testing a form...'` even though `console.log(createNote.mock.calls)` prints `[ [ { content: 'testing a form...', important: true } ] ]`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        expect(createNote.mock.calls).toHaveLength(1)
+        expect(createNote.mock.calls[0].content).toBe('testing a form...')
+    good_code:
+      lang: javascript
+      code: |
+        expect(createNote.mock.calls).toHaveLength(1)
+        expect(createNote.mock.calls[0][0].content).toBe('testing a form...')
+    bug: |
+      `mock.calls` is a **2D array** where `calls[i]` is the array of arguments for the `i`-th invocation and `calls[i][j]` is the `j`-th argument—so `calls[0].content` reads `.content` on an array (`undefined`).
+    explanation: |
+      Use `createNote.mock.calls[0][0].content` to read the first argument's `content` property from the first call.
+
+  - id: trace-mock-calls-2d-structure
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::mocking
+      - topic::javascript
+    prompt: What does this standalone simulation of `vi.fn()`'s `mock.calls` 2D array structure print?
+    code:
+      lang: javascript
+      code: |
+        const calls = []
+        const mockFn = (...args) => calls.push(args)
+
+        mockFn({ content: 'testing a form...', important: true })
+        mockFn({ content: 'second note', important: false })
+
+        console.log('count:', calls.length)
+        console.log('firstCallFirstArg:', calls[0][0].content)
+        console.log('wrongIndex:', calls[0].content)
+    output: |
+      count: 2
+      firstCallFirstArg: testing a form...
+      wrongIndex: undefined
+    explanation: |
+      Each entry in `calls` is an argument list (`args`), so `calls[0][0]` accesses the first object passed to the first call while `calls[0].content` is `undefined`.
+
+  - id: mocks-and-stubs-definition
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::mocking
+    front: |
+      What is the role of **mocks and stubs** (like `vi.fn()`) in React component unit testing?
+    back: |
+      Mocks replace real external dependencies (event handlers, API callbacks) with lightweight controllable substitutes that return hardcoded values if needed and record call counts and argument payloads for assertions.
+
+  - id: console-log-mock-calls-debugging
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::debugging
+      - topic::mocking
+    front: |
+      When you aren't sure of the exact shape of arguments passed to a `vi.fn()` mock during a test, what quick debugging line does Part 5c recommend?
+    back: |
+      `console.log(createNote.mock.calls)` — standard `console.log` prints directly to the Vitest terminal output, revealing the exact nested `[ [ { ... } ] ]` structure.
+
+  - id: userevent-setup-required-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::user-event
+    text: |
+      Before simulating clicks or typing with `@testing-library/user-event`, start a session via `const user = {{c1::userEvent.setup()}}`, then trigger interactions asynchronously with `await user.{{c2::type}}(input, 'text')` and `await user.{{c3::click}}(button)`.
+
+  - id: user-click-vs-user-type-mcq
+    type: mcq
+    difficulty: easy
+    tags:
+      - topic::user-event
+    prompt: In Part 5c's `NoteForm` test, what sequence of `userEvent` calls simulates a user typing `'testing a form...'` and submitting the form?
+    options:
+      - text: "`await user.type(input, 'testing a form...')` followed by `await user.click(sendButton)`"
+        correct: true
+        why: "`user.type` fires keyboard/input events updating controlled `newNote` state, and `user.click` triggers the submit button's form `onSubmit`."
+      - text: "`input.value = 'testing a form...'` followed by `sendButton.click()` synchronously"
+        correct: false
+        why: Mutating `input.value` directly bypasses React's `onChange` synthetic event so `newNote` state remains `''`.
+      - text: "`await user.click(input, 'testing a form...')`"
+        correct: false
+        why: "`user.click` clicks an element; typing text requires `user.type(input, text)`."
+      - text: "`userEvent.submit(NoteForm)` without rendering the component"
+        correct: false
+        why: Components must first be mounted with `render(<NoteForm ... />)` and interacted with through DOM elements.
+
+  # ---------------------------------------------------------------------------
+  # Testing Togglable & Forms (8 cards)
+  # ---------------------------------------------------------------------------
+  - id: togglable-four-test-cases
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::togglable
+      - topic::rtl-queries
+    front: |
+      What four behaviors does Part 5c's `describe('<Togglable />', ...)` test suite verify?
+    back: |
+      1. It **renders its children** in the DOM (`screen.getByText('togglable content')`).
+      2. At start, the children are **not visible** (`expect(element).not.toBeVisible()`).
+      3. After clicking the open button (`'show...'`), the children **are visible** (`expect(element).toBeVisible()`).
+      4. After clicking `'show...'` then `'cancel'`, the children are **hidden again** (`expect(element).not.toBeVisible()`).
+
+  - id: bug-togglable-tobenull-instead-of-not-tobevisible
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::togglable
+      - topic::rtl-queries
+    prompt: |
+      This `Togglable` test fails with `expected <div>togglable content</div> to be null` even though the content is hidden at startup! Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        test('at start the children are not displayed', () => {
+          const element = screen.queryByText('togglable content')
+          expect(element).toBeNull()
+        })
+    good_code:
+      lang: javascript
+      code: |
+        test('at start the children are not displayed', () => {
+          const element = screen.getByText('togglable content')
+          expect(element).not.toBeVisible()
+        })
+    bug: |
+      `Togglable` hides children via CSS `style={{ display: 'none' }}` rather than unmounting them, so the element is still present in the DOM (not `null`).
+    explanation: |
+      Use `expect(element).not.toBeVisible()` (from `@testing-library/jest-dom/vitest`) for CSS-hidden elements; reserve `queryBy*` + `toBeNull()` for conditionally unmounted elements.
+
+  - id: tobevisible-vs-tobenull-comparison
+    type: comparison
+    difficulty: hard
+    tags:
+      - topic::rtl-queries
+      - topic::togglable
+    prompt: Compare asserting hidden UI with **`expect(el).not.toBeVisible()`** vs. **`expect(el).toBeNull()`**.
+    items:
+      - "`expect(el).not.toBeVisible()`"
+      - "`expect(el).toBeNull()`"
+    criteria:
+      - aspect: Component hiding mechanism
+        values:
+          - "CSS hiding (`display: none`, `visibility: hidden`)"
+          - "Conditional rendering (`{visible && <Details />}`)"
+      - aspect: Query to pair with it
+        values:
+          - "`screen.getByText(...)`"
+          - "`screen.queryByText(...)`"
+      - aspect: Element exists in `jsdom` DOM tree
+        values:
+          - "Yes"
+          - "No"
+    explanation: |
+      This distinction directly affects Exercise 5.13 (`Blog` tests): choose `queryByText` + `toBeNull()` if `Blog` conditionally renders details, or `getByText` + `not.toBeVisible()` if `Blog` toggles `display: 'none'`.
+
+  - id: togglable-beforeeach-setup-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::togglable
+      - topic::test-lifecycle
+    text: |
+      In `Togglable.test.jsx`, avoid repeating `render(...)` across all four tests by placing `render(<Togglable buttonLabel="show..."><div>togglable content</div></Togglable>)` inside a `{{c1::beforeEach}}(() => { ... })` hook within `describe('<Togglable />', ...)`.
+
+  - id: noteform-test-assertions-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::forms
+      - topic::mocking
+    text: |
+      After typing `'testing a form...'` and clicking `'save'` in `NoteForm.test.jsx`, verify both the call count and submitted payload: `expect(createNote.mock.calls).{{c1::toHaveLength(1)}}` and `expect(createNote.mock.calls{{c2::[0][0]}}.content).toBe('testing a form...')`.
+
+  - id: togglable-close-button-test-needs-two-clicks
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::togglable
+    front: |
+      In `Togglable.test.jsx`, why must the `'toggled content can be closed'` test click `'show...'` **before** clicking `'cancel'`?
+    back: |
+      Because `beforeEach` mounts a fresh `<Togglable>` with `visible = false` for every test, so `'cancel'` is initially inside the hidden `display: 'none'` container until `'show...'` is clicked first.
+
+  - id: noteform-placeholder-query-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::rtl-queries
+      - topic::forms
+    text: |
+      In Part 5c's multi-input `NoteForm` example, locate the note input cleanly by its `placeholder` attribute using `screen.{{c1::getByPlaceholderText}}('write note content here')`.
+
+  - id: togglable-children-always-in-dom-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::togglable
+    prompt: In `Togglable.test.jsx`, why does the test `renders its children` pass with just `screen.getByText('togglable content')` without clicking `'show...'` first?
+    options:
+      - text: "`Togglable` always renders `{props.children}` into the DOM and only hides the wrapper `<div>` with `display: 'none'`, so `getByText` finds the node immediately"
+        correct: true
+        why: "`getByText` searches the DOM tree regardless of CSS `display: none`; visibility is separately checked via `not.toBeVisible()`."
+      - text: "`Togglable` initializes `visible` to `true` by default"
+        correct: false
+        why: "`Togglable` initializes `const [visible, setVisible] = useState(false)`."
+      - text: "`jsdom` ignores all CSS styles including `display: none`"
+        correct: false
+        why: "`jsdom` computes `display: none`, which is why `expect(element).not.toBeVisible()` passes."
+      - text: "`beforeEach` automatically clicks the first `<button>` in every component"
+        correct: false
+        why: "`beforeEach` only calls `render(...)`; no clicks occur unless explicitly triggered with `userEvent`."
+
+  # ---------------------------------------------------------------------------
+  # Test Coverage, Integration & Snapshot Testing (6 cards)
+  # ---------------------------------------------------------------------------
+  - id: vitest-coverage-cli-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::coverage
+      - topic::cli
+    text: |
+      Generate a Vitest code coverage report via npm with `npm test {{c1::--}} {{c2::--coverage}}`, which prompts to install `{{c3::@vitest/coverage-v8}}` on first run and outputs an HTML report into `coverage/`.
+
+  - id: coverage-gitignore-hygiene
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::coverage
+      - topic::tooling
+    front: |
+      What directory does `npm test -- --coverage` generate, and what should you add to `.gitignore` immediately after running it?
+    back: |
+      It generates the `coverage/` directory (containing an interactive HTML line-by-line coverage report). Add `coverage/` to `.gitignore` so generated coverage artifacts are never committed to Git.
+
+  - id: bug-missing-double-dash-coverage
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::coverage
+      - topic::cli
+    front: |
+      Why does `npm test --coverage` fail to generate a coverage report, whereas `npm test -- --coverage` succeeds?
+    back: |
+      Without `--`, `npm` swallows `--coverage` as its own option instead of forwarding it to `vitest run`. The `--` separator forwards all subsequent flags to Vitest.
+
+  - id: frontend-unit-vs-integration-vs-e2e-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::testing-strategy
+    prompt: Compare **frontend unit tests (Part 5c)**, **frontend integration tests**, and **E2E tests (Part 5d)** as framed in Part 5c.
+    items:
+      - Frontend unit tests (Part 5c)
+      - Frontend integration tests
+      - End-to-end tests (Part 5d)
+    criteria:
+      - aspect: Scope under test
+        values:
+          - Single isolated component (`Note`, `Togglable`, `NoteForm`)
+          - Multiple collaborating frontend components together
+          - Full running stack (browser + React + Express + MongoDB)
+      - aspect: Needs mocked server responses
+        values:
+          - "No (uses simple `vi.fn()` prop mocks)"
+          - "Yes (must mock HTTP/backend data)"
+          - "No (hits real test backend & DB)"
+      - aspect: Covered in Full Stack Open Part 5
+        values:
+          - "Yes (Part 5c)"
+          - "Mentioned only (skipped in favor of E2E)"
+          - "Yes (Part 5d with Playwright)"
+    explanation: |
+      Because mocking server data for multi-component frontend integration tests adds significant complexity, Part 5 jumps straight from component unit tests (5c) to Playwright E2E tests (5d).
+
+  - id: snapshot-testing-how-it-works
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::testing-strategy
+      - topic::vitest
+    front: |
+      How does **snapshot testing** in Vitest differ from traditional assertion-based component testing?
+    back: |
+      Instead of writing manual `expect(...)` assertions, Vitest serializes a component's rendered HTML into a saved snapshot file and compares future renders against it. When the HTML diff changes, the test flags it and the developer decides whether the change was an intentional UI update or an accidental regression.
+
+  - id: coverage-html-report-value
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::coverage
+    front: |
+      Beyond the terminal summary table, what does opening `coverage/index.html` in a browser show?
+    back: |
+      An interactive file-by-file view highlighting the exact lines, branches, and functions in each component that were executed vs. missed by the test suite.
+
+  # ---------------------------------------------------------------------------
+  # Exercises 5.13–5.16 Mastery & Edge Cases (11 cards)
+  # ---------------------------------------------------------------------------
+  - id: ex5-13-blog-default-render-spec
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+    front: |
+      What must Exercise 5.13's `Blog` unit test verify about the component's default (collapsed) render?
+    back: |
+      That `<Blog>` renders the blog's **title** and **author**, and does **not** render/display its **URL** or **number of likes** by default.
+
+  - id: ex5-13-title-author-same-element-gotcha
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::rtl-queries
+    front: |
+      In Exercise 5.13, if `<Blog>` renders `<div>{blog.title} {blog.author}</div>` in a single element, why does `screen.getByText(blog.title)` fail and how do you fix it?
+    back: |
+      Because `getByText` matches the entire element's text content by default (`exact: true`). Fix it by passing `{ exact: false }` (`screen.getByText(blog.title, { exact: false })`) or querying the combined text/using separate elements.
+
+  - id: ex5-14-expand-details-click-spec
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::user-event
+    front: |
+      What does Exercise 5.14 test in `Blog.test.jsx`, and what `userEvent` step is required before asserting URL and likes?
+    back: |
+      It verifies that the blog's **URL** and **number of likes** are shown after clicking the details toggle button (`'view'`/`'show'`). The test must be `async`, create `const user = userEvent.setup()`, and `await user.click(viewButton)` before querying the URL and likes.
+
+  - id: ex5-15-like-button-twice-spec
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::mocking
+    text: |
+      In Exercise 5.15, pass a `{{c1::vi.fn()}}` mock as the like-handler prop to `<Blog>`, click `'view'` (if collapsed), click `'like'` twice with `await user.click(likeButton)`, and assert `expect(mockHandler.mock.calls).{{c2::toHaveLength(2)}}`.
+
+  - id: ex5-15-refactor-prerequisite-prop-handler
+    type: basic
+    difficulty: hard
+    tags:
+      - topic::exercises
+      - topic::architecture
+    front: |
+      Why is Exercise 5.15 impossible to unit-test with `vi.fn()` if `<Blog>` calls `blogService.update(...)` directly inside itself instead of accepting a `handleLike` prop?
+    back: |
+      If `<Blog>` directly calls Axios via `blogService.update`, clicking `'like'` triggers real HTTP requests instead of calling an injectable prop callback. Refactoring `<Blog>` to receive a `handleLike` callback prop from `App` decouples UI behavior from network I/O and makes it cleanly testable with `vi.fn()`.
+
+  - id: ex5-16-blogform-test-spec
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::forms
+    front: |
+      What must Exercise 5.16's `BlogForm.test.jsx` test verify, and what query pitfall arises because `BlogForm` has three inputs (`title`, `author`, `url`)?
+    back: |
+      It must verify that submitting the form calls the `createBlog` prop mock once (`toHaveLength(1)`) with the exact `{ title, author, url }` object typed into the inputs (`createBlog.mock.calls[0][0]`). Because there are **3** text inputs, `screen.getByRole('textbox')` throws—use `getByLabelText` or `getByPlaceholderText` for each field.
+
+  - id: bug-ex5-15-forgetting-to-click-view-before-like
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::user-event
+    prompt: |
+      In Exercise 5.15, `screen.getByText('like')` throws `Unable to find an element with the text: like` when testing `<Blog>` with conditional detail rendering. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        test('clicking like twice calls handler twice', async () => {
+          const mockLike = vi.fn()
+          render(<Blog blog={blog} handleLike={mockLike} />)
+          const user = userEvent.setup()
+
+          const likeButton = screen.getByText('like')
+          await user.click(likeButton)
+          await user.click(likeButton)
+
+          expect(mockLike.mock.calls).toHaveLength(2)
+        })
+    good_code:
+      lang: javascript
+      code: |
+        test('clicking like twice calls handler twice', async () => {
+          const mockLike = vi.fn()
+          render(<Blog blog={blog} handleLike={mockLike} />)
+          const user = userEvent.setup()
+
+          const viewButton = screen.getByText('view')
+          await user.click(viewButton)
+
+          const likeButton = screen.getByText('like')
+          await user.click(likeButton)
+          await user.click(likeButton)
+
+          expect(mockLike.mock.calls).toHaveLength(2)
+        })
+    bug: |
+      `<Blog>` starts in its collapsed state where the `like` button is not yet rendered/visible, so querying `'like'` before clicking `'view'` fails.
+    explanation: |
+      Click `'view'` first (`await user.click(viewButton)`) to reveal the details section before querying and clicking `'like'`.
+
+  - id: ex5-13-to-5-16-summary-comparison
+    type: comparison
+    difficulty: easy
+    tags:
+      - topic::exercises
+    prompt: Compare the target component and primary assertion across Exercises 5.13–5.16.
+    items:
+      - "5.13"
+      - "5.14"
+      - "5.15"
+      - "5.16"
+    criteria:
+      - aspect: Component tested
+        values:
+          - "`<Blog />`"
+          - "`<Blog />`"
+          - "`<Blog />`"
+          - "`<BlogForm />`"
+      - aspect: Interaction required
+        values:
+          - None (initial render)
+          - Click `view` button once
+          - Click `view`, then click `like` twice
+          - Type into 3 inputs + click `create`
+      - aspect: Key assertion
+        values:
+          - Title & author shown; URL & likes hidden
+          - URL & likes become visible
+          - "`mockLike.mock.calls` has length `2`"
+          - "`createBlog.mock.calls[0][0]` matches `{ title, author, url }`"
+    explanation: |
+      Together, Exercises 5.13–5.16 exercise every core Part 5c skill: rendering, positive/negative queries, `userEvent`, and `vi.fn()` call/argument inspection.
+
+  - id: ex5-14-likes-substring-matching
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::rtl-queries
+    front: |
+      In Exercise 5.14, after clicking the toggle button (`screen.getByRole('button', { name: 'view' })`), what two newly revealed elements should `Blog.test.jsx` assert, and why should the `view` button itself be queried by role?
+    back: |
+      Assert that both the blog's **URL** and **likes count** are now rendered/visible (e.g., matching `/42/` or `likes 42` if surrounded by text). Querying the toggle via `getByRole('button', { name: 'view' })` verifies it is a real accessible `<button>` rather than a clickable `<div>`.
+
+  - id: bug-ex5-16-missing-await-on-user-type
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::user-event
+    prompt: |
+      In Exercise 5.16, `createBlog.mock.calls[0][0]` receives `{ title: '', author: '', url: '' }` (empty strings) even though `user.type` was called for all three fields before clicking `create`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        user.type(titleInput, 'Testing React')
+        user.type(authorInput, 'Matti')
+        user.type(urlInput, 'https://example.com')
+        await user.click(createButton)
+    good_code:
+      lang: javascript
+      code: |
+        await user.type(titleInput, 'Testing React')
+        await user.type(authorInput, 'Matti')
+        await user.type(urlInput, 'https://example.com')
+        await user.click(createButton)
+    bug: |
+      Omitting `await` on `user.type(...)` lets `user.click(createButton)` submit the form before the asynchronous typing events update React state.
+    explanation: |
+      Always `await` every `user.type(...)` call sequentially before clicking the submit button.
+
+  - id: vitest-global-config-missing-jsdom-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::vitest-setup
+    prompt: |
+      Running `npm test` on `Note.test.jsx` throws `ReferenceError: document is not defined`. Which `vite.config.js` setting is missing?
+    options:
+      - text: "`environment: 'jsdom'` inside the `test` configuration block"
+        correct: true
+        why: "By default Vitest runs in a Node environment without a DOM; `environment: 'jsdom'` provides `document` and `window` for React Testing Library."
+      - text: "`globals: true` inside the `test` configuration block"
+        correct: false
+        why: "`globals: true` exposes `test`/`expect`/`describe`, not the browser DOM (`document`)."
+      - text: "`setupFiles: './testSetup.js'`"
+        correct: false
+        why: "`testSetup.js` runs `cleanup()` and registers `jest-dom` matchers, but requires `jsdom` to provide `document`."
+      - text: "`plugins: [react()]`"
+        correct: false
+        why: The React Vite plugin compiles JSX; it does not simulate a browser DOM.

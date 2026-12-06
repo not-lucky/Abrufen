@@ -1,0 +1,1022 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Full Stack Open — Part 1c: Component State, Event Handlers.
+# Covers component helper functions, ES6 prop destructuring, manual root.render vs. useState, re-render mechanics, onClick event handling, lifting state up, and component refactoring.
+schema_version: 1
+defaults:
+  difficulty: easy
+topic:
+  id: fso.01.component-state-event-handlers
+  name: "1c. Component State, Event Handlers"
+  summary: Component helper functions, prop destructuring, stateful components with useState, event handler references vs. calls, lifting state up, and component refactoring from Full Stack Open Part 1c.
+  tags:
+    - subpart::1c
+    - state
+    - hooks
+    - events
+  sources:
+    - https://fullstackopen.com/en/part1
+    - https://fullstackopen.com/en/part1/component_state_event_handlers
+  related:
+    - fso.01.javascript
+cards:
+  # ---------------------------------------------------------------------------
+  # Component Helper Functions & Prop Destructuring (12 cards)
+  # ---------------------------------------------------------------------------
+  - id: helper-function-closure-over-props
+    type: basic
+    tags:
+      - topic::react-basics
+    front: |
+      In Part 1c's `Hello` component, why does the nested helper `const bornYear = () => new Date().getFullYear() - props.age` not need `age` passed as a parameter?
+    back: |
+      Because `bornYear` is defined **inside** the `Hello` component function, JavaScript's **lexical scoping (closure)** gives it direct access to `Hello`'s `props` parameter.
+
+  - id: nested-functions-js-vs-java
+    type: basic
+    tags:
+      - topic::react-basics
+    front: |
+      How does defining helper functions inside React components compare to Java's typical function/method structure?
+    back: |
+      In Java, defining functions inside methods is uncommon and verbose, whereas in JavaScript defining small nested helper functions inside a component function is **idiomatic, concise, and lightweight**.
+
+  - id: helper-compact-arrow-syntax
+    type: cloze
+    tags:
+      - topic::react-basics
+    text: |
+      When a component helper's body is a single expression, you can drop `{}` and `return`: `const bornYear = () => {{c1::new Date().getFullYear() - age::implicit return expression}}`, and invoke it inside JSX with `{{c2::{bornYear()}::JSX invocation}}`.
+
+  - id: bug-helper-reference-instead-of-call-in-jsx
+    type: bug-hunt
+    tags:
+      - topic::react-basics
+    prompt: |
+      This `Hello` component fails to display the computed birth year (and React warns that functions are not valid as a React child). Find the bug and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const Hello = ({ name, age }) => {
+          const bornYear = () => new Date().getFullYear() - age
+          return (
+            <div>
+              <p>Hello {name}, you are {age} years old</p>
+              <p>So you were probably born in {bornYear}</p>
+            </div>
+          )
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const Hello = ({ name, age }) => {
+          const bornYear = () => new Date().getFullYear() - age
+          return (
+            <div>
+              <p>Hello {name}, you are {age} years old</p>
+              <p>So you were probably born in {bornYear()}</p>
+            </div>
+          )
+        }
+    bug: |
+      `{bornYear}` embeds the **function object itself** instead of calling it, whereas JSX needs the returned number (`{bornYear()}`).
+    explanation: |
+      Unlike `onClick={handler}` (where you pass a function reference to run later), rendering a computed value in JSX requires **invoking** the helper (`bornYear()`).
+
+  - id: destructuring-three-step-progression
+    type: comparison
+    tags:
+      - topic::props
+    prompt: Compare the 3-step prop destructuring progression taught in Full Stack Open Part 1c.
+    items:
+      - Step 1 (Manual)
+      - Step 2 (Body Destructuring)
+      - Step 3 (Parameter Destructuring)
+    criteria:
+      - aspect: Component Header & Extraction
+        values:
+          - '`const Hello = (props) => { const name = props.name; const age = props.age; ... }`'
+          - '`const Hello = (props) => { const { name, age } = props; ... }`'
+          - '`const Hello = ({ name, age }) => { ... }`'
+      - aspect: Conciseness & Idiomaticity
+        values:
+          - Verbose repetition of `props.`
+          - Cleaner; keeps `props` available for `console.log(props)`
+          - Most idiomatic modern React form
+    explanation: |
+      Parameter destructuring `({ name, age })` is the cleanest default, while Step 2 is handy when temporarily expanding a component to `console.log(props)`.
+
+  - id: destructuring-parameter-cloze
+    type: cloze
+    tags:
+      - topic::props
+    text: |
+      ES6 parameter destructuring turns `const Hello = (props) => { const name = props.name; const age = props.age; ... }` into `const Hello = ({{c1::{ name, age }::destructured parameter}}) => { ... }`.
+
+  - id: trace-object-destructuring-js
+    type: code-output
+    tags:
+      - topic::props
+    prompt: What does this ES6 object destructuring snippet print?
+    code:
+      lang: javascript
+      code: |
+        const props = { name: 'Arto', age: 35, role: 'teacher' }
+        const { age, name, missing } = props
+        console.log(name, age, missing)
+    output: |
+      Arto 35 undefined
+    explanation: |
+      Object destructuring matches by **property name**, not position (`age` and `name` can be listed in any order). Any key not present on `props` (`missing`) evaluates to `undefined`.
+
+  - id: bug-destructuring-missing-braces
+    type: bug-hunt
+    tags:
+      - topic::props
+    prompt: |
+      A developer tries to destructure `name` and `age` in the parameter list of `Hello`, but `name` prints `[object Object]` and `age` is `undefined`. Find the bug and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const Hello = (name, age) => (
+          <p>Hello {name}, age {age}</p>
+        )
+    good_code:
+      lang: javascript
+      code: |
+        const Hello = ({ name, age }) => (
+          <p>Hello {name}, age {age}</p>
+        )
+    bug: |
+      Omitting `{}` declares two positional parameters `(name, age)`. React always passes a single `props` object as the first argument, so `name` receives the entire `props` object and `age` is `undefined`.
+    explanation: |
+      Object destructuring in a component signature always requires curly braces inside the parentheses: `({ name, age })`.
+
+  - id: bug-destructuring-mismatched-prop-name
+    type: bug-hunt
+    tags:
+      - topic::props
+    prompt: |
+      `App` renders `<Display value={counter} />`, but `Display` renders nothing inside `<div>`. Identify the bug and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const Display = ({ counter }) => <div>{counter}</div>
+        // Called as: <Display value={counter} />
+    good_code:
+      lang: javascript
+      code: |
+        const Display = ({ counter }) => <div>{counter}</div>
+        // Called as: <Display counter={counter} />
+    bug: |
+      Object destructuring `{ counter }` looks for `props.counter`, which is `undefined` because the parent passed `value={counter}` instead of `counter={counter}`.
+    explanation: |
+      Destructured prop names in the child must match the exact attribute names passed by the parent.
+
+  - id: destructuring-order-independence-mcq
+    type: mcq
+    tags:
+      - topic::props
+    prompt: |
+      How does **object destructuring** (`const { name, age } = props`) differ from **array destructuring** (`const [counter, setCounter] = useState(0)`)?
+    options:
+      - text: Object destructuring matches variables by **property key name** (order-independent), whereas array destructuring matches by **index position** (names are arbitrary).
+        correct: true
+        why: You can write `{ age, name }` in any order for `props`, and you can name `[count, setCount]` whatever you like for `useState`.
+      - text: Object destructuring requires matching the exact order in which props were written in JSX.
+        correct: false
+        why: JSX prop order does not affect object destructuring.
+      - text: Array destructuring requires naming the variables `0` and `1`.
+        correct: false
+        why: Array destructuring binds arbitrary valid variable names by index position (`[first, second]`).
+      - text: Object destructuring can only extract one property per component.
+        correct: false
+        why: Object destructuring can extract any number of properties in one pattern.
+
+  - id: es6-destructuring-origin
+    type: basic
+    tags:
+      - topic::props
+    front: |
+      Which ECMAScript version introduced destructuring assignment for objects and arrays?
+    back: |
+      **ES6 (ECMAScript 2015)** — used heavily in React both for extracting `props` (`({ name, age })`) and unpacking `useState` (`[counter, setCounter]`).
+
+  - id: derived-value-vs-state-helper
+    type: basic
+    tags:
+      - topic::react-basics
+    front: |
+      Why is `bornYear` computed via a helper function on render instead of being stored as separate state?
+    back: |
+      `bornYear` is purely **derived** from `props.age` and the current year. Computing derived values during render avoids redundant state and guarantees they never go out of sync with `props`.
+
+  # ---------------------------------------------------------------------------
+  # Manual Re-rendering vs. Stateful Components (`useState`) (14 cards)
+  # ---------------------------------------------------------------------------
+  - id: plain-variable-mutation-no-rerender
+    type: basic
+    tags:
+      - topic::state
+    front: |
+      If `main.jsx` passes `let counter = 1` to `<App counter={counter} />` and later runs `counter += 1`, why does the browser UI still display `1`?
+    back: |
+      React does **not** observe mutations to plain JavaScript variables. Without a state update (or manually calling `root.render` again), React has no signal that `<App />` needs to re-render.
+
+  - id: manual-root-render-antipattern
+    type: mcq
+    tags:
+      - topic::state
+    prompt: |
+      Part 1c demonstrates wrapping `root.render(<App counter={counter} />)` in a `refresh()` function called by `setInterval`. Why does the course immediately advise **against** this pattern?
+    options:
+      - text: Repeatedly invoking `root.render` bypasses React's component-scoped state architecture; changing data should live in **`useState`** so React manages re-renders automatically.
+        correct: true
+        why: Manual `root.render` polling is a teaching illustration, not a scalable React architecture.
+      - text: '`ReactDOM.createRoot().render()` can only be called once before throwing an exception.'
+        correct: false
+        why: Calling `root.render` repeatedly technically works, which is why Part 1c can demonstrate it—it is just bad React design.
+      - text: '`setInterval` does not exist in Vite browser builds.'
+        correct: false
+        why: '`setInterval` is a standard browser Web API available everywhere.'
+      - text: Props cannot hold numbers like `counter`.
+        correct: false
+        why: Numeric props work fine; the issue is how re-rendering is triggered.
+
+  - id: api-usestate
+    type: api
+    tags:
+      - topic::hooks
+      - topic::state
+    symbol: useState
+    signature: 'const [state, setState] = useState(initialValue)'
+    summary: |
+      React Hook imported from `'react'` that adds persistent component state, returning a 2-element array: the current `state` value and a `setState` updater function that triggers a re-render.
+    when_to_use:
+      - Storing any component data that changes over time (counters, toggles, user input, fetched lists) and must update the UI when changed.
+    code_examples:
+      - lang: javascript
+        title: Stateful counter with useState
+        code: |
+          import { useState } from 'react'
+
+          const App = () => {
+            const [counter, setCounter] = useState(0)
+            return <div>{counter}</div>
+          }
+    alternatives:
+      - name: Plain `let` variable inside component
+        difference: Resets on every render and mutating it never triggers React to re-render the UI.
+    bidirectional: true
+
+  - id: usestate-import-syntax
+    type: cloze
+    tags:
+      - topic::hooks
+    text: |
+      `useState` is a **named export** from React, imported as `import { {{c1::useState::hook name}} } from '{{c2::react::package}}'`, and its 2-element return array is unpacked via array destructuring: `const [{{c3::counter, setCounter::state and setter}}] = useState(0)`.
+
+  - id: usestate-return-tuple-elements
+    type: basic
+    tags:
+      - topic::hooks
+      - topic::state
+    front: |
+      What are the two elements returned by `useState(0)`?
+    back: |
+      1. **Index 0 (`counter`):** The current state value (initialized to `0` on the first render).
+      2. **Index 1 (`setCounter`):** A state-updating function that updates the stored state and schedules a component re-render.
+
+  - id: usestate-persists-across-rerenders
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::hooks
+      - topic::state
+    front: |
+      When `setCounter(1)` runs, React re-executes the entire `App` function body—including `const [counter, setCounter] = useState(0)`. Why doesn't `counter` reset back to `0`?
+    back: |
+      React stores hook state externally per component instance. The argument `0` is applied **only on the initial render**; on every subsequent re-render, `useState(0)` ignores `0` and returns the **latest updated state (`1`)**.
+
+  - id: settimeout-counter-render-cycle
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::hooks
+      - topic::state
+    front: |
+      Walk through what happens on Render 1 and Render 2 in Part 1c's auto-incrementing component:
+      ```js
+      const [counter, setCounter] = useState(0)
+      setTimeout(() => setCounter(counter + 1), 1000)
+      ```
+    back: |
+      1. **Render 1:** `useState(0)` initializes `counter` to `0`. `setTimeout` schedules `() => setCounter(0 + 1)` for 1s later. `<div>0</div>` renders.
+      2. **1s later:** `setCounter(1)` runs, instructing React to re-render `App`.
+      3. **Render 2:** `App` re-executes from top to bottom. `useState(0)` now returns `1`. A fresh `setTimeout` schedules `() => setCounter(1 + 1)`. `<div>1</div>` renders, repeating every second.
+
+  - id: calling-setter-reexecutes-body
+    type: cloze
+    tags:
+      - topic::state
+    text: |
+      When a state-modifying function like `setCounter` is called, React {{c1::re-renders the component::React action}}, which means React **re-executes the entire {{c2::component function body::execution unit}}** from top to bottom.
+
+  - id: console-log-render-tracing
+    type: basic
+    tags:
+      - topic::debugging
+      - topic::state
+    front: |
+      What happens when you place `console.log('rendering...', counter)` inside a stateful component's body?
+    back: |
+      It logs every single time React renders or re-renders that component alongside the exact `counter` value for that render—making render cycles and unexpected re-renders immediately visible in the browser Console.
+
+  - id: bug-usestate-without-array-destructuring
+    type: bug-hunt
+    tags:
+      - topic::hooks
+    prompt: |
+      This component forgets array brackets when calling `useState(0)` and displays `0function ...` or crashes when clicking. Fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const App = () => {
+          const counter = useState(0)
+          return <div>{counter}</div>
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const App = () => {
+          const [counter, setCounter] = useState(0)
+          return <div>{counter}</div>
+        }
+    bug: |
+      `useState(0)` returns a **2-element array `[0, setterFn]`**, not the bare number `0`. Assigning it without `[counter, setCounter]` stores the whole array in `counter`.
+    explanation: |
+      Always array-destructure `const [state, setState] = useState(initialValue)` to separate the current value from its updater function.
+
+  - id: bug-local-let-instead-of-usestate
+    type: bug-hunt
+    tags:
+      - topic::state
+    prompt: |
+      Clicking the button logs incremented values in the console, but the number on screen stays stuck at `0`. Identify the bug and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const App = () => {
+          let counter = 0
+          const increaseByOne = () => {
+            counter += 1
+            console.log(counter)
+          }
+          return (
+            <div>
+              <div>{counter}</div>
+              <button onClick={increaseByOne}>plus</button>
+            </div>
+          )
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const App = () => {
+          const [counter, setCounter] = useState(0)
+          const increaseByOne = () => setCounter(counter + 1)
+          return (
+            <div>
+              <div>{counter}</div>
+              <button onClick={increaseByOne}>plus</button>
+            </div>
+          )
+        }
+    bug: |
+      Mutating a plain local variable `counter += 1` does not notify React to re-render, and even if a re-render occurred, `let counter = 0` would reset it back to `0`.
+    explanation: |
+      Replace `let counter = 0` with `useState(0)` and update via `setCounter(counter + 1)` so React persists the value and re-renders the UI.
+
+  - id: usestate-setter-same-value-behavior
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::state
+    front: |
+      What happens when you call `setCounter(0)` while `counter` is already `0` (for example, clicking the `zero` button twice in a row)?
+    back: |
+      React compares the next state against the current state using **`Object.is`** (`Object.is(0, 0) === true`) and **bails out of re-rendering** the component and its children, avoiding unnecessary work.
+
+  - id: usestate-why-const-declaration
+    type: basic
+    tags:
+      - topic::state
+    front: |
+      Why is the state variable (`counter`) declared with **`const`** (`const [counter, setCounter] = useState(0)`) even though its value changes over time?
+    back: |
+      Within any single render invocation, `counter` is **never reassigned**—each re-render is a fresh execution of the component function receiving a brand-new `const counter` binding from `useState`.
+
+  - id: usestate-initial-value-types
+    type: basic
+    tags:
+      - topic::state
+    front: |
+      Can `useState(initialValue)` only store numbers, or can it store other JavaScript types?
+    back: |
+      `useState` can hold **any JavaScript data type**—numbers, strings, booleans, arrays, objects, or `null`.
+
+  - id: bug-missing-usestate-import
+    type: bug-hunt
+    tags:
+      - topic::hooks
+    prompt: |
+      Calling `useState(0)` inside `App.jsx` throws `ReferenceError: useState is not defined`. Fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const App = () => {
+          const [counter, setCounter] = useState(0)
+          return <div>{counter}</div>
+        }
+    good_code:
+      lang: javascript
+      code: |
+        import { useState } from 'react'
+
+        const App = () => {
+          const [counter, setCounter] = useState(0)
+          return <div>{counter}</div>
+        }
+    bug: |
+      `useState` is not a global identifier—it must be imported from `'react'`.
+    explanation: |
+      Add `import { useState } from 'react'` at the top of any file that calls `useState`.
+
+  # ---------------------------------------------------------------------------
+  # Event Handling (`onClick`) & Handler Pitfalls (12 cards)
+  # ---------------------------------------------------------------------------
+  - id: button-onclick-registration
+    type: cloze
+    tags:
+      - topic::events
+    text: |
+      In React, register a click event handler on a `<button>` using the camelCase `{{c1::onClick::JSX prop}}` attribute, passing a {{c2::function or function reference::required value type}} (e.g., `<button onClick={() => setCounter(counter + 1)}>plus</button>`).
+
+  - id: click-event-input-sources
+    type: basic
+    tags:
+      - topic::events
+    front: |
+      Besides a mouse click, what other user interactions trigger a `<button>` element's `onClick` event?
+    back: |
+      **Keyboard activation** (e.g., `Enter`/`Space` when focused) and **touchscreen taps**—making `<button onClick={...}>` accessible across input devices.
+
+  - id: bug-onclick-function-call-infinite-loop
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::events
+    prompt: |
+      This component crashes immediately on load with an **infinite re-render loop** without anyone clicking the button. Find the bug and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const App = () => {
+          const [counter, setCounter] = useState(0)
+          return (
+            <div>
+              <div>{counter}</div>
+              <button onClick={setCounter(counter + 1)}>plus</button>
+            </div>
+          )
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const App = () => {
+          const [counter, setCounter] = useState(0)
+          const increaseByOne = () => setCounter(counter + 1)
+          return (
+            <div>
+              <div>{counter}</div>
+              <button onClick={increaseByOne}>plus</button>
+            </div>
+          )
+        }
+    bug: |
+      `onClick={setCounter(counter + 1)}` executes a **function call during render** instead of passing a function. On render 1 (`counter === 0`), it immediately calls `setCounter(1)` → re-render → calls `setCounter(2)` → infinite loop.
+    explanation: |
+      Pass a function reference (`increaseByOne`) or arrow function (`() => setCounter(counter + 1)`) so `setCounter` executes **only when the button is clicked**.
+
+  - id: bug-onclick-handler-with-parens
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::events
+    prompt: |
+      A student extracted `increaseByOne` into a named function, yet the app still enters an infinite re-render loop. Find the 2-character bug and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const App = () => {
+          const [counter, setCounter] = useState(0)
+          const increaseByOne = () => setCounter(counter + 1)
+          return <button onClick={increaseByOne()}>plus</button>
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const App = () => {
+          const [counter, setCounter] = useState(0)
+          const increaseByOne = () => setCounter(counter + 1)
+          return <button onClick={increaseByOne}>plus</button>
+        }
+    bug: |
+      Adding `()` in `onClick={increaseByOne()}` **invokes** `increaseByOne` immediately during render instead of passing the function reference.
+    explanation: |
+      Pass the bare identifier `onClick={increaseByOne}` without parentheses so React calls it on click.
+
+  - id: bug-onclick-console-log-runs-on-render
+    type: bug-hunt
+    tags:
+      - topic::events
+    prompt: |
+      This button logs `'clicked'` once when the page loads, and then logs nothing when you click it. Find the bug and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const App = () => (
+          <button onClick={console.log('clicked')}>plus</button>
+        )
+    good_code:
+      lang: javascript
+      code: |
+        const App = () => (
+          <button onClick={() => console.log('clicked')}>plus</button>
+        )
+    bug: |
+      `console.log('clicked')` executes immediately during render and returns `undefined`, so `onClick` receives `undefined` instead of a function.
+    explanation: |
+      Wrap it in an arrow function `() => console.log('clicked')` so `console.log` runs only on click.
+
+  - id: separating-event-handlers-from-jsx
+    type: basic
+    tags:
+      - topic::events
+    front: |
+      Why does Part 1c recommend separating event handlers into named functions (`increaseByOne`, `setToZero`) instead of writing them inline inside JSX?
+    back: |
+      Defining handlers inline inside JSX is generally discouraged because it clutters markup and reduces readability as logic grows (acceptable only for trivial one-liners). Named handler references keep JSX clean and self-documenting.
+
+  - id: inline-vs-named-handler-comparison
+    type: comparison
+    tags:
+      - topic::events
+    prompt: Compare inline arrow handlers vs. named extracted handler functions in React JSX.
+    items:
+      - Inline arrow `onClick={() => setCounter(0)}`
+      - Named reference `onClick={setToZero}`
+    criteria:
+      - aspect: JSX Readability
+        values:
+          - Acceptable only for trivial one-liners
+          - Clean and self-documenting even as handler logic grows
+      - aspect: Debugging & Logging
+        values:
+          - Awkward to add `console.log` statements inline
+          - Easy to expand into a multi-line block with `console.log`
+      - aspect: Reusability
+        values:
+          - Duplicated if used in multiple places
+          - Can be passed to multiple elements or child components
+    explanation: |
+      Prefer named handler functions inside the component body and pass their reference to `onClick`.
+
+  - id: multiple-buttons-shared-state
+    type: basic
+    tags:
+      - topic::events
+      - topic::state
+    front: |
+      In Part 1c's counter app with `plus`, `zero`, and `minus` buttons, how many `useState` hooks are needed and how do the three handlers interact?
+    back: |
+      Only **one** `useState(0)` hook (`[counter, setCounter]`) is needed. All three handlers (`increaseByOne`, `setToZero`, `decreaseByOne`) call the same `setCounter` updater, each triggering a re-render with the new count.
+
+  - id: event-handler-naming-convention
+    type: cloze
+    tags:
+      - topic::events
+    text: |
+      Following React's official tutorial convention cited in Part 1c, name **props** representing events `{{c1::onSomething::prop naming pattern}}` (e.g., `onClick`), and name the **functions** handling those events `{{c2::handleSomething::handler naming pattern}}` (e.g., `handleClick`).
+
+  - id: onclick-html-vs-react-casing
+    type: basic-reversed
+    tags:
+      - topic::events
+    front: |
+      How does React's click event attribute name differ from plain HTML's `onclick` attribute?
+    back: |
+      React uses **camelCase** (`onClick`) and takes a **JavaScript function reference** (`{handleClick}`), whereas plain HTML uses lowercase `onclick` with a string of JS code.
+
+  - id: valid-onclick-values-mcq
+    type: mcq
+    tags:
+      - topic::events
+    prompt: |
+      Which `<button>` JSX snippet properly increments `counter` **only when clicked**?
+    options:
+      - text: '`<button onClick={() => setCounter(counter + 1)}>plus</button>`'
+        correct: true
+        why: Passing an arrow function defers calling `setCounter(counter + 1)` until the user clicks the button.
+      - text: '`<button onClick={setCounter(counter + 1)}>plus</button>`'
+        correct: false
+        why: Calls `setCounter` immediately during render, causing an infinite re-render loop.
+      - text: '`<button onClick="setCounter(counter + 1)">plus</button>`'
+        correct: false
+        why: Passing a string instead of a function triggers a React warning and does nothing on click.
+      - text: '`<button onClick={counter + 1}>plus</button>`'
+        correct: false
+        why: Passes a number instead of a function, triggering a React warning.
+
+  - id: handler-closure-over-current-state
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::events
+      - topic::state
+    front: |
+      On every re-render of `App`, why does `const increaseByOne = () => setCounter(counter + 1)` know the latest value of `counter`?
+    back: |
+      Because `App` re-executes on every state change, creating a fresh `increaseByOne` function that **closes over** that render's updated `const counter` value.
+
+  # ---------------------------------------------------------------------------
+  # Lifting State Up, Child Re-rendering & Refactoring (12 cards)
+  # ---------------------------------------------------------------------------
+  - id: lifting-state-up-principle
+    type: cloze
+    tags:
+      - topic::state
+    text: |
+      React's **lifting state up** best practice states: when several components need to reflect the same changing data, move the shared state up to their {{c1::closest common ancestor::where state lives}} and pass both state values and {{c2::event handlers::callbacks}} down via props.
+
+  - id: app-display-button-architecture
+    type: basic
+    tags:
+      - topic::state
+    front: |
+      In Part 1c's refactored counter app (`App`, `Display`, `Button`), which component owns `useState(0)` and what does it pass to each child?
+    back: |
+      - **`App`** (closest common ancestor) owns `const [counter, setCounter] = useState(0)` and defines `increaseByOne`, `decreaseByOne`, and `setToZero`.
+      - **`Display`** receives the state value: `<Display counter={counter} />`.
+      - **`Button`** receives a handler and label: `<Button onClick={increaseByOne} text="plus" />`.
+
+  - id: reusable-button-component
+    type: basic
+    tags:
+      - topic::react-basics
+    front: |
+      How does extracting a single `<Button onClick={...} text="..." />` component eliminate duplication across `plus`, `zero`, and `minus`?
+    back: |
+      `Button` encapsulates the `<button>` markup once and stays completely agnostic of what the click does—each instance receives its specific `onClick` handler and `text` label from `App` via props.
+
+  - id: parent-state-rerenders-all-children
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::state
+    front: |
+      Trace the full execution flow when a user clicks `<Button onClick={increaseByOne} text="plus" />` in Part 1c's counter app.
+    back: |
+      1. Clicking the button invokes `increaseByOne` (defined in `App`).
+      2. `increaseByOne` calls `setCounter(counter + 1)`, updating `App`'s state.
+      3. `App` re-renders, which automatically causes **all of its child components** (`Display` and all three `Button`s) to re-render.
+      4. `Display` receives the updated `counter` prop and renders the new value; each `Button` receives fresh handlers closing over the new `counter`.
+
+  - id: child-mutates-parent-state-via-callback-mcq
+    type: mcq
+    tags:
+      - topic::state
+      - topic::events
+    prompt: |
+      Since props flow strictly top-down (parent to child), how does a child `<Button>` component cause its parent `App`'s state to change?
+    options:
+      - text: The parent passes a **state-updating event handler function** (`onClick={increaseByOne}`) down to the child as a prop, and the child invokes it when clicked.
+        correct: true
+        why: Data flows down via props; events flow back up via callback functions passed as props.
+      - text: The child directly reassigns `props.counter += 1`.
+        correct: false
+        why: Props are read-only and mutating them never updates parent state.
+      - text: The child calls `useState` with the same variable name `counter` to share memory with `App`.
+        correct: false
+        why: Each component's `useState` call creates completely isolated local state.
+      - text: The child calls `ReactDOM.createRoot` to re-render `App`.
+        correct: false
+        why: Child components never touch `ReactDOM.createRoot`.
+
+  - id: refactor-display-and-button-cloze
+    type: cloze
+    tags:
+      - topic::react-basics
+    text: |
+      Combining parameter destructuring with single-expression arrow functions refactors `Display` and `Button` into one-liners: `const Display = ({{c1::{ counter }::destructured Display prop}}) => <div>{counter}</div>` and `const Button = ({{c2::{ onClick, text }::destructured Button props}}) => <button onClick={onClick}>{text}</button>`.
+
+  - id: bug-button-wrong-prop-forwarding
+    type: bug-hunt
+    tags:
+      - topic::events
+      - topic::props
+    prompt: |
+      `App` renders `<Button onClick={increaseByOne} text="plus" />`, yet clicking the button does nothing. Find the prop mismatch bug and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const Button = ({ handleClick, text }) => (
+          <button onClick={handleClick}>{text}</button>
+        )
+        // Used in App as: <Button onClick={increaseByOne} text="plus" />
+    good_code:
+      lang: javascript
+      code: |
+        const Button = ({ onClick, text }) => (
+          <button onClick={onClick}>{text}</button>
+        )
+        // Used in App as: <Button onClick={increaseByOne} text="plus" />
+    bug: |
+      `Button` destructures `handleClick`, but `App` passed the prop as `onClick`, so `handleClick` is `undefined`.
+    explanation: |
+      Follow the `onSomething` prop convention consistently on both caller (`<Button onClick={...} />`) and callee (`({ onClick, text })`).
+
+  - id: course-motto-dont-guess-console-log
+    type: basic
+    tags:
+      - topic::debugging
+    front: |
+      What debugging motto does Full Stack Open Part 1c highlight when explaining state-driven re-rendering?
+    back: |
+      *"Do not ever try to guess what your code does. It is just better to use `console.log` and see with your own eyes what it does."*
+
+  - id: when-not-to-collapse-arrow-component
+    type: basic
+    tags:
+      - topic::react-basics
+    front: |
+      When can a React component be simplified to a single-expression arrow function (`const Display = ({ counter }) => <div>{counter}</div>`), and when must you expand it back to `{ ... return (...) }`?
+    back: |
+      Simplify only when the component contains **solely a `return` statement**. Expand back to `{ ... return (...) }` whenever you need to add `console.log`, local variables, helper functions, or hooks.
+
+  - id: sibling-components-independent-state-pitfall
+    type: basic
+    tags:
+      - topic::state
+    front: |
+      What happens if you accidentally keep `useState(0)` inside `Button` instead of lifting it up to `App` when `Display` also needs the counter?
+    back: |
+      `Display` has no way to read `Button`'s private local state, and each `<Button />` instance would maintain its own separate, isolated counter instead of updating one shared counter.
+
+  - id: props-vs-state-comparison
+    type: comparison
+    tags:
+      - topic::state
+      - topic::props
+    prompt: Compare **props** vs. **state (`useState`)** in React functional components.
+    items:
+      - Props
+      - State (`useState`)
+    criteria:
+      - aspect: Owned By
+        values:
+          - Parent component (passed down to child)
+          - Component itself (internal memory)
+      - aspect: Mutability Inside Component
+        values:
+          - Read-only input
+          - Updated via state setter (`setState`), triggering re-render
+      - aspect: Example in Part 1c
+        values:
+          - '`counter`, `onClick`, `text` received by `Display`/`Button`'
+          - '`const [counter, setCounter] = useState(0)` inside `App`'
+    explanation: |
+      State is owned and updated by the ancestor that manages change; props are the read-only pipeline carrying that state and its handlers down to children.
+
+  - id: zero-and-decrease-handlers-cloze
+    type: cloze
+    tags:
+      - topic::events
+      - topic::state
+    text: |
+      In Part 1c's counter app, the three extracted handlers in `App` are: `const increaseByOne = () => setCounter({{c1::counter + 1::increment}})`, `const decreaseByOne = () => setCounter({{c2::counter - 1::decrement}})`, and `const setToZero = () => setCounter({{c3::0::reset}})`.
+
+  # ---------------------------------------------------------------------------
+  # Render Traces, Stale Closures, Setter Pitfalls & Destructuring Details (9 cards)
+  # ---------------------------------------------------------------------------
+  - id: trace-logged-counter-click-sequence
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::state
+      - topic::debugging
+    prompt: |
+      In Part 1c's logged counter app, what exact lines print to the browser console on **initial load** followed by **one click** on the `plus` button?
+    code:
+      lang: javascript
+      code: |
+        const App = () => {
+          const [counter, setCounter] = useState(0)
+          console.log('rendering with counter value', counter)
+
+          const increaseByOne = () => {
+            console.log('increasing, value before', counter)
+            setCounter(counter + 1)
+          }
+
+          return <button onClick={increaseByOne}>plus</button>
+        }
+    output: |
+      rendering with counter value 0
+      increasing, value before 0
+      rendering with counter value 1
+    explanation: |
+      On mount, `App` executes with `counter = 0`. Clicking `plus` runs `increaseByOne` (logging `0` and queuing `setCounter(1)`), which triggers a fresh render of `App` where `counter` is `1`.
+
+  - id: trace-manual-refresh-counter
+    type: code-output
+    tags:
+      - topic::react-basics
+      - topic::state
+    prompt: |
+      In Part 1c's pre-`useState` demo in `main.jsx`, what sequence of `counter` values does `App` render when these lines execute synchronously?
+    code:
+      lang: javascript
+      code: |
+        let counter = 1
+        const root = ReactDOM.createRoot(document.getElementById('root'))
+
+        const refresh = () => {
+          root.render(<App counter={counter} />)
+        }
+
+        refresh()
+        counter += 1
+        refresh()
+        counter += 1
+        refresh()
+    output: |
+      1
+      2
+      3
+    explanation: |
+      Each explicit `refresh()` call invokes `root.render` with the current value of `counter` (`1`, then `2`, then `3`). Simply incrementing `counter += 1` without calling `refresh()` would never update the DOM—which is why real apps use `useState`.
+
+  - id: trace-stale-double-setcounter
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::state
+      - topic::events
+    prompt: |
+      Starting from `counter === 0`, what does `counter` equal after clicking this button **once**?
+    code:
+      lang: javascript
+      code: |
+        const App = () => {
+          const [counter, setCounter] = useState(0)
+
+          const increaseByTwo = () => {
+            setCounter(counter + 1)
+            setCounter(counter + 1)
+          }
+
+          return <button onClick={increaseByTwo}>{counter}</button>
+        }
+    output: |
+      1
+    explanation: |
+      `counter` is a `const` snapshot (`0`) for the entire click handler execution. Both lines evaluate `setCounter(0 + 1)`, so React sets state to `1` instead of `2`.
+    gotcha: |
+      Calling `setCounter(counter + 1)` does **not** mutate `counter` immediately inside the same handler—use functional updaters `setCounter(c => c + 1)` when stacking updates in one event.
+
+  - id: bug-double-setcounter-stale-closure
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::state
+      - topic::events
+    prompt: |
+      Clicking `plus two` only increments `counter` by `1` instead of `2` because both `setCounter` calls read the same stale `counter` value. Fix it using functional state updaters.
+    bad_code:
+      lang: javascript
+      code: |
+        const increaseByTwo = () => {
+          setCounter(counter + 1)
+          setCounter(counter + 1)
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const increaseByTwo = () => {
+          setCounter(c => c + 1)
+          setCounter(c => c + 1)
+        }
+    bug: |
+      Both `setCounter(counter + 1)` calls close over the same `counter` value from the current render, queuing `0 + 1` twice instead of `0 + 1 + 1`.
+    explanation: |
+      Passing an updater function `c => c + 1` tells React to compute each queued update from the **latest pending state** (`0 -> 1 -> 2`).
+
+  - id: bug-passing-setter-directly-to-onclick
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::events
+      - topic::state
+    prompt: |
+      Clicking this button crashes the app with `Objects are not valid as a React child` (or replaces the number with an event object). Identify the bug and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const App = () => {
+          const [counter, setCounter] = useState(0)
+          return (
+            <div>
+              <div>{counter}</div>
+              <button onClick={setCounter}>plus</button>
+            </div>
+          )
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const App = () => {
+          const [counter, setCounter] = useState(0)
+          return (
+            <div>
+              <div>{counter}</div>
+              <button onClick={() => setCounter(counter + 1)}>plus</button>
+            </div>
+          )
+        }
+    bug: |
+      React invokes `onClick` handlers with a **`SyntheticEvent` object** as the first argument—so `onClick={setCounter}` calls `setCounter(event)`, storing an object in `counter` instead of a number.
+    explanation: |
+      Wrap state updates in a handler function (`() => setCounter(counter + 1)`) so the click event object is not passed directly into the state setter.
+
+  - id: why-settimeout-in-render-is-demo-only
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::state
+      - topic::hooks
+    front: |
+      Why is placing `setTimeout(() => setCounter(counter + 1), 1000)` directly inside `App`'s function body only a Part 1c teaching demo and **not** production React code?
+    back: |
+      Every render of `App` schedules a **brand-new timer** with no cleanup. Any extra re-render (from a parent update, another state change, or React StrictMode double-rendering) creates overlapping timers that accelerate state updates and leak after unmount. Real timers belong in `useEffect` with `clearTimeout` cleanup.
+
+  - id: trace-destructuring-defaults-and-aliasing
+    type: code-output
+    tags:
+      - topic::props
+    prompt: |
+      What does this snippet print demonstrating ES6 destructuring **default values** and **property aliasing**?
+    code:
+      lang: javascript
+      code: |
+        const showDefault = ({ counter = 0 }) => counter
+        const showAlias = ({ counter: count }) => count * 2
+
+        console.log(showDefault({}))
+        console.log(showDefault({ counter: 5 }))
+        console.log(showAlias({ counter: 5 }))
+    output: |
+      0
+      5
+      10
+    explanation: |
+      `{ counter = 0 }` falls back to `0` when `counter` is `undefined` (`{}`), while using the provided value (`5`) otherwise. `{ counter: count }` reads `props.counter` (`5`) and binds it to the local variable `count`.
+    gotcha: |
+      In `{ counter: count }`, `counter` is the **source property name** and `count` is the **new local variable**—referencing `counter` inside the function throws a `ReferenceError`.
+
+  - id: destructuring-default-and-alias-syntax-cloze
+    type: cloze
+    tags:
+      - topic::props
+    text: |
+      In ES6 parameter destructuring, assign a fallback value when a prop is `undefined` with `({ {{c1::counter = 0::default value syntax}} })`, and rename a prop to a different local variable name with `({ {{c2::counter: count::alias syntax}} })`.
+
+  - id: usestate-functional-updater-when-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::state
+    prompt: |
+      When should you prefer the functional updater `setCounter(prev => prev + 1)` over `setCounter(counter + 1)`?
+    options:
+      - text: When queuing multiple state updates in the same event handler or updating state inside an async callback that may close over a stale `counter` value.
+        correct: true
+        why: The functional updater always receives the latest pending state from React's update queue rather than the render-time closure snapshot.
+      - text: Only when the state value is an object or array, never when it is a number.
+        correct: false
+        why: Functional updaters work for any state type—numbers, booleans, arrays, and objects alike.
+      - text: Whenever you want `counter` to mutate synchronously on the very next line of the handler.
+        correct: false
+        why: State updates remain queued/asynchronous even with functional updaters; the local `counter` variable still holds the current render's value.
+      - text: To prevent React from re-rendering the component after `setCounter` is called.
+        correct: false
+        why: Returning a new value from a functional updater still schedules a normal re-render.

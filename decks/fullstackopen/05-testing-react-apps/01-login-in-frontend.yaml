@@ -1,0 +1,1000 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Full Stack Open — Part 5a: Login in frontend.
+# Covers controlled React login forms and <label> accessibility, Axios login service with
+# async/await, conditional rendering patterns, module-scoped Bearer token management (setToken),
+# persisting auth in window.localStorage with mount useEffect, XSS/httpOnly security trade-offs,
+# and Blog List Frontend Exercises 5.1–5.4.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: fso.05.login-in-frontend
+  name: "5a. Login in frontend"
+  summary: Controlled React login forms and <label> accessibility, Axios login service, conditional rendering, module-scoped Bearer token headers, window.localStorage session persistence with useEffect, XSS vs. httpOnly cookie trade-offs, and Blog List Exercises 5.1–5.4 from Full Stack Open Part 5a.
+  tags:
+    - subpart::5a
+    - login
+    - localstorage
+    - authentication
+    - axios
+  sources:
+    - https://fullstackopen.com/en/part5
+    - https://fullstackopen.com/en/part5/login_in_frontend
+  related:
+    - fso.04.token-authentication
+cards:
+  # ---------------------------------------------------------------------------
+  # Login Form State, Controlled Inputs & <label> Accessibility (9 cards)
+  # ---------------------------------------------------------------------------
+  - id: login-state-slices-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::react-state
+      - topic::forms
+    text: |
+      To support frontend login in `App`, Part 5a adds three `useState` hooks alongside existing note state: `username` initialized to `{{c1::''}}`, `password` initialized to `{{c2::''}}`, and `user` initialized to `{{c3::null}}`.
+
+  - id: controlled-input-destructuring-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::forms
+      - topic::events
+    text: |
+      In Part 5a's controlled login form, destructure `target` directly in `onChange`: `<input type="text" value={username} onChange={( {{c1::{ target }::destructured event}} ) => setUsername({{c2::target.value}})} />`.
+
+  - id: bug-missing-braces-in-onchange-destructuring
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::forms
+      - topic::events
+    prompt: |
+      Typing in the username input immediately causes a React controlled-to-uncontrolled warning and sets `username` to `undefined`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        <input
+          type="text"
+          value={username}
+          onChange={(target) => setUsername(target.value)}
+        />
+    good_code:
+      lang: javascript
+      code: |
+        <input
+          type="text"
+          value={username}
+          onChange={({ target }) => setUsername(target.value)}
+        />
+    bug: |
+      Omitting `{ }` around `target` treats the entire SyntheticEvent as `target`, and `event.value` is `undefined` (the input value lives on `event.target.value`).
+    explanation: |
+      Either destructure `({ target }) => setUsername(target.value)` or write `(event) => setUsername(event.target.value)`.
+
+  - id: label-wrapping-input-benefits
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::accessibility
+      - topic::forms
+    front: |
+      What two concrete accessibility and UX benefits does Part 5a cite for wrapping an `<input>` inside a `<label>` element (`<label>username <input ... /></label>`)?
+    back: |
+      1. **Screen readers** automatically announce the field's label text when the input receives focus.
+      2. **Click-to-focus:** Clicking the label text automatically moves focus into the associated `<input>` without needing matching `htmlFor`/`id` attributes.
+
+  - id: password-input-type-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::forms
+    text: |
+      Mask typed characters in the login password field by setting `<input type="{{c1::password}}" value={password} onChange={({ target }) => setPassword(target.value)} />`.
+
+  - id: bug-missing-prevent-default-handle-login
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::forms
+      - topic::events
+    prompt: |
+      Clicking the `login` button triggers a full page reload, wiping React state and aborting the `POST /api/login` request. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const handleLogin = async (event) => {
+          try {
+            const user = await loginService.login({ username, password })
+            setUser(user)
+          } catch {
+            setErrorMessage('wrong credentials')
+          }
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const handleLogin = async (event) => {
+          event.preventDefault()
+
+          try {
+            const user = await loginService.login({ username, password })
+            setUser(user)
+          } catch {
+            setErrorMessage('wrong credentials')
+          }
+        }
+    bug: |
+      Omitting `event.preventDefault()` lets the browser execute its default HTML form submission, reloading the page before the async request completes.
+    explanation: |
+      Always call `event.preventDefault()` at the top of React form `onSubmit` handlers.
+
+  - id: controlled-vs-uncontrolled-login-input
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::forms
+    front: |
+      What happens if you pass `value={username}` to an `<input>` in React without also providing an `onChange` handler?
+    back: |
+      The input becomes **read-only** (React logs a warning) because React enforces that the DOM value always matches `username` state, which never updates when the user types.
+
+  - id: login-form-clears-fields-on-success
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::forms
+      - topic::security
+    front: |
+      Why does `handleLogin` call `setUsername('')` and `setPassword('')` after `loginService.login(...)` succeeds?
+    back: |
+      Clearing both form state variables resets the inputs so the plaintext password does not linger in React component state after authentication succeeds.
+
+  - id: label-nesting-vs-htmlfor-comparison
+    type: comparison
+    difficulty: easy
+    tags:
+      - topic::accessibility
+      - topic::forms
+    prompt: Compare associating a `<label>` with an `<input>` by **wrapping** vs. **`htmlFor`/`id`**.
+    items:
+      - Wrapping (`<label>username <input /></label>`)
+      - Explicit (`<label htmlFor="u">username</label><input id="u" />`)
+    criteria:
+      - aspect: Requires unique `id` attribute
+        values:
+          - "No"
+          - "Yes (must match `htmlFor`)"
+      - aspect: DOM placement flexibility
+        values:
+          - Input must be nested directly inside `<label>`
+          - Label and input can live in separate containers or table cells
+      - aspect: Pattern used in Part 5a
+        values:
+          - Primary pattern shown in Part 5a
+          - Alternative when label and input cannot be nested
+    explanation: |
+      Wrapping `<input>` inside `<label>` is concise, eliminates `id` collisions, and later lets both React Testing Library (`getByLabelText`) and Playwright (`getByLabel`) locate inputs cleanly.
+
+  # ---------------------------------------------------------------------------
+  # Login Service & handleLogin Flow (9 cards)
+  # ---------------------------------------------------------------------------
+  - id: login-service-syntax-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::axios
+      - topic::login
+    text: |
+      In `src/services/login.js`, send credentials to `/api/login` using `async/await`: `const login = async credentials => { const response = await axios.{{c1::post}}(baseUrl, credentials); return response.{{c2::data}} }`.
+
+  - id: login-service-response-shape
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::login
+    front: |
+      What three properties are present on the `user` object returned by `POST /api/login` and stored in React's `user` state?
+    back: |
+      `{ token, username, name }` — the signed JWT string, the user's username, and their display name.
+
+  - id: handle-login-try-catch-flow
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::login
+      - topic::error-handling
+    front: |
+      In Part 5a's `handleLogin`, what triggers the `catch` block and how does the UI respond?
+    back: |
+      When the backend rejects invalid credentials with HTTP `401 Unauthorized`, Axios rejects the promise returned by `loginService.login(...)`. The `catch` block calls `setErrorMessage('wrong credentials')` and schedules `setTimeout(() => setErrorMessage(null), 5000)` to clear the notification after 5 seconds.
+
+  - id: bug-missing-await-in-handle-login
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::async-await
+      - topic::login
+    prompt: |
+      Submitting wrong credentials never enters the `catch` block (no `'wrong credentials'` notification appears), and `user` state becomes a `Promise` object. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const handleLogin = async (event) => {
+          event.preventDefault()
+
+          try {
+            const user = loginService.login({ username, password })
+            noteService.setToken(user.token)
+            setUser(user)
+          } catch {
+            setErrorMessage('wrong credentials')
+            setTimeout(() => { setErrorMessage(null) }, 5000)
+          }
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const handleLogin = async (event) => {
+          event.preventDefault()
+
+          try {
+            const user = await loginService.login({ username, password })
+            noteService.setToken(user.token)
+            setUser(user)
+          } catch {
+            setErrorMessage('wrong credentials')
+            setTimeout(() => { setErrorMessage(null) }, 5000)
+          }
+        }
+    bug: |
+      Omitting `await` means `try/catch` finishes synchronously while the login Promise is still pending—so a `401` rejection becomes an unhandled rejection outside `try/catch`, and `user.token` is `undefined`.
+    explanation: |
+      `try/catch` only catches promise rejections when the promise is `await`ed inside the `try` block.
+
+  - id: optional-catch-binding-js
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::javascript
+      - topic::error-handling
+    front: |
+      Why can Part 5a write `try { ... } catch { setErrorMessage('wrong credentials') }` without `(exception)` after `catch`?
+    back: |
+      Modern JavaScript (ES2019+) supports **optional catch binding**: when the `catch` block does not need to inspect the error object, the `(exception)` parameter can be omitted cleanly (avoiding unused-variable ESLint warnings).
+
+  - id: mixing-async-await-and-then-part5a-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::async-await
+      - topic::exercises
+    prompt: What does Part 5a's Exercises 5.1–5.4 introduction warn about combining `async/await` with `.then()` in React frontend code?
+    options:
+      - text: Mixing `async/await` and `.then()` in the same flow is almost certainly a bug—choose one style consistently within a function
+        correct: true
+        why: Mixing the two styles obscures execution order, breaks `try/catch` error propagation, and creates subtle race conditions.
+      - text: React `useState` setters only work inside `.then()` callbacks, not after `await`
+        correct: false
+        why: State setters work identically after `await` inside `async` event handlers.
+      - text: Axios requires `.then()` for `POST` requests and `async/await` for `GET` requests
+        correct: false
+        why: Every Axios method returns a standard Promise usable with either style.
+      - text: Vite strips `await` keywords during production builds
+        correct: false
+        why: Vite fully supports standard `async/await` in development and production bundles.
+
+  - id: trace-async-try-catch-rejection
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::async-await
+      - topic::error-handling
+    prompt: What does this standalone simulation of `handleLogin` with a `401` rejection print?
+    code:
+      lang: javascript
+      code: |
+        const fakeLogin = async (pw) => {
+          if (pw !== 'secret') throw new Error('401')
+          return { token: 'tok123', username: 'mluukkai' }
+        }
+
+        const attempt = async (pw) => {
+          try {
+            const user = await fakeLogin(pw)
+            console.log('ok:' + user.username)
+          } catch {
+            console.log('err:wrong credentials')
+          }
+        }
+
+        ;(async () => {
+          await attempt('wrong')
+          await attempt('secret')
+        })()
+    output: |
+      err:wrong credentials
+      ok:mluukkai
+    explanation: |
+      Awaiting the rejected promise transfers control to `catch` (`err:wrong credentials`), while a valid password resolves to `{ token, username }` (`ok:mluukkai`).
+
+  - id: vite-proxy-dev-setup-part5a
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::tooling
+      - topic::exercises
+    front: |
+      Why do relative requests like `axios.post('/api/login', credentials)` work during local Vite development when the backend runs on `http://localhost:3001`?
+    back: |
+      `vite.config.js` configures `server.proxy` to forward `/api` requests from the Vite dev server (port `5173`) to `http://localhost:3001`—and both the Part 4 backend (`npm run dev`) and the frontend (`npm run dev`) must be running concurrently.
+
+  - id: no-frontend-user-creation-assumption
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::login
+    front: |
+      How are test users created when developing the Part 5a frontend, given that Part 5a does not build a frontend sign-up form?
+    back: |
+      Users are created directly against the Part 4 backend (`POST /api/users`) using Postman, VS Code REST Client, `curl`, or a backend seed script.
+
+  # ---------------------------------------------------------------------------
+  # Conditional Rendering Patterns (6 cards)
+  # ---------------------------------------------------------------------------
+  - id: logical-and-conditional-rendering-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::conditional-rendering
+    text: |
+      In Part 5a's Notes `App.jsx`, render the login form only when logged out and the note form only when logged in using short-circuit `&&`: `{ {{c1::!user}} && loginForm() }` and `{ {{c2::user}} && (<div><p>{user.name} logged in</p>{noteForm()}</div>) }`.
+
+  - id: conditional-and-vs-early-return-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::conditional-rendering
+      - topic::exercises
+    prompt: Compare the **logical `&&` pattern** (Notes app) vs. the **early `if (user === null)` return** (Exercise 5.1 Blog List).
+    items:
+      - "Logical `&&` (`{!user && loginForm()}`)"
+      - "Early return (`if (user === null) return (...)`)"
+    criteria:
+      - aspect: Rest of page visible when logged out
+        values:
+          - "Yes (notes list still renders below the login form)"
+          - "No (only the login screen renders until authenticated)"
+      - aspect: Where `<Notification />` must be placed
+        values:
+          - Once at top of the single `return`
+          - In both return branches (or extracted above the branch)
+      - aspect: Best suited for
+        values:
+          - Partially public views with optional authenticated controls
+          - Exclusively gated views (like Exercise 5.1's Blog List)
+    explanation: |
+      In Exercise 5.1, blogs must be hidden when `user === null`, making an early `if (user === null) return (...)` clean—just remember to render `<Notification />` in the logged-out branch too for Exercise 5.4!
+
+  - id: bug-notification-missing-in-early-return
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::conditional-rendering
+      - topic::exercises
+    prompt: |
+      In Exercise 5.4, success notifications appear after creating a blog, but failed login (`wrong username or password`) shows no notification at all. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        if (user === null) {
+          return (
+            <div>
+              <h2>Log in to application</h2>
+              {loginForm()}
+            </div>
+          )
+        }
+
+        return (
+          <div>
+            <h2>blogs</h2>
+            <Notification message={notification} />
+            {blogList()}
+          </div>
+        )
+    good_code:
+      lang: javascript
+      code: |
+        if (user === null) {
+          return (
+            <div>
+              <h2>Log in to application</h2>
+              <Notification message={notification} />
+              {loginForm()}
+            </div>
+          )
+        }
+
+        return (
+          <div>
+            <h2>blogs</h2>
+            <Notification message={notification} />
+            {blogList()}
+          </div>
+        )
+    bug: |
+      `<Notification />` is only mounted in the logged-in return branch, so when login fails (`user` is still `null`), the early return never renders `<Notification />`.
+    explanation: |
+      Render `<Notification message={notification} />` in the logged-out branch as well (or use a single top-level return with `<Notification />` above the conditional body).
+
+  - id: logical-and-short-circuit-trace
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::conditional-rendering
+      - topic::javascript
+    prompt: What does this JavaScript short-circuit simulation of `{!user && loginForm()}` and `{user && noteForm()}` print?
+    code:
+      lang: javascript
+      code: |
+        const loginForm = () => 'LOGIN_FORM'
+        const noteForm = () => 'NOTE_FORM'
+
+        for (const user of [null, { name: 'Matti' }]) {
+          console.log(user ? 'LOGGED_IN' : 'LOGGED_OUT', '->', !user && loginForm(), '|', user && noteForm())
+        }
+    output: |
+      LOGGED_OUT -> LOGIN_FORM | null
+      LOGGED_IN -> false | NOTE_FORM
+    explanation: |
+      In React JSX, `null` and `false` render nothing, so `!user && loginForm()` shows only when `user` is `null` and `user && noteForm()` shows only when `user` is truthy.
+
+  - id: app-growing-too-large-signal
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::architecture
+    front: |
+      Why does Part 5a note that helper functions like `loginForm()` and `noteForm()` inside `App.jsx` are only a temporary step?
+    back: |
+      `App` quickly grows bloated with unrelated form state and markup; extracting forms into dedicated child components (`LoginForm`, `NoteForm`, `Togglable`) keeps each component small and focused (addressed in Part 5b).
+
+  - id: conditional-rendering-zero-gotcha-mcq
+    type: mcq
+    difficulty: hard
+    tags:
+      - topic::conditional-rendering
+    prompt: Why is `{user && <NoteForm />}` safe with `user` initialized to `null`, whereas `{notes.length && <NoteList />}` has a notorious React JSX pitfall?
+    options:
+      - text: React ignores `null`, `undefined`, and `false`, but renders the number `0` visibly in the DOM when `notes.length` is `0`
+        correct: true
+        why: "`0 && <NoteList />` evaluates to `0`, which React prints as literal text `'0'`; always write `notes.length > 0 && ...` for numeric counts."
+      - text: "`null && <NoteForm />` throws a `TypeError` in React 19"
+        correct: false
+        why: "`null` is falsy and short-circuits cleanly; React renders nothing for `null`."
+      - text: "`notes.length` is always truthy in JavaScript"
+        correct: false
+        why: "`0` is falsy, which is precisely why `&&` returns `0`."
+      - text: JSX forbids `&&` on objects like `user`
+        correct: false
+        why: Objects are truthy in JS and work cleanly on the left-hand side of `&&`.
+
+  # ---------------------------------------------------------------------------
+  # Service-Layer Token Management (setToken & Authorization Header) (8 cards)
+  # ---------------------------------------------------------------------------
+  - id: service-module-set-token-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::axios
+      - topic::jwt
+    text: |
+      In `src/services/notes.js`, store a private module-level `let token = null` and export a setter that formats the Bearer header: ``const setToken = newToken => { token = {{c1::`Bearer ${newToken}`}} }``.
+
+  - id: axios-post-config-third-arg-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::axios
+      - topic::http
+    text: |
+      In `src/services/notes.js`, pass the `Authorization` header as the **third** argument to `axios.post`: `const config = { {{c1::headers}}: { {{c2::Authorization: token}} } }; const response = await axios.post(baseUrl, newObject, {{c3::config}})`.
+
+  - id: bug-axios-post-config-second-arg
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::axios
+      - topic::http
+    prompt: |
+      Creating a note fails with `401 invalid token` and the backend logs `{ headers: { Authorization: 'Bearer ...' } }` as `request.body`. Find and fix the bug in `src/services/notes.js`.
+    bad_code:
+      lang: javascript
+      code: |
+        const create = async (newObject) => {
+          const config = {
+            headers: { Authorization: token }
+          }
+
+          const response = await axios.post(baseUrl, config, newObject)
+          return response.data
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const create = async (newObject) => {
+          const config = {
+            headers: { Authorization: token }
+          }
+
+          const response = await axios.post(baseUrl, newObject, config)
+          return response.data
+        }
+    bug: |
+      Swapping arguments 2 and 3 sends `config` as the JSON request body and passes `newObject` as the Axios request config, leaving the `Authorization` header unset.
+    explanation: |
+      `axios.post(url, data, config)` always takes the request payload second and the options/headers object third.
+
+  - id: bug-missing-bearer-prefix-in-set-token
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::jwt
+      - topic::axios
+    prompt: |
+      Login succeeds and `noteService.setToken(user.token)` runs, yet `POST /api/notes` always fails with `401 token invalid` against the Part 4 backend. Find and fix the bug in `src/services/notes.js`.
+    bad_code:
+      lang: javascript
+      code: |
+        let token = null
+
+        const setToken = (newToken) => {
+          token = newToken
+        }
+    good_code:
+      lang: javascript
+      code: |
+        let token = null
+
+        const setToken = (newToken) => {
+          token = `Bearer ${newToken}`
+        }
+    bug: |
+      Omitting the `'Bearer '` prefix (with trailing space) causes the Part 4 backend's `authorization.startsWith('Bearer ')` check to return `null`.
+    explanation: |
+      Format the header value as `` `Bearer ${newToken}` `` (or set `token = null` when logging out).
+
+  - id: api-axios-post-config
+    type: api
+    difficulty: medium
+    tags:
+      - topic::axios
+    symbol: axios.post(url, data, config)
+    signature: "const response = await axios.post(baseUrl, newObject, { headers: { Authorization: token } })"
+    summary: |
+      Sends an HTTP `POST` request with `data` serialized as JSON and optional request settings (`headers`, timeouts, params) in the third `config` argument.
+    when_to_use:
+      - "Creating protected resources (`POST /api/notes`, `POST /api/blogs`) that require an `Authorization: Bearer <token>` header."
+    code_examples:
+      - lang: javascript
+        title: Authenticated note creation in src/services/notes.js
+        code: |
+          const create = async (newObject) => {
+            const config = {
+              headers: { Authorization: token }
+            }
+            const response = await axios.post(baseUrl, newObject, config)
+            return response.data
+          }
+    alternatives:
+      - name: "`axios.defaults.headers.common['Authorization']`"
+        difference: Sets the header globally for all Axios requests; Part 5a prefers explicit per-call `config` inside the service module.
+    bidirectional: true
+
+  - id: private-module-token-encapsulation
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::architecture
+      - topic::axios
+    front: |
+      Why does Part 5a keep `let token = null` as a private module-scoped variable inside `src/services/notes.js` with an exported `setToken` function instead of passing `user.token` into every `noteService.create(...)` call from React components?
+    back: |
+      Encapsulating `token` inside the service module decouples React components from HTTP header formatting (`Bearer ...`). Components set the token once on login/restore (`noteService.setToken(user.token)`) and call `noteService.create(noteObject)` cleanly thereafter.
+
+  - id: export-set-token-forgot-bug-mcq
+    type: mcq
+    difficulty: easy
+    tags:
+      - topic::axios
+    prompt: |
+      After defining `setToken` in `src/services/notes.js`, calling `noteService.setToken(user.token)` in `App.jsx` throws `TypeError: noteService.setToken is not a function`. What is the most likely cause?
+    options:
+      - text: "`setToken` was not added to the default export object (`export default { getAll, create, update, setToken }`)"
+        correct: true
+        why: Module-scoped `const setToken` remains private until explicitly included in `export default { ... }`.
+      - text: "`setToken` must be declared `async` to be exported"
+        correct: false
+        why: "`setToken` is a synchronous setter and needs no `async` keyword."
+      - text: "`let token = null` cannot be reassigned inside an ES module"
+        correct: false
+        why: "`let` variables inside an ES module are mutable by functions defined in the same module."
+      - text: React forbids calling service functions inside `try` blocks
+        correct: false
+        why: Service calls work normally inside `try/catch` blocks.
+
+  - id: note-service-getall-update-unchanged
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::axios
+    front: |
+      In Part 5a's `src/services/notes.js`, which endpoint attaches `{ headers: { Authorization: token } }` and why do `getAll` and `update` not attach it yet?
+    back: |
+      Only `create` (`POST /api/notes`) attaches the `Authorization` header, because in Part 4d only creating new notes was restricted to logged-in users (`GET /api/notes` and `PUT /api/notes/:id` remained public).
+
+  # ---------------------------------------------------------------------------
+  # Persisting Auth with window.localStorage & Mount useEffect (10 cards)
+  # ---------------------------------------------------------------------------
+  - id: api-window-localstorage
+    type: api
+    difficulty: easy
+    tags:
+      - topic::localstorage
+    symbol: window.localStorage
+    signature: "localStorage.setItem(key, str) / getItem(key) / removeItem(key) / clear()"
+    summary: |
+      Browser Web Storage API providing an origin-scoped key-value store of DOMStrings that persists across page reloads and browser restarts.
+    when_to_use:
+      - Persisting the logged-in user object (`JSON.stringify(user)`) across browser refreshes (`F5`).
+      - Clearing saved credentials on logout (`removeItem('loggedNoteappUser')`).
+    code_examples:
+      - lang: javascript
+        title: Saving, restoring, and clearing a logged-in user
+        code: |
+          window.localStorage.setItem('loggedNoteappUser', JSON.stringify(user))
+          const saved = window.localStorage.getItem('loggedNoteappUser')
+          const parsed = saved ? JSON.parse(saved) : null
+          window.localStorage.removeItem('loggedNoteappUser')
+    alternatives:
+      - name: "`window.sessionStorage`"
+        difference: Same API, but cleared automatically when the browser tab closes.
+      - name: "`httpOnly` cookies"
+        difference: Sent automatically by the browser and unreadable from JS, at the cost of extra SPA/CSRF architecture complexity.
+    bidirectional: true
+
+  - id: localstorage-setitem-json-stringify-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::localstorage
+    text: |
+      Because `window.localStorage` only stores **{{c1::DOMStrings}}**, save a JS user object with `window.localStorage.setItem('loggedNoteappUser', {{c2::JSON.stringify(user)}})` and restore it with `{{c3::JSON.parse(loggedUserJSON)}}`.
+
+  - id: mount-useeffect-restore-login-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::localstorage
+      - topic::hooks
+    text: |
+      In `App.jsx`, a second `useEffect` with dependency array `{{c1::[]::runs once on initial mount}}` reads `window.localStorage.getItem('loggedNoteappUser')`; if truthy, it parses `user` and calls both `{{c2::setUser(user)}}` and `{{c3::noteService.setToken(user.token)}}`.
+
+  - id: bug-forgetting-set-token-in-mount-useeffect
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::localstorage
+      - topic::hooks
+      - topic::jwt
+    prompt: |
+      Logging in and creating a note works fine, and refreshing the page (`F5`) still shows `"Matti logged in"`. However, creating a note *after* refreshing immediately fails with `401 invalid token`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        useEffect(() => {
+          const loggedUserJSON = window.localStorage.getItem('loggedNoteappUser')
+          if (loggedUserJSON) {
+            const user = JSON.parse(loggedUserJSON)
+            setUser(user)
+          }
+        }, [])
+    good_code:
+      lang: javascript
+      code: |
+        useEffect(() => {
+          const loggedUserJSON = window.localStorage.getItem('loggedNoteappUser')
+          if (loggedUserJSON) {
+            const user = JSON.parse(loggedUserJSON)
+            setUser(user)
+            noteService.setToken(user.token)
+          }
+        }, [])
+    bug: |
+      After a page reload, `src/services/notes.js` re-initializes `let token = null`; restoring `user` state without also calling `noteService.setToken(user.token)` causes Axios v1.x to omit the `Authorization` header (since `token` is `null`), triggering `401` on the backend.
+    explanation: |
+      Always call **both** `setUser(user)` and `noteService.setToken(user.token)` inside the mount `useEffect`.
+
+  - id: bug-missing-json-stringify-localstorage
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::localstorage
+    prompt: |
+      Logging in succeeds, but reloading the page crashes the app with `SyntaxError: Unexpected token 'o', "[object Object]" is not valid JSON`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const user = await loginService.login({ username, password })
+        window.localStorage.setItem('loggedNoteappUser', user)
+    good_code:
+      lang: javascript
+      code: |
+        const user = await loginService.login({ username, password })
+        window.localStorage.setItem('loggedNoteappUser', JSON.stringify(user))
+    bug: |
+      Passing a plain JS object directly to `localStorage.setItem` coerces it via `.toString()` into `"[object Object]"`, which fails `JSON.parse` on reload.
+    explanation: |
+      Always serialize objects with `JSON.stringify(user)` before storing them in `localStorage`.
+
+  - id: bug-missing-empty-deps-array-localstorage-useeffect
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::hooks
+      - topic::localstorage
+    prompt: |
+      Once a user is saved in `localStorage`, the browser freezes with `Too many re-renders` / an infinite render loop. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        useEffect(() => {
+          const loggedUserJSON = window.localStorage.getItem('loggedNoteappUser')
+          if (loggedUserJSON) {
+            const user = JSON.parse(loggedUserJSON)
+            setUser(user)
+            noteService.setToken(user.token)
+          }
+        })
+    good_code:
+      lang: javascript
+      code: |
+        useEffect(() => {
+          const loggedUserJSON = window.localStorage.getItem('loggedNoteappUser')
+          if (loggedUserJSON) {
+            const user = JSON.parse(loggedUserJSON)
+            setUser(user)
+            noteService.setToken(user.token)
+          }
+        }, [])
+    bug: |
+      Omitting the `[]` dependency array runs the effect after every render; `JSON.parse` creates a brand-new object reference each time, causing `setUser(user)` to schedule another render forever.
+    explanation: |
+      Pass `[]` as the second argument so the `localStorage` restoration effect executes only once on initial mount.
+
+  - id: trace-localstorage-stringify-vs-raw
+    type: code-output
+    difficulty: easy
+    tags:
+      - topic::localstorage
+      - topic::javascript
+    prompt: What does this Node.js simulation of storing a raw object vs. `JSON.stringify(user)` in a string-only map print?
+    code:
+      lang: javascript
+      code: |
+        const store = {}
+        const setItem = (k, v) => { store[k] = String(v) }
+        const user = { username: 'root', token: 'abc' }
+
+        setItem('bad', user)
+        setItem('good', JSON.stringify(user))
+
+        console.log(store.bad)
+        console.log(JSON.parse(store.good).username)
+    output: |
+      [object Object]
+      root
+    explanation: |
+      String coercion turns an unserialized object into `"[object Object]"`, whereas `JSON.stringify` preserves the structured data for `JSON.parse`.
+
+  - id: localstorage-removeitem-vs-clear-comparison
+    type: comparison
+    difficulty: easy
+    tags:
+      - topic::localstorage
+    prompt: Compare `window.localStorage.removeItem(key)` and `window.localStorage.clear()`.
+    items:
+      - "`localStorage.removeItem('loggedNoteappUser')`"
+      - "`localStorage.clear()`"
+    criteria:
+      - aspect: Scope of deletion
+        values:
+          - Removes only the specified key
+          - Deletes every key stored for the current origin
+      - aspect: Safe when app stores other preferences (e.g., theme)
+        values:
+          - "Yes"
+          - "No (wipes unrelated keys too)"
+      - aspect: Recommended for logout button (Exercise 5.2)
+        values:
+          - Preferred targeted removal
+          - Acceptable only if no other origin keys matter
+    explanation: |
+      `removeItem` cleanly logs out the user without destroying unrelated local storage entries on the same origin.
+
+  - id: localstorage-devtools-inspection
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::localstorage
+      - topic::debugging
+    front: |
+      Where can you inspect and manually clear `window.localStorage` in Chrome and Firefox DevTools?
+    back: |
+      - **Chrome:** DevTools → **Application** tab → **Local Storage**
+      - **Firefox:** DevTools → **Storage** tab → **Local Storage**
+      - **Console (either browser):** type `window.localStorage` or `window.localStorage.removeItem('loggedNoteappUser')`.
+
+  - id: bug-incomplete-logout-handler
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::localstorage
+    prompt: |
+      In Exercise 5.2, clicking `logout` logs the user out visually, but pressing `F5` (refresh) immediately logs them back in! Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const handleLogout = () => {
+          setUser(null)
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const handleLogout = () => {
+          window.localStorage.removeItem('loggedBlogappUser')
+          blogService.setToken(null)
+          setUser(null)
+        }
+    bug: |
+      Calling only `setUser(null)` leaves `loggedBlogappUser` in `window.localStorage` (and leaves the old Bearer token cached inside `blogService`), so refreshing re-authenticates the user from `localStorage`.
+    explanation: |
+      A complete logout removes the `localStorage` entry, clears the service module's token, and resets React's `user` state to `null`.
+
+  # ---------------------------------------------------------------------------
+  # Security (XSS vs. localStorage / httpOnly) & Exercises 5.1–5.4 (10 cards)
+  # ---------------------------------------------------------------------------
+  - id: xss-risk-with-localstorage
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::security
+      - topic::localstorage
+    front: |
+      Why is storing a JWT in `window.localStorage` vulnerable if an application has a Cross-Site Scripting (XSS) bug?
+    back: |
+      Any JavaScript executing on the page's origin can freely call `window.localStorage.getItem(...)`, allowing an attacker who injects malicious JS to steal the user's JWT and send it to an external server.
+
+  - id: react-jsx-default-xss-protection
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::security
+      - topic::react
+    front: |
+      How does React reduce XSS risk by default when rendering user-supplied strings in JSX?
+    back: |
+      React automatically **escapes/sanitizes** text interpolated in JSX (`{note.content}`) before rendering it to the DOM, so sensible React code never executes rendered strings as JavaScript.
+
+  - id: localstorage-vs-httponly-cookies-comparison
+    type: comparison
+    difficulty: hard
+    tags:
+      - topic::security
+      - topic::localstorage
+    prompt: Compare storing auth tokens in **`window.localStorage`** vs. **`httpOnly` cookies** (Part 5a "A note on using local storage").
+    items:
+      - "`window.localStorage`"
+      - "`httpOnly` cookies"
+    criteria:
+      - aspect: Readable by page JavaScript
+        values:
+          - "Yes (vulnerable to token theft under XSS)"
+          - "No (browser hides cookie from JS)"
+      - aspect: Completely immune to XSS attacks
+        values:
+          - "No"
+          - "No (injected JS can still make authenticated requests as the victim)"
+      - aspect: SPA architecture complexity
+        values:
+          - Simpler (pure SPA + `Authorization` header)
+          - Higher (often requires separate login page + CSRF protection)
+    explanation: |
+      Part 5a emphasizes that `httpOnly` cookies are **not** a silver bullet against XSS—preventing XSS vulnerabilities at the source (per OWASP DOM-based XSS guidelines) is always the primary defense.
+
+  - id: httponly-xss-misconception-mcq
+    type: mcq
+    difficulty: hard
+    tags:
+      - topic::security
+    prompt: According to Part 5a ("A note on using local storage"), why are `httpOnly` cookies **not** guaranteed to be safer than `localStorage` if an application contains an XSS vulnerability?
+    options:
+      - text: Even though injected JS cannot read the `httpOnly` cookie string directly, it can still fire authenticated requests directly from the victim's browser session (which attaches the cookie automatically)
+        correct: true
+        why: Preventing XSS altogether is far more important than relying on `httpOnly` alone, because arbitrary JS execution in the victim's origin can still act as the logged-in user.
+      - text: Browsers expose `httpOnly` cookies inside `window.localStorage`
+        correct: false
+        why: "`httpOnly` cookies are invisible to `document.cookie` and `window.localStorage`."
+      - text: React disables JSX sanitization whenever `httpOnly` cookies are present
+        correct: false
+        why: React's JSX escaping is completely independent of cookies.
+      - text: "`httpOnly` cookies cannot be transmitted over HTTPS"
+        correct: false
+        why: "`httpOnly` cookies are commonly paired with `Secure` specifically for HTTPS transmission."
+
+  - id: token-revocation-two-approaches-part5a
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::security
+      - topic::jwt
+    front: |
+      What two server-side approaches does Part 5a reiterate for handling token revocation when using JWTs?
+    back: |
+      1. Set a **short token validity period** (`expiresIn`), forcing re-login after expiry.
+      2. Maintain a **server-side session** in the backend database so token validity can be revoked immediately.
+
+  - id: ex5-setup-clone-rm-git
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::tooling
+    front: |
+      When cloning `fullstack-hy2020/bloglist-frontend` for Exercises 5.1–5.4 into your course repository, what two immediate setup steps are required before coding?
+    back: |
+      1. Run `rm -rf .git` inside `bloglist-frontend` to remove the starter repo's nested Git history (preventing submodule conflicts).
+      2. Install dependencies (`npm install`) and configure the Vite `/api` proxy to your running Part 4 bloglist backend.
+
+  - id: ex5-1-bloglist-logged-out-difference
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+    front: |
+      How does Exercise 5.1's Blog List frontend differ from the Notes app when `user === null` (logged out)?
+    back: |
+      In the Notes app, existing notes remain visible when logged out alongside the login form. In Exercise 5.1's Blog List, **only** the login form is rendered when `user === null`—blogs are hidden until a user logs in.
+
+  - id: ex5-2-localstorage-logout-spec
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::localstorage
+    front: |
+      What two capabilities does Exercise 5.2 add to the Blog List frontend?
+    back: |
+      1. **Permanent login across refreshes** by saving the logged-in user to `window.localStorage` and restoring it in a mount `useEffect`.
+      2. A **logout button** that clears `localStorage` and React `user` state so reloading stays logged out.
+
+  - id: ex5-3-create-blog-fields-and-auth
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::exercises
+    text: |
+      In Exercise 5.3, a logged-in user creates a new blog via a form with three inputs (`{{c1::title}}`, `{{c2::author}}`, `{{c3::url}}`), requiring `blogService.setToken(user.token)` to be called both on login and on `localStorage` restore so `POST /api/blogs` includes the Bearer header.
+
+  - id: ex5-4-notifications-spec
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+    front: |
+      What does Exercise 5.4 require for notifications in the Blog List frontend, and what visual detail is explicitly optional?
+    back: |
+      Display temporary notifications (visible for a few seconds, e.g., 5s via `setTimeout`) at the top of the page for both **successful** actions (e.g., adding a new blog) and **unsuccessful** actions (e.g., wrong username or password on login). Styling with distinct colors (green/red) is explicitly optional.

@@ -1,0 +1,710 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #155: Min Stack (Stack #02).
+# Covers O(1) prefix-min tuple stack, compressed min_stack duplicate trap, and O(1) delta encoding.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0155
+  name: "02. Min Stack"
+  summary: Design a LIFO stack supporting push, pop, top, and getMin all in O(1) time by recording prefix minimums alongside stack entries (or via delta encoding).
+  problem:
+    number: 155
+    title: Min Stack
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/min-stack/
+    statement: >-
+      Design a stack that supports push, pop, top, and retrieving the minimum element in constant
+      time. Implement the MinStack class: MinStack() initializes the stack object; push(val) pushes
+      the element val onto the stack; pop() removes the element on the top of the stack; top() gets
+      the top element of the stack; getMin() retrieves the minimum element in the stack. You must
+      implement a solution with O(1) time complexity for each function.
+      Constraints: -2^31 <= val <= 2^31 - 1; pop, top, and getMin operations will always be called
+      on non-empty stacks; at most 3 * 10^4 calls will be made to push, pop, top, and getMin.
+    io_examples:
+      - input: 'push(-2), push(0), push(-3), getMin(), pop(), top(), getMin()'
+        output: "[-3, 0, -2]"
+        explanation: Minimum is -3; after popping -3, top is 0 and minimum reverts to -2.
+      - input: 'push(0), push(1), push(0), getMin(), pop(), getMin()'
+        output: "[0, 0]"
+        explanation: Duplicate minimum 0 is pushed twice; popping the top 0 leaves the earlier 0 as the minimum.
+  tags:
+    - stack
+    - design
+    - prefix-min
+  sources:
+    - https://leetcode.com/problems/min-stack/
+  related:
+    - lc.stack.overview
+    - lc.0020
+    - lc.0150
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - stack
+      - design
+      - prefix-min
+    hint: Because LIFO stacks only push/pop at the top, the minimum of every prefix depth is fixed—store `(val, min(val, prev_min))` on each push (or push to a compressed `min_stack` when `val <= min_stack[-1]`).
+    intuition: |
+      A single scalar `min_val` fails the instant you pop the minimum, because you lose the **second-smallest** element underneath. However, because a LIFO stack never mutates elements below the top, the minimum over `stack[0..k]` is completely fixed once index `k` is pushed.
+
+      **Constraints:** $-2^{31} \le \text{val} \le 2^{31} - 1$, up to $3 \times 10^4$ calls, `pop`/`top`/`getMin` always called on non-empty stacks, **strict $O(1)$ time per operation**.
+
+      **Core invariant:** Maintain the prefix minimum at every stack depth: either store `(val, cur_min)` tuples in one stack, keep a compressed `min_stack` (pushing when `val <= min_stack[-1]` and popping when `val == min_stack[-1]`), or store deltas `val - cur_min` in a single stack.
+    approaches:
+      - name: Single Stack + Linear min() Scan (Baseline)
+        time: O(n) getMin; O(1) push/pop/top
+        space: O(n) total (O(1) extra)
+        notes: Scans the entire stack on every getMin(); violates the O(1) getMin requirement and degrades to O(n^2) over n interleaved calls.
+        implementations:
+          - lang: python
+            title: Linear Scan getMin
+            code: |
+              class MinStack:
+                  def __init__(self) -> None:
+                      self.stack: list[int] = []
+
+                  def push(self, val: int) -> None:
+                      self.stack.append(val)
+
+                  def pop(self) -> None:
+                      self.stack.pop()
+
+                  def top(self) -> int:
+                      return self.stack[-1]
+
+                  def getMin(self) -> int:
+                      return min(self.stack)
+            notes: Only useful as a baseline showing why prefix-min history must be cached.
+      - name: Compressed Auxiliary min_stack
+        time: O(1) all ops
+        space: O(n) worst-case aux (O(1) best-case)
+        notes: Pushes onto min_stack only when val <= min_stack[-1], saving memory on ascending sequences while keeping O(1) time; requires <= (not <) for duplicate minimums.
+        implementations:
+          - lang: python
+            title: Compressed Two-Stack MinStack
+            code: |
+              class MinStack:
+                  def __init__(self) -> None:
+                      self.stack: list[int] = []
+                      self.min_stack: list[int] = []
+
+                  def push(self, val: int) -> None:
+                      self.stack.append(val)
+                      if not self.min_stack or val <= self.min_stack[-1]:
+                          self.min_stack.append(val)
+
+                  def pop(self) -> None:
+                      if self.stack.pop() == self.min_stack[-1]:
+                          self.min_stack.pop()
+
+                  def top(self) -> int:
+                      return self.stack[-1]
+
+                  def getMin(self) -> int:
+                      return self.min_stack[-1]
+            notes: Watch the <= guard on push—using < breaks duplicate minimums like push(0), push(1), push(0), pop(), getMin().
+      - name: Single Stack of (val, prefix_min) Tuples (Optimal Interview Standard)
+        time: O(1) all ops
+        space: O(n)
+        notes: Cleanest, most bug-resistant O(1) design—each entry stores (val, cur_min), making duplicate handling automatic with zero sync bugs.
+        implementations:
+          - lang: python
+            title: Prefix-Min Tuple Stack
+            code: |
+              class MinStack:
+                  def __init__(self) -> None:
+                      self.stack: list[tuple[int, int]] = []
+
+                  def push(self, val: int) -> None:
+                      cur_min = val if not self.stack else min(val, self.stack[-1][1])
+                      self.stack.append((val, cur_min))
+
+                  def pop(self) -> None:
+                      self.stack.pop()
+
+                  def top(self) -> int:
+                      return self.stack[-1][0]
+
+                  def getMin(self) -> int:
+                      return self.stack[-1][1]
+            notes: Every operation is 1–2 lines, O(1) time, and impossible to desynchronize.
+      - name: Single Stack with Delta Encoding (O(1) Extra Space Follow-Up)
+        time: O(1) all ops
+        space: O(1) extra beyond the single stack
+        notes: Stores diff = val - cur_min on the stack; negative diff signals a new minimum and encodes the previous minimum (prev_min = cur_min - diff). Safe in Python arbitrary-precision int; requires 64-bit long in C++/Java.
+        implementations:
+          - lang: python
+            title: Delta-Encoded Single Stack
+            code: |
+              class MinStack:
+                  def __init__(self) -> None:
+                      self.stack: list[int] = []
+                      self.cur_min: int = 0
+
+                  def push(self, val: int) -> None:
+                      if not self.stack:
+                          self.stack.append(0)
+                          self.cur_min = val
+                      else:
+                          diff = val - self.cur_min
+                          self.stack.append(diff)
+                          if diff < 0:
+                              self.cur_min = val
+
+                  def pop(self) -> None:
+                      diff = self.stack.pop()
+                      if diff < 0:
+                          self.cur_min -= diff
+
+                  def top(self) -> int:
+                      diff = self.stack[-1]
+                      return self.cur_min if diff < 0 else self.cur_min + diff
+
+                  def getMin(self) -> int:
+                      return self.cur_min
+            notes: Impressive follow-up when asked for O(1) auxiliary space beyond the stack itself.
+    edge_cases:
+      - 'Duplicate minimums (e.g. push(0), push(1), push(0), pop(), getMin() -> 0): catches < vs <= bugs in compressed min_stack.'
+      - 'Popping down to empty and pushing again: self.stack becomes empty, so push must re-initialize cur_min cleanly.'
+      - 'All negative values and INT_MIN/INT_MAX (-2^31, 2^31 - 1): val - cur_min can exceed 32-bit int in C++/Java (use 64-bit long); safe in Python.'
+      - 'Strictly decreasing pushes: every element is a new min, so compressed min_stack still uses O(n) space.'
+      - 'Strictly increasing pushes: compressed min_stack holds only 1 element (O(1) extra space).'
+    pitfalls:
+      - Using `val < self.min_stack[-1]` instead of `val <= self.min_stack[-1]` in compressed `min_stack` loses duplicate minimums on `pop()`.
+      - Tracking only a single `self.min_val` without history fails the moment the current minimum is popped.
+      - 'Forgetting `if diff < 0: self.cur_min -= diff` in delta-encoded `pop()` leaves `cur_min` stuck at the popped minimum.'
+      - 'Initializing `cur_min = 0` without checking `if not self.stack:` wrongly reports `0` as the minimum when all pushed values are positive.'
+    follow_ups:
+      - 'O(1) auxiliary space beyond the single stack: use delta encoding (`diff = val - cur_min`), noting 64-bit integer requirement in fixed-width languages.'
+      - 'Duplicate-heavy memory optimization: store `[val, count]` pairs in `min_stack` so pushing `n` copies of the same minimum uses O(1) auxiliary space.'
+      - 'Max Stack with `popMax()` (LeetCode #716): LIFO invariant breaks when removing an interior maximum—use a doubly-linked list + max-heap/TreeMap for O(log n) `popMax()`.'
+    extra: |
+      **Constraints to remember:** $-2^{31} \le \text{val} \le 2^{31} - 1$, up to $3 \times 10^4$ calls, `pop`/`top`/`getMin` always on non-empty stacks, **$O(1)$ time** for every operation.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Min Stack** (LeetCode #155), what do the constraints ($O(1)$ per operation, $3 \times 10^4$ calls, values in $[-2^{31}, 2^{31} - 1]$) rule out and point toward?
+    back: |
+      - **Strict $O(1)$ per operation:** Rules out linear `min(self.stack)` ($O(n)$) AND rules out a binary min-heap / balanced BST ($O(\log n)$ push/pop).
+      - **Values in $[-2^{31}, 2^{31} - 1]$:** If using delta encoding (`val - cur_min`), differences can reach $\pm (2^{32} - 1)$, overflowing 32-bit signed integers in C++/Java (fine in Python's arbitrary-precision `int`).
+      - **Non-empty precondition:** `pop`, `top`, and `getMin` are guaranteed to be called on non-empty stacks, keeping the implementation clean.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      Why does a plain Python `list` with `min(self.stack)` fail **Min Stack** (LeetCode #155), and why doesn't caching a single `self.min_val` integer fix it?
+    back: |
+      - **`min(self.stack)`:** Takes $O(n)$ time per `getMin()` call, violating the $O(1)$ requirement (up to $O(n^2)$ across $3 \times 10^4$ interleaved pushes and `getMin` calls).
+      - **Single `self.min_val` scalar:** Works for `push`, `top`, and `getMin` *until* `pop()` removes the current minimum—at that point you have no record of the previous minimum underneath without rescanning in $O(n)$.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Scanning `min(self.stack)` takes {{c1::$O(n)$}} time per `getMin()` call (degrading to {{c2::$O(n^2)$}} across $n$ interleaved calls). Even a binary min-heap takes {{c3::$O(\log n)$}} per push/pop, whereas caching prefix minimums per stack depth achieves {{c4::$O(1)$}} for every operation.
+    extra: |
+      LIFO order is the only reason we beat the $\Omega(\log n)$ priority-queue lower bound: elements below the top can never be deleted out of order.
+
+  - id: approach-compressed-min-stack
+    type: basic
+    front: |
+      How does the **Compressed `min_stack`** optimize space over storing `(val, cur_min)` tuples, and what critical comparison operator prevents a duplicate-minimum bug?
+    back: |
+      **Mechanism:** Maintain two stacks: `stack` (all values) and `min_stack` (non-increasing record of minimums).
+      - `push(val)`: always push to `stack`; push to `min_stack` only if `not min_stack or val <= min_stack[-1]`.
+      - `pop()`: pop `x = stack.pop()`; if `x == min_stack[-1]`, pop `min_stack`.
+
+      **Critical operator (`<=`, NEVER `<`):** If you push `0, 1, 0`, using `<` pushes only one `0` onto `min_stack`. Popping the second `0` then pops `min_stack` empty even though the first `0` is still on `stack`! Using `<=` (or storing `[val, count]` pairs) preserves duplicate minimums.
+
+  - id: approach-delta-encoding
+    type: basic
+    front: |
+      How does **Delta Encoding** solve **Min Stack** (LeetCode #155) using only **$O(1)$ extra space** beyond the single stack?
+    back: |
+      Store `diff = val - cur_min` instead of `val`:
+      - **First push:** Push `0`, set `cur_min = val`.
+      - **Subsequent `push(val)`:** Push `diff = val - cur_min`. If `diff < 0`, `val` is a new strictly smaller minimum, so update `cur_min = val`!
+      - **`top()`:** If `stack[-1] < 0`, that entry *established* `cur_min`, so return `cur_min`; otherwise return `cur_min + stack[-1]`.
+      - **`pop()`:** Pop `diff = stack.pop()`. If `diff < 0`, since `diff = new_min - prev_min`, recover `prev_min = cur_min - diff` (`self.cur_min -= diff`)!
+
+      **Complexity:** $O(1)$ time for all 4 ops, **$O(1)$ extra space** beyond the single stack (just `self.cur_min`).
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the mental model and invariant of the **Prefix-Min Tuple Stack** (`(val, cur_min)`) for **Min Stack** (LeetCode #155).
+    back: |
+      **Mental model:** Snapshot the world's minimum at every stack level. Because elements below level `k` never change while level `k` is on the stack, the minimum of `stack[0..k]` depends only on `val` and `stack[k - 1]`'s recorded minimum.
+
+      **Invariant:** For every index `k` in `0 .. len(stack) - 1`, `stack[k] == (val_k, min(val_0, ..., val_k))`.
+      - `push(val)` computes `cur_min = val if not stack else min(val, stack[-1][1])` in $O(1)$.
+      - `pop()` simply discards the top tuple, automatically exposing `stack[k - 1][1]` as the exact minimum of the remaining elements!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove by induction that the **Prefix-Min Tuple Stack** maintains exact `getMin()` in **$O(1)$ time** across arbitrary sequences of `push` and `pop`.
+    back: |
+      **Invariant:** Whenever `len(stack) == m >= 1`, `stack[m - 1][1] == min(v_0, ..., v_{m - 1})`.
+
+      - **Base case (`m = 1`):** On empty stack, `push(v_0)` appends `(v_0, v_0)`, and `min(v_0) == v_0`.
+      - **Push step (`m -> m + 1`):** By induction, `stack[m - 1][1] == min(v_0, ..., v_{m - 1})`. Pushing `v_m` stores `min(v_m, stack[m - 1][1]) == min(v_0, ..., v_m)` in $O(1)$.
+      - **Pop step (`m + 1 -> m`):** Removing `stack[m]` leaves `stack[0..m - 1]` completely unmodified, so `stack[m - 1][1]` still equals `min(v_0, ..., v_{m - 1})` in $O(1)$.
+
+      Every method executes a constant number of $O(1)$ list operations -> **$O(1)$ amortized `push`, $O(1)$ worst-case `pop`, `top`, `getMin`**, and **$O(n)$ total space**.
+
+  - id: invariant-prefix-min
+    type: cloze
+    text: |
+      In the **Prefix-Min Tuple Stack** for **Min Stack** (LeetCode #155), each entry stores `(val, cur_min)` where `cur_min` equals {{c1::`val` if the stack is empty, else `min(val, stack[-1][1])`}}. In the **Compressed `min_stack`** variant, you must push `val` onto `min_stack` when `not min_stack` or {{c2::`val <= min_stack[-1]`}} (using `<=`, never `<`, to preserve {{c3::duplicate minimums}}).
+    extra: |
+      Popping the tuple stack requires zero conditional checks—`self.stack.pop()` automatically restores the previous prefix minimum.
+
+  - id: formula-delta-decode
+    type: cloze
+    text: |
+      In the **$O(1)$-extra-space Delta-Encoded Min Stack**, each push stores `diff = val - cur_min`:
+      - When `diff < 0`, `val` became the new `cur_min`, so `top()` returns {{c1::`self.cur_min`}} (and when `diff >= 0`, `top()` returns {{c2::`self.cur_min + diff`}}).
+      - On `pop()`, if the popped `diff < 0`, restore the previous minimum via {{c3::`self.cur_min -= diff`}} (since `diff = new_min - prev_min`).
+    extra: |
+      Sanity check: `cur_min` was `-2`, push `-3` -> `diff = -3 - (-2) = -1 < 0`, `cur_min = -3`. On `pop()`, `cur_min -= (-1)` restores `-2`!
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Min Stack** (LeetCode #155):
+      - **Single Stack + `min()` scan:** {{c1::$O(n)$ `getMin`, $O(1)$ others}}
+      - **Tuple Stack / Parallel `min_stack`:** {{c2::$O(1)$ all ops, $O(n)$ aux space}}
+      - **Compressed `min_stack`:** {{c3::$O(1)$ all ops, $O(n)$ worst-case / $O(1)$ best-case aux space}}
+      - **Delta-Encoded Single Stack:** {{c4::$O(1)$ all ops, $O(1)$ extra space beyond the stack}}
+    extra: |
+      All optimal variants still require $\Omega(n)$ total space to store the $n$ elements of the stack itself.
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the clean **Prefix-Min Tuple Stack** for **Min Stack** (LeetCode #155):
+
+      ```python
+      class MinStack:
+          def __init__(self) -> None:
+              self.stack: list[tuple[int, int]] = []
+
+          def push(self, val: int) -> None:
+              cur_min = {{c1::val if not self.stack else min(val, self.stack[-1][1])}}
+              self.stack.append((val, cur_min))
+
+          def pop(self) -> None:
+              self.stack.pop()
+
+          def top(self) -> int:
+              return {{c2::self.stack[-1][0]}}
+
+          def getMin(self) -> int:
+              return {{c3::self.stack[-1][1]}}
+      ```
+    extra: |
+      In interviews, write this clean tuple stack first, then mention compressed `min_stack` or delta encoding if asked to reduce auxiliary memory.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace the Prefix-Min Tuple `MinStack` on the canonical LeetCode sequence: `push(-2), push(0), push(-3), getMin(), pop(), top(), getMin()`. What does it print?
+    code:
+      lang: python
+      code: |
+        class MinStack:
+            def __init__(self) -> None:
+                self.stack: list[tuple[int, int]] = []
+
+            def push(self, val: int) -> None:
+                cur_min = val if not self.stack else min(val, self.stack[-1][1])
+                self.stack.append((val, cur_min))
+
+            def pop(self) -> None:
+                self.stack.pop()
+
+            def top(self) -> int:
+                return self.stack[-1][0]
+
+            def getMin(self) -> int:
+                return self.stack[-1][1]
+
+        ms = MinStack()
+        ms.push(-2)
+        ms.push(0)
+        ms.push(-3)
+        r1 = ms.getMin()
+        ms.pop()
+        r2 = ms.top()
+        r3 = ms.getMin()
+        print([r1, r2, r3], ms.stack)
+    output: "[-3, 0, -2] [(-2, -2), (0, -2)]"
+    explanation: |
+      - `push(-2)`: `[(-2, -2)]`
+      - `push(0)`: `[(-2, -2), (0, -2)]`
+      - `push(-3)`: `[(-2, -2), (0, -2), (-3, -3)]`
+      - `getMin()` -> `-3`
+      - `pop()` -> removes `(-3, -3)`, leaving `[(-2, -2), (0, -2)]`
+      - `top()` -> `0`, `getMin()` -> `-2`.
+    gotcha: |
+      Popping `(-3, -3)` requires zero extra logic to restore `-2` because `(0, -2)` already recorded the prefix minimum at depth 2.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace the **Compressed Two-Stack `MinStack`** on duplicate minimums: `push(0), push(1), push(0), getMin(), pop(), getMin()`. What does it print?
+    code:
+      lang: python
+      code: |
+        class MinStack:
+            def __init__(self) -> None:
+                self.stack: list[int] = []
+                self.min_stack: list[int] = []
+
+            def push(self, val: int) -> None:
+                self.stack.append(val)
+                if not self.min_stack or val <= self.min_stack[-1]:
+                    self.min_stack.append(val)
+
+            def pop(self) -> None:
+                if self.stack.pop() == self.min_stack[-1]:
+                    self.min_stack.pop()
+
+            def top(self) -> int:
+                return self.stack[-1]
+
+            def getMin(self) -> int:
+                return self.min_stack[-1]
+
+        ms = MinStack()
+        ms.push(0)
+        ms.push(1)
+        ms.push(0)
+        r1 = ms.getMin()
+        ms.pop()
+        r2 = ms.getMin()
+        print([r1, r2], ms.stack, ms.min_stack)
+    output: "[0, 0] [0, 1] [0]"
+    explanation: |
+      - `push(0)`: `stack=[0]`, `min_stack=[0]`.
+      - `push(1)`: `stack=[0, 1]`, `1 <= 0` false -> `min_stack=[0]`.
+      - `push(0)`: `stack=[0, 1, 0]`, `0 <= 0` true -> `min_stack=[0, 0]`.
+      - `getMin()` -> `0`.
+      - `pop()`: pops `0 == min_stack[-1]`, popping one `0` from `min_stack` -> `stack=[0, 1]`, `min_stack=[0]`.
+      - `getMin()` -> `0`.
+    gotcha: |
+      If `push` had used `<` instead of `<=`, `min_stack` would have held only `[0]` and `pop()` would have emptied `min_stack`, crashing the second `getMin()` with `IndexError`!
+
+  - id: bug-strict-lt-duplicate-min
+    type: bug-hunt
+    prompt: |
+      This compressed `MinStack` passes `push(-2), push(0), push(-3), getMin(), pop(), top(), getMin()`, but crashes with `IndexError` on `push(0), push(1), push(0), pop(), getMin()`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        class MinStack:
+            def __init__(self) -> None:
+                self.stack: list[int] = []
+                self.min_stack: list[int] = []
+
+            def push(self, val: int) -> None:
+                self.stack.append(val)
+                if not self.min_stack or val < self.min_stack[-1]:
+                    self.min_stack.append(val)
+
+            def pop(self) -> None:
+                if self.stack.pop() == self.min_stack[-1]:
+                    self.min_stack.pop()
+
+            def top(self) -> int:
+                return self.stack[-1]
+
+            def getMin(self) -> int:
+                return self.min_stack[-1]
+    good_code:
+      lang: python
+      code: |
+        class MinStack:
+            def __init__(self) -> None:
+                self.stack: list[int] = []
+                self.min_stack: list[int] = []
+
+            def push(self, val: int) -> None:
+                self.stack.append(val)
+                if not self.min_stack or val <= self.min_stack[-1]:
+                    self.min_stack.append(val)
+
+            def pop(self) -> None:
+                if self.stack.pop() == self.min_stack[-1]:
+                    self.min_stack.pop()
+
+            def top(self) -> int:
+                return self.stack[-1]
+
+            def getMin(self) -> int:
+                return self.min_stack[-1]
+    bug: |
+      Using strict `<` (`val < self.min_stack[-1]`) skips pushing duplicate minimums. On `push(0), push(1), push(0)`, `min_stack` holds only `[0]`; `pop()` removes that single `0`, leaving `min_stack` empty and crashing `getMin()` with `IndexError`.
+    explanation: |
+      Using `<=` ensures every copy of the current minimum is recorded in `min_stack` (or store `[val, count]` pairs and decrement `count` on pop).
+
+  - id: bug-single-min-variable
+    type: bug-hunt
+    prompt: |
+      This `MinStack` tries to use a single scalar `self.min_val`, and wrongly returns `-3` instead of `-2` after `push(-2), push(0), push(-3), pop(), getMin()`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        class MinStack:
+            def __init__(self) -> None:
+                self.stack: list[int] = []
+                self.min_val: int = 0
+
+            def push(self, val: int) -> None:
+                if not self.stack or val < self.min_val:
+                    self.min_val = val
+                self.stack.append(val)
+
+            def pop(self) -> None:
+                self.stack.pop()
+
+            def top(self) -> int:
+                return self.stack[-1]
+
+            def getMin(self) -> int:
+                return self.min_val
+    good_code:
+      lang: python
+      code: |
+        class MinStack:
+            def __init__(self) -> None:
+                self.stack: list[tuple[int, int]] = []
+
+            def push(self, val: int) -> None:
+                cur_min = val if not self.stack else min(val, self.stack[-1][1])
+                self.stack.append((val, cur_min))
+
+            def pop(self) -> None:
+                self.stack.pop()
+
+            def top(self) -> int:
+                return self.stack[-1][0]
+
+            def getMin(self) -> int:
+                return self.stack[-1][1]
+    bug: |
+      A single `self.min_val` has no memory of previous minimums—when `-3` is popped, `self.min_val` remains stale at `-3` instead of reverting to `-2`.
+    explanation: |
+      You must persist the minimum history at each depth (via `(val, cur_min)` tuples, a synced `min_stack`, or delta encoding) so `pop()` restores the prior minimum in $O(1)$.
+
+  - id: bug-delta-wrong-restore
+    type: bug-hunt
+    prompt: |
+      This delta-encoded `MinStack` computes `self.cur_min += diff` instead of `self.cur_min -= diff` on `pop()`, returning `-4` instead of `-2` after `push(-2), push(0), push(-3), pop(), getMin()`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        class MinStack:
+            def __init__(self) -> None:
+                self.stack: list[int] = []
+                self.cur_min: int = 0
+
+            def push(self, val: int) -> None:
+                if not self.stack:
+                    self.stack.append(0)
+                    self.cur_min = val
+                else:
+                    diff = val - self.cur_min
+                    self.stack.append(diff)
+                    if diff < 0:
+                        self.cur_min = val
+
+            def pop(self) -> None:
+                diff = self.stack.pop()
+                if diff < 0:
+                    self.cur_min += diff
+
+            def top(self) -> int:
+                diff = self.stack[-1]
+                return self.cur_min if diff < 0 else self.cur_min + diff
+
+            def getMin(self) -> int:
+                return self.cur_min
+    good_code:
+      lang: python
+      code: |
+        class MinStack:
+            def __init__(self) -> None:
+                self.stack: list[int] = []
+                self.cur_min: int = 0
+
+            def push(self, val: int) -> None:
+                if not self.stack:
+                    self.stack.append(0)
+                    self.cur_min = val
+                else:
+                    diff = val - self.cur_min
+                    self.stack.append(diff)
+                    if diff < 0:
+                        self.cur_min = val
+
+            def pop(self) -> None:
+                diff = self.stack.pop()
+                if diff < 0:
+                    self.cur_min -= diff
+
+            def top(self) -> int:
+                diff = self.stack[-1]
+                return self.cur_min if diff < 0 else self.cur_min + diff
+
+            def getMin(self) -> int:
+                return self.cur_min
+    bug: |
+      Since `diff = new_min - prev_min < 0`, solving for `prev_min` gives `new_min - diff` (`cur_min -= diff`). Adding `diff` (`cur_min += diff`) moves `cur_min` further negative (`-3 + (-1) = -4` instead of `-2`).
+    explanation: |
+      Always double-check the sign by plugging in a concrete transition: `prev_min = -2`, `new_min = -3` -> `diff = -1` -> `prev_min = -3 - (-1) = -2`.
+
+  - id: api-tuple-stack
+    type: api
+    symbol: "list[tuple[int, int]] (paired state stack)"
+    signature: "stack.append((val, cur_min)); val, cur_min = stack[-1]"
+    summary: Storing immutable 2-tuples on a Python `list` bundles each element with its depth-invariant metadata (prefix min, start index, span) with zero synchronization bugs.
+    when_to_use:
+      - Min Stack (`#155`) storing `(val, prefix_min)`.
+      - Largest Rectangle in Histogram (`#84`) storing `(start_idx, height)` or iterative tree DFS storing `(node, depth)`.
+    code_examples:
+      - lang: python
+        title: Self-Synchronized State Tuple
+        code: |
+          stack: list[tuple[int, int]] = []
+          for val in [-2, 0, -3]:
+              cur_min = val if not stack else min(val, stack[-1][1])
+              stack.append((val, cur_min))
+          print(stack[-1][0], stack[-1][1])
+    alternatives:
+      - name: "Two parallel lists (stack, min_stack)"
+        difference: Avoids tuple object overhead in tight loops and allows compression (`val <= min_stack[-1]`), at the cost of keeping two lists in sync.
+    bidirectional: true
+    extra: |
+      Tuples are lightweight and immutable in CPython, making `list[tuple[int, int]]` the cleanest default in interviews.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the four approaches for Min Stack (LeetCode #155).'
+    items:
+      - Linear min() Scan
+      - Prefix-Min Tuple Stack
+      - Compressed min_stack
+      - Delta-Encoded Single Stack
+    criteria:
+      - aspect: Time (push/pop/top/getMin)
+        values:
+          - '$O(1) / O(1) / O(1) / O(n)$'
+          - '$O(1)$ all'
+          - '$O(1)$ all'
+          - '$O(1)$ all'
+      - aspect: Auxiliary Space (beyond stack)
+        values:
+          - '$O(1)$'
+          - '$O(n)$'
+          - '$O(n)$ worst / $O(1)$ best'
+          - '$O(1)$'
+      - aspect: Duplicate-Min Complexity
+        values:
+          - Automatic
+          - Automatic
+          - 'Must use `<=` (or `[val, count]`)'
+          - Automatic
+      - aspect: 32-bit Overflow Risk (C++/Java)
+        values:
+          - "No"
+          - "No"
+          - "No"
+          - "Yes (use 64-bit `long`)"
+      - aspect: When to Pick
+        values:
+          - Baseline only (fails $O(1)$ `getMin`)
+          - Default interview standard (cleanest)
+          - When optimizing memory on non-decreasing workloads
+          - Follow-up demanding $O(1)$ extra space
+    explanation: |
+      Lead with **Prefix-Min Tuple Stack** (or **Compressed `min_stack`**) for clean, bug-free $O(1)$ operations, and keep **Delta Encoding** ready for the $O(1)$-extra-space follow-up.
+
+  - id: trap-duplicate-min-le
+    type: mcq
+    prompt: |
+      In the **Compressed `min_stack`** approach to **Min Stack** (LeetCode #155), why must `push(val)` check `val <= self.min_stack[-1]` rather than `val < self.min_stack[-1]`?
+    options:
+      - text: Because if the current minimum is pushed multiple times, using `<` records it only once, so popping the top duplicate prematurely removes the minimum from `min_stack`.
+        correct: true
+        why: On `push(0), push(1), push(0), pop()`, `min_stack` becomes empty if `<` was used, causing `getMin()` to crash with `IndexError`.
+      - text: Because `val < self.min_stack[-1]` raises `TypeError` when `val` is negative.
+        correct: false
+        why: Integer comparison works identically for negative numbers.
+      - text: Because `<=` guarantees `min_stack` never exceeds size $O(1)$.
+        correct: false
+        why: Pushing `n` equal or decreasing values still makes `min_stack` size $O(n)$ (unless you compress duplicates into `[val, count]` pairs).
+      - text: Because `top()` reads directly from `min_stack[-1]`.
+        correct: false
+        why: '`top()` reads from `self.stack[-1]`; only `getMin()` reads `self.min_stack[-1]`.'
+    explanation: |
+      Duplicate minimums are the #1 edge case tested against compressed `min_stack` implementations.
+
+  - id: trap-delta-overflow
+    type: mcq
+    prompt: |
+      In the **Delta-Encoded Single Stack** (`diff = val - cur_min`) for **Min Stack** (LeetCode #155) with $-2^{31} \le \text{val} \le 2^{31} - 1$, why does Python work out of the box while C++/Java require 64-bit integers (`long`)?
+    options:
+      - text: Because `val - cur_min` can reach $\pm(2^{32} - 1)$ (e.g., `2^31 - 1 - (-2^31)`), overflowing a signed 32-bit `int`, whereas Python `int` has arbitrary precision.
+        correct: true
+        why: Pushing `INT_MIN` followed by `INT_MAX` produces a difference of $2^{32} - 1$, which wraps around to negative in 32-bit signed arithmetic and corrupts the `diff < 0` sign bit!
+      - text: Because Python automatically clamps `diff` to `[-2^31, 2^31 - 1]`.
+        correct: false
+        why: Clamping would destroy the exact difference needed to reconstruct `top()` and `prev_min`; Python grows integer bit-width dynamically instead.
+      - text: Because C++ `std::stack` cannot store negative integers.
+        correct: false
+        why: '`std::stack<long>` stores negative integers freely; the issue is 32-bit subtraction overflow, not signedness.'
+      - text: Because `diff` is always positive in Python.
+        correct: false
+        why: '`diff` is intentionally negative whenever a new strictly smaller minimum is pushed.'
+    explanation: |
+      Calling out 32-bit overflow in `val - cur_min` when discussing delta encoding is a classic senior-level detail.
+
+  - id: cue-min-stack
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #155):** Design a LIFO stack supporting `push`, `pop`, `top`, and `getMin` all in **$O(1)$ time** ($3 \times 10^4$ calls, values in $[-2^{31}, 2^{31} - 1]$). What is the optimal pattern and space trade-off?
+    back: |
+      **Pattern:** **Prefix-Min Tuple Stack** (`stack.append((val, min(val, stack[-1][1])))`) or **Compressed `min_stack`** (`val <= min_stack[-1]`), with **Delta Encoding** (`diff = val - cur_min`) for $O(1)$ extra space.
+
+      **Complexity:** $O(1)$ time per operation; $O(n)$ total space ($O(1)$ extra space with delta encoding).
+    hint: O(1) getMin on a LIFO stack -> cache prefix minimum at every depth.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-up variations** for **Min Stack** (LeetCode #155)?
+    back: |
+      **Edge Cases:**
+      - **Duplicate minimums:** `push(0), push(1), push(0), pop(), getMin() -> 0` (catches `<` vs `<=`).
+      - **Popping all elements then pushing again:** `cur_min` must reset on empty stack.
+      - **Boundary values (`-2^31`, `2^31 - 1`):** Delta encoding overflows 32-bit `int` in C++/Java.
+
+      **Follow-Ups:**
+      1. **Duplicate-heavy space optimization:** Store `[val, count]` pairs in `min_stack` (increment `count` on `val == min_stack[-1][0]`, decrement on pop, remove when `count == 0`).
+      2. **$O(1)$ extra space beyond the stack:** Delta encoding (`diff = val - cur_min`).
+      3. **Max Stack with `popMax()` (LeetCode #716):** Removing an arbitrary interior maximum breaks LIFO prefix invariance—combine a **doubly-linked list** (for $O(1)$ `push`/`pop`/`top`/unlink) with a **balanced BST or lazy-deletion max-heap** (for $O(\log n)$ `popMax()`).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Min Stack** (LeetCode #155): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Are `pop`, `top`, and `getMin` guaranteed to be called on non-empty stacks? Can duplicate values or 32-bit extremes like `INT_MIN` appear?"* (Yes to both.)
+      2. **Baseline:** *"Scanning `min(stack)` is $O(n)$ per `getMin`, and a single scalar `min_val` breaks as soon as the minimum is popped because we lose the prior minimum."*
+      3. **Optimize:** *"Because LIFO never modifies elements below the top, the prefix minimum at every depth is fixed. I'll store `(val, cur_min)` tuples on one stack so `push`, `pop`, `top`, and `getMin` are all $O(1)$ time and $O(n)$ total space. If memory matters, we can compress `min_stack` (pushing on `<=`) or use $O(1)$-extra-space delta encoding."*
+      4. **Verify:** *"I'll trace `push(-2), push(0), push(-3), getMin(), pop(), top(), getMin()` and duplicate mins `push(0), push(1), push(0), pop(), getMin()`."*

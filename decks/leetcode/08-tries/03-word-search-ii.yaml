@@ -1,0 +1,872 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #212: Word Search II (Tries #03).
+# Covers Trie + 2D grid DFS backtracking, matched-word deduplication, dead-branch pruning, and O(m*n*3^L) analysis.
+schema_version: 1
+defaults:
+  difficulty: hard
+topic:
+  id: lc.0212
+  name: "03. Word Search II"
+  summary: Find all dictionary words present on a 2D board in O(m * n * 3^L + W * L) time using a Trie with in-place DFS backtracking, matched-word clearing, and dead-branch pruning.
+  problem:
+    number: 212
+    title: Word Search II
+    difficulty: hard
+    platform: leetcode
+    url: https://leetcode.com/problems/word-search-ii/
+    statement: >-
+      Given an m x n board of characters and a list of strings words, return all words on the
+      board. Each word must be constructed from letters of sequentially adjacent cells, where
+      adjacent cells are horizontally or vertically neighboring. The same letter cell may not
+      be used more than once in a word.
+      Constraints: m == len(board), n == len(board[i]), 1 <= m, n <= 12; board[i][j] is a
+      lowercase English letter; 1 <= len(words) <= 3 * 10^4; 1 <= len(words[i]) <= 10;
+      words[i] consists of lowercase English letters; all strings of words are unique.
+    io_examples:
+      - input: 'board = [["o","a","a","n"],["e","t","a","e"],["i","h","k","r"],["i","f","l","v"]], words = ["oath","pea","eat","rain"]'
+        output: '["eat", "oath"]'
+        explanation: Both "eat" and "oath" trace valid non-overlapping adjacent paths on the board.
+      - input: 'board = [["a","b"],["c","d"]], words = ["abcb"]'
+        output: "[]"
+        explanation: Cell "b" cannot be reused within the same word, so "abcb" cannot be formed.
+  tags:
+    - trie
+    - backtracking
+    - dfs
+    - matrix
+  sources:
+    - https://leetcode.com/problems/word-search-ii/
+  related:
+    - lc.tries.overview
+    - lc.0208
+    - lc.0211
+    - lc.0079
+    - lc.backtracking.overview
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - trie
+      - backtracking
+      - dfs
+    hint: 'Build one Trie storing `node.word` on terminal nodes; run 4-directional DFS from every cell with in-place `board[r][c] = "#"`, clear `next_node.word = None` on match (without returning early), and prune empty branches `if not next_node.children: del node.children[ch]`.'
+    intuition: |
+      Running Word Search I (`#79`) separately for each of the $W \le 3 \times 10^4$ words repeats identical grid-prefix explorations thousands of times. Inverting the search—placing all `words` into a single **Trie**—lets one grid DFS match all words sharing a prefix simultaneously and abort immediately when a grid path leaves the Trie.
+
+      **Constraints:** $1 \le m, n \le 12$, $1 \le W \le 3 \times 10^4$, $1 \le L \le 10$, lowercase `'a'`–`'z'`, unique `words`, no cell reuse within a word.
+
+      **Core invariant:** At DFS call `dfs(r, c, parent_node)`, `parent_node` corresponds to the prefix built along the current simple path ending adjacent to `(r, c)`, and all cells on that path are marked `"#"` on `board`. Stepping onto `ch = board[r][c]` advances to `next_node = parent_node.children[ch]`; if `next_node.word` is set, record and clear it (`None`), keep recursing for longer words, restore `board[r][c] = ch`, and delete `parent_node.children[ch]` if `next_node` has become an empty leaf.
+    approaches:
+      - name: Per-Word Backtracking (Word Search I x W)
+        time: O(W * m * n * 3^L)
+        space: O(L)
+        notes: Runs standard grid DFS independently for each word; clean baseline, but multiplies by W <= 3 * 10^4 and TLEs badly.
+        implementations:
+          - lang: python
+            title: Independent Per-Word DFS
+            code: |
+              def find_words(board: list[list[str]], words: list[str]) -> list[str]:
+                  rows, cols = len(board), len(board[0])
+
+                  def exists(word: str) -> bool:
+                      def dfs(r: int, c: int, i: int) -> bool:
+                          if board[r][c] != word[i]:
+                              return False
+                          if i == len(word) - 1:
+                              return True
+                          ch = board[r][c]
+                          board[r][c] = "#"
+                          for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                              nr, nc = r + dr, c + dc
+                              if 0 <= nr < rows and 0 <= nc < cols and board[nr][nc] != "#":
+                                  if dfs(nr, nc, i + 1):
+                                      board[r][c] = ch
+                                      return True
+                          board[r][c] = ch
+                          return False
+
+                      for r in range(rows):
+                          for c in range(cols):
+                              if dfs(r, c, 0):
+                                  return True
+                      return False
+
+                  return [w for w in words if exists(w)]
+            notes: Re-scans the board from scratch for every word instead of sharing prefixes.
+      - name: Trie + Grid DFS Backtracking (Without Dead-Branch Pruning)
+        time: O(m * n * 3^L + W * L)
+        space: O(W * L)
+        notes: Eliminates the W multiplier via shared prefixes and deduplicates by clearing next_node.word = None, but still re-traverses already-exhausted Trie subtrees on dense boards.
+        implementations:
+          - lang: python
+            title: Unpruned Trie Grid DFS
+            code: |
+              class TrieNode:
+                  __slots__ = ("children", "word")
+
+                  def __init__(self) -> None:
+                      self.children: dict[str, TrieNode] = {}
+                      self.word: str | None = None
+
+
+              def find_words(board: list[list[str]], words: list[str]) -> list[str]:
+                  root = TrieNode()
+                  for w in words:
+                      cur = root
+                      for ch in w:
+                          if ch not in cur.children:
+                              cur.children[ch] = TrieNode()
+                          cur = cur.children[ch]
+                      cur.word = w
+
+                  rows, cols = len(board), len(board[0])
+                  res: list[str] = []
+
+                  def dfs(r: int, c: int, node: TrieNode) -> None:
+                      ch = board[r][c]
+                      if ch not in node.children:
+                          return
+                      nxt = node.children[ch]
+                      if nxt.word is not None:
+                          res.append(nxt.word)
+                          nxt.word = None
+                      board[r][c] = "#"
+                      for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                          nr, nc = r + dr, c + dc
+                          if 0 <= nr < rows and 0 <= nc < cols and board[nr][nc] != "#":
+                              dfs(nr, nc, nxt)
+                      board[r][c] = ch
+
+                  for r in range(rows):
+                      for c in range(cols):
+                          dfs(r, c, root)
+                  return res
+            notes: Correct, but can TLE on adversarial repeated-character boards without dead-branch pruning.
+      - name: Trie + Grid DFS Backtracking + Dead-Branch Pruning (Optimal)
+        time: O(m * n * 3^L + W * L)
+        space: O(W * L)
+        notes: "Clears next_node.word = None on match and deletes empty Trie branches bottom-up (if not nxt.children: del node.children[ch]), shrinking the Trie to empty as words are found."
+        implementations:
+          - lang: python
+            title: Pruned Trie Grid Backtracking
+            code: |
+              class TrieNode:
+                  __slots__ = ("children", "word")
+
+                  def __init__(self) -> None:
+                      self.children: dict[str, TrieNode] = {}
+                      self.word: str | None = None
+
+
+              def find_words(board: list[list[str]], words: list[str]) -> list[str]:
+                  root = TrieNode()
+                  for w in words:
+                      cur = root
+                      for ch in w:
+                          if ch not in cur.children:
+                              cur.children[ch] = TrieNode()
+                          cur = cur.children[ch]
+                      cur.word = w
+
+                  rows, cols = len(board), len(board[0])
+                  res: list[str] = []
+
+                  def dfs(r: int, c: int, parent: TrieNode) -> None:
+                      ch = board[r][c]
+                      if ch not in parent.children:
+                          return
+                      nxt = parent.children[ch]
+                      if nxt.word is not None:
+                          res.append(nxt.word)
+                          nxt.word = None
+
+                      board[r][c] = "#"
+                      if nxt.children:
+                          for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                              nr, nc = r + dr, c + dc
+                              if 0 <= nr < rows and 0 <= nc < cols and board[nr][nc] in nxt.children:
+                                  dfs(nr, nc, nxt)
+                      board[r][c] = ch
+
+                      if not nxt.children and nxt.word is None:
+                          del parent.children[ch]
+
+                  for r in range(rows):
+                      for c in range(cols):
+                          if board[r][c] in root.children:
+                              dfs(r, c, root)
+                  return res
+            notes: Checks `board[nr][nc] in nxt.children` before recursing (which also skips '#' automatically) and prunes dead leaves bottom-up.
+    edge_cases:
+      - 'Prefix-overlapping words (e.g., ["oa", "oath"]): must NOT return early upon matching "oa", or "oath" is missed.'
+      - 'Same word formable via multiple paths (e.g., board = [["a", "a"]], words = ["aa"]): clearing nxt.word = None prevents duplicate entries in res.'
+      - 'Cell-reuse trap (board = [["a","b"],["c","d"]], words = ["abcb"]): in-place "#" prevents revisiting "b".'
+      - '1x1 board (board = [["a"]], words = ["a", "aa"]): matches "a", rejects "aa".'
+      - 'No words match (returns []): root remains intact or pruned only where matched.'
+    pitfalls:
+      - Returning immediately after `res.append(nxt.word)` misses longer words that extend the matched prefix (e.g., `"oath"` after `"oa"`).
+      - Forgetting `nxt.word = None` appends duplicate copies of the same word when multiple board paths spell it.
+      - Forgetting to restore `board[r][c] = ch` on backtrack corrupts the board for later starting cells and paths.
+      - Omitting dead-branch pruning (`del parent.children[ch]`) causes TLE on dense boards with repeated letters.
+    follow_ups:
+      - 'Board-frequency pre-filter: count `Counter` of all board letters upfront and skip inserting any word into the Trie whose letter count exceeds the board''s count.'
+      - 'Return words in sorted order or with coordinates: sort `res` at the end, or track path coordinates.'
+      - 'Immutable board requirement: pass a `visited` bitmask (since $m \cdot n \le 144$, a single Python `int` bitmask tracks visited cells in $O(1)$ without mutating `board`!).'
+    extra: |
+      **Constraints to remember:** $1 \le m, n \le 12$, $1 \le W \le 3 \times 10^4$, $1 \le L \le 10$, lowercase `'a'`–`'z'`, unique `words`.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Word Search II** (LeetCode #212), what do the constraints ($m, n \le 12$, $W \le 3 \times 10^4$, $L \le 10$) imply about why per-word DFS fails and why Trie + pruning passes?
+    back: |
+      - **$W \le 3 \times 10^4$:** Running Word Search I (`#79`) per word costs $O(W \cdot m \cdot n \cdot 3^L)$ — multiplying $3 \times 10^4$ by $144 \times 3^{10}$ is astronomical (guaranteed TLE).
+      - **Tiny board ($m \cdot n \le 144$) and short words ($L \le 10$):** Indexing all $W$ words into a Trie takes only $W \cdot L \le 3 \times 10^5$ operations, and a single shared DFS from all $\le 144$ cells is bounded by $O(m \cdot n \cdot 4 \cdot 3^{L - 2}) = O(m \cdot n \cdot 3^L)$ (for $L \ge 2$; $O(m \cdot n)$ for $L = 1$).
+      - **Dead-branch pruning:** Deleting matched leaves from the Trie guarantees each matched word is discovered once and its prefix path is never re-entered.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      Why does running **Word Search I (`#79`)** in a loop for each word in `words` fail **Word Search II** (#212)?
+    back: |
+      For each of the $W$ words, it starts a fresh DFS from every cell `(r, c)` on the $m \times n$ board. If 1,000 words share the prefix `"aaaa"` on a board full of `'a'`s, brute force re-explores the exact same exponential `"aaaa..."` paths 1,000 separate times instead of once via a Trie.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Running Word Search I (`#79`) independently for $W$ words of max length $L$ on an $m \times n$ board takes {{c1::$O(W \cdot m \cdot n \cdot 3^L)$}} worst-case time. Indexing all $W$ words into a single **Trie** drops worst-case time to {{c2::$O(m \cdot n \cdot 3^L + W \cdot L)$}} by removing the {{c3::$W$}} multiplier from the grid DFS.
+    extra: |
+      Building the Trie costs $O(W \cdot L)$ time and space—tiny compared to $W \times$ the grid DFS!
+
+  - id: approach-unpruned-trie-intuition
+    type: basic
+    front: |
+      Why is **Trie + Grid DFS without dead-branch pruning** still vulnerable to TLE on hard LeetCode #212 test cases?
+    back: |
+      Even after clearing `nxt.word = None` on every matched word, the Trie's **nodes and edges remain intact**. On a dense board (e.g., $12 \times 12$ filled with `'a'` and `'b'`) with thousands of already-found words of length 10, every subsequent starting cell still walks all the way down depth-10 Trie branches that no longer contain any unfound words! Deleting empty leaves bottom-up (`del parent.children[ch]`) eliminates those dead subtrees permanently.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the **four coordinated mechanisms** that make optimal **Word Search II** (#212) fast and bug-free.
+    back: |
+      1. **Trie with `word` payload:** Store `cur.word = w` on terminal nodes so matches are appended in $O(1)$ without concatenating path characters.
+      2. **In-place `"#"` visited marker:** Set `board[r][c] = "#"` before recursing and restore `board[r][c] = ch` afterward; checking `board[nr][nc] in nxt.children` simultaneously validates both Trie membership and unvisited status (since `"#"` is never a key in `nxt.children`).
+      3. **Dedup without early return:** On `nxt.word is not None`, append to `res` and set `nxt.word = None`, then **keep exploring** `nxt.children` so longer words (e.g., `"oath"` after `"oa"`) are still found.
+      4. **Bottom-up dead-branch pruning:** After returning from neighbors, `if not nxt.children and nxt.word is None: del parent.children[ch]` prunes exhausted leaves all the way back up to `root`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Derive the **worst-case time** and **space** complexity of optimal **Word Search II** (LeetCode #212), explaining why the branching factor is $3$ (not $4$) after the first step.
+    back: |
+      - **Trie construction:** $W$ words of length $\le L$ -> **$O(W \cdot L)$ time and space**.
+      - **Grid DFS time:** From each of the $m \cdot n$ starting cells:
+        - Step 1 has at most `4` orthogonal neighbors.
+        - Every subsequent step ($L - 2$ remaining steps for $L \ge 2$, since a length-$L$ word has $L - 1$ edges) has at most **`3`** unvisited neighbors because the cell you just came from is marked `"#"`.
+        - Thus at most $m \cdot n \cdot 4 \cdot 3^{L - 2} = O(m \cdot n \cdot 3^L)$ length-$L$ paths (for $L \ge 2$; $1$ per cell for $L = 1$) are visited overall.
+      - **Total complexity:** **$O(m \cdot n \cdot 3^L + W \cdot L)$ time** and **$O(W \cdot L)$ auxiliary space** (Trie nodes + $O(L)$ recursion stack).
+
+  - id: invariant-pruning-and-dedup
+    type: cloze
+    text: |
+      In optimal **Word Search II** (`#212`):
+      - Upon finding `nxt.word is not None`, append `nxt.word`, immediately set {{c1::`nxt.word = None`}} to prevent duplicate outputs, and {{c2::continue DFS}} (never `return` early) so prefix-extending words are still found.
+      - After restoring `board[r][c] = ch`, prune exhausted branches via {{c3::`if not nxt.children and nxt.word is None: del parent.children[ch]`}}.
+    extra: |
+      Notice that checking `board[nr][nc] in nxt.children` skips `"#"` automatically because `"#"` is never inserted into the lowercase Trie.
+
+  - id: formula-branching-factor
+    type: cloze
+    text: |
+      In 4-directional grid backtracking without cell reuse (`#79`, `#212`), a path of length $L \ge 2$ ($L - 1$ steps) starting at `(r, c)` has at most {{c1::`4`}} choices for the first step and at most {{c2::`3`}} choices for each of the remaining $L - 2$ steps (since the parent cell is already visited), bounding length-$L$ paths per start cell by {{c3::$4 \cdot 3^{L - 2} = O(3^L)$}} ($1$ for $L = 1$).
+    extra: |
+      For $L = 10$ ($9$ steps), $4 \cdot 3^8 = 26{,}244$, versus $4^9 = 262{,}144$—nearly $10\times$ tighter!
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity summary for **Word Search II** (LeetCode #212, $m \times n$ board, $W$ words of length $\le L$):
+      - **Per-Word Backtracking (`#79` $\times W$):** {{c1::$O(W \cdot m \cdot n \cdot 3^L)$ time, $O(L)$ aux space}}.
+      - **Pruned Trie + Grid DFS (Optimal):** {{c2::$O(m \cdot n \cdot 3^L + W \cdot L)$ time, $O(W \cdot L)$ space}}.
+    extra: |
+      Recursion stack depth is only $O(L) \le 10$; space is dominated by the $O(W \cdot L)$ Trie.
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the load-bearing `dfs` body of optimal **Word Search II** (`#212`):
+
+      ```python
+      def dfs(r: int, c: int, parent: TrieNode) -> None:
+          ch = board[r][c]
+          nxt = parent.children[ch]
+          if nxt.word is not None:
+              res.append(nxt.word)
+              {{c1::nxt.word = None}}
+          board[r][c] = "#"
+          if nxt.children:
+              for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                  nr, nc = r + dr, c + dc
+                  if 0 <= nr < rows and 0 <= nc < cols and {{c2::board[nr][nc] in nxt.children}}:
+                      dfs(nr, nc, nxt)
+          {{c3::board[r][c] = ch}}
+          if {{c4::not nxt.children and nxt.word is None}}:
+              del parent.children[ch]
+      ```
+    extra: |
+      Always restore `board[r][c] = ch` before returning so the board is clean for every subsequent branch and start cell.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Run optimal pruned `find_words` on LeetCode #212 Example 1 and print both the sorted matched words and the remaining top-level keys in `root.children`. What does it print?
+    code:
+      lang: python
+      code: |
+        class TrieNode:
+            __slots__ = ("children", "word")
+
+            def __init__(self) -> None:
+                self.children: dict[str, TrieNode] = {}
+                self.word: str | None = None
+
+
+        def trace_find_words(board: list[list[str]], words: list[str]) -> None:
+            root = TrieNode()
+            for w in words:
+                cur = root
+                for ch in w:
+                    cur = cur.children.setdefault(ch, TrieNode())
+                cur.word = w
+
+            rows, cols = len(board), len(board[0])
+            res: list[str] = []
+
+            def dfs(r: int, c: int, parent: TrieNode) -> None:
+                ch = board[r][c]
+                if ch not in parent.children:
+                    return
+                nxt = parent.children[ch]
+                if nxt.word is not None:
+                    res.append(nxt.word)
+                    nxt.word = None
+                board[r][c] = "#"
+                if nxt.children:
+                    for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        nr, nc = r + dr, c + dc
+                        if 0 <= nr < rows and 0 <= nc < cols and board[nr][nc] in nxt.children:
+                            dfs(nr, nc, nxt)
+                board[r][c] = ch
+                if not nxt.children and nxt.word is None:
+                    del parent.children[ch]
+
+            for r in range(rows):
+                for c in range(cols):
+                    if board[r][c] in root.children:
+                        dfs(r, c, root)
+
+            print("FOUND:", sorted(res), "REMAINING_ROOT:", sorted(root.children.keys()))
+
+
+        board = [
+            ["o", "a", "a", "n"],
+            ["e", "t", "a", "e"],
+            ["i", "h", "k", "r"],
+            ["i", "f", "l", "v"],
+        ]
+        trace_find_words(board, ["oath", "pea", "eat", "rain"])
+    output: "FOUND: ['eat', 'oath'] REMAINING_ROOT: ['p', 'r']"
+    explanation: |
+      - Starting at `(0, 0) = 'o'`: matches `"oath"` (`(0,0)->(0,1)->(1,1)->(2,1)`), clears `word`, and prunes `'h'`, `'t'`, `'a'`, `'o'` all the way back to `root`!
+      - Starting at `(1, 3) = 'e'`: matches `"eat"` (`(1,3)->(1,2)->(1,1)`), clears `word`, and prunes `'t'`, `'a'`, `'e'` from `root`!
+      - Unmatched words `"pea"` and `"rain"` leave `'p'` and `'r'` in `root.children`.
+    gotcha: |
+      Notice that `'o'` and `'e'` completely vanished from `root.children` after their words were found, so later cells with `'e'` or `'o'` skip DFS in $O(1)$!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run optimal `find_words` on two edge cases: overlapping prefix words `["oa", "oath"]` on Example 1's board, and cell-reuse trap `[["a", "b"], ["c", "d"]]` with `["abcb"]`. What does it print?
+    code:
+      lang: python
+      code: |
+        class TrieNode:
+            __slots__ = ("children", "word")
+
+            def __init__(self) -> None:
+                self.children: dict[str, TrieNode] = {}
+                self.word: str | None = None
+
+
+        def find_words(board: list[list[str]], words: list[str]) -> list[str]:
+            root = TrieNode()
+            for w in words:
+                cur = root
+                for ch in w:
+                    cur = cur.children.setdefault(ch, TrieNode())
+                cur.word = w
+            rows, cols = len(board), len(board[0])
+            res: list[str] = []
+
+            def dfs(r: int, c: int, parent: TrieNode) -> None:
+                ch = board[r][c]
+                if ch not in parent.children:
+                    return
+                nxt = parent.children[ch]
+                if nxt.word is not None:
+                    res.append(nxt.word)
+                    nxt.word = None
+                board[r][c] = "#"
+                if nxt.children:
+                    for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        nr, nc = r + dr, c + dc
+                        if 0 <= nr < rows and 0 <= nc < cols and board[nr][nc] in nxt.children:
+                            dfs(nr, nc, nxt)
+                board[r][c] = ch
+                if not nxt.children and nxt.word is None:
+                    del parent.children[ch]
+
+            for r in range(rows):
+                for c in range(cols):
+                    if board[r][c] in root.children:
+                        dfs(r, c, root)
+            return sorted(res)
+
+
+        b1 = [
+            ["o", "a", "a", "n"],
+            ["e", "t", "a", "e"],
+            ["i", "h", "k", "r"],
+            ["i", "f", "l", "v"],
+        ]
+        b2 = [["a", "b"], ["c", "d"]]
+        print(find_words(b1, ["oa", "oath"]), find_words(b2, ["abcb"]))
+    output: "['oa', 'oath'] []"
+    explanation: |
+      1. `["oa", "oath"]`: matching `"oa"` at `(0, 1)` records `"oa"` and clears `nxt.word`, then continues DFS into `'t'->'h'` to also find `"oath"`.
+      2. `["abcb"]`: `'b'` at `(0, 1)` is marked `"#"` while visiting `'c'`/`'d'`, blocking any step back onto `'b'` -> `[]`.
+    gotcha: |
+      Overlapping prefixes (`"oa"`, `"oath"`) verify both that you don't return early on match AND that pruning only deletes nodes with `not nxt.children`.
+
+  - id: bug-return-early-on-match
+    type: bug-hunt
+    prompt: |
+      This `find_words` returns immediately after recording a match, returning only `["oa"]` instead of `["oa", "oath"]` on Example 1's board with `words = ["oa", "oath"]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        class TrieNode:
+            def __init__(self) -> None:
+                self.children: dict[str, TrieNode] = {}
+                self.word: str | None = None
+
+
+        def find_words(board: list[list[str]], words: list[str]) -> list[str]:
+            root = TrieNode()
+            for w in words:
+                cur = root
+                for ch in w:
+                    cur = cur.children.setdefault(ch, TrieNode())
+                cur.word = w
+            rows, cols = len(board), len(board[0])
+            res: list[str] = []
+
+            def dfs(r: int, c: int, parent: TrieNode) -> None:
+                ch = board[r][c]
+                if ch not in parent.children:
+                    return
+                nxt = parent.children[ch]
+                if nxt.word is not None:
+                    res.append(nxt.word)
+                    nxt.word = None
+                    return
+                board[r][c] = "#"
+                for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < rows and 0 <= nc < cols and board[nr][nc] in nxt.children:
+                        dfs(nr, nc, nxt)
+                board[r][c] = ch
+
+            for r in range(rows):
+                for c in range(cols):
+                    if board[r][c] in root.children:
+                        dfs(r, c, root)
+            return sorted(res)
+    good_code:
+      lang: python
+      code: |
+        class TrieNode:
+            def __init__(self) -> None:
+                self.children: dict[str, TrieNode] = {}
+                self.word: str | None = None
+
+
+        def find_words(board: list[list[str]], words: list[str]) -> list[str]:
+            root = TrieNode()
+            for w in words:
+                cur = root
+                for ch in w:
+                    cur = cur.children.setdefault(ch, TrieNode())
+                cur.word = w
+            rows, cols = len(board), len(board[0])
+            res: list[str] = []
+
+            def dfs(r: int, c: int, parent: TrieNode) -> None:
+                ch = board[r][c]
+                if ch not in parent.children:
+                    return
+                nxt = parent.children[ch]
+                if nxt.word is not None:
+                    res.append(nxt.word)
+                    nxt.word = None
+                board[r][c] = "#"
+                for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < rows and 0 <= nc < cols and board[nr][nc] in nxt.children:
+                        dfs(nr, nc, nxt)
+                board[r][c] = ch
+                if not nxt.children and nxt.word is None:
+                    del parent.children[ch]
+
+            for r in range(rows):
+                for c in range(cols):
+                    if board[r][c] in root.children:
+                        dfs(r, c, root)
+            return sorted(res)
+    bug: |
+      Calling `return` right after `res.append(nxt.word)` aborts DFS before exploring `nxt.children`, missing `"oath"` because `"oa"` is its prefix.
+    explanation: |
+      Remove the premature `return` so DFS continues exploring `nxt.children` (and still prunes `nxt` bottom-up once all extensions finish).
+
+  - id: bug-duplicate-results
+    type: bug-hunt
+    prompt: |
+      This `find_words` forgets to clear `nxt.word = None`, returning `["aa", "aa"]` instead of `["aa"]` on `board = [["a", "a"]], words = ["aa"]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        class TrieNode:
+            def __init__(self) -> None:
+                self.children: dict[str, TrieNode] = {}
+                self.word: str | None = None
+
+
+        def find_words(board: list[list[str]], words: list[str]) -> list[str]:
+            root = TrieNode()
+            for w in words:
+                cur = root
+                for ch in w:
+                    cur = cur.children.setdefault(ch, TrieNode())
+                cur.word = w
+            rows, cols = len(board), len(board[0])
+            res: list[str] = []
+
+            def dfs(r: int, c: int, parent: TrieNode) -> None:
+                ch = board[r][c]
+                if ch not in parent.children:
+                    return
+                nxt = parent.children[ch]
+                if nxt.word is not None:
+                    res.append(nxt.word)
+                board[r][c] = "#"
+                for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < rows and 0 <= nc < cols and board[nr][nc] in nxt.children:
+                        dfs(nr, nc, nxt)
+                board[r][c] = ch
+
+            for r in range(rows):
+                for c in range(cols):
+                    if board[r][c] in root.children:
+                        dfs(r, c, root)
+            return res
+    good_code:
+      lang: python
+      code: |
+        class TrieNode:
+            def __init__(self) -> None:
+                self.children: dict[str, TrieNode] = {}
+                self.word: str | None = None
+
+
+        def find_words(board: list[list[str]], words: list[str]) -> list[str]:
+            root = TrieNode()
+            for w in words:
+                cur = root
+                for ch in w:
+                    cur = cur.children.setdefault(ch, TrieNode())
+                cur.word = w
+            rows, cols = len(board), len(board[0])
+            res: list[str] = []
+
+            def dfs(r: int, c: int, parent: TrieNode) -> None:
+                ch = board[r][c]
+                if ch not in parent.children:
+                    return
+                nxt = parent.children[ch]
+                if nxt.word is not None:
+                    res.append(nxt.word)
+                    nxt.word = None
+                board[r][c] = "#"
+                for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < rows and 0 <= nc < cols and board[nr][nc] in nxt.children:
+                        dfs(nr, nc, nxt)
+                board[r][c] = ch
+                if not nxt.children and nxt.word is None:
+                    del parent.children[ch]
+
+            for r in range(rows):
+                for c in range(cols):
+                    if board[r][c] in root.children:
+                        dfs(r, c, root)
+            return res
+    bug: |
+      Without setting `nxt.word = None`, both paths `(0,0)->(0,1)` and `(0,1)->(0,0)` on `[["a", "a"]]` trigger `res.append("aa")`, producing duplicate `"aa"` entries.
+    explanation: |
+      Clearing `nxt.word = None` guarantees each unique word is emitted at most once without needing an extra `set` for `res` (and enables dead-branch pruning).
+
+  - id: bug-missing-board-restore
+    type: bug-hunt
+    prompt: |
+      This `find_words` marks `board[r][c] = "#"` but forgets to restore `board[r][c] = ch` on backtrack, returning only `["ab"]` instead of `["ab", "ba"]` on `board = [["a", "b"]], words = ["ab", "ba"]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        class TrieNode:
+            def __init__(self) -> None:
+                self.children: dict[str, TrieNode] = {}
+                self.word: str | None = None
+
+
+        def find_words(board: list[list[str]], words: list[str]) -> list[str]:
+            root = TrieNode()
+            for w in words:
+                cur = root
+                for ch in w:
+                    cur = cur.children.setdefault(ch, TrieNode())
+                cur.word = w
+            rows, cols = len(board), len(board[0])
+            res: list[str] = []
+
+            def dfs(r: int, c: int, parent: TrieNode) -> None:
+                ch = board[r][c]
+                if ch not in parent.children:
+                    return
+                nxt = parent.children[ch]
+                if nxt.word is not None:
+                    res.append(nxt.word)
+                    nxt.word = None
+                board[r][c] = "#"
+                for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < rows and 0 <= nc < cols and board[nr][nc] in nxt.children:
+                        dfs(nr, nc, nxt)
+
+            for r in range(rows):
+                for c in range(cols):
+                    if board[r][c] in root.children:
+                        dfs(r, c, root)
+            return sorted(res)
+    good_code:
+      lang: python
+      code: |
+        class TrieNode:
+            def __init__(self) -> None:
+                self.children: dict[str, TrieNode] = {}
+                self.word: str | None = None
+
+
+        def find_words(board: list[list[str]], words: list[str]) -> list[str]:
+            root = TrieNode()
+            for w in words:
+                cur = root
+                for ch in w:
+                    cur = cur.children.setdefault(ch, TrieNode())
+                cur.word = w
+            rows, cols = len(board), len(board[0])
+            res: list[str] = []
+
+            def dfs(r: int, c: int, parent: TrieNode) -> None:
+                ch = board[r][c]
+                if ch not in parent.children:
+                    return
+                nxt = parent.children[ch]
+                if nxt.word is not None:
+                    res.append(nxt.word)
+                    nxt.word = None
+                board[r][c] = "#"
+                for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < rows and 0 <= nc < cols and board[nr][nc] in nxt.children:
+                        dfs(nr, nc, nxt)
+                board[r][c] = ch
+                if not nxt.children and nxt.word is None:
+                    del parent.children[ch]
+
+            for r in range(rows):
+                for c in range(cols):
+                    if board[r][c] in root.children:
+                        dfs(r, c, root)
+            return sorted(res)
+    bug: |
+      Leaving `board[r][c]` overwritten as `"#"` permanently destroys cells visited during the first DFS (`(0,0)->(0,1)` for `"ab"`), so the outer loop sees `"#"` at `(0,1)` and never finds `"ba"`.
+    explanation: |
+      Backtracking requires symmetrically undoing state mutations (`board[r][c] = ch`) right after exploring neighbors.
+
+  - id: api-inplace-board-mark
+    type: api
+    symbol: 'board[r][c] = "#" (In-Place Backtracking Sentinel)'
+    signature: 'ch = board[r][c]; board[r][c] = "#"; ...; board[r][c] = ch'
+    summary: Marks the active DFS cell as visited in $O(1)$ time and $O(1)$ space using a sentinel character outside `'a'`–`'z'`, then restores the original letter on backtrack.
+    when_to_use:
+      - Grid DFS backtracking (`#79` Word Search, `#212` Word Search II) where cells cannot repeat within a single path.
+    code_examples:
+      - lang: python
+        title: Mark and Restore Pattern
+        code: |
+          board = [["a", "b"]]
+          ch = board[0][0]
+          board[0][0] = "#"
+          print("during:", board[0][0])
+          board[0][0] = ch
+          print("after:", board[0][0])
+    alternatives:
+      - name: "visited: set[tuple[int, int]]"
+        difference: Keeps `board` immutable, at the cost of tuple-hash overhead on every step.
+      - name: "Integer bitmask (mask | (1 << (r * cols + c)))"
+        difference: Zero board mutation and $O(1)$ bitwise check since $m \cdot n \le 144$ fits in one Python `int`.
+    bidirectional: true
+    extra: |
+      Checking `board[nr][nc] in nxt.children` automatically skips `"#"` because `"#"` is never a child key in a lowercase Trie.
+
+  - id: api-trie-leaf-pruning
+    type: api
+    symbol: "if not nxt.children and nxt.word is None: del parent.children[ch]"
+    signature: "del parent.children[ch]"
+    summary: Bottom-up dead-branch pruning that deletes exhausted Trie leaves immediately after backtracking so future grid DFS calls never re-enter matched word subtrees.
+    when_to_use:
+      - Multi-word Trie grid search (`#212`) to prevent TLE on dense repeated-letter boards.
+    code_examples:
+      - lang: python
+        title: Pruning an Exhausted Leaf Edge
+        code: |
+          parent = {"a": {"b": {}}}
+          del parent["a"]["b"]
+          if not parent["a"]:
+              del parent["a"]
+          print(parent)
+    alternatives:
+      - name: "Keep Trie static (no deletion)"
+        difference: Simpler by 2 lines, but risks TLE when thousands of words are already found on a dense board.
+    bidirectional: true
+    extra: |
+      Because DFS unwinds bottom-up, deleting a leaf cascades upward automatically if its parent also becomes empty!
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Word Search II (LeetCode #212).'
+    items:
+      - Per-Word DFS (#79 x W)
+      - Trie + Grid DFS (Unpruned)
+      - Trie + Grid DFS + Pruning
+    criteria:
+      - aspect: Worst-Case Time
+        values:
+          - '$O(W \cdot m \cdot n \cdot 3^L)$'
+          - '$O(m \cdot n \cdot 3^L + W \cdot L)$'
+          - '$O(m \cdot n \cdot 3^L + W \cdot L)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(L)$'
+          - '$O(W \cdot L)$'
+          - '$O(W \cdot L)$'
+      - aspect: Re-traverses Found Words?
+        values:
+          - "Yes (every word separate)"
+          - "Yes (empty Trie branches stay)"
+          - "No (pruned bottom-up)"
+      - aspect: When to Pick
+        values:
+          - Baseline only (TLE for $W = 3 \times 10^4$)
+          - Intermediate step before adding pruning
+          - 'Always optimal for LeetCode #212'
+    explanation: |
+      **Pruned Trie + Grid DFS** eliminates both the $W$ multiplier (via shared prefixes) and repeated traversal of exhausted subtrees (via bottom-up leaf deletion).
+
+  - id: trap-why-3-not-4
+    type: mcq
+    prompt: |
+      In **Word Search II (`#212`)**, why is the count of length-$L$ ($L \ge 2$) DFS paths from a cell bounded by $4 \cdot 3^{L - 2} = O(3^L)$ rather than $4^{L - 1}$?
+    options:
+      - text: Only the first step can move in 4 directions; every subsequent step has at most 3 unvisited neighbors because the cell you just came from is marked `"#"`.
+        correct: true
+        why: Stepping back onto the immediately preceding cell is forbidden by the no-cell-reuse rule, capping branching at 3 for steps $2 \dots L - 1$ (since a length-$L$ word takes $L - 1$ steps).
+      - text: Because the board only allows moving right, down, and diagonally.
+        correct: false
+        why: Movement is 4-directional orthogonal (up, down, left, right), never diagonal.
+      - text: Because each Trie node has at most 3 children.
+        correct: false
+        why: A Trie node can have up to 26 children; the `3` comes from 4-directional grid geometry minus the parent cell.
+      - text: Because words are capped at length 3.
+        correct: false
+        why: Words can have length up to $L = 10$.
+    explanation: |
+      Citing $O(m \cdot n \cdot 4 \cdot 3^{L - 2}) = O(m \cdot n \cdot 3^L)$ (for $L \ge 2$) instead of $4^{L - 1}$ demonstrates crisp backtracking analysis.
+
+  - id: trap-continue-after-match
+    type: mcq
+    prompt: |
+      In **Word Search II (`#212`)**, after finding `nxt.word is not None`, why must you **NOT** `return` immediately from `dfs`?
+    options:
+      - text: Because a longer dictionary word may extend the matched word as a prefix (e.g., `"oath"` extending `"oa"`), and returning early would skip exploring `nxt.children`.
+        correct: true
+        why: Clearing `nxt.word = None` deduplicates `"oa"`, while continuing DFS into `nxt.children` still discovers `"oath"` along the same grid path.
+      - text: Because returning early leaves `board[r][c]` permanently marked as `"#"` even if you haven't marked it yet.
+        correct: false
+        why: In the standard order, `nxt.word` is checked *before* `board[r][c] = "#"`, so the primary bug of returning early is missing longer prefix-extending words.
+      - text: 'Because LeetCode #212 forbids words of length less than 4.'
+        correct: false
+        why: Constraints allow $1 \le \text{len}(\text{words}[i]) \le 10$, including 1-letter and 2-letter prefixes.
+      - text: Because returning early prevents `res` from being sorted.
+        correct: false
+        why: 'LeetCode #212 accepts the returned list in any order; returning early causes **missing words**, not ordering errors.'
+    explanation: |
+      Always clear `nxt.word = None` and keep recursing into `nxt.children`, then prune `parent.children[ch]` only when `not nxt.children and nxt.word is None`.
+
+  - id: cue-word-search-ii
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #212):** Find all words from a large dictionary ($W \le 3 \times 10^4$, $L \le 10$) that exist as non-overlapping 4-directional paths on a small 2D board ($m, n \le 12$). What is the optimal pattern and key optimization?
+    back: |
+      **Pattern:** **Trie + 2D Grid DFS Backtracking** with in-place `"#"` marking, `nxt.word = None` deduplication (without early return), and **bottom-up dead-branch pruning** (`if not nxt.children: del parent.children[ch]`).
+
+      **Complexity:** $O(m \cdot n \cdot 3^L + W \cdot L)$ time, $O(W \cdot L)$ space.
+    hint: Large word list on a small 2D grid -> Trie + grid backtracking + dead-branch pruning.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **practical optimizations** for **Word Search II** (LeetCode #212)?
+    back: |
+      **Edge Cases:**
+      - Overlapping prefixes (`["oa", "oath"]`): must not `return` early on `"oa"`.
+      - Same word via multiple paths (`[["a","a"]], ["aa"]`): clear `nxt.word = None`.
+      - Cell reuse (`[["a","b"],["c","d"]], ["abcb"]`): in-place `"#"` blocks revisiting.
+      - `1 x 1` board (`[["a"]], ["a"]` -> `["a"]`).
+
+      **Practical Optimizations / Follow-Ups:**
+      1. **Board character-count pre-filter:** Count `Counter` of `board` cells upfront; skip inserting any word `w` whose letter counts exceed the board's counts before building the Trie.
+      2. **Immutable board:** Use a single Python integer bitmask (`mask | (1 << (r * cols + c))`) instead of mutating `board[r][c] = "#"`.
+      3. **Early global stop:** Track `remaining = len(words)` and halt the outer `(r, c)` loops as soon as `len(res) == remaining`.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Word Search II** (LeetCode #212): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Board is at most $12 \times 12$, `words` has up to $3 \times 10^4$ unique lowercase words of length $\le 10$, and cells cannot be reused within one word—may I temporarily mark `board` in place and restore it?"*
+      2. **Baseline:** *"Running Word Search I per word takes $O(W \cdot m \cdot n \cdot 3^L)$ because it re-explores shared prefixes across $3 \times 10^4$ words and TLEs."*
+      3. **Optimize:** *"I'll insert all words into a Trie storing `node.word = w` on terminals, then run one 4-directional DFS from every cell. On a match, append `nxt.word` and set it to `None` (no early return so longer words like `"oath"` after `"oa"` are found), mark/restore `board[r][c] = "#"`, and prune empty Trie leaves bottom-up (`del parent.children[ch]`). Worst-case time is $O(m \cdot n \cdot 3^L + W \cdot L)$ and space is $O(W \cdot L)$."*
+      4. **Verify:** *"I'll dry-run `["oa", "oath"]` (overlapping prefixes), `[["a","a"]], ["aa"]` (dedup), and `[["a","b"],["c","d"]], ["abcb"]` (no cell reuse)."*

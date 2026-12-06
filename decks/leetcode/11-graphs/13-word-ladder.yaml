@@ -1,0 +1,722 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #127: Word Ladder (Graphs #13).
+# Covers pairwise BFS baseline, wildcard-bucket BFS, and optimal Bidirectional BFS expanding the smaller frontier.
+schema_version: 1
+defaults:
+  difficulty: hard
+topic:
+  id: lc.0127
+  name: "13. Word Ladder"
+  summary: Find the shortest single-letter word transformation length in O(N * L^2) time using wildcard-pattern BFS or Bidirectional BFS expanding the smaller frontier.
+  problem:
+    number: 127
+    title: Word Ladder
+    difficulty: hard
+    platform: leetcode
+    url: https://leetcode.com/problems/word-ladder/
+    statement: >-
+      A transformation sequence from word beginWord to word endWord using a dictionary wordList
+      is a sequence of words beginWord -> s_1 -> s_2 -> ... -> s_k such that every adjacent pair
+      of words differs by a single letter, every s_i for 1 <= i <= k is in wordList (beginWord
+      does not need to be in wordList), and s_k == endWord. Given beginWord, endWord, and
+      wordList, return the number of words in the shortest transformation sequence from beginWord
+      to endWord, or 0 if no such sequence exists.
+      Constraints: 1 <= beginWord.length <= 10, endWord.length == beginWord.length,
+      1 <= wordList.length <= 5000, wordList[i].length == beginWord.length, lowercase English
+      letters only, beginWord != endWord, and all strings in wordList are unique.
+    io_examples:
+      - input: 'beginWord = "hit", endWord = "cog", wordList = ["hot", "dot", "dog", "lot", "log", "cog"]'
+        output: "5"
+        explanation: Shortest transformation is "hit" -> "hot" -> "dot" -> "dog" -> "cog" (5 words).
+      - input: 'beginWord = "hit", endWord = "cog", wordList = ["hot", "dot", "dog", "lot", "log"]'
+        output: "0"
+        explanation: endWord "cog" is not in wordList, so no valid transformation exists.
+      - input: 'beginWord = "hot", endWord = "dot", wordList = ["dot"]'
+        output: "2"
+        explanation: Single-step direct neighbor transformation has 2 words ("hot" -> "dot").
+  tags:
+    - graphs
+    - bfs
+    - bidirectional-bfs
+    - shortest-path
+  sources:
+    - https://leetcode.com/problems/word-ladder/
+  related:
+    - lc.graphs.overview
+    - lc.0994
+    - lc.0286
+    - lc.0200
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - bfs
+      - bidirectional-bfs
+      - shortest-path
+    hint: Model words as an unweighted graph (edges between 1-letter-apart words); return `0` if `endWord not in word_set`, then run Wildcard-Bucket BFS (`h*t`) or **Bidirectional BFS** always expanding the smaller frontier.
+    intuition: |
+      **Problem reframing:** Every word is a vertex in an **unweighted** graph where an edge connects two words differing at exactly 1 character. Finding the shortest transformation sequence is **unweighted shortest-path BFS**—returning the number of **words** (edges + 1, starting at `steps = 1`).
+
+      **Constraints:** $N \le 5000$ words, length $L \le 10$, lowercase `a`–`z` ($|\Sigma| = 26$), `endWord` must be in `wordList` (else return `0`). Naive pairwise graph construction ($O(N^2 \cdot L)$) hits TLE!
+
+      **Core invariant:** Avoid $O(N^2)$ edge building either via **wildcard pattern buckets** (`word[:i] + "*" + word[i+1:]`, cleared after first use -> $O(N \cdot L^2)$) or **Bidirectional BFS** (`front = {beginWord}`, `back = {endWord}`, always expanding the smaller frontier via 26-letter substitution until `nxt in back`, cutting search volume from $O(b^d)$ to $O(b^{d/2})$).
+    approaches:
+      - name: Naive Pairwise Adjacency List + BFS
+        time: O(N^2 * L)
+        space: O(N^2)
+        notes: Compares every pair of words in O(L) to build an explicit adjacency list before BFS; TLEs when N = 5000.
+        implementations:
+          - lang: python
+            title: Pairwise Graph Construction + BFS
+            code: |
+              from collections import deque
+
+
+              def ladder_length(begin_word: str, end_word: str, word_list: list[str]) -> int:
+                  if end_word not in word_list:
+                      return 0
+                  words = [begin_word] + [w for w in word_list if w != begin_word]
+                  n = len(words)
+
+                  def one_diff(a: str, b: str) -> bool:
+                      return sum(c1 != c2 for c1, c2 in zip(a, b)) == 1
+
+                  adj: list[list[int]] = [[] for _ in range(n)]
+                  for i in range(n):
+                      for j in range(i + 1, n):
+                          if one_diff(words[i], words[j]):
+                              adj[i].append(j)
+                              adj[j].append(i)
+
+                  target = words.index(end_word)
+                  visited = [False] * n
+                  visited[0] = True
+                  q = deque([(0, 1)])
+                  while q:
+                      u, dist = q.popleft()
+                      if u == target:
+                          return dist
+                      for v in adj[u]:
+                          if not visited[v]:
+                              visited[v] = True
+                              q.append((v, dist + 1))
+                  return 0
+            notes: Baseline illustrating why pairwise O(N^2 * L) neighbor discovery is too slow at N = 5000.
+      - name: Standard BFS with Wildcard Pattern Buckets
+        time: O(N * L^2)
+        space: O(N * L^2)
+        notes: Pre-indexes all N words into L wildcard buckets (e.g. "h*t") and clears each bucket upon first visit to avoid quadratic re-scans.
+        implementations:
+          - lang: python
+            title: Wildcard-Bucket Level-Order BFS
+            code: |
+              from collections import defaultdict, deque
+
+
+              def ladder_length(begin_word: str, end_word: str, word_list: list[str]) -> int:
+                  word_set = set(word_list)
+                  if end_word not in word_set:
+                      return 0
+
+                  buckets: dict[str, list[str]] = defaultdict(list)
+                  word_len = len(begin_word)
+                  for word in word_set:
+                      for i in range(word_len):
+                          buckets[word[:i] + "*" + word[i + 1 :]].append(word)
+
+                  visited = {begin_word}
+                  q = deque([(begin_word, 1)])
+                  while q:
+                      word, steps = q.popleft()
+                      for i in range(word_len):
+                          pat = word[:i] + "*" + word[i + 1 :]
+                          for nxt in buckets[pat]:
+                              if nxt == end_word:
+                                  return steps + 1
+                              if nxt not in visited:
+                                  visited.add(nxt)
+                                  q.append((nxt, steps + 1))
+                          buckets[pat].clear()
+                  return 0
+            notes: Clearing buckets[pat] guarantees every (word, pattern) edge is traversed at most once.
+      - name: Bidirectional BFS Expanding Smaller Frontier (Optimal)
+        time: O(N * L^2)
+        space: O(N * L)
+        notes: Expands from both beginWord and endWord, always choosing the smaller frontier set and mutating each position through a..z (26 * L checks per word).
+        implementations:
+          - lang: python
+            title: Optimal Bidirectional BFS
+            code: |
+              def ladder_length(begin_word: str, end_word: str, word_list: list[str]) -> int:
+                  word_set = set(word_list)
+                  if end_word not in word_set:
+                      return 0
+
+                  front = {begin_word}
+                  back = {end_word}
+                  word_set.discard(begin_word)
+                  word_set.discard(end_word)
+                  steps = 1
+                  word_len = len(begin_word)
+
+                  while front and back:
+                      if len(front) > len(back):
+                          front, back = back, front
+                      next_front: set[str] = set()
+                      for word in front:
+                          for i in range(word_len):
+                              prefix, suffix = word[:i], word[i + 1 :]
+                              for code in range(ord("a"), ord("z") + 1):
+                                  ch = chr(code)
+                                  if ch == word[i]:
+                                      continue
+                                  cand = prefix + ch + suffix
+                                  if cand in back:
+                                      return steps + 1
+                                  if cand in word_set:
+                                      word_set.remove(cand)
+                                      next_front.add(cand)
+                      front = next_front
+                      steps += 1
+                  return 0
+            notes: Cuts exponential branching from O(b^d) to O(b^(d/2)) and avoids O(N * L^2) wildcard bucket memory.
+    edge_cases:
+      - endWord not in wordList must immediately return 0 (critical for Bidirectional BFS!).
+      - beginWord already present inside wordList must be discarded from word_set to avoid self-revisit.
+      - Direct 1-letter neighbor ("hot" -> "dot") returns 2 words (not 1).
+      - Disconnected components ("hit" -> "cog" with ["hot", "cog"]) must return 0.
+      - Single-character words (L = 1, e.g., "a" -> "c", ["b", "c"]) returns 2.
+    pitfalls:
+      - Returning edge count (steps starting at 0) instead of word count (steps starting at 1).
+      - 'Forgetting `if end_word not in word_set: return 0` before Bidirectional BFS allows false matches to an unlisted endWord.'
+      - Marking visited on BFS pop instead of enqueue (or forgetting buckets[pat].clear()) causes TLE/MLE.
+      - Using DFS instead of BFS finds non-shortest paths in unweighted graphs.
+    follow_ups:
+      - "Word Ladder II (LeetCode #126 — return ALL shortest paths): run level-order BFS building a parent DAG, deferring visited-set removal until the end of each entire level so multiple shortest paths into the same node are preserved, then backtrack from endWord to beginWord."
+      - "Large alphabet / Unicode: wildcard buckets beat 26-letter substitution whenever |Sigma| >> average bucket size."
+      - "Weighted character edits (different costs per substitution): replace BFS with Dijkstra's algorithm."
+    extra: |
+      **When does 26-letter substitution beat wildcard buckets?** With lowercase `a`–`z` and $L \le 10$, checking `26 * L <= 260` candidates per visited word uses **$O(N \cdot L)$** space (zero bucket overhead) and pairs naturally with **Bidirectional BFS**, often exploring $< 5\%$ of the graph!
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Word Ladder** (LeetCode #127), what do the constraints ($N \le 5000$, $L \le 10$, lowercase `a`–`z`, `endWord` must be in `wordList`) imply about graph construction and complexity?
+    back: |
+      - **$N \le 5000, L \le 10$ rules out $O(N^2 \cdot L)$ pairwise comparison:** Comparing all $\binom{5000}{2} \approx 1.25 \times 10^7$ word pairs $\times 10$ chars $\approx 1.25 \times 10^8$ ops (TLE in Python).
+      - **Tiny word length ($L \le 10$) + fixed alphabet (`26`):** Makes both **wildcard buckets** ($O(N \cdot L^2) \approx 5 \times 10^5$) and **26-letter substitution** ($26 \cdot L \le 260$ probes/word) blazingly fast.
+      - **Word count vs. edge count:** Prompt asks for the **number of words** in the shortest path (`steps` starts at `1`), or `0` if `endWord` is absent or unreachable.
+
+  - id: approach-naive-intuition
+    type: basic
+    front: |
+      Why does the **naive pairwise adjacency list + BFS** baseline fail on **Word Ladder** (LeetCode #127)?
+    back: |
+      **Approach:** Test every unordered pair `(words[i], words[j])` for Hamming distance `1` to build `adj`, then run standard BFS.
+
+      - **Bottleneck:** Checking all $\frac{N(N-1)}{2}$ pairs takes $\Theta(N^2 \cdot L)$ time and up to $O(N^2)$ edge memory—spending almost all runtime building edges for words BFS may never even visit.
+
+  - id: approach-naive-complexity
+    type: cloze
+    text: |
+      Naive pairwise graph construction for **Word Ladder** (`#127`) takes {{c1::$O(N^2 \cdot L)$::time}} time and up to {{c2::$O(N^2)$::space}} edge space, hitting TLE at $N = 5000$.
+
+  - id: approach-wildcard-bfs-intuition
+    type: basic
+    front: |
+      How do **wildcard pattern buckets** (`h*t`, `*ot`, `ho*`) accelerate **Word Ladder** (LeetCode #127) to $O(N \cdot L^2)$?
+    back: |
+      **Trick:** Two words of length $L$ differ by 1 letter iff they share at least one wildcard pattern formed by replacing one character with `"*"`.
+      - Pre-index every word into its $L$ wildcard buckets in $O(N \cdot L^2)$ time.
+      - During BFS, popping `word` checks its $L$ buckets to find all 1-letter neighbors directly—then calls **`buckets[pat].clear()`** so that bucket is never re-iterated by another word later!
+
+  - id: approach-wildcard-bfs-complexity
+    type: cloze
+    text: |
+      Wildcard-bucket BFS for **Word Ladder** (`#127`) takes {{c1::$O(N \cdot L^2)$::time}} time and {{c2::$O(N \cdot L^2)$::space}} space ($N$ words $\times$ $L$ pattern keys of length $L$), provided each bucket is {{c3::cleared after first visit (`buckets[pat].clear()`)}}.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Why does **Bidirectional BFS expanding the smaller frontier** dramatically outperform standard one-way BFS on **Word Ladder** (LeetCode #127)?
+    back: |
+      If the shortest path has length $d$ and average branching factor $b$:
+      - **One-way BFS** explores a ball of radius $d$: **$O(b^d)$** nodes.
+      - **Bidirectional BFS** grows two balls of radius $d / 2$ from `beginWord` and `endWord` until they meet: **$O(2 \cdot b^{d/2})$** nodes!
+      - **Smaller-frontier rule (`if len(front) > len(back): front, back = back, front`):** Always expands the narrower side so the two frontiers stay balanced even in asymmetric graphs.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why **Bidirectional BFS** is guaranteed to return the **exact shortest** word ladder length when `cand in back`, and state its worst-case time/space complexity.
+    back: |
+      1. **Optimality:** Both `front` and `back` expand **one full level at a time** (never node-by-node prematurely). Before the current expansion, every word in `front` is at exact distance $d_1$ from `beginWord` and every word in `back` is at exact distance $d_2$ from `endWord`, with `steps = d_1 + d_2 + 1` (and no earlier intersection existed). The very first expansion step finding `cand in back` discovers a path of length `steps + 1` words—and no shorter path can exist because all shorter combinations were already exhausted.
+      2. **Worst-case complexity:** Each of the $N$ words is expanded at most once, probing $26 \cdot L$ strings of length $L$ $\implies$ **$O(26 \cdot N \cdot L^2) = O(N \cdot L^2)$** worst-case time and **$O(N \cdot L)$** space (storing only `word_set` and the two frontiers, no wildcard buckets).
+
+  - id: invariant-bfs-words-vs-edges
+    type: cloze
+    text: |
+      Three essential invariants in **Word Ladder** (`#127`):
+      - Return `0` immediately if `{{c1::end_word not in word_set::endWord guard}}`.
+      - Initialize `steps = {{c2::1::word count start}}` (counting **words**, not edges) so a 1-hop neighbor returns `steps + 1 = 2`.
+      - Mark each discovered word visited (or remove it from `word_set`) **{{c3::on enqueue / discovery, never on pop}}**.
+
+  - id: formula-wildcard-vs-26L
+    type: cloze
+    text: |
+      In **Word Ladder** (`#127`), wildcard pattern construction `{{c1::word[:i] + "*" + word[i + 1 :]::pattern slice}}` builds $N \cdot L$ keys of length $L$ ($O(N \cdot L^2)$ space), whereas **Bidirectional BFS** with 26-letter substitution uses {{c2::$O(N \cdot L)$::space}} space and shrinks search volume from $O(b^d)$ to {{c3::$O(b^{d/2})$::bidirectional branching}}.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity progression for **Word Ladder** (LeetCode #127, $N$ words of length $L$):
+      - **Naive Pairwise Graph + BFS:** {{c1::$O(N^2 \cdot L)$ time, $O(N^2)$ space}}
+      - **Wildcard-Bucket BFS:** {{c2::$O(N \cdot L^2)$ time, $O(N \cdot L^2)$ space}}
+      - **Bidirectional BFS (Optimal):** {{c3::$O(N \cdot L^2)$ worst-case time ($O(b^{d/2})$ explored), $O(N \cdot L)$ space}}
+
+  - id: cloze-code
+    type: cloze
+    text: |
+      Complete the Bidirectional BFS frontier loop for **Word Ladder** (`#127`):
+
+      ```python
+      while front and back:
+          if {{c1::len(front) > len(back)}}:
+              front, back = back, front
+          next_front: set[str] = set()
+          for word in front:
+              for i in range(word_len):
+                  for code in range(ord("a"), ord("z") + 1):
+                      cand = word[:i] + chr(code) + word[i + 1 :]
+                      if {{c2::cand in back}}:
+                          return {{c3::steps + 1}}
+                      if cand in word_set:
+                          {{c4::word_set.remove(cand)}}
+                          next_front.add(cand)
+          front = next_front
+          steps += 1
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace level-order Wildcard-Bucket BFS on `beginWord = "hit", endWord = "cog", wordList = ["hot", "dot", "dog", "lot", "log", "cog"]`, printing each visited `(word, steps)` pair up to finding `"cog"`. What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import defaultdict, deque
+
+
+        def trace_ladder(begin_word: str, end_word: str, word_list: list[str]) -> int:
+            word_set = set(word_list)
+            if end_word not in word_set:
+                return 0
+            buckets: dict[str, list[str]] = defaultdict(list)
+            L = len(begin_word)
+            for w in sorted(word_set):
+                for i in range(L):
+                    buckets[w[:i] + "*" + w[i + 1 :]].append(w)
+            visited = {begin_word}
+            q = deque([(begin_word, 1)])
+            levels: dict[int, list[str]] = defaultdict(list)
+            while q:
+                w, steps = q.popleft()
+                levels[steps].append(w)
+                for i in range(L):
+                    pat = w[:i] + "*" + w[i + 1 :]
+                    for nxt in buckets[pat]:
+                        if nxt == end_word:
+                            levels[steps + 1].append(nxt)
+                            print(dict(levels), "ANS:", steps + 1)
+                            return steps + 1
+                        if nxt not in visited:
+                            visited.add(nxt)
+                            q.append((nxt, steps + 1))
+                    buckets[pat].clear()
+            return 0
+
+
+        trace_ladder("hit", "cog", ["hot", "dot", "dog", "lot", "log", "cog"])
+    output: "{1: ['hit'], 2: ['hot'], 3: ['dot', 'lot'], 4: ['dog'], 5: ['cog']} ANS: 5"
+    explanation: |
+      - Level 1: `hit` -> discovers `hot` (Level 2).
+      - Level 2: `hot` -> discovers `dot`, `lot` (Level 3).
+      - Level 3: `dot` -> discovers `dog` (Level 4); `lot` -> `log` (still in queue behind `dog`).
+      - Level 4: `dog` -> hits `cog` immediately at `steps + 1 = 5`!
+    gotcha: |
+      Returning `steps + 1` immediately upon seeing `nxt == end_word` avoids enqueuing an entire extra level.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run Bidirectional BFS `ladder_length` on three edge cases: missing `endWord`, direct 1-hop `("hot", "dot", ["dot"])`, and disconnected `("hit", "cog", ["hot", "cog"])`. What does it print?
+    code:
+      lang: python
+      code: |
+        def ladder_length(begin_word: str, end_word: str, word_list: list[str]) -> int:
+            word_set = set(word_list)
+            if end_word not in word_set:
+                return 0
+            front, back = {begin_word}, {end_word}
+            word_set.discard(begin_word)
+            word_set.discard(end_word)
+            steps, L = 1, len(begin_word)
+            while front and back:
+                if len(front) > len(back):
+                    front, back = back, front
+                next_front: set[str] = set()
+                for w in front:
+                    for i in range(L):
+                        pre, suf = w[:i], w[i + 1 :]
+                        for c in range(ord("a"), ord("z") + 1):
+                            cand = pre + chr(c) + suf
+                            if cand in back:
+                                return steps + 1
+                            if cand in word_set:
+                                word_set.remove(cand)
+                                next_front.add(cand)
+                front = next_front
+                steps += 1
+            return 0
+
+
+        print(
+            ladder_length("hit", "cog", ["hot", "dot", "dog", "lot", "log"]),
+            ladder_length("hot", "dot", ["dot"]),
+            ladder_length("hit", "cog", ["hot", "cog"]),
+        )
+    output: "0 2 0"
+    explanation: |
+      1. Missing `"cog"` in `word_list`: caught immediately by `if end_word not in word_set: return 0`.
+      2. `("hot", "dot", ["dot"])`: `"hot"` mutates index `0` to `"dot" in back` -> `1 + 1 = 2`.
+      3. Disconnected `["hot", "cog"]`: `"hit" -> "hot"` then `next_front` is empty -> exits loop and returns `0`.
+    gotcha: |
+      Always verify `end_word not in word_set` before seeding `back = {end_word}`.
+
+  - id: bug-start-depth-zero
+    type: bug-hunt
+    prompt: |
+      This Wildcard-Bucket BFS initializes `steps = 0` instead of `1`. It returns `4` instead of `5` on `("hit", "cog", ["hot", "dot", "dog", "lot", "log", "cog"])`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import defaultdict, deque
+
+
+        def ladder_length(begin_word: str, end_word: str, word_list: list[str]) -> int:
+            word_set = set(word_list)
+            if end_word not in word_set:
+                return 0
+            buckets: dict[str, list[str]] = defaultdict(list)
+            L = len(begin_word)
+            for w in word_set:
+                for i in range(L):
+                    buckets[w[:i] + "*" + w[i + 1 :]].append(w)
+            visited = {begin_word}
+            q = deque([(begin_word, 0)])
+            while q:
+                w, steps = q.popleft()
+                for i in range(L):
+                    pat = w[:i] + "*" + w[i + 1 :]
+                    for nxt in buckets[pat]:
+                        if nxt == end_word:
+                            return steps + 1
+                        if nxt not in visited:
+                            visited.add(nxt)
+                            q.append((nxt, steps + 1))
+                    buckets[pat].clear()
+            return 0
+    good_code:
+      lang: python
+      code: |
+        from collections import defaultdict, deque
+
+
+        def ladder_length(begin_word: str, end_word: str, word_list: list[str]) -> int:
+            word_set = set(word_list)
+            if end_word not in word_set:
+                return 0
+            buckets: dict[str, list[str]] = defaultdict(list)
+            L = len(begin_word)
+            for w in word_set:
+                for i in range(L):
+                    buckets[w[:i] + "*" + w[i + 1 :]].append(w)
+            visited = {begin_word}
+            q = deque([(begin_word, 1)])
+            while q:
+                w, steps = q.popleft()
+                for i in range(L):
+                    pat = w[:i] + "*" + w[i + 1 :]
+                    for nxt in buckets[pat]:
+                        if nxt == end_word:
+                            return steps + 1
+                        if nxt not in visited:
+                            visited.add(nxt)
+                            q.append((nxt, steps + 1))
+                    buckets[pat].clear()
+            return 0
+    bug: |
+      Starting `q = deque([(begin_word, 0)])` counts **edges** (`4`) instead of **words** (`5` = `"hit", "hot", "dot", "dog", "cog"`).
+    explanation: |
+      LeetCode #127 asks for the number of **words** in the transformation sequence (including both `beginWord` and `endWord`), so `beginWord` starts at distance `1`.
+
+  - id: bug-missing-endword-guard
+    type: bug-hunt
+    prompt: |
+      This Bidirectional BFS omits `if end_word not in word_set: return 0`. It wrongly returns `5` instead of `0` on `("hit", "cog", ["hot", "dot", "dog", "lot", "log"])`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def ladder_length(begin_word: str, end_word: str, word_list: list[str]) -> int:
+            word_set = set(word_list)
+            front, back = {begin_word}, {end_word}
+            word_set.discard(begin_word)
+            word_set.discard(end_word)
+            steps, L = 1, len(begin_word)
+            while front and back:
+                if len(front) > len(back):
+                    front, back = back, front
+                next_front: set[str] = set()
+                for w in front:
+                    for i in range(L):
+                        pre, suf = w[:i], w[i + 1 :]
+                        for c in range(ord("a"), ord("z") + 1):
+                            cand = pre + chr(c) + suf
+                            if cand in back:
+                                return steps + 1
+                            if cand in word_set:
+                                word_set.remove(cand)
+                                next_front.add(cand)
+                front = next_front
+                steps += 1
+            return 0
+    good_code:
+      lang: python
+      code: |
+        def ladder_length(begin_word: str, end_word: str, word_list: list[str]) -> int:
+            word_set = set(word_list)
+            if end_word not in word_set:
+                return 0
+            front, back = {begin_word}, {end_word}
+            word_set.discard(begin_word)
+            word_set.discard(end_word)
+            steps, L = 1, len(begin_word)
+            while front and back:
+                if len(front) > len(back):
+                    front, back = back, front
+                next_front: set[str] = set()
+                for w in front:
+                    for i in range(L):
+                        pre, suf = w[:i], w[i + 1 :]
+                        for c in range(ord("a"), ord("z") + 1):
+                            cand = pre + chr(c) + suf
+                            if cand in back:
+                                return steps + 1
+                            if cand in word_set:
+                                word_set.remove(cand)
+                                next_front.add(cand)
+                front = next_front
+                steps += 1
+            return 0
+    bug: |
+      Seeding `back = {end_word}` without checking `end_word in word_set` pretends `"cog"` is a valid dictionary word, letting `"dog"` match `"cog" in back` and returning `5` instead of `0`!
+    explanation: |
+      Every word in the sequence after `beginWord` (including `endWord`) **must** belong to `wordList`, so always guard `if end_word not in word_set: return 0` first.
+
+  - id: bug-dfs-instead-of-bfs
+    type: bug-hunt
+    prompt: |
+      This solution uses a DFS stack (`pop()`) instead of a BFS queue (`popleft()`). It returns a non-shortest length `4` instead of `3` on `("aa", "bb", ["ba", "ac", "bc", "bb"])`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import defaultdict
+
+
+        def ladder_length(begin_word: str, end_word: str, word_list: list[str]) -> int:
+            word_set = set(word_list)
+            if end_word not in word_set:
+                return 0
+            buckets: dict[str, list[str]] = defaultdict(list)
+            L = len(begin_word)
+            for w in word_list:
+                for i in range(L):
+                    buckets[w[:i] + "*" + w[i + 1 :]].append(w)
+            visited = {begin_word}
+            stack = [(begin_word, 1)]
+            while stack:
+                w, steps = stack.pop()
+                for i in range(L):
+                    pat = w[:i] + "*" + w[i + 1 :]
+                    for nxt in buckets[pat]:
+                        if nxt == end_word:
+                            return steps + 1
+                        if nxt not in visited:
+                            visited.add(nxt)
+                            stack.append((nxt, steps + 1))
+                    buckets[pat].clear()
+            return 0
+    good_code:
+      lang: python
+      code: |
+        from collections import defaultdict, deque
+
+
+        def ladder_length(begin_word: str, end_word: str, word_list: list[str]) -> int:
+            word_set = set(word_list)
+            if end_word not in word_set:
+                return 0
+            buckets: dict[str, list[str]] = defaultdict(list)
+            L = len(begin_word)
+            for w in word_list:
+                for i in range(L):
+                    buckets[w[:i] + "*" + w[i + 1 :]].append(w)
+            visited = {begin_word}
+            q = deque([(begin_word, 1)])
+            while q:
+                w, steps = q.popleft()
+                for i in range(L):
+                    pat = w[:i] + "*" + w[i + 1 :]
+                    for nxt in buckets[pat]:
+                        if nxt == end_word:
+                            return steps + 1
+                        if nxt not in visited:
+                            visited.add(nxt)
+                            q.append((nxt, steps + 1))
+                    buckets[pat].clear()
+            return 0
+    bug: |
+      Using a LIFO `stack.pop()` pops `"ac"` (pushed at `i = 1`) before `"ba"` (pushed at `i = 0`), exploring `"aa" -> "ac" -> "bc" -> "bb"` (length `4`) instead of the shortest path `"aa" -> "ba" -> "bb"` (length `3`)!
+    explanation: |
+      Unweighted shortest path **requires** FIFO BFS (`deque.popleft()`) so nodes are guaranteed to be discovered in non-decreasing distance order.
+
+  - id: api-defaultdict-deque
+    type: api
+    symbol: 'defaultdict(list) + deque + bucket.clear()'
+    signature: 'buckets = defaultdict(list); q = deque([(start, 1)]); buckets[pat].clear()'
+    summary: Canonical Python pattern for implicit-graph BFS via wildcard buckets, using `clear()` to ensure each bucket's word list is traversed at most once.
+    when_to_use:
+      - 'Word Ladder (`#127`) and other implicit string/state-transition shortest-path problems.'
+      - 'Preventing $O(N^2)$ worst-case re-scanning when many vertices share the same intermediate pattern.'
+    code_examples:
+      - lang: python
+        title: Wildcard Bucket Build and One-Time Clear
+        code: |
+          from collections import defaultdict
+
+          buckets: dict[str, list[str]] = defaultdict(list)
+          for w in ["hot", "dot", "lot"]:
+              buckets["*" + w[1:]].append(w)
+          print(buckets["*ot"])
+          buckets["*ot"].clear()
+          print(buckets["*ot"])
+    alternatives:
+      - name: '26-letter substitution + set lookup'
+        difference: 'Avoids $O(N \cdot L^2)$ bucket memory when $|\Sigma| = 26$ and $L$ is small.'
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Word Ladder (LeetCode #127, $N$ words of length $L$).'
+    items:
+      - Pairwise Graph + BFS
+      - Wildcard-Bucket BFS
+      - Bidirectional BFS
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(N^2 \cdot L)$'
+          - '$O(N \cdot L^2)$'
+          - '$O(N \cdot L^2)$ worst ($O(b^{d/2})$ typical)'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(N^2)$'
+          - '$O(N \cdot L^2)$'
+          - '$O(N \cdot L)$'
+      - aspect: Passes $N = 5000, L = 10$
+        values:
+          - "No (TLE)"
+          - "Yes"
+          - "Yes (Fastest)"
+      - aspect: When to Pick
+        values:
+          - Baseline only
+          - Large alphabet or simple 1-way BFS
+          - Optimal interview solution
+    explanation: |
+      **Wildcard-Bucket BFS** is clean and alphabet-independent, while **Bidirectional BFS** is dramatically faster in practice and uses $L\times$ less memory ($O(N \cdot L)$ vs. $O(N \cdot L^2)$).
+
+  - id: trap-mark-visited-on-enqueue
+    type: mcq
+    prompt: |
+      In BFS for **Word Ladder** (`#127`), why must you mark a neighbor word visited (or remove it from `word_set`) **when enqueuing it** rather than when popping it from the queue?
+    options:
+      - text: 'Because multiple words on the same BFS level can transition to the same next word—marking on pop enqueues duplicate copies repeatedly, causing memory and time blowup.'
+        correct: true
+        why: 'Once a word is discovered at level $d + 1$, no later path can reach it faster, so marking immediately on enqueue prevents every subsequent level-$d$ neighbor from re-enqueuing it.'
+      - text: 'Because marking on pop returns a longer path than the shortest path.'
+        correct: false
+        why: 'Marking on pop still pops in non-decreasing distance order, so it is a performance/MLE bug rather than a wrong-answer bug.'
+      - text: 'Because Python `deque` raises an error if duplicate items are appended.'
+        correct: false
+        why: '`deque` allows duplicates freely.'
+      - text: 'Because `word_set.remove()` only works inside a `for` loop.'
+        correct: false
+        why: '`set.remove()` works anywhere as long as the element is present.'
+    explanation: |
+      Universal BFS rule: **mark visited on enqueue, never on pop**—this applies equally to grids (`#200`, `#994`) and word graphs (`#127`).
+
+  - id: trap-why-clear-wildcard-bucket
+    type: mcq
+    prompt: |
+      In **Wildcard-Bucket BFS** for **Word Ladder** (`#127`), why is `buckets[pat].clear()` critical for keeping worst-case time at $O(N \cdot L^2)$?
+    options:
+      - text: 'Without clearing `buckets[pat]`, if $K$ words share `"*ot"`, every one of those $K$ words re-iterates the entire length-$K$ list upon popping—degrading time to $O(N^2)$.'
+        correct: true
+        why: 'The very first word to touch `"*ot"` enqueues all other unvisited words in that bucket, so no later word ever needs to scan `"*ot"` again.'
+      - text: 'Without clearing `buckets[pat]`, the algorithm enters an infinite loop even with a `visited` set.'
+        correct: false
+        why: 'The `visited` set still prevents re-enqueuing, so it terminates—but scanning $K$ already-visited entries $K$ times wastes $\Theta(K^2)$ time.'
+      - text: 'Because `defaultdict(list)` caps each bucket at 26 elements unless cleared.'
+        correct: false
+        why: 'Python lists have no 26-element cap.'
+      - text: 'Because clearing buckets reduces the shortest path length by 1.'
+        correct: false
+        why: 'Clearing buckets is a pure performance optimization that preserves the exact same visited nodes and distances.'
+    explanation: |
+      Clearing each wildcard bucket after its first expansion guarantees every `(word, pattern)` membership is inspected **at most once** across the entire BFS.
+
+  - id: cue-unweighted-shortest-transform
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #127):** Shortest 1-letter transformation sequence from `beginWord` to `endWord` through a dictionary of $N \le 5000$ words (length $L \le 10$). What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Wildcard-Bucket BFS** (`word[:i] + "*" + word[i+1:]` + `clear()`) or **Bidirectional BFS** expanding the smaller frontier via 26-letter substitution.
+
+      **Complexity:** $O(N \cdot L^2)$ time, $O(N \cdot L)$ space (Bidirectional) or $O(N \cdot L^2)$ space (Wildcard Buckets).
+    hint: Shortest unweighted word transformation -> Wildcard-Bucket BFS or Bidirectional BFS.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **Word Ladder** (LeetCode #127)?
+    back: |
+      **Edge Cases:**
+      - `endWord` absent from `wordList` -> immediately return `0`.
+      - `beginWord` present in `wordList` -> discard it from `word_set` before starting.
+      - Direct 1-letter neighbor -> returns `2` words (`beginWord` + `endWord`).
+      - Disconnected dictionary -> returns `0`.
+
+      **Follow-Ups:**
+      1. **Word Ladder II (LeetCode #126 — return ALL shortest paths):** Run level-by-level BFS recording `parents[nxt].append(word)`, and remove newly discovered words from `word_set` **only after the entire current level finishes** (so two level-$d$ words can both record edges to the same level-$(d+1)$ word!). Then backtrack from `endWord` to `beginWord`.
+      2. **Weighted character edits:** Replace BFS with **Dijkstra's algorithm** (`heapq`).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Word Ladder** (LeetCode #127).
+    back: |
+      1. **Clarify:** *"Are all words the same length and lowercase `a`–`z`? Must `endWord` appear in `wordList`, and are we returning the number of words (not edges)?"* (Yes to all; $N \le 5000, L \le 10$.)
+      2. **Baseline:** *"Modeling 1-letter edits as an unweighted graph, BFS finds the shortest path—but building edges pairwise takes $O(N^2 \cdot L)$ and TLEs."*
+      3. **Optimize:** *"First check `endWord in word_set`. Either pre-bucket words by wildcard patterns (`h*t`) and clear each bucket on first visit ($O(N \cdot L^2)$ time/space), or run **Bidirectional BFS** always expanding the smaller of `front`/`back` with 26-letter substitution ($O(N \cdot L^2)$ worst-case, $O(N \cdot L)$ space, shrinking exploration from $O(b^d)$ to $O(b^{d/2})$)."*
+      4. **Verify:** *"I'll dry-run `"hit" -> "cog"` (returns `5` words), missing `"cog"` (returns `0`), and direct neighbor `"hot" -> "dot"` (returns `2`)."*

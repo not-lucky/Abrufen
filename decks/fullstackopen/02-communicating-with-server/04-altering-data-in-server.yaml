@@ -1,0 +1,1228 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Full Stack Open — Part 2d: Altering data in server.
+# Covers REST conventions, axios.post/put/delete, shallow copies and immutable map updates, backend service modules, ES6 object shorthand, promise error handling, Full Stack Developer's Oath, and Exercises 2.12–2.15.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: fso.02.altering-data-in-server
+  name: "2d. Altering data in server"
+  summary: REST resource conventions, creating and updating server data with Axios POST and PUT, shallow copies and immutable array replacement, extracting backend service modules, ES6 object literal shorthand, promise chaining and .catch() error handling, and Phonebook Exercises 2.12–2.15 from Full Stack Open Part 2d.
+  tags:
+    - subpart::2d
+    - rest
+    - axios
+    - promises
+    - services
+  sources:
+    - https://fullstackopen.com/en/part2
+    - https://fullstackopen.com/en/part2/altering_data_in_server
+  related:
+    - fso.02.getting-data-from-server
+cards:
+  # ---------------------------------------------------------------------------
+  # REST Conventions: Resources, URLs, HTTP Verbs & JSON Headers (9 cards)
+  # ---------------------------------------------------------------------------
+  - id: rest-resource-and-url-terminology
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::rest
+    front: Resource (REST terminology)
+    back: An individual data object (such as a single note) that has its own unique URL address, for example `notes/3`.
+
+  - id: rest-collection-vs-item-url-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::rest
+    text: |
+      In `json-server`'s REST convention, the URL for the entire collection of notes is `{{c1::notes::collection URL}}`, while the unique URL for the note with id `3` is `{{c2::notes/3::single resource URL}}`.
+
+  - id: rest-http-verbs-comparison
+    type: comparison
+    tags:
+      - topic::rest
+    prompt: Compare the four core REST HTTP operations used by `json-server` on the `notes` resource.
+    items:
+      - '`GET`'
+      - '`POST`'
+      - '`PUT`'
+      - '`DELETE`'
+    criteria:
+      - aspect: Target URL
+        values:
+          - '`/notes` or `/notes/3`'
+          - '`/notes`'
+          - '`/notes/3`'
+          - '`/notes/3`'
+      - aspect: Purpose
+        values:
+          - Fetch all notes or a single note
+          - Create a new note resource
+          - Replace an entire existing note
+          - Remove an existing note
+      - aspect: Request Body
+        values:
+          - None
+          - JSON payload of new note
+          - JSON payload of full updated note
+          - None
+    explanation: |
+      REST pairs standard HTTP verbs with collection (`/notes`) and resource (`/notes/:id`) URLs to express CRUD operations uniformly.
+
+  - id: put-vs-patch-comparison
+    type: comparison
+    tags:
+      - topic::rest
+    prompt: Compare HTTP `PUT` and HTTP `PATCH` when modifying an existing REST resource at `notes/3`.
+    items:
+      - '`PUT /notes/3`'
+      - '`PATCH /notes/3`'
+    criteria:
+      - aspect: Update Semantics
+        values:
+          - Replaces the **entire** existing resource with the sent object
+          - Modifies only **specific properties** of the existing resource
+      - aspect: Used in Part 2d Notes App
+        values:
+          - "Yes (to toggle `important`)"
+          - "No"
+    explanation: |
+      In Part 2d, `toggleImportanceOf` creates a full updated copy (`changedNote`) and replaces the resource using `PUT`.
+
+  - id: rest-post-request-format-basic
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::rest
+    front: How is data for a new note transmitted in a REST `POST /notes` request?
+    back: |
+      The new note is sent in the **request body** formatted as a JSON string, accompanied by the HTTP header `Content-Type: application/json`.
+
+  - id: rest-delete-no-body-mcq
+    type: mcq
+    tags:
+      - topic::rest
+    prompt: How do you delete the note with `id` `3` under `json-server`'s REST conventions?
+    options:
+      - text: Send an HTTP `DELETE` request to `/notes/3` with no request body
+        correct: true
+        why: The target resource is identified entirely by the URL `/notes/3`, so `DELETE` requires no payload.
+      - text: 'Send an HTTP `POST` request to `/notes/delete` with `{ "id": 3 }` in the body'
+        correct: false
+        why: REST uses the HTTP `DELETE` method on the resource URL `/notes/3` rather than an RPC-style `/delete` endpoint.
+      - text: 'Send an HTTP `DELETE` request to `/notes` with `{ "id": 3 }` in the body'
+        correct: false
+        why: Deleting a single resource targets its unique URL (`/notes/3`), not the collection URL (`/notes`).
+      - text: Send an HTTP `PUT` request to `/notes/3` with an empty string body
+        correct: false
+        why: '`PUT` replaces a resource rather than removing it from the collection.'
+
+  - id: rest-json-server-not-strict-rest
+    type: basic
+    tags:
+      - topic::rest
+    front: Does `json-server`'s HTTP/JSON API satisfy Roy Fielding's original strict definition of REST?
+    back: |
+      No — `json-server` follows the common **RESTful** convention of mapping CRUD operations to HTTP verbs and resource URLs, which is looser than Roy Fielding's original academic definition of REST.
+
+  - id: rest-content-type-header-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::rest
+    text: |
+      When sending JSON data in a `POST` or `PUT` request body, the request must include the HTTP header `{{c1::Content-Type::header name}}: {{c2::application/json::MIME type}}` so the server knows how to parse the body.
+
+  - id: rest-verb-endpoint-matching-mcq
+    type: mcq
+    tags:
+      - topic::rest
+    prompt: Which HTTP method and URL combination fetches only the single note with `id` `5`?
+    options:
+      - text: '`GET /notes/5`'
+        correct: true
+        why: '`GET` retrieves data without side effects, and `/notes/5` addresses the individual resource with id 5.'
+      - text: '`POST /notes/5`'
+        correct: false
+        why: '`POST` creates a new resource on the collection URL (`/notes`), not fetches an existing item.'
+      - text: '`GET /notes`'
+        correct: false
+        why: '`GET /notes` fetches the entire collection of notes rather than a single note.'
+      - text: '`PUT /notes/5`'
+        correct: false
+        why: '`PUT /notes/5` replaces the note with id 5 rather than reading it.'
+
+  # ---------------------------------------------------------------------------
+  # Creating Resources (axios.post, Server IDs, DevTools Network Tab) (7 cards)
+  # ---------------------------------------------------------------------------
+  - id: api-axios-post
+    type: api
+    tags:
+      - topic::axios
+      - topic::rest
+    symbol: axios.post
+    signature: 'axios.post(url, data) -> Promise<AxiosResponse>'
+    summary: |
+      Sends an HTTP `POST` request with `data` serialized as JSON (automatically setting `Content-Type: application/json`) and returns a Promise resolving to the server's response, where `response.data` holds the newly created resource.
+    when_to_use:
+      - Persisting a newly created resource (such as a note or phonebook contact) to a REST collection endpoint.
+    code_examples:
+      - lang: javascript
+        title: Creating a note and updating React state
+        code: |
+          const noteObject = {
+            content: newNote,
+            important: Math.random() > 0.5,
+          }
+
+          axios
+            .post('http://localhost:3001/notes', noteObject)
+            .then(response => {
+              setNotes(notes.concat(response.data))
+              setNewNote('')
+            })
+    alternatives:
+      - name: '`fetch(url, { method: ''POST'', headers: ..., body: JSON.stringify(data) })`'
+        difference: Built-in browser API that requires manually setting headers, stringifying the JSON body, and parsing the response.
+    bidirectional: true
+
+  - id: omit-id-on-post-server-generates
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::rest
+      - topic::axios
+    front: Why should you omit the `id` property from `noteObject` when calling `axios.post('http://localhost:3001/notes', noteObject)`?
+    back: |
+      It is better to let the **server generate unique IDs** for newly created resources so multiple clients cannot collide on duplicate IDs; the server returns the created resource (with its assigned `id`) in `response.data`.
+
+  - id: axios-post-auto-content-type-json
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::axios
+    front: 'Why don''t you need to manually set `Content-Type: application/json` or call `JSON.stringify` when passing a JS object to `axios.post`?'
+    back: |
+      Axios automatically detects that the payload is a JavaScript object, serializes it to JSON, and sets the `Content-Type: application/json` request header for you.
+
+  - id: axios-post-update-state-cloze
+    type: cloze
+    tags:
+      - topic::axios
+      - topic::state
+    text: |
+      After `axios.post('http://localhost:3001/notes', noteObject)` succeeds, update React state with the server's returned object (including its generated `id`) and clear the input:
+      `.then(response => { setNotes(notes.{{c1::concat(response.data)::immutable append}}); {{c2::setNewNote('')::reset controlled input}} })`
+
+  - id: bug-forgetting-state-update-after-post
+    type: bug-hunt
+    tags:
+      - topic::axios
+      - topic::state
+    prompt: Submitting a new note saves it in `db.json` (it appears after refreshing the page), but the new note never shows up immediately in the UI. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const addNote = event => {
+          event.preventDefault()
+          const noteObject = {
+            content: newNote,
+            important: Math.random() > 0.5,
+          }
+          axios.post('http://localhost:3001/notes', noteObject)
+          setNewNote('')
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const addNote = event => {
+          event.preventDefault()
+          const noteObject = {
+            content: newNote,
+            important: Math.random() > 0.5,
+          }
+          axios
+            .post('http://localhost:3001/notes', noteObject)
+            .then(response => {
+              setNotes(notes.concat(response.data))
+              setNewNote('')
+            })
+        }
+    bug: |
+      `addNote` never attaches a `.then(...)` handler to update `notes` state with `response.data`, so React has no idea a new note was created until a full page reload re-fetches from the server.
+    explanation: |
+      Chain `.then(response => { setNotes(notes.concat(response.data)); setNewNote('') })` so the UI stays synchronized with the server.
+
+  - id: bug-client-generated-id-on-post
+    type: bug-hunt
+    tags:
+      - topic::rest
+      - topic::axios
+    prompt: This `addNote` handler still generates `id` on the client and appends `noteObject` instead of `response.data`. Fix both issues for server-backed persistence.
+    bad_code:
+      lang: javascript
+      code: |
+        const noteObject = {
+          content: newNote,
+          important: Math.random() > 0.5,
+          id: String(notes.length + 1),
+        }
+        axios
+          .post('http://localhost:3001/notes', noteObject)
+          .then(response => {
+            setNotes(notes.concat(noteObject))
+            setNewNote('')
+          })
+    good_code:
+      lang: javascript
+      code: |
+        const noteObject = {
+          content: newNote,
+          important: Math.random() > 0.5,
+        }
+        axios
+          .post('http://localhost:3001/notes', noteObject)
+          .then(response => {
+            setNotes(notes.concat(response.data))
+            setNewNote('')
+          })
+    bug: |
+      Generating `id: String(notes.length + 1)` on the client causes ID collisions after deletions or across clients, and appending `noteObject` ignores the authoritative resource returned by the server.
+    explanation: |
+      Omit `id` from `noteObject` so the server generates it, and append `response.data` to React state.
+
+  - id: devtools-network-tab-post-inspection-mcq
+    type: mcq
+    tags:
+      - topic::debugging
+      - topic::rest
+    prompt: In Chrome DevTools, how should you verify that `axios.post` sent the right JSON body and that `json-server` persisted the new note?
+    options:
+      - text: Inspect the `POST` request's Headers, Payload, and Response in the **Network** tab, and check `http://localhost:3001/notes`
+        correct: true
+        why: The Network tab shows the exact HTTP headers, JSON payload, and server response, while opening `/notes` verifies persisted server state.
+      - text: Check only the **Elements** tab to see if the `<form>` tag disappeared
+        correct: false
+        why: The Elements tab shows DOM markup, not HTTP request headers, JSON payloads, or backend persistence.
+      - text: Look inside `node_modules/axios/` for a log file of sent requests
+        correct: false
+        why: Axios does not write request logs into `node_modules/`.
+      - text: Refresh `package.json` to see whether the new note was appended there
+        correct: false
+        why: Notes are stored in `db.json` (served at `/notes`), never in `package.json`.
+
+  # ---------------------------------------------------------------------------
+  # Updating Resources (axios.put, find, Shallow Copy, map) (11 cards)
+  # ---------------------------------------------------------------------------
+  - id: api-axios-put
+    type: api
+    tags:
+      - topic::axios
+      - topic::rest
+    symbol: axios.put
+    signature: 'axios.put(url, data) -> Promise<AxiosResponse>'
+    summary: |
+      Sends an HTTP `PUT` request to a specific resource URL (e.g., `/notes/${id}`) to replace the entire resource with `data`, returning a Promise resolving to the updated resource in `response.data`.
+    when_to_use:
+      - Updating an existing resource on the server (e.g., toggling a note's `important` flag or updating a phonebook contact's number).
+    code_examples:
+      - lang: javascript
+        title: Toggling a note's importance with axios.put
+        code: |
+          const url = `http://localhost:3001/notes/${id}`
+          const note = notes.find(n => n.id === id)
+          const changedNote = { ...note, important: !note.important }
+
+          axios.put(url, changedNote).then(response => {
+            setNotes(notes.map(n => n.id === id ? response.data : n))
+          })
+    alternatives:
+      - name: '`axios.patch(url, partialData)`'
+        difference: Updates only the specified fields instead of sending the entire replacement object.
+    bidirectional: true
+
+  - id: api-array-find
+    type: api
+    tags:
+      - topic::arrays
+    symbol: Array.prototype.find
+    signature: 'arr.find(predicate) -> element | undefined'
+    summary: |
+      Returns the **first element** in `arr` for which `predicate(element)` returns truthy, or `undefined` if no element matches.
+    when_to_use:
+      - Locating a specific item by `id` or `name` (e.g., `notes.find(n => n.id === id)`) before creating an updated copy.
+    code_examples:
+      - lang: javascript
+        title: Finding a note by id before updating
+        code: |
+          const note = notes.find(n => n.id === id)
+          const changedNote = { ...note, important: !note.important }
+    alternatives:
+      - name: '`Array.prototype.filter`'
+        difference: Always returns a new **array** of all matching elements rather than a single element.
+    bidirectional: true
+
+  - id: toggle-importance-per-item-closure-cloze
+    type: cloze
+    tags:
+      - topic::events
+      - topic::rest
+    text: |
+      When rendering `<Note>` items inside `notes.map`, give each note its own event handler bound to its `id` via an arrow function:
+      `<Note key={note.id} note={note} toggleImportance={{c1::{() => toggleImportanceOf(note.id)}::per-item closure}} />`
+
+  - id: shallow-copy-object-spread-basic
+    type: basic
+    tags:
+      - topic::state
+      - topic::rest
+    front: 'What kind of copy does `const changedNote = { ...note, important: !note.important }` create, and why is it required here?'
+    back: |
+      It creates a **shallow copy** of `note` with `important` inverted. It is required because `note` (returned by `notes.find(...)`) is a direct reference to an object inside React's `notes` state, and React state must **never be mutated directly**.
+
+  - id: shallow-vs-deep-copy-comparison
+    type: comparison
+    tags:
+      - topic::state
+    prompt: Compare a **shallow copy** (`{ ...note }`) with a **deep copy** in JavaScript.
+    items:
+      - Shallow Copy (`{ ...note }`)
+      - Deep Copy
+    criteria:
+      - aspect: Top-Level Primitive Properties
+        values:
+          - Copied by value into the new object
+          - Copied by value into the new object
+      - aspect: Nested Object Properties
+        values:
+          - Copies only the **reference** (shared with original object)
+          - Recursively clones nested objects into independent copies
+      - aspect: Sufficient for Flat `note` Objects
+        values:
+          - "Yes (`id`, `content`, `important` are primitives)"
+          - "Yes (though unnecessary overhead for flat objects)"
+    explanation: |
+      Full Stack Open emphasizes that `{ ...note }` is a shallow copy: if `note` had nested object properties, mutating those nested objects would still affect the original.
+
+  - id: trace-shallow-copy-nested-reference
+    type: code-output
+    tags:
+      - topic::state
+    prompt: What does this snippet print, demonstrating why `{ ...obj }` is a shallow copy rather than a deep copy?
+    code:
+      lang: javascript
+      code: |
+        const original = { id: 1, meta: { author: 'Ada' } }
+        const copy = { ...original, id: 2 }
+        copy.meta.author = 'Grace'
+        console.log('original.id:', original.id)
+        console.log('original.meta.author:', original.meta.author)
+        console.log('same meta ref:', original.meta === copy.meta)
+    output: |
+      original.id: 1
+      original.meta.author: Grace
+      same meta ref: true
+    explanation: |
+      Overriding the top-level primitive `id` does not affect `original.id`, but `meta` is copied by reference (`original.meta === copy.meta`), so mutating `copy.meta.author` also mutates `original.meta.author`.
+    gotcha: |
+      Object spread `{ ...obj }` only clones one level deep.
+
+  - id: immutable-map-replacement-cloze
+    type: cloze
+    tags:
+      - topic::state
+      - topic::arrays
+    text: |
+      After `axios.put(url, changedNote)` resolves, replace only the updated note in React state immutably with `map`:
+      `setNotes(notes.map(n => {{c1::n.id === id::match updated id}} ? {{c2::response.data::server replacement}} : {{c3::n::keep unchanged}}))`
+
+  - id: trace-map-replace-single-note
+    type: code-output
+    tags:
+      - topic::arrays
+      - topic::state
+    prompt: What does this immutable `map` replacement snippet log?
+    code:
+      lang: javascript
+      code: |
+        const notes = [
+          { id: '1', important: true },
+          { id: '2', important: false },
+        ]
+        const updated = { id: '2', important: true }
+        const next = notes.map(n => (n.id === '2' ? updated : n))
+        console.log(next.map(n => `${n.id}:${n.important}`).join(', '))
+        console.log('original[1]:', notes[1].important)
+        console.log('same array:', notes === next)
+    output: |
+      1:true, 2:true
+      original[1]: false
+      same array: false
+    explanation: |
+      `map` builds a brand-new array where item `'1'` is kept unchanged and item `'2'` is replaced with `updated`, leaving the original `notes` array untouched.
+    gotcha: |
+      Always use `map` (never in-place assignment `notes[i] = updated`) to update one item in React array state.
+
+  - id: bug-direct-mutation-of-found-note
+    type: bug-hunt
+    tags:
+      - topic::state
+      - topic::rest
+    prompt: This `toggleImportanceOf` function mutates `note.important` directly before calling `axios.put`. Explain why this violates React rules and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const toggleImportanceOf = id => {
+          const url = `http://localhost:3001/notes/${id}`
+          const note = notes.find(n => n.id === id)
+          note.important = !note.important
+
+          axios.put(url, note).then(response => {
+            setNotes(notes.map(n => n.id === id ? response.data : n))
+          })
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const toggleImportanceOf = id => {
+          const url = `http://localhost:3001/notes/${id}`
+          const note = notes.find(n => n.id === id)
+          const changedNote = { ...note, important: !note.important }
+
+          axios.put(url, changedNote).then(response => {
+            setNotes(notes.map(n => n.id === id ? response.data : n))
+          })
+        }
+    bug: |
+      `note` is a reference to an object inside the `notes` state array. Assigning `note.important = !note.important` mutates React state directly (even before the server confirms the `PUT` request!).
+    explanation: |
+      Create a new shallow copy `{ ...note, important: !note.important }` and send `changedNote` to `axios.put`.
+
+  - id: bug-passing-toggle-invocation-directly-in-jsx
+    type: bug-hunt
+    tags:
+      - topic::events
+    prompt: Loading the page immediately fires `PUT` requests for every note in an infinite loop instead of waiting for a button click. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        {notesToShow.map(note => (
+          <Note
+            key={note.id}
+            note={note}
+            toggleImportance={toggleImportanceOf(note.id)}
+          />
+        ))}
+    good_code:
+      lang: javascript
+      code: |
+        {notesToShow.map(note => (
+          <Note
+            key={note.id}
+            note={note}
+            toggleImportance={() => toggleImportanceOf(note.id)}
+          />
+        ))}
+    bug: |
+      `toggleImportanceOf(note.id)` invokes the function immediately during render instead of passing a function reference, firing `axios.put` and `setNotes` on every render.
+    explanation: |
+      Wrap the call in an arrow function `() => toggleImportanceOf(note.id)` so it only executes when the user clicks the button.
+
+  - id: note-button-dynamic-label-mcq
+    type: mcq
+    tags:
+      - topic::events
+    prompt: 'In the `<Note>` component from Part 2d, what does `const label = note.important ? ''make not important'' : ''make important''` compute?'
+    options:
+      - text: The toggle button's text label, showing the action that will happen when clicked
+        correct: true
+        why: If `note.important` is `true`, clicking toggles it to not important (so the button says `'make not important'`), and vice versa.
+      - text: The HTTP method string passed to Axios (`PUT` or `POST`)
+        correct: false
+        why: Both toggling on and toggling off use `axios.put`; `label` is purely the button text inside `<button onClick={toggleImportance}>{label}</button>`.
+      - text: The CSS class name applied to the `<li>` element
+        correct: false
+        why: '`label` is rendered as the button text, not as a `className`.'
+      - text: The URL suffix appended to `http://localhost:3001/notes/`
+        correct: false
+        why: The URL suffix is the note's `id`, not the button label.
+
+  # ---------------------------------------------------------------------------
+  # Backend Service Modules (src/services/notes.js & Promise Chaining) (9 cards)
+  # ---------------------------------------------------------------------------
+  - id: single-responsibility-principle-services
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::services
+    front: Which software design principle motivates extracting Axios backend calls out of `App.jsx` into `src/services/notes.js`?
+    back: |
+      The **Single Responsibility Principle (SRP)**: `App` should focus on rendering UI and managing component state, while `src/services/notes.js` handles all backend URLs and HTTP communication.
+
+  - id: services-directory-convention-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::services
+    text: |
+      In Full Stack Open Part 2d, backend communication logic for notes is placed in `src/{{c1::services/notes.js::module path}}` and imported into `App.jsx` with `import {{c2::noteService::default import name}} from './services/notes'`.
+
+  - id: promise-then-returns-new-promise
+    type: basic
+    tags:
+      - topic::promises
+      - topic::services
+    front: Why can `App.jsx` call `noteService.getAll().then(initialNotes => setNotes(initialNotes))` directly when `getAll` itself already called `.then(response => response.data)`?
+    back: |
+      Because `Promise.prototype.then()` **always returns a new Promise** that resolves to whatever value its callback returns. Returning `response.data` inside `getAll` yields a Promise that resolves directly to the notes array.
+
+  - id: service-unwrap-response-data-cloze
+    type: cloze
+    tags:
+      - topic::services
+      - topic::promises
+    text: |
+      To hide Axios response metadata from `App.jsx`, each service function unwraps `response.data`:
+      ```javascript
+      const create = newObject => {
+        const request = axios.{{c1::post::HTTP method}}(baseUrl, newObject)
+        return request.then(response => {{c2::response.data::unwrapped payload}})
+      }
+      ```
+
+  - id: trace-promise-chain-unwrap-value
+    type: code-output
+    tags:
+      - topic::promises
+      - topic::services
+    prompt: What does this promise-chaining snippet (mirroring `src/services/notes.js`) print?
+    code:
+      lang: javascript
+      code: |
+        const fakeAxiosGet = () => Promise.resolve({ status: 200, data: ['a', 'b'] })
+        const getAll = () => {
+          const request = fakeAxiosGet()
+          return request.then(response => response.data)
+        }
+
+        getAll().then(initialNotes => {
+          console.log(Array.isArray(initialNotes), initialNotes.length)
+        })
+    output: |
+      true 2
+    explanation: |
+      `getAll()` returns the new Promise produced by `request.then(response => response.data)`, so the caller's `.then` receives `['a', 'b']` directly instead of the `{ status, data }` wrapper.
+    gotcha: |
+      Caller code no longer writes `response.data` once the service module unwraps it.
+
+  - id: service-module-vs-direct-axios-comparison
+    type: comparison
+    tags:
+      - topic::services
+    prompt: Compare calling `axios` directly inside `App.jsx` versus extracting a `src/services/notes.js` service module.
+    items:
+      - Direct `axios` in `App.jsx`
+      - '`src/services/notes.js` Module'
+    criteria:
+      - aspect: Base URL Management
+        values:
+          - Repeated across `get`, `post`, and `put` calls in `App.jsx`
+          - Defined once in `const baseUrl = 'http://localhost:3001/notes'`
+      - aspect: What `App.jsx` Receives in `.then`
+        values:
+          - Full Axios `response` object (must access `response.data`)
+          - Domain data directly (`initialNotes`, `returnedNote`)
+      - aspect: Separation of Concerns
+        values:
+          - Mixes HTTP transport details with UI state logic
+          - Cleanly separates network layer from React components
+    explanation: |
+      Extracting `services/notes.js` eliminates duplicated URLs, decouples React components from Axios response shapes, and makes later backend URL changes a one-line edit.
+
+  - id: app-calling-note-service-methods-mcq
+    type: mcq
+    tags:
+      - topic::services
+    prompt: Once `noteService.update(id, changedNote)` unwraps `response.data`, how should `App.jsx` update `notes` state inside `.then(...)`?
+    options:
+      - text: '`noteService.update(id, changedNote).then(returnedNote => { setNotes(notes.map(n => n.id === id ? returnedNote : n)) })`'
+        correct: true
+        why: '`noteService.update` already returns a Promise resolving to `response.data` (`returnedNote`), so `App.jsx` uses `returnedNote` directly.'
+      - text: '`noteService.update(id, changedNote).then(returnedNote => { setNotes(notes.map(n => n.id === id ? returnedNote.data : n)) })`'
+        correct: false
+        why: '`returnedNote` is already the unwrapped note object, so `returnedNote.data` is `undefined`.'
+      - text: '`const returnedNote = noteService.update(id, changedNote); setNotes(notes.concat(returnedNote))`'
+        correct: false
+        why: '`noteService.update` returns a Promise, not a synchronous note object, and updating replaces an item via `map` rather than appending with `concat`.'
+      - text: '`noteService.update(id, changedNote)` automatically calls `setNotes` internally without `.then`'
+        correct: false
+        why: Service modules do not hold or call React component state setters.
+
+  - id: bug-forgetting-return-in-service-function
+    type: bug-hunt
+    tags:
+      - topic::services
+      - topic::promises
+    prompt: 'Calling `noteService.getAll().then(...)` crashes with `TypeError: Cannot read properties of undefined (reading ''then'')`. Find and fix the bug in `src/services/notes.js`.'
+    bad_code:
+      lang: javascript
+      code: |
+        const getAll = () => {
+          const request = axios.get(baseUrl)
+          request.then(response => response.data)
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const getAll = () => {
+          const request = axios.get(baseUrl)
+          return request.then(response => response.data)
+        }
+    bug: |
+      `getAll` omits the `return` keyword before `request.then(...)`, so the function returns `undefined` instead of a Promise.
+    explanation: |
+      Always `return` the Promise chain from service functions so callers can attach `.then()` and `.catch()`.
+
+  - id: note-service-default-export-basic
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::services
+    front: What does `src/services/notes.js` export at the bottom of the file in Part 2d?
+    back: |
+      A default-exported object containing the three CRUD helper functions:
+
+      ```javascript
+      export default { getAll, create, update }
+      ```
+
+  # ---------------------------------------------------------------------------
+  # ES6 Object Shorthand & Promise Error Handling (.catch(), 404) (8 cards)
+  # ---------------------------------------------------------------------------
+  - id: es6-object-property-shorthand-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::javascript
+      - topic::services
+    text: |
+      In ES6, when an object literal's property names match the variable names supplying their values, `{ getAll: getAll, create: create, update: update }` simplifies to `{{c1::{ getAll, create, update }::ES6 property shorthand}}`.
+
+  - id: trace-es6-object-shorthand
+    type: code-output
+    difficulty: easy
+    tags:
+      - topic::javascript
+    prompt: What does this ES6 object literal shorthand snippet print?
+    code:
+      lang: javascript
+      code: |
+        const name = 'Leevi'
+        const age = 0
+        const person = { name, age }
+        console.log(person.name, person.age, Object.keys(person).join(','))
+    output: |
+      Leevi 0 name,age
+    explanation: |
+      `{ name, age }` is completely identical to `{ name: name, age: age }`, creating keys `'name'` and `'age'` with the corresponding variable values.
+
+  - id: api-promise-catch
+    type: api
+    tags:
+      - topic::promises
+      - topic::error-handling
+    symbol: Promise.prototype.catch
+    signature: 'promise.catch(onRejected) -> Promise'
+    summary: |
+      Registers an error handler at the end of a promise chain that runs if **any** preceding promise in the chain is rejected.
+    when_to_use:
+      - Handling network failures or HTTP error responses (such as `404 Not Found` when toggling a note already deleted from the server).
+    code_examples:
+      - lang: javascript
+        title: Handling a 404 stale-note update with .catch()
+        code: |
+          noteService
+            .update(id, changedNote)
+            .then(returnedNote => {
+              setNotes(notes.map(n => n.id === id ? returnedNote : n))
+            })
+            .catch(error => {
+              alert(`the note '${note.content}' was already deleted from server`)
+              setNotes(notes.filter(n => n.id !== id))
+            })
+    alternatives:
+      - name: '`promise.then(onFulfilled, onRejected)`'
+        difference: Handles rejections only for the immediately preceding promise, whereas `.catch()` at the end of a chain catches rejections from any earlier step.
+    bidirectional: true
+
+  - id: promise-chain-catch-propagation-basic
+    type: basic
+    tags:
+      - topic::promises
+      - topic::error-handling
+    front: In a multi-step promise chain `fn().then(a).then(b).catch(errHandler)`, which rejections does `.catch(errHandler)` catch?
+    back: |
+      It catches a rejection originating from **any** earlier promise in the chain (`fn()`, `.then(a)`, or `.then(b)`), skipping any remaining `.then` handlers once a rejection occurs.
+
+  - id: simulating-404-nonexisting-note-basic
+    type: basic
+    tags:
+      - topic::error-handling
+      - topic::services
+    front: How does Full Stack Open Part 2d temporarily simulate a stale-resource `404` error in `noteService.getAll`?
+    back: |
+      By concatenating a hardcoded `nonExisting` note (e.g., `{ id: 10000, content: 'This note is not saved to server', important: true }`) onto `response.data` inside `getAll`, so clicking its toggle button sends `PUT /notes/10000` and triggers a `404` rejection.
+
+  - id: stale-404-filter-cleanup-cloze
+    type: cloze
+    tags:
+      - topic::error-handling
+      - topic::arrays
+    text: |
+      When `noteService.update(id, changedNote)` rejects with `404` because the note was already deleted on the server, remove the stale note from React state inside `.catch()` using:
+      `setNotes(notes.{{c1::filter::array method}}(n => {{c2::n.id !== id::keep all other notes}}))`
+
+  - id: catch-vs-then-second-arg-mcq
+    type: mcq
+    tags:
+      - topic::promises
+      - topic::error-handling
+    prompt: Why is `.catch(error => ...)` at the end of a promise chain generally preferred over passing a second rejection callback to `.then(onFulfilled, onRejected)`?
+    options:
+      - text: A single `.catch()` at the end handles rejections from any preceding promise or `.then()` callback in the chain
+        correct: true
+        why: Placing `.catch()` at the tail of a promise chain centralizes error handling across every step, including errors thrown inside `.then()`.
+      - text: '`.then()` in JavaScript only accepts a single callback argument and cannot handle rejections'
+        correct: false
+        why: '`.then(onFulfilled, onRejected)` does accept a second argument, though `.catch()` is cleaner for chains.'
+      - text: '`.catch()` prevents the browser from logging the HTTP 404 status in the Network tab'
+        correct: false
+        why: The browser still logs HTTP 404 responses; `.catch()` handles the rejected JS promise so it does not become an `Uncaught (in promise)` error.
+      - text: '`.catch()` automatically retries the failed HTTP request three times'
+        correct: false
+        why: '`.catch()` only runs your error callback; it never retries HTTP requests automatically.'
+
+  - id: bug-unhandled-404-stale-note-stays-in-ui
+    type: bug-hunt
+    tags:
+      - topic::error-handling
+      - topic::promises
+    prompt: 'Clicking "toggle importance" on a note deleted by another user logs `Uncaught (in promise) AxiosError: Request failed with status code 404` and leaves the deleted note stuck on screen. Fix it.'
+    bad_code:
+      lang: javascript
+      code: |
+        noteService
+          .update(id, changedNote)
+          .then(returnedNote => {
+            setNotes(notes.map(n => n.id === id ? returnedNote : n))
+          })
+    good_code:
+      lang: javascript
+      code: |
+        noteService
+          .update(id, changedNote)
+          .then(returnedNote => {
+            setNotes(notes.map(n => n.id === id ? returnedNote : n))
+          })
+          .catch(error => {
+            alert(`the note '${note.content}' was already deleted from server`)
+            setNotes(notes.filter(n => n.id !== id))
+          })
+    bug: |
+      No `.catch()` handler is attached to the promise chain, leaving the HTTP 404 rejection unhandled and the nonexistent note in React state.
+    explanation: |
+      Attach `.catch()` to inform the user and filter the stale note (`n.id !== id`) out of `notes` state.
+
+  # ---------------------------------------------------------------------------
+  # Full Stack Developer's Oath & Phonebook Exercises 2.12–2.15 (6 cards)
+  # ---------------------------------------------------------------------------
+  - id: full-stack-developers-oath-additions
+    type: basic
+    tags:
+      - topic::debugging
+    front: What two backend-focused habits does the **Full Stack Developer's Oath** (Part 2d) add to the Web Developer's Oath?
+    back: |
+      1. Keep the browser DevTools **Network** tab open to monitor frontend-backend HTTP communication.
+      2. Constantly keep an eye on the **state of the server** (e.g., `http://localhost:3001/notes` or `db.json`) to verify sent data is saved as expected.
+
+  - id: api-axios-delete
+    type: api
+    tags:
+      - topic::axios
+      - topic::rest
+    symbol: axios.delete
+    signature: 'axios.delete(url) -> Promise<AxiosResponse>'
+    summary: |
+      Sends an HTTP `DELETE` request to a specific resource URL (e.g., `http://localhost:3001/persons/${id}`) with no request body to permanently remove that resource from the server.
+    when_to_use:
+      - Deleting an existing resource in Exercise 2.14 (Phonebook step 9) after user confirmation, followed by filtering it out of React state.
+    code_examples:
+      - lang: javascript
+        title: Removing a phonebook entry in src/services/persons.js
+        code: |
+          const remove = id => {
+            const request = axios.delete(`${baseUrl}/${id}`)
+            return request.then(response => response.data)
+          }
+    alternatives:
+      - name: '`axios.put(url, updatedObj)`'
+        difference: Replaces an existing resource instead of removing it.
+    bidirectional: true
+
+  - id: window-confirm-before-delete-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::events
+      - topic::rest
+    text: |
+      In Exercise 2.14 (Phonebook step 9), ask for confirmation before sending `DELETE`:
+      ```js
+      if ({{c1::window.confirm::confirmation dialog}}(`Delete ${person.name} ?`)) {
+        personService.remove(person.id).then(() =>
+          setPersons(persons.{{c2::filter(p => p.id !== person.id)::remove from state}})
+        )
+      }
+      ```
+
+  - id: js-reserved-keyword-delete-mcq
+    type: mcq
+    tags:
+      - topic::javascript
+      - topic::services
+    prompt: Why does Exercise 2.14 warn against naming your deletion helper function `const delete = id => ...` in `src/services/persons.js`?
+    options:
+      - text: '`delete` is a reserved keyword in JavaScript, so declaring a variable or function named `delete` is a syntax error'
+        correct: true
+        why: '`delete` is the built-in JS operator for removing object properties and cannot be used as a variable identifier (use `remove` or `deletePerson` instead).'
+      - text: Axios reserves the name `delete` exclusively for browser plugins
+        correct: false
+        why: It is a JavaScript language syntax rule, not an Axios restriction (`axios.delete` works only because property names on objects can be keywords).
+      - text: '`json-server` rejects requests if the frontend function is named `delete`'
+        correct: false
+        why: '`json-server` only sees the HTTP `DELETE` request, never your JS function names.'
+      - text: React treats any function named `delete` as a lifecycle hook
+        correct: false
+        why: React has no lifecycle hook named `delete`; the issue is JavaScript's reserved keyword syntax.
+
+  - id: bug-using-reserved-keyword-delete-as-function-name
+    type: bug-hunt
+    tags:
+      - topic::javascript
+      - topic::services
+    prompt: Vite fails to compile `src/services/persons.js` with `Unexpected token 'delete'`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const delete = id => {
+          return axios.delete(`${baseUrl}/${id}`).then(res => res.data)
+        }
+
+        export default { getAll, create, delete }
+    good_code:
+      lang: javascript
+      code: |
+        const remove = id => {
+          return axios.delete(`${baseUrl}/${id}`).then(res => res.data)
+        }
+
+        export default { getAll, create, remove }
+    bug: |
+      `delete` is a reserved keyword in JavaScript and cannot be used as a `const` variable name or shorthand property identifier.
+    explanation: |
+      Rename the function to a non-reserved identifier such as `remove` (or `deletePerson`).
+
+  - id: exercise-2-15-phonebook-put-update-basic
+    type: basic
+    tags:
+      - topic::rest
+      - topic::services
+    front: In Exercise 2.15* (Phonebook step 10), what flow replaces an existing contact's phone number when the user submits a name that is already in the phonebook?
+    back: |
+      1. Find the existing person (`persons.find(p => p.name === newName)`).
+      2. Prompt with ``window.confirm(`${newName} is already added to phonebook, replace the old number with a new one?`)``.
+      3. If confirmed, send an HTTP **`PUT`** (`personService.update(existing.id, { ...existing, number: newNumber })`) and update `persons` state via `persons.map(p => p.id === existing.id ? returnedPerson : p)`.
+  # ---------------------------------------------------------------------------
+  # Section 7: PUT/Promise/Service Bug Hunts, HTTP Status Codes & Phonebook Ex 2.12–2.15
+  # ---------------------------------------------------------------------------
+  - id: bug-put-partial-object-erases-fields
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::rest
+      - topic::axios
+    prompt: In Exercise 2.15* (Phonebook step 10), updating a contact's phone number with `PUT` unexpectedly wipes out their `name` on the server. Find the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const updated = { number: newNumber }
+        personService.update(existing.id, updated).then(returnedPerson => {
+          setPersons(persons.map(p => p.id === existing.id ? returnedPerson : p))
+        })
+    good_code:
+      lang: javascript
+      code: |
+        const updated = { ...existing, number: newNumber }
+        personService.update(existing.id, updated).then(returnedPerson => {
+          setPersons(persons.map(p => p.id === existing.id ? returnedPerson : p))
+        })
+    bug: |
+      HTTP `PUT` replaces the **entire** resource on the server; sending only `{ number: newNumber }` overwrites the stored record and drops `name`.
+    explanation: |
+      Spread the existing object (`{ ...existing, number: newNumber }`) so all unchanged properties are preserved in the `PUT` payload.
+
+  - id: bug-single-quotes-template-literal-url
+    type: bug-hunt
+    difficulty: easy
+    tags:
+      - topic::axios
+      - topic::debugging
+    prompt: Find the bug that sends a `PUT` request to the literal URL `http://localhost:3001/notes/${id}` (failing with `404`).
+    bad_code:
+      lang: javascript
+      code: |
+        const update = (id, newObject) => {
+          const request = axios.put('${baseUrl}/${id}', newObject)
+          return request.then(response => response.data)
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const update = (id, newObject) => {
+          const request = axios.put(`${baseUrl}/${id}`, newObject)
+          return request.then(response => response.data)
+        }
+    bug: |
+      Single quotes `'...'` do not interpolate `${...}` expressions in JavaScript; only template literals delimited by backticks `` `...` `` substitute `baseUrl` and `id`.
+    explanation: |
+      Use backticks (`` `${baseUrl}/${id}` ``) whenever embedding variables inside a URL string.
+
+  - id: bug-put-state-update-concat-instead-of-map
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::state
+      - topic::rest
+    prompt: Find the bug that creates a duplicate contact in the UI whenever you update an existing contact's phone number via `PUT`.
+    bad_code:
+      lang: javascript
+      code: |
+        personService
+          .update(existing.id, changedPerson)
+          .then(returnedPerson => {
+            setPersons(persons.concat(returnedPerson))
+          })
+    good_code:
+      lang: javascript
+      code: |
+        personService
+          .update(existing.id, changedPerson)
+          .then(returnedPerson => {
+            setPersons(persons.map(p => p.id === existing.id ? returnedPerson : p))
+          })
+    bug: |
+      `persons.concat(returnedPerson)` appends the updated item as a brand-new element instead of replacing the existing one, producing two entries with the same `id` (and a duplicate React `key` warning).
+    explanation: |
+      Use `concat` for `POST` (creating a new resource) and `map` for `PUT` (immutably replacing an existing resource by `id`).
+
+  - id: bug-double-unwrapping-response-data
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::services
+      - topic::axios
+    prompt: '`noteService.create` already unwraps `response.data`, yet adding a note inserts `undefined` into `notes` and crashes rendering. Find the bug.'
+    bad_code:
+      lang: javascript
+      code: |
+        // noteService.create returns request.then(response => response.data)
+        noteService
+          .create(noteObject)
+          .then(returnedNote => {
+            setNotes(notes.concat(returnedNote.data))
+          })
+    good_code:
+      lang: javascript
+      code: |
+        // noteService.create returns request.then(response => response.data)
+        noteService
+          .create(noteObject)
+          .then(returnedNote => {
+            setNotes(notes.concat(returnedNote))
+          })
+    bug: |
+      Because `noteService.create` already resolves to `response.data` (the note object itself), reading `returnedNote.data` evaluates to `undefined`.
+    explanation: |
+      Once your service layer unwraps `response.data`, components receive the domain object directly (`returnedNote`), never the raw Axios response wrapper.
+
+  - id: trace-promise-then-missing-return
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::promises
+    prompt: What does the second `.then()` log to the console?
+    code:
+      lang: javascript
+      code: |
+        Promise.resolve({ data: [1, 2, 3] })
+          .then(response => {
+            response.data
+          })
+          .then(items => {
+            console.log(items)
+          })
+    output: |
+      undefined
+    explanation: |
+      The first `.then()` uses a block body `{ ... }` without a `return` statement, so it resolves the chained promise with `undefined`, which is passed as `items` to the second `.then()`.
+    gotcha: |
+      In a promise chain, every `.then()` callback that transforms a value for downstream steps must explicitly `return` it (or use a concise expression arrow `response => response.data`).
+
+  - id: bug-missing-return-inside-then-chain
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::services
+      - topic::promises
+    prompt: Find the bug in `getAll` that causes `noteService.getAll().then(initialNotes => ...)` in `App.jsx` to receive `undefined`.
+    bad_code:
+      lang: javascript
+      code: |
+        const getAll = () => {
+          const request = axios.get(baseUrl)
+          return request.then(response => {
+            response.data
+          })
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const getAll = () => {
+          const request = axios.get(baseUrl)
+          return request.then(response => {
+            return response.data
+          })
+        }
+    bug: |
+      The block-bodied arrow callback inside `.then()` omits `return`, so the returned promise resolves to `undefined` instead of `response.data`.
+    explanation: |
+      Either add `return response.data` inside `{ ... }` or use a single-expression arrow function `response => response.data`.
+
+  - id: mcq-then-onfulfilled-throw-not-caught-by-sibling
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::promises
+      - topic::error-handling
+    prompt: What happens when `onFulfilled` throws an error in the two snippets below?
+    code:
+      lang: javascript
+      code: |
+        // Pattern A
+        Promise.resolve('ok').then(
+          () => { throw new Error('boom') },
+          err => console.log('A caught:', err.message)
+        )
+
+        // Pattern B
+        Promise.resolve('ok')
+          .then(() => { throw new Error('boom') })
+          .catch(err => console.log('B caught:', err.message))
+    options:
+      - text: Pattern B catches `'boom'` in `.catch()`, whereas Pattern A does **not** invoke its `onRejected` callback and results in an unhandled rejection.
+        correct: true
+        why: In `.then(onFulfilled, onRejected)`, `onRejected` only handles rejections from the **preceding** promise, never errors thrown inside its sibling `onFulfilled`.
+      - text: Both Pattern A and Pattern B catch `'boom'` identically.
+        correct: false
+        why: Pattern A's second callback is a sibling of `onFulfilled`, so it cannot catch exceptions thrown by `onFulfilled` itself.
+      - text: Pattern A catches `'boom'`, whereas Pattern B misses it because `.catch()` only handles network errors.
+        correct: false
+        why: '`.catch()` handles any rejection or thrown exception from any earlier step in the chain.'
+      - text: Neither pattern catches `'boom'` because synchronous `throw` inside `.then()` bypasses promises.
+        correct: false
+        why: Throwing inside a `.then()` callback automatically turns the returned promise into a rejected promise that downstream `.catch()` handlers receive.
+
+  - id: http-status-200-ok
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::rest
+    front: HTTP `200 OK`
+    back: Standard success response for `GET`, `PUT`, and `DELETE` requests returning data (or confirming an update/deletion).
+
+  - id: http-status-201-created
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::rest
+    front: HTTP `201 Created`
+    back: Success response returned by `POST` when a new resource has been created on the server (e.g., `json-server` creating a new note or person).
+
+  - id: http-status-404-not-found
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::rest
+    front: HTTP `404 Not Found`
+    back: Client error response indicating that the requested resource URL or item `id` does not exist on the server (e.g., updating a note already deleted by another client).
+
+  - id: exercise-2-12-phonebook-post-contact
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::rest
+      - topic::axios
+    front: In Exercise 2.12 (Phonebook step 7), how do you persist a newly added contact to `json-server` and keep React state synchronized?
+    back: |
+      Send `axios.post('http://localhost:3001/persons', personObject)` without a client-generated `id`, then inside `.then(response => ...)` append `response.data` (which includes the server-assigned `id`) via `setPersons(persons.concat(response.data))` and clear `newName` and `newNumber`.
+
+  - id: exercise-2-13-phonebook-persons-service-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::services
+    text: |
+      In Exercise 2.13 (Phonebook step 8), extract all backend Axios calls into `{{c1::src/services/persons.js::service module path}}` with `baseUrl = 'http://localhost:3001/persons'`, having each function return `request.then(response => {{c2::response.data::unwrapped payload}})` and exporting the methods via `export default { {{c3::getAll, create, update, remove::CRUD service methods}} }`.
+
+  - id: window-confirm-boolean-return-ex-2-14
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::events
+      - topic::rest
+    front: In Exercise 2.14 (Phonebook step 9), what does `window.confirm(...)` return, and how does it prevent accidental deletion?
+    back: |
+      `window.confirm(message)` displays a modal OK/Cancel dialog and synchronously returns a **`boolean`**: `true` if the user clicks OK, or `false` if they click Cancel. Wrapping the `personService.remove(id)` call in `if (window.confirm(...))` ensures returning `false` cancels the `DELETE` request.
+
+  - id: bug-window-confirm-ignored-return
+    type: bug-hunt
+    difficulty: easy
+    tags:
+      - topic::events
+      - topic::rest
+    prompt: In Exercise 2.14, clicking **Cancel** in the confirmation dialog still deletes the contact from the server. Find the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const deletePerson = (person) => {
+          window.confirm(`Delete ${person.name} ?`)
+          personService.remove(person.id).then(() => {
+            setPersons(persons.filter(p => p.id !== person.id))
+          })
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const deletePerson = (person) => {
+          if (window.confirm(`Delete ${person.name} ?`)) {
+            personService.remove(person.id).then(() => {
+              setPersons(persons.filter(p => p.id !== person.id))
+            })
+          }
+        }
+    bug: |
+      `window.confirm(...)` returns a boolean (`true`/`false`), but its return value is ignored, so `personService.remove` always executes even when the user clicks Cancel.
+    explanation: |
+      Guard the `DELETE` call with `if (window.confirm(...))` (or `if (!window.confirm(...)) return`).

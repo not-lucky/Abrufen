@@ -1,0 +1,1377 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Full Stack Open — Part 6a: Flux-architecture and Zustand.
+# Covers unidirectional Flux data flow, Redux vs. Zustand context, creating Zustand
+# stores with create/set, shallow top-level merges, atomic selectors, useShallow,
+# grouping actions and custom store hooks, immutability (concat, map, toSorted),
+# uncontrolled forms, and Unicafe/Anecdotes Exercises 1–6.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: fso.06.flux-architecture-and-zustand
+  name: "6a. Flux-architecture and Zustand"
+  summary: Unidirectional Flux architecture, Zustand store creation (create, set), shallow merges, atomic selectors and useShallow re-render optimization, custom store hook encapsulation, immutable array updates (concat, map, toSorted), uncontrolled forms, and Unicafe/Anecdotes Exercises 1–6 from Full Stack Open Part 6.
+  tags:
+    - subpart::6a
+    - zustand
+    - flux
+    - immutability
+    - forms
+  sources:
+    - https://courses.mooc.fi/org/uh-cs/courses/full-stack-open-state-management
+    - https://courses.mooc.fi/org/uh-cs/courses/full-stack-open-state-management/chapter-2
+  related:
+    - fso.05.react-router-ui-frameworks
+cards:
+  # ---------------------------------------------------------------------------
+  # Flux Architecture & Zustand Basics (12 cards)
+  # ---------------------------------------------------------------------------
+  - id: flux-unidirectional-data-flow-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::flux
+    text: |
+      In Facebook's **Flux** architecture, application state lives in external {{c1::stores::state containers}} outside React components; UI components never mutate state directly—instead, user interactions trigger {{c2::actions::state update intents}} that update state, which then causes subscribed {{c3::views::rendered UI components}} to re-render.
+
+  - id: why-move-state-outside-react-components
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::flux
+    front: |
+      Why does Full Stack Open recommend moving shared state out of React components into an external store as an application grows?
+    back: |
+      Keeping all shared state in the root `App` component bloats `App` with handlers and forces **prop drilling** through intermediate components that do not use the data. An external store lets any component subscribe directly to the slice it needs.
+
+  - id: prop-drilling-vs-flux-zustand-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::flux
+    prompt: Compare lifting state up in React components vs. using a Flux/Zustand external store.
+    items:
+      - Lifting state up (`App` + props)
+      - External store (Zustand)
+    criteria:
+      - aspect: Where shared state lives
+        values:
+          - Inside a common ancestor component (`App`)
+          - Outside the React component tree in a store module
+      - aspect: How deep child components access state
+        values:
+          - Passed down manually through intermediate props (prop drilling)
+          - Read directly via store selector hooks without intermediate props
+      - aspect: Role of the root `App` component
+        values:
+          - Accumulates state variables, handlers, and wiring
+          - Stays a clean layout shell composing child components
+    explanation: |
+      Lifting state works well for small trees, while external stores keep medium and large component trees decoupled.
+
+  - id: redux-vs-zustand-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::zustand
+    prompt: Compare **Redux** and **Zustand** as React state management libraries in Full Stack Open.
+    items:
+      - Redux
+      - Zustand
+    criteria:
+      - aspect: Boilerplate & conceptual overhead
+        values:
+          - High (reducers, action types/creators, dispatch; reduced by Redux Toolkit)
+          - Minimal (single `create` call combining state and actions)
+      - aspect: Provider wrapper required?
+        values:
+          - "Yes (`<Provider store={store}>`)"
+          - "No (hooks read the store module directly)"
+      - aspect: Store update mechanism
+        values:
+          - Dispatch action objects processed by pure reducer functions
+          - Call action methods that invoke Zustand's injected `set` function
+    explanation: |
+      Zustand delivers Flux-style unidirectional state management with far less ceremony than Redux and is the primary store library taught in Full Stack Open Part 6.
+
+  - id: zustand-install-and-import-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::zustand
+    text: |
+      Install the Part 6 React state library via `npm install {{c1::zustand::package name}}` and import its store factory function `{{c2::create::store factory}}`.
+
+  - id: api-zustand-create
+    type: api
+    difficulty: easy
+    tags:
+      - topic::zustand
+    symbol: create(initializer)
+    signature: "create((set) => ({ ...state, ...actions })) -> UseBoundStoreHook"
+    summary: |
+      Creates a Zustand store and returns a React custom hook for subscribing to state and reading actions; Zustand automatically injects the `set` updater function into the initializer callback.
+    when_to_use:
+      - Defining a shared client-side store outside React components (e.g., counter, notes, anecdotes).
+      - Encapsulating initial state values alongside the action functions that update them.
+    code_examples:
+      - lang: javascript
+        title: Minimal counter store with create
+        code: |
+          import { create } from 'zustand'
+
+          const useCounterStore = create((set) => ({
+            counter: 0,
+            increment: () => set((state) => ({ counter: state.counter + 1 })),
+            zero: () => set(() => ({ counter: 0 })),
+          }))
+    alternatives:
+      - name: React useState + Context API
+        difference: Built into React with no extra dependency, but requires a Provider tree and re-renders all consumers on value changes.
+    bidirectional: true
+
+  - id: api-zustand-set
+    type: api
+    difficulty: medium
+    tags:
+      - topic::zustand
+    symbol: set(updater)
+    signature: "set((state) => partialNextState) -> void"
+    summary: |
+      Updates Zustand store state by **shallowly merging** the returned object into the top level of the current store state, preserving untouched keys and action functions.
+    when_to_use:
+      - Updating one or more state fields inside a store action based on the previous state.
+      - Resetting specific fields without wiping out sibling state properties or actions.
+    code_examples:
+      - lang: javascript
+        title: Updating only one field while preserving others
+        code: |
+          const useCounterStore = create((set) => ({
+            counter: 0,
+            changes: 0,
+            increment: () =>
+              set((state) => ({
+                counter: state.counter + 1,
+                changes: state.changes + 1,
+              })),
+          }))
+    alternatives:
+      - name: "set({ counter: 0 })"
+        difference: Passes a plain partial object directly when the new value does not depend on previous state.
+    bidirectional: true
+
+  - id: trace-zustand-shallow-merge-and-noop
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::zustand
+    prompt: |
+      What does this standalone simulation of Zustand's top-level shallow merge `set` log?
+    code:
+      lang: javascript
+      code: |
+        let store = { counter: 1, changes: 2, increment: () => {} }
+        const set = (updater) => {
+          store = { ...store, ...updater(store) }
+        }
+        set((state) => ({ counter: state.counter + 1 }))
+        set(() => ({}))
+        console.log(store.counter, store.changes)
+        set(() => ({ counter: 0 }))
+        console.log(store.counter, store.changes, typeof store.increment)
+    output: |
+      2 2
+      0 2 function
+    explanation: |
+      Zustand's `set` shallowly merges only the keys returned by the updater into the top-level store object. Returning `{}` leaves all keys unchanged, and returning `{ counter: 0 }` preserves `changes` and `increment`.
+    gotcha: |
+      Shallow merging only protects sibling keys at the **top level**—if you return a key that shares the name of an action or nested object, that key is completely overwritten.
+
+  - id: bug-zustand-set-overwrites-action
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::zustand
+    prompt: |
+      In this Zustand store, clicking `<button onClick={increment}>` works once, then silently stops working on subsequent clicks (and calling `increment()` directly throws a `TypeError`). Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const useCounterStore = create((set) => ({
+          counter: 0,
+          increment: () =>
+            set((state) => ({
+              counter: state.counter + 1,
+              increment: console.log('incremented'),
+            })),
+        }))
+    good_code:
+      lang: javascript
+      code: |
+        const useCounterStore = create((set) => ({
+          counter: 0,
+          increment: () => {
+            console.log('incremented')
+            set((state) => ({ counter: state.counter + 1 }))
+          },
+        }))
+    bug: |
+      Returning an `increment` property in the object passed to `set` overwrites the store's `increment` action with `undefined` (the return value of `console.log`).
+    explanation: |
+      Because `set` merges all returned keys onto the store object, never include an action's key in the partial state returned to `set`.
+
+  - id: trace-action-overwrite-on-second-call
+    type: code-output
+    difficulty: hard
+    tags:
+      - topic::zustand
+    prompt: |
+      What does this standalone simulation log when `store.increment()` is called twice?
+    code:
+      lang: javascript
+      code: |
+        let store = {
+          counter: 0,
+          increment: () => {
+            store = {
+              ...store,
+              counter: store.counter + 1,
+              increment: () => console.log('broken'),
+            }
+          },
+        }
+        store.increment()
+        console.log(store.counter)
+        store.increment()
+        console.log(store.counter)
+    output: |
+      1
+      broken
+      1
+    explanation: |
+      The first call updates `counter` to `1` and replaces `store.increment` with the `'broken'` function. The second call runs the replacement function and never increments `counter`.
+    gotcha: |
+      Zustand stores keep state fields and action functions in the same top-level object unless actions are grouped under an `actions` namespace.
+
+  - id: zustand-shallow-merge-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::zustand
+    prompt: |
+      A Zustand store holds `{ counter: 5, changes: 3, zero: fn }`. What happens after an action runs `set(() => ({ counter: 0 }))`?
+    options:
+      - text: "`counter` becomes `0`, while `changes` stays `3` and `zero` remains intact."
+        correct: true
+        why: Zustand's `set` performs a shallow top-level merge, updating only the returned keys.
+      - text: "`changes` and `zero` are deleted because they were omitted from the returned object."
+        correct: false
+        why: Omitted keys are preserved by default; `set` does not replace the entire store unless replace mode is explicitly used.
+      - text: Zustand throws an error because `set` requires every state key to be returned.
+        correct: false
+        why: Partial state objects are the standard, intended usage of `set`.
+      - text: "Passing a zero-argument updater `() => ({ counter: 0 })` replaces the whole store instead of merging."
+        correct: false
+        why: Whether the updater uses `state` or ignores it, `set` still shallowly merges by default unless replace mode (`true`) is passed.
+    explanation: |
+      Top-level shallow merging keeps actions concise because each updater only specifies the fields that changed.
+
+
+  - id: bug-zustand-arrow-missing-parens-object
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::zustand
+    prompt: |
+      Clicking the increment button in this Zustand counter store does nothing—no error is thrown, yet `counter` stays `0`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const useCounterStore = create((set) => ({
+          counter: 0,
+          increment: () => set((state) => { counter: state.counter + 1 }),
+        }))
+    good_code:
+      lang: javascript
+      code: |
+        const useCounterStore = create((set) => ({
+          counter: 0,
+          increment: () => set((state) => ({ counter: state.counter + 1 })),
+        }))
+    bug: |
+      Without parentheses around `{ counter: state.counter + 1 }`, JavaScript parses `{ ... }` as a function body containing a `counter:` label statement and returns `undefined`, turning `set` into a silent no-op.
+    explanation: |
+      Wrap implicit object literal returns in arrow functions with parentheses: `state => ({ counter: state.counter + 1 })`.
+
+  # ---------------------------------------------------------------------------
+  # Selectors, Re-renders & useShallow (12 cards)
+  # ---------------------------------------------------------------------------
+  - id: api-zustand-selector-hook
+    type: api
+    difficulty: medium
+    tags:
+      - topic::selectors
+    symbol: useStore(selector)
+    signature: "useStore((state) => selectedSlice) -> selectedSlice"
+    summary: |
+      Subscribes a React component only to the slice returned by `selector`, comparing the previous and next selected values with strict reference equality (`===`) to decide whether to re-render.
+    when_to_use:
+      - Reading a single primitive field (e.g., `state => state.counter`) so unrelated state updates do not re-render the component.
+      - Selecting a stable `actions` object (`state => state.actions`) for button/form components.
+    code_examples:
+      - lang: javascript
+        title: Atomic field selector
+        code: |
+          const Display = () => {
+            const counter = useCounterStore((state) => state.counter)
+            return <div>{counter}</div>
+          }
+    alternatives:
+      - name: useStore() with no selector
+        difference: Subscribes to the entire store object and re-renders on every state change anywhere in the store.
+    bidirectional: true
+
+  - id: full-store-destructuring-pitfall-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::selectors
+    prompt: |
+      A `Controls` component only renders buttons and accesses actions via `const { increment, decrement } = useCounterStore()`. What happens every time `counter` changes?
+    options:
+      - text: "`Controls` re-renders on every `counter` change because calling `useCounterStore()` without a selector subscribes to the entire store."
+        correct: true
+        why: Destructuring happens after `useCounterStore()` returns the full store object, so any store change triggers a re-render.
+      - text: "`Controls` never re-renders because `increment` and `decrement` are function references that never change."
+        correct: false
+        why: Zustand cannot see which properties you destructure after the hook returns; without a selector it subscribes to the whole state object.
+      - text: Zustand throws a runtime error if `useCounterStore()` is called without arguments.
+        correct: false
+        why: Calling the hook with no arguments is valid syntax equivalent to `useCounterStore(state => state)`.
+      - text: React automatically memoizes destructured hook properties and skips re-rendering.
+        correct: false
+        why: React has no automatic selector optimization for object destructuring.
+    explanation: |
+      Select only what a component needs (e.g., `useCounterStore(state => state.actions)`) to avoid unnecessary re-renders.
+
+  - id: bug-full-store-destructuring-controls
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::selectors
+    prompt: |
+      The `Controls` component re-renders every time `counter` increments, even though it only uses action functions. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const Controls = () => {
+          const { increment, decrement, zero } = useCounterStore()
+          return (
+            <div>
+              <button onClick={increment}>plus</button>
+              <button onClick={decrement}>minus</button>
+              <button onClick={zero}>zero</button>
+            </div>
+          )
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const Controls = () => {
+          const increment = useCounterStore((state) => state.increment)
+          const decrement = useCounterStore((state) => state.decrement)
+          const zero = useCounterStore((state) => state.zero)
+          return (
+            <div>
+              <button onClick={increment}>plus</button>
+              <button onClick={decrement}>minus</button>
+              <button onClick={zero}>zero</button>
+            </div>
+          )
+        }
+    bug: |
+      Calling `useCounterStore()` without a selector subscribes `Controls` to every field in the store, including `counter`.
+    explanation: |
+      Selecting each action individually (or grouping them under an `actions` key in the store and selecting `state => state.actions`) keeps function references stable so `Controls` never re-renders when `counter` changes.
+
+  - id: grouping-actions-under-actions-key
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::selectors
+    front: |
+      Why does grouping Zustand store methods under an `actions: { ... }` object prevent re-renders in action-only components?
+    back: |
+      Because `set` updates data keys (`counter`, `notes`) without replacing the `actions` object, `state => state.actions` always returns the **exact same object reference** (`prev === next` is `true`), so components subscribing only to `actions` never re-render when store data changes.
+
+  - id: api-zustand-use-shallow
+    type: api
+    difficulty: medium
+    tags:
+      - topic::selectors
+    symbol: useShallow(selector)
+    signature: "import { useShallow } from 'zustand/react/shallow'; useStore(useShallow(selector))"
+    summary: |
+      Wraps a Zustand selector that returns a new object or array so Zustand compares top-level keys/elements shallowly instead of using strict object reference equality (`===`).
+    when_to_use:
+      - "Selecting multiple fields at once into a new object (`state => ({ counter: state.counter, changes: state.changes })`)."
+      - Returning a derived array from a selector where element references are unchanged across unrelated updates.
+    code_examples:
+      - lang: javascript
+        title: Multi-field selector wrapped with useShallow
+        code: |
+          import { useShallow } from 'zustand/react/shallow'
+
+          const useCounterStats = () =>
+            useCounterStore(
+              useShallow((state) => ({
+                counter: state.counter,
+                changes: state.changes,
+              }))
+            )
+    alternatives:
+      - name: Multiple atomic selectors
+        difference: Calling `useStore(s => s.counter)` and `useStore(s => s.changes)` separately compares primitives with `===` and needs no `useShallow`.
+    bidirectional: true
+
+  - id: use-shallow-import-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::selectors
+    text: |
+      To select multiple store fields into a single object without triggering an infinite render loop, import `{{c1::useShallow::equality helper}}` from `'{{c2::zustand/react/shallow}}'` and wrap the selector function passed to `useStore(...)`.
+
+  - id: bug-multi-field-selector-without-useshallow
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::selectors
+    prompt: |
+      This Zustand selector causes a `"Maximum update depth exceeded"` infinite render loop in React. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const useCounterStats = () =>
+          useCounterStore((state) => ({
+            counter: state.counter,
+            changes: state.changes,
+          }))
+    good_code:
+      lang: javascript
+      code: |
+        import { useShallow } from 'zustand/react/shallow'
+
+        const useCounterStats = () =>
+          useCounterStore(
+            useShallow((state) => ({
+              counter: state.counter,
+              changes: state.changes,
+            }))
+          )
+    bug: |
+      The selector returns a freshly allocated object literal `{ counter, changes }` on every call. Zustand checks equality with `===`, sees `prev !== next` every time, and schedules an infinite loop of re-renders.
+    explanation: |
+      Wrapping the selector in `useShallow` makes Zustand compare each top-level property (`counter` and `changes`) individually so the component only re-renders when a selected value actually changes.
+
+  - id: trace-strict-vs-shallow-equality
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::selectors
+    prompt: |
+      What does this Node.js snippet print when comparing two calls to `select(state)` via `===` vs. key-by-key comparison?
+    code:
+      lang: javascript
+      code: |
+        const select = (s) => ({ counter: s.counter, changes: s.changes })
+        const state = { counter: 1, changes: 1 }
+        const prev = select(state)
+        const next = select(state)
+        const shallowEqual = Object.keys(prev).every((k) => prev[k] === next[k])
+        console.log(prev === next)
+        console.log(shallowEqual)
+    output: |
+      false
+      true
+    explanation: |
+      Two separately constructed object literals with identical primitives are never strictly equal (`===` is `false`), whereas shallow key-by-key comparison returns `true`.
+    gotcha: |
+      In React 18+/19 (`useSyncExternalStore`), returning an uncached new object from a selector without `useShallow` causes an immediate infinite render loop.
+
+  - id: zustand-selector-patterns-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::selectors
+    prompt: Compare the four Zustand selector patterns for re-render scope and equality behavior.
+    items:
+      - "`useStore()`"
+      - "`useStore(s => s.field)`"
+      - "`useStore(s => s.actions)`"
+      - "`useStore(useShallow(s => ({ a, b })))`"
+    criteria:
+      - aspect: Equality check used
+        values:
+          - Strict `===` on entire store object
+          - Strict `===` on single field
+          - Strict `===` on `actions` object
+          - Shallow key-by-key comparison
+      - aspect: Re-renders when unrelated field changes?
+        values:
+          - "Yes"
+          - "No"
+          - "No"
+          - "No"
+      - aspect: Primary use case
+        values:
+          - Avoid in components (causes excess re-renders)
+          - Reading one primitive or array slice
+          - Action-only components (buttons, forms)
+          - Reading 2+ related fields in one hook
+    explanation: |
+      Prefer atomic selectors or `state => state.actions`; reach for `useShallow` whenever a selector returns a newly constructed object or array.
+
+  - id: trace-component-rerender-counts
+    type: code-output
+    difficulty: hard
+    tags:
+      - topic::selectors
+    prompt: |
+      Suppose `Display` subscribes via `state => state.counter`, `ControlsA` uses `useCounterStore()`, and `ControlsB` uses `state => state.actions`. After initial mount plus 2 `increment()` calls, what render counts does this simulation log?
+    code:
+      lang: javascript
+      code: |
+        const renders = { Display: 1, ControlsA: 1, ControlsB: 1 }
+        const actions = { increment: () => {} }
+        let state = { counter: 0, actions }
+
+        const simulateIncrement = () => {
+          const prev = state
+          state = { ...state, counter: state.counter + 1 }
+          if (prev.counter !== state.counter) renders.Display++
+          if (prev !== state) renders.ControlsA++
+          if (prev.actions !== state.actions) renders.ControlsB++
+        }
+
+        simulateIncrement()
+        simulateIncrement()
+        console.log(renders.Display, renders.ControlsA, renders.ControlsB)
+    output: |
+      3 3 1
+    explanation: |
+      `Display` and `ControlsA` both re-render on each increment (1 mount + 2 updates = 3), while `ControlsB` stays at 1 because `state.actions` keeps the same reference.
+    gotcha: |
+      Subscribing to `state.actions` keeps form and button controls completely immune to data-change re-renders.
+
+  - id: selector-returning-derived-tosorted-pitfall
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::selectors
+    prompt: |
+      This Zustand hook for Anecdotes triggers an infinite render loop even though `.toSorted()` does not mutate the store. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        export const useSortedAnecdotes = () =>
+          useAnecdoteStore((state) =>
+            state.anecdotes.toSorted((a, b) => b.votes - a.votes)
+          )
+    good_code:
+      lang: javascript
+      code: |
+        import { useShallow } from 'zustand/react/shallow'
+
+        export const useSortedAnecdotes = () =>
+          useAnecdoteStore(
+            useShallow((state) =>
+              state.anecdotes.toSorted((a, b) => b.votes - a.votes)
+            )
+          )
+    bug: |
+      `.toSorted()` allocates a brand-new array on every selector invocation; without `useShallow` (or moving `.toSorted()` outside the selector), Zustand's `===` check always sees a new reference and loops infinitely.
+    explanation: |
+      Keep selectors returning existing store references when possible, and compute derived sorted views in the component or wrap the selector with `useShallow`.
+
+  - id: zustand-strict-equality-reversed
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::selectors
+    front: |
+      What default equality check does Zustand use on a selector's return value to decide whether a subscribed component must re-render?
+    back: |
+      Reference equality (`Object.is` / strict `===`) between the previous and next selected values—returning a new object or array reference on every call always triggers a re-render unless wrapped in `useShallow`.
+
+  # ---------------------------------------------------------------------------
+  # Custom Hooks & Component Architecture (7 cards)
+  # ---------------------------------------------------------------------------
+  - id: why-encapsulate-zustand-store-in-custom-hooks
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::architecture
+    front: |
+      Why does Full Stack Open keep `useCounterStore` / `useNoteStore` private inside `store.js` and export targeted custom hooks like `useNotes` and `useNoteActions` instead?
+    back: |
+      Encapsulating the raw store prevents components from accidentally calling `useNoteStore()` without a selector (causing full-store re-renders), hides the internal store shape from UI components, and makes refactoring the state structure require changes only in `store.js`.
+
+  - id: raw-store-export-vs-custom-hooks-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::architecture
+    prompt: Compare exporting a raw Zustand store hook directly vs. exporting encapsulated custom selector hooks from `store.js`.
+    items:
+      - Raw `useNoteStore` exported to components
+      - Encapsulated `useNotes` / `useNoteActions` hooks
+    criteria:
+      - aspect: Risk of accidental full-store subscription
+        values:
+          - High (any component can call `useNoteStore()`)
+          - Low (selectors are enforced inside `store.js`)
+      - aspect: Coupling to internal store shape
+        values:
+          - Tight (components know exact key names and nesting)
+          - Loose (only `store.js` knows the internal structure)
+      - aspect: Refactoring state layout later
+        values:
+          - Requires updating selectors across many component files
+          - Localized to `store.js`
+    explanation: |
+      Keeping the store hook internal to `store.js` gives components a clean, narrow API (`useNotes()`, `useNoteActions()`).
+
+  - id: custom-store-hook-naming-rule
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::hooks
+    front: |
+      Why must exported wrapper functions around a Zustand store (such as `useCounter`, `useNotes`, `useNoteActions`) start with the prefix `use`?
+    back: |
+      Because `create()` returns a React custom hook, any function that calls it is itself a **React custom hook** and must begin with `use` so React's Rules of Hooks and ESLint's hooks linter can enforce valid call sites.
+
+  - id: bug-calling-zustand-hook-inside-event-handler
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::hooks
+    prompt: |
+      This component tries to read the Zustand `add` action only when the form is submitted, causing a React Rules of Hooks crash. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const NoteForm = () => {
+          const handleSubmit = (event) => {
+            event.preventDefault()
+            const { add } = useNoteActions()
+            add(event.target.note.value)
+            event.target.reset()
+          }
+          return (
+            <form onSubmit={handleSubmit}>
+              <input name="note" />
+              <button type="submit">add</button>
+            </form>
+          )
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const NoteForm = () => {
+          const { add } = useNoteActions()
+          const handleSubmit = (event) => {
+            event.preventDefault()
+            add(event.target.note.value)
+            event.target.reset()
+          }
+          return (
+            <form onSubmit={handleSubmit}>
+              <input name="note" />
+              <button type="submit">add</button>
+            </form>
+          )
+        }
+    bug: |
+      `useNoteActions()` is a React custom hook and cannot be called inside an event handler (`handleSubmit`).
+    explanation: |
+      Call store hooks at the top level of the component function. Selecting `state => state.actions` is stable, so calling `useNoteActions()` at the top level causes zero extra re-renders.
+
+  - id: zustand-app-shell-decoupling-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::architecture
+    text: |
+      With Zustand custom hooks, `App` becomes a thin layout shell with {{c1::no state props::eliminating prop drilling}}, while a leaf `<Note />` component reads actions directly from `store.js` via a dedicated {{c2::custom hook::prefixed with use*}} selecting `state => state.actions`.
+
+  - id: zustand-store-hook-rules-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::hooks
+    prompt: |
+      What does `create(...)` from `'zustand'` return?
+    options:
+      - text: A React custom hook that components call at their top level with a selector function.
+        correct: true
+        why: Zustand's `create` returns a bound React hook (`useSyncExternalStore` under the hood) that obeys React's Rules of Hooks.
+      - text: A plain JavaScript class that must be passed to `<StoreProvider>` in `main.jsx`.
+        correct: false
+        why: Zustand requires no Context Provider wrapper in `main.jsx`.
+      - text: A reducer function that must be passed into React's `useReducer` hook.
+        correct: false
+        why: Zustand manages its own store and subscriptions without `useReducer`.
+      - text: A plain JavaScript object whose methods can only be called inside `useEffect`, never during render.
+        correct: false
+        why: "`create()` returns a React hook invoked during render with a selector (while static helpers like `getState()` also exist on it)."
+    explanation: |
+      Because the return value of `create` is a React hook, name it `use...Store` and only call it at the top level of function components or custom hooks.
+
+  - id: leaf-component-direct-action-access
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::architecture
+    front: |
+      In the Full Stack Open Zustand Notes app, how does an individual `<Note note={note} />` component toggle importance without receiving a callback prop from `App` or `NoteList`?
+    back: |
+      `Note` calls `const { toggleImportance } = useNoteActions()` directly and triggers `() => toggleImportance(note.id)` on click, eliminating callback prop drilling through `NoteList`.
+
+  # ---------------------------------------------------------------------------
+  # Immutability & Pure Store Actions (12 cards)
+  # ---------------------------------------------------------------------------
+  - id: pure-function-definition-reversed
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::immutability
+    front: |
+      Pure function (in the context of Flux/Zustand state updates)
+    back: |
+      A function that causes no side effects (never mutates inputs or external state) and always returns the same output for the same inputs
+
+  - id: why-immutability-matters-in-zustand
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::immutability
+    front: |
+      Why do Zustand subscribers fail to re-render if a store action mutates `state.notes` in place (e.g., via `push`) and returns the same array reference?
+    back: |
+      Zustand detects changes using strict reference equality (`prev === next`). Mutating an array in place keeps the same object reference, so `state => state.notes` sees `prev === next` as `true` and skips re-rendering subscribed components.
+
+  - id: bug-zustand-push-mutates-array
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::immutability
+    prompt: |
+      Adding a new note executes without throwing an error, but `NoteList` never re-renders to display the new note. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        add: (content) =>
+          set((state) => {
+            state.notes.push({
+              id: generateId(),
+              content,
+              important: false,
+            })
+            return { notes: state.notes }
+          }),
+    good_code:
+      lang: javascript
+      code: |
+        add: (content) =>
+          set((state) => ({
+            notes: state.notes.concat({
+              id: generateId(),
+              content,
+              important: false,
+            }),
+          })),
+    bug: |
+      `state.notes.push(...)` mutates the existing array in place and returns the same array reference, so `useNoteStore(state => state.notes)` sees `prev === next` and skips re-rendering.
+    explanation: |
+      Use `state.notes.concat(newNote)` or `[...state.notes, newNote]` to return a new array reference.
+
+  - id: bug-zustand-mutate-object-inside-map
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::immutability
+    prompt: |
+      This `toggleImportance` action uses `.map()` to create a new array, yet still violates immutability by mutating a note object in place. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        toggleImportance: (id) =>
+          set((state) => ({
+            notes: state.notes.map((note) => {
+              if (note.id === id) {
+                note.important = !note.important
+              }
+              return note
+            }),
+          })),
+    good_code:
+      lang: javascript
+      code: |
+        toggleImportance: (id) =>
+          set((state) => ({
+            notes: state.notes.map((note) =>
+              note.id === id ? { ...note, important: !note.important } : note
+            ),
+          })),
+    bug: |
+      Assigning `note.important = !note.important` mutates the existing note object in place; any memoized child component comparing `prevNote === nextNote` will see the same object reference and miss the change.
+    explanation: |
+      Create a shallow copy with the updated field (`{ ...note, important: !note.important }`) while keeping untouched items as-is.
+
+  - id: bug-zustand-in-place-sort-mutation
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::immutability
+    prompt: |
+      This `AnecdoteList` component sorts anecdotes by votes before rendering, but mutates the Zustand store's array directly. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const AnecdoteList = () => {
+          const anecdotes = useAnecdotes()
+          const sorted = anecdotes.sort((a, b) => b.votes - a.votes)
+          return sorted.map((a) => <div key={a.id}>{a.content}</div>)
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const AnecdoteList = () => {
+          const anecdotes = useAnecdotes()
+          const sorted = anecdotes.toSorted((a, b) => b.votes - a.votes)
+          return sorted.map((a) => <div key={a.id}>{a.content}</div>)
+        }
+    bug: |
+      `Array.prototype.sort()` sorts the array **in place**, mutating the array stored inside Zustand directly during render.
+    explanation: |
+      Use `Array.prototype.toSorted()` (or `[...anecdotes].sort(...)`) to produce a new sorted array without mutating store state.
+
+  - id: api-array-concat-immutable-append
+    type: api
+    difficulty: easy
+    tags:
+      - topic::immutability
+    symbol: Array.prototype.concat()
+    signature: "array.concat(itemOrArray) -> newArray"
+    summary: |
+      Returns a new shallow-copied array with the given item(s) appended at the end, leaving the original array untouched.
+    when_to_use:
+      - Appending a new note or anecdote inside a Zustand `set` updater without mutating `state.notes`.
+    code_examples:
+      - lang: javascript
+        title: Immutable append in a Zustand action
+        code: |
+          add: (content) =>
+            set((state) => ({
+              notes: state.notes.concat({ id: generateId(), content, important: false }),
+            }))
+    alternatives:
+      - name: "[...state.notes, newNote]"
+        difference: Array spread syntax is equally immutable and avoids `concat`'s special flattening behavior when appending an array item.
+    bidirectional: true
+
+  - id: api-array-tosorted
+    type: api
+    difficulty: medium
+    tags:
+      - topic::immutability
+    symbol: Array.prototype.toSorted()
+    signature: "array.toSorted(compareFn) -> newSortedArray"
+    summary: |
+      Immutable counterpart to `Array.prototype.sort()` that returns a brand-new sorted array without modifying the original array.
+    when_to_use:
+      - Rendering anecdotes sorted in descending order by `votes` (`(a, b) => b.votes - a.votes`) without mutating Zustand state.
+    code_examples:
+      - lang: javascript
+        title: Descending vote sort without mutating store state
+        code: |
+          const sortedAnecdotes = anecdotes.toSorted((a, b) => b.votes - a.votes)
+    alternatives:
+      - name: "[...anecdotes].sort((a, b) => b.votes - a.votes)"
+        difference: Works identically in older JS runtimes that predate ES2023 `toSorted`.
+    bidirectional: true
+
+  - id: mutating-vs-immutable-array-ops-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::immutability
+    prompt: Compare mutating vs. immutable JavaScript array operations used in Zustand state updates.
+    items:
+      - Mutating (avoid in Zustand)
+      - Immutable (safe in Zustand)
+    criteria:
+      - aspect: Append an item
+        values:
+          - "`arr.push(item)`"
+          - "`arr.concat(item)` or `[...arr, item]`"
+      - aspect: Update one item by ID
+        values:
+          - "`item.votes++` in place"
+          - "`arr.map(x => x.id === id ? { ...x, votes: x.votes + 1 } : x)`"
+      - aspect: Sort items
+        values:
+          - "`arr.sort((a, b) => b.votes - a.votes)`"
+          - "`arr.toSorted((a, b) => b.votes - a.votes)`"
+      - aspect: Array reference changes?
+        values:
+          - "No (same reference; subscribers skip re-render)"
+          - "Yes (new reference triggers subscribed components)"
+    explanation: |
+      Always return new array and updated-item object references so Zustand's `===` change detection works reliably.
+
+  - id: trace-tosorted-and-map-immutability
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::immutability
+    prompt: |
+      What does this Node.js 20+ (ES2023) snippet print after calling `.toSorted()` and `.map()` with object spread?
+    code:
+      lang: javascript
+      code: |
+        const orig = [
+          { id: 1, votes: 2 },
+          { id: 2, votes: 5 },
+        ]
+        const sorted = orig.toSorted((a, b) => b.votes - a.votes)
+        const voted = orig.map((a) => (a.id === 1 ? { ...a, votes: a.votes + 1 } : a))
+        console.log(orig === sorted, orig[0].id, sorted[0].id)
+        console.log(orig[0].votes, voted[0].votes)
+    output: |
+      false 1 2
+      2 3
+    explanation: |
+      `toSorted` returns a new array (`orig === sorted` is `false`) with id `2` first while leaving `orig` in its original order; `.map()` with `{ ...a, votes: a.votes + 1 }` leaves `orig[0].votes` at `2` while `voted[0].votes` is `3`.
+    gotcha: |
+      Note that `toSorted` makes a **shallow** copy of the array—the element objects inside `sorted` are still the same references as in `orig`, so never mutate `sorted[0].votes++` directly.
+
+  - id: immutable-toggle-note-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::immutability
+    text: |
+      To toggle a note's `important` flag immutably in Zustand: `notes: state.notes.{{c1::map}}((note) => note.id === id ? { {{c2::...note}}, important: {{c3::!note.important}} } : note)`.
+
+  - id: bug-eager-onclick-action-invocation
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::events
+    prompt: |
+      Rendering this `Note` component immediately triggers an infinite re-render loop instead of toggling on click. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const Note = ({ note }) => {
+          const { toggleImportance } = useNoteActions()
+          return (
+            <li onClick={toggleImportance(note.id)}>
+              {note.content}
+            </li>
+          )
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const Note = ({ note }) => {
+          const { toggleImportance } = useNoteActions()
+          return (
+            <li onClick={() => toggleImportance(note.id)}>
+              {note.content}
+            </li>
+          )
+        }
+    bug: |
+      `onClick={toggleImportance(note.id)}` invokes the Zustand action **during render** instead of passing a callback function, causing a state update on every render.
+    explanation: |
+      Wrap parameterized action calls in an arrow function (`() => toggleImportance(note.id)`) so React only calls them when the click event fires.
+
+  - id: descending-vs-ascending-comparator-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::immutability
+    text: |
+      To sort anecdotes in **descending** order by `votes` (highest first) without mutating the store, write `anecdotes.{{c1::toSorted}}((a, b) => {{c2::b.votes - a.votes}})`.
+
+  # ---------------------------------------------------------------------------
+  # Uncontrolled Forms in React (9 cards)
+  # ---------------------------------------------------------------------------
+  - id: api-uncontrolled-form-submit
+    type: api
+    difficulty: easy
+    tags:
+      - topic::forms
+    symbol: e.target.<name>.value & e.target.reset()
+    signature: "const val = e.target.note.value; e.target.reset()"
+    summary: |
+      Reads an uncontrolled `<input name="note" />` value directly from the `<form>` DOM element on submit and clears all form fields back to their initial values without `useState`.
+    when_to_use:
+      - Simple submission forms (such as adding a note or anecdote) that do not need live keystroke validation or a dynamically disabled submit button.
+    code_examples:
+      - lang: javascript
+        title: Uncontrolled note creation form
+        code: |
+          const addNote = (event) => {
+            event.preventDefault()
+            const content = event.target.note.value
+            event.target.reset()
+            add(content)
+          }
+          // JSX: <form onSubmit={addNote}><input name="note" /><button type="submit">add</button></form>
+    alternatives:
+      - name: Controlled input (`useState` + `value` + `onChange`)
+        difference: Required when you need real-time validation, character counters, or disabling the submit button while empty.
+    bidirectional: true
+
+  - id: controlled-vs-uncontrolled-forms-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::forms
+    prompt: Compare **controlled** vs. **uncontrolled** forms in React.
+    items:
+      - Controlled form (`useState`)
+      - Uncontrolled form (`e.target.<name>`)
+    criteria:
+      - aspect: Source of truth for input value
+        values:
+          - React component state (`value` + `onChange`)
+          - The browser DOM `<input>` element
+      - aspect: Clearing the input after submit
+        values:
+          - Call state setter (`setContent('')`)
+          - Call `event.target.reset()` (or `event.target.note.value = ''`)
+      - aspect: Re-renders per keystroke?
+        values:
+          - "Yes"
+          - "No"
+      - aspect: Supports live validation & dynamic disable?
+        values:
+          - "Yes"
+          - "No (only checked on submit)"
+    explanation: |
+      Uncontrolled forms reduce boilerplate when you only need the input value at submit time, whereas controlled forms are needed for interactive validation.
+
+  - id: uncontrolled-form-limitation-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::forms
+    prompt: |
+      Which requirement makes an uncontrolled React form (`<input name="note" />` read only in `onSubmit`) insufficient, favoring a controlled `useState` input instead?
+    options:
+      - text: Dynamically disabling the submit button until the user has typed at least 5 characters.
+        correct: true
+        why: Disabling a button as the user types requires React to re-render with the current input value on every keystroke.
+      - text: Saving the submitted text into a Zustand store action.
+        correct: false
+        why: Uncontrolled forms work cleanly with Zustand by passing `event.target.note.value` to a store action in `onSubmit`.
+      - text: Clearing the input field immediately after the user clicks Submit.
+        correct: false
+        why: "`event.target.reset()` clears uncontrolled form fields right inside `onSubmit`."
+      - text: Preventing the browser from reloading the page when the form is submitted.
+        correct: false
+        why: "`event.preventDefault()` prevents full-page reloads in both controlled and uncontrolled forms."
+    explanation: |
+      Use uncontrolled forms for simple submit-only inputs; switch to controlled state when UI must react to every keystroke.
+
+  - id: bug-uncontrolled-form-missing-name-attr
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::forms
+    prompt: |
+      Submitting this uncontrolled form throws `TypeError: Cannot read properties of undefined (reading 'value')`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const AnecdoteForm = () => {
+          const { add } = useAnecdoteActions()
+          const handleSubmit = (event) => {
+            event.preventDefault()
+            add(event.target.anecdote.value)
+            event.target.reset()
+          }
+          return (
+            <form onSubmit={handleSubmit}>
+              <input type="text" />
+              <button type="submit">create</button>
+            </form>
+          )
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const AnecdoteForm = () => {
+          const { add } = useAnecdoteActions()
+          const handleSubmit = (event) => {
+            event.preventDefault()
+            add(event.target.anecdote.value)
+            event.target.reset()
+          }
+          return (
+            <form onSubmit={handleSubmit}>
+              <input name="anecdote" type="text" />
+              <button type="submit">create</button>
+            </form>
+          )
+        }
+    bug: |
+      The `<input>` omits `name="anecdote"`, so `event.target.anecdote` is `undefined` when accessed on the `<form>` element.
+    explanation: |
+      Browser `<form>` elements expose named child controls as properties on `event.target` keyed by their `name` attribute.
+
+  - id: bug-uncontrolled-form-missing-prevent-default
+    type: bug-hunt
+    difficulty: easy
+    tags:
+      - topic::forms
+    prompt: |
+      Clicking "create" in this Zustand anecdote form briefly flashes the new item, then wipes the entire store back to its initial state. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const handleSubmit = (event) => {
+          const content = event.target.anecdote.value
+          add(content)
+          event.target.reset()
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const handleSubmit = (event) => {
+          event.preventDefault()
+          const content = event.target.anecdote.value
+          add(content)
+          event.target.reset()
+        }
+    bug: |
+      Omitting `event.preventDefault()` lets the browser perform a default HTML form submission and full-page reload, destroying in-memory Zustand state.
+    explanation: |
+      Always call `event.preventDefault()` at the start of a React `onSubmit` handler.
+
+  - id: uncontrolled-form-reset-order-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::forms
+    text: |
+      In an uncontrolled `<form onSubmit={addNote}>` containing `<input name="note" />`, first call `event.{{c1::preventDefault()}}`, read `const content = event.target.{{c2::note.value}}`, and then restore form fields to their defaults with `event.target.{{c3::reset()}}`.
+
+  - id: trace-uncontrolled-form-reset-order
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::forms
+    prompt: |
+      Submitting this uncontrolled note form always adds an empty note `""` to the Zustand store instead of the typed text. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const addNote = (event) => {
+          event.preventDefault()
+          event.target.reset()
+          const content = event.target.note.value
+          add(content)
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const addNote = (event) => {
+          event.preventDefault()
+          const content = event.target.note.value
+          event.target.reset()
+          add(content)
+        }
+    bug: |
+      Calling `event.target.reset()` before reading `event.target.note.value` restores the DOM `<input>` to its initial `defaultValue` (`""`) immediately, so `content` is always empty.
+    explanation: |
+      Always capture `const content = event.target.note.value` before calling `event.target.reset()`.
+
+  - id: uncontrolled-form-target-is-form
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::forms
+    front: |
+      Inside `<form onSubmit={handleSubmit}>`, what DOM element does `event.target` refer to?
+    back: |
+      `event.target` refers to the **`<form>` element itself** (not the submit `<button>` or `<input>`), which is why named fields are accessed via `event.target.<inputName>.value` and cleared via `event.target.reset()`.
+
+  - id: uncontrolled-form-checkbox-or-button-type
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::forms
+    front: |
+      In an uncontrolled React form, why is `event.target.reset()` often preferred over `event.target.note.value = ''`?
+    back: |
+      `event.target.reset()` resets **all** fields inside the `<form>` back to their initial values in a single standard DOM call, without needing to clear each named input manually.
+
+  # ---------------------------------------------------------------------------
+  # Chapter 2 Exercises & Testing Pitfalls (10 cards)
+  # ---------------------------------------------------------------------------
+  - id: exercise-template-copy-exclude-git
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+    front: |
+      When copying the starter repository `fullstack-hy2020/fs-statemanagement` into your Part 6 submission repository (Exercise 1), which directory must you exclude and which hidden directory must you keep?
+    back: |
+      **Exclude `.git/`** (so you do not overwrite your own repository's Git history and remote), and **keep `.github/`** (which contains the GitHub Actions Playwright test workflows).
+
+  - id: exercise-unicafe-zero-feedback-guard
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+    front: |
+      In Exercise 1 (Unicafe revisited with Zustand), what edge case must the statistics component handle when `good`, `neutral`, and `bad` are all `0`?
+    back: |
+      When `total === 0`, render `"No feedback given"` instead of computing `average = (good - bad) / total` or `positive = (good / total) * 100`, which would otherwise display `NaN`.
+
+  - id: exercise-unicafe-zustand-selector-strategy-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::exercises
+    prompt: |
+      In Exercise 1 (Unicafe with Zustand), `Statistics` needs `good`, `neutral`, and `bad` while `FeedbackButtons` only dispatches feedback increments. Which selector setup avoids both infinite loops and unnecessary button re-renders?
+    options:
+      - text: "`Statistics` reads `good`, `neutral`, `bad` via atomic selectors (or `useShallow`), while `FeedbackButtons` selects `state => state.actions`."
+        correct: true
+        why: Atomic selectors or `useShallow` safely read the three counters without looping, and `state.actions` keeps `FeedbackButtons` from re-rendering when counts change.
+      - text: Both `Statistics` and `FeedbackButtons` call `useFeedbackStore()` with no selector.
+        correct: false
+        why: Calling the store hook without a selector causes `FeedbackButtons` to re-render on every single feedback click.
+      - text: "`Statistics` calls `useFeedbackStore(s => ({ good: s.good, neutral: s.neutral, bad: s.bad }))` without `useShallow`."
+        correct: false
+        why: Returning a fresh object from a selector without `useShallow` causes an infinite render loop.
+      - text: "`FeedbackButtons` mutates `store.good++` directly in `onClick` handlers."
+        correct: false
+        why: Direct mutation bypasses `set` and prevents `Statistics` from re-rendering.
+    explanation: |
+      Combine atomic/`useShallow` data selectors for display components with `state => state.actions` for control components.
+
+  - id: exercise-playwright-local-run-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::testing
+    text: |
+      To run the Unicafe Playwright tests locally (Exercise 2), enter `unicafe-tests/`, install dependencies with `npm install`, install the browser binary via `npx playwright {{c1::install chromium}}`, and execute `{{c2::npm test}}`.
+
+  - id: exercise-github-actions-branch-trigger-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::ci
+    text: |
+      To enable the starter GitHub Actions workflow `.github/workflows/unicafe-tests.yaml` so tests run automatically whenever new commits are uploaded (Exercise 2), set `branches: [{{c1::main}}]` under `on: {{c2::push}}:`.
+
+  - id: exercise-github-actions-not-running-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::ci
+    prompt: |
+      In Exercise 2, you pushed your Unicafe solution to GitHub, but the `unicafe-tests.yaml` GitHub Actions workflow never triggered. What are the two most likely causes?
+    options:
+      - text: "You forgot to enable `branches: [main]` in `.github/workflows/unicafe-tests.yaml`, or your local/remote default branch is named `master` instead of `main`."
+        correct: true
+        why: "Starter workflows ship disabled until `branches: [main]` is configured, and pushing to `master` does not match a `main` branch trigger."
+      - text: You forgot to run `npx playwright install chromium` on your local laptop before pushing.
+        correct: false
+        why: GitHub Actions installs Playwright browsers on its own runner; local browser installs do not affect whether a workflow triggers.
+      - text: A Playwright assertion failed inside `unicafe-tests/`, which prevents the workflow from appearing in the Actions tab.
+        correct: false
+        why: Failing assertions still trigger and appear as a red failed run in GitHub Actions rather than preventing execution.
+      - text: You excluded `.git/` when copying the template repo, which deletes GitHub Actions support.
+        correct: false
+        why: Excluding `.git/` is required so you preserve your own repo history; workflows live in `.github/workflows/`.
+    explanation: |
+      Verify both the workflow trigger (`on: push: branches: [main]`) and that your commits are pushed to `main`.
+
+  - id: bug-anecdote-vote-mutates-in-place
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::exercises
+      - topic::immutability
+    prompt: |
+      In Exercise 4 (Anecdotes, step 2), creating a new anecdote and then voting on it displays `NaN` for its vote count and breaks descending vote sorting. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        add: (content) =>
+          set((state) => ({
+            anecdotes: state.anecdotes.concat({
+              id: generateId(),
+              content,
+            }),
+          })),
+    good_code:
+      lang: javascript
+      code: |
+        add: (content) =>
+          set((state) => ({
+            anecdotes: state.anecdotes.concat({
+              id: generateId(),
+              content,
+              votes: 0,
+            }),
+          })),
+    bug: |
+      Omitting `votes: 0` leaves `anecdote.votes` as `undefined`, so `a.votes + 1` evaluates to `NaN` when voted on and `b.votes - a.votes` breaks sorting.
+    explanation: |
+      Always initialize every required domain field (`id`, `content`, `votes: 0`) when adding new anecdote objects to Zustand.
+
+  - id: exercise-anecdotes-new-object-fields-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::exercises
+    text: |
+      In Exercise 4 (Anecdotes, step 2), when creating a new anecdote in the Zustand store, each object must include `content`, a unique `{{c1::id}}`, and initial `{{c2::votes: 0::starting counter field}}` so incrementing and descending sorting never produce `NaN`.
+
+  - id: exercise-anecdotes-step3-component-split
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::architecture
+    front: |
+      In Exercise 5 (Anecdotes, step 3), how should `App`, `AnecdoteList`, and `AnecdoteForm` be structured once refactored to Zustand?
+    back: |
+      Place `AnecdoteForm` and `AnecdoteList` under `src/components/` (`./components/AnecdoteForm`, `./components/AnecdoteList`) so `App` renders only `<h2>Anecdotes</h2>`, `<AnecdoteList />`, and `<AnecdoteForm />` with zero state or callback props. `AnecdoteList` reads anecdotes and `vote` from store hooks, while `AnecdoteForm` reads only `add` from `useAnecdoteActions()`.
+
+  - id: exercise-anecdotes-step4-sort-pitfall
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::immutability
+    front: |
+      In Exercise 6 (Anecdotes, step 4), what two mistakes commonly break sorting anecdotes by descending votes in Zustand?
+    back: |
+      1. Calling `anecdotes.sort(...)` directly on store state (mutates the Zustand array in place instead of using `.toSorted((a, b) => b.votes - a.votes)`).
+      2. Putting `.toSorted(...)` inside a Zustand selector without `useShallow`, which allocates a new array on every snapshot check and causes an infinite re-render loop.

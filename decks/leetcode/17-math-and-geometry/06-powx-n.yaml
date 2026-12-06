@@ -1,0 +1,557 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #50: Pow(x, n) (Math & Geometry #06).
+# Covers binary exponentiation (exponentiation by squaring), O(1)-space iterative bit loop, and negative exponent INT_MIN = -2^31 handling.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0050
+  name: "06. Pow(x, n)"
+  summary: Compute x raised to integer power n in O(log |n|) time and O(1) auxiliary space using iterative binary exponentiation.
+  problem:
+    number: 50
+    title: Pow(x, n)
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/powx-n/
+    statement: >-
+      Implement pow(x, n), which calculates x raised to the power n (i.e., x^n).
+      Constraints: -100.0 < x < 100.0, -2^31 <= n <= 2^31 - 1, n is an integer, either x is not
+      zero or n > 0, and -10^4 <= x^n <= 10^4.
+    io_examples:
+      - input: "x = 2.00000, n = 10"
+        output: "1024.00000"
+        explanation: 2^10 = 1024.0 computed in 4 squaring steps via binary decomposition 10 = (1010)_2.
+      - input: "x = 2.10000, n = 3"
+        output: "9.26100"
+        explanation: 2.1^3 = 9.261.
+      - input: "x = 2.00000, n = -2"
+        output: "0.25000"
+        explanation: Negative exponent inverts the base -> (1/2)^2 = 0.25.
+  tags:
+    - math
+    - binary-exponentiation
+    - divide-and-conquer
+    - bit-manipulation
+  sources:
+    - https://leetcode.com/problems/powx-n/
+  related:
+    - lc.math-and-geometry.overview
+    - lc.bit-manipulation.overview
+    - lc.0043
+    - lc.0066
+    - lc.0007
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - binary-exponentiation
+      - divide-and-conquer
+      - bit-manipulation
+    hint: 'Flip negative exponents (`if n < 0: x = 1.0 / x; n = -n`), then repeatedly inspect the lowest bit of `n` (`if n & 1: res *= x`), square `x *= x`, and halve `n >>= 1` in $O(\log |n|)$ time and $O(1)$ space.'
+    intuition: |
+      Any non-negative integer $n$ can be written in binary as $n = \sum b_k 2^k$, so $x^n = \prod_{b_k = 1} x^{2^k}$. Instead of multiplying by `x` one step at a time ($O(|n|)$), repeatedly **squaring** `x` generates $x^1, x^2, x^4, x^8, \dots$ in $\lfloor \log_2 |n| \rfloor + 1 \le 32$ steps!
+
+      **Constraints:** $-100.0 < x < 100.0$, $-2^{31} \le n \le 2^{31} - 1$. In 32-bit languages (C++/Java), negating `n = -2^31` overflows `int` (`INT_MIN`), so `n` must be widened to 64-bit `long`; Python `int` has arbitrary precision so `n = -n` is overflow-safe.
+
+      **Core invariant:** Maintain `res * (x ** n) == x_0 ** n_0` at the start of every iteration of `while n > 0:`:
+      - If `n` is odd (`n & 1`): absorb one factor of `x` into `res` (`res *= x`).
+      - Square `x *= x` and halve `n >>= 1` (`n //= 2`).
+      - When `n == 0`, `res * 1 == x_0 ** n_0`, so `res` is exact!
+    approaches:
+      - name: Brute Force Repeated Multiplication
+        time: O(|n|)
+        space: O(1)
+        notes: Multiplies res by x for |n| iterations; times out immediately when |n| is up to 2^31 (~2.14 * 10^9).
+        implementations:
+          - lang: python
+            title: Linear Multiplication Loop
+            code: |
+              def my_pow(x: float, n: int) -> float:
+                  if n < 0:
+                      x = 1.0 / x
+                      n = -n
+                  res = 1.0
+                  for _ in range(n):
+                      res *= x
+                  return res
+            notes: Baseline showing why O(|n|) is infeasible for 32-bit exponents; motivates halving n each step.
+      - name: Recursive Binary Exponentiation
+        time: O(log |n|)
+        space: O(log |n|)
+        notes: Recursively computes half = fast_pow(x, exp // 2) ONCE and returns half * half (or half * half * x when odd); O(log |n|) call-stack space.
+        implementations:
+          - lang: python
+            title: Recursive Exponentiation by Squaring
+            code: |
+              def my_pow(x: float, n: int) -> float:
+                  def fast_pow(base: float, exp: int) -> float:
+                      if exp == 0:
+                          return 1.0
+                      half = fast_pow(base, exp // 2)
+                      if exp % 2 == 0:
+                          return half * half
+                      return half * half * base
+
+                  if n < 0:
+                      return fast_pow(1.0 / x, -n)
+                  return fast_pow(x, n)
+            notes: At most 33 stack frames (32 recursive calls plus base case 0 for n = -2^31); must store `half` in a variable rather than calling fast_pow twice.
+      - name: Iterative Binary Exponentiation (Optimal)
+        time: O(log |n|)
+        space: O(1)
+        notes: Reads bits of |n| from LSB to MSB while squaring x; <= 32 iterations and strict O(1) auxiliary space.
+        implementations:
+          - lang: python
+            title: Iterative Bitwise Binary Exponentiation
+            code: |
+              def my_pow(x: float, n: int) -> float:
+                  if n < 0:
+                      x = 1.0 / x
+                      n = -n
+                  res = 1.0
+                  while n > 0:
+                      if n & 1:
+                          res *= x
+                      x *= x
+                      n >>= 1
+                  return res
+            notes: Optimal O(log |n|) time, O(1) space; in C++/Java cast n to int64/long before negating to avoid INT_MIN overflow.
+    edge_cases:
+      - Zero exponent (n = 0) returns 1.0 for any non-zero x (loop runs 0 times).
+      - Negative exponent (e.g., x = 2.0, n = -2 -> 0.25) requires inverting base and negating n.
+      - "Minimum 32-bit exponent n = -2^31 (-2147483648): overflows 32-bit signed int in C++/Java on `-n` (safe in Python; use long in C++/Java)."
+      - Negative base with odd vs even exponent (e.g., (-2.0)^3 = -8.0, (-2.0)^4 = 16.0).
+      - Base x = 1.0 or x = -1.0 with huge n = -2^31 -> returns 1.0 cleanly in 32 iterations.
+    pitfalls:
+      - Forgetting to handle n < 0 causes `while n > 0:` to skip immediately and return 1.0.
+      - Calling `fast_pow(x, exp // 2) * fast_pow(x, exp // 2)` twice instead of caching `half` turns O(log n) back into O(n)!
+      - "Squaring `x *= x` BEFORE checking `if n & 1: res *= x` multiplies by x^2 instead of x."
+      - In C++/Java, negating `int n = INT_MIN (-2^31)` causes signed integer overflow; must cast to 64-bit `long long` / `long`.
+    follow_ups:
+      - "Modular Exponentiation (pow(a, b, mod) for cryptography/competitive programming): take `% mod` after every `res = (res * x) % mod` and `x = (x * x) % mod`."
+      - "Matrix Exponentiation (Fibonacci / Climbing Stairs for n = 10^18): exact same binary exponentiation loop with 2x2 matrix multiplication instead of scalar multiplication!"
+      - "Super Pow (LeetCode #372 — huge exponent given as digit array): apply `a^(10q + d) = (a^q)^10 * a^d (mod 1337)`."
+    extra: |
+      **Key algebraic invariant:** `res * (x ** n)` stays **constant** across every iteration of `while n > 0:`, ending at `res * (x ** 0) = res`.
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #50):** Compute $x^n$ where $n$ can be as large as $\pm 2^{31}$ (so $O(|n|)$ times out). What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Iterative Binary Exponentiation (Exponentiation by Squaring)** — invert `x = 1/x, n = -n` if `n < 0`, then loop `while n > 0: if n & 1: res *= x; x *= x; n >>= 1`.
+
+      **Complexity:** $O(\log |n|)$ time ($\le 32$ iterations) and $O(1)$ auxiliary space.
+    hint: Huge integer exponent |n| <= 2^31 -> binary exponentiation by squaring in O(log |n|).
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Pow(x, n)** (LeetCode #50), what does `-2^31 <= n <= 2^31 - 1` imply about time complexity and 32-bit overflow?
+    back: |
+      **Constraints:** $-100.0 < x < 100.0$, $-2^{31} \le n \le 2^{31} - 1$, $x \neq 0$ or $n > 0$.
+
+      - **Rules out $O(|n|)$:** $|n|$ up to $2.14 \times 10^9$ makes linear multiplication TLE; $O(\log |n|)$ takes at most $\lfloor \log_2(2^{31}) \rfloor + 1 = 32$ iterations!
+      - **`INT_MIN` overflow trap:** In 32-bit signed integers, $-(-2^{31}) = +2^{31} > 2^{31} - 1$ overflows! Python `int` has arbitrary precision so `n = -n` is safe, whereas C++/Java must widen `n` to 64-bit `long` first.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      Why is repeated multiplication (`for _ in range(|n|): res *= x`) too slow for **Pow(x, n)** (#50), and what redundant work does squaring eliminate?
+    back: |
+      Repeated multiplication advances the exponent by only `+1` per step (`x^1 -> x^2 -> x^3 -> ...`), requiring up to $2^{31}$ multiplications.
+      - **Redundant work:** Once you have computed $x^k$, multiplying $x^k \cdot x^k = x^{2k}$ **doubles** the exponent in a single multiplication instead of doing $k$ separate multiplications by $x$!
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Brute-force repeated multiplication for **Pow(x, n)** (#50) takes {{c1::$O(|n|)$}} time (up to $2^{31}$ steps -> TLE) and {{c2::$O(1)$}} space, whereas binary exponentiation halves $|n|$ each step for {{c3::$O(\log |n|)$}} time.
+    extra: |
+      For $n = -2^{31}$, $|n| = 2^{31}$ has 32 bits ($\lfloor \log_2(2^{31}) \rfloor + 1 = 32$)—reducing over 2 billion multiplications to at most 32 loop iterations!
+
+  - id: approach-recursive-intuition
+    type: basic
+    front: |
+      Explain **Recursive Binary Exponentiation** for **Pow(x, n)** (#50) and why caching `half = fast_pow(base, exp // 2)` in a local variable is mandatory.
+    back: |
+      - **Recurrence:** `half = fast_pow(base, exp // 2)`. If `exp` is even, return `half * half`; if odd, return `half * half * base`. Base case: `exp == 0 -> 1.0`.
+      - **Why cache `half`:** Writing `fast_pow(base, exp // 2) * fast_pow(base, exp // 2)` makes **2** recursive calls per level, creating a binary tree of $O(2^{\log n}) = O(n)$ calls instead of $O(\log n)$!
+
+  - id: approach-recursive-complexity
+    type: cloze
+    text: |
+      Recursive binary exponentiation (caching `half`) runs in {{c1::$O(\log |n|)$}} time and {{c2::$O(\log |n|)$}} call-stack space, whereas converting it to an iterative bit loop drops auxiliary space to {{c3::$O(1)$}}.
+    extra: |
+      Without caching `half`, calling `fast_pow(x, exp // 2)` twice degrades time to $T(n) = 2T(n/2) + O(1) = \Theta(n)$!
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain how the **Iterative Bitwise Binary Exponentiation** loop maps directly to the binary representation of $n$ in **Pow(x, n)** (#50).
+    back: |
+      Write $n$ in binary, e.g., $n = 10 = (1010)_2 = 2^3 + 2^1$:
+      - `x` starts as $x^{2^0} = x^1$, and squaring `x *= x` on each iteration produces $x^{2^0}, x^{2^1}, x^{2^2}, x^{2^3}, \dots$
+      - Inspecting the lowest bit `n & 1` checks whether bit $k$ is `1`; if so, multiply `res *= x`.
+      - Shifting `n >>= 1` advances to the next bit until `n == 0`.
+      - For $n = 10 = (1010)_2$, `res` multiplies by $x^2$ (bit 1) and $x^8$ (bit 3), yielding $x^{10}$!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove **correctness** (loop invariant) and **$O(\log |n|)$ / $O(1)$ complexity** for iterative binary exponentiation in **Pow(x, n)** (#50).
+    back: |
+      After normalizing `n >= 0` (via `x = 1/x, n = -n` if `n < 0`), let $P = x_0^{n_0}$ be the target value.
+
+      **Loop invariant:** At the start of every iteration of `while n > 0:`, $\text{res} \cdot x^n = P$.
+      - **Base case:** `res = 1.0`, `x = x_0`, `n = n_0` -> $1.0 \cdot x_0^{n_0} = P$.
+      - **Inductive step:**
+        - If `n = 2m` (even): `res` unchanged, `x' = x^2`, `n' = m` -> $\text{res} \cdot (x^2)^m = \text{res} \cdot x^{2m} = P$.
+        - If `n = 2m + 1` (odd): `res' = res * x`, `x' = x^2`, `n' = m` -> $(\text{res} \cdot x) \cdot (x^2)^m = \text{res} \cdot x^{2m + 1} = P$.
+      - **Termination:** `n` halves each step until `n == 0`, giving $\text{res} \cdot x^0 = \text{res} = P$.
+
+      **Complexity:** $\lfloor \log_2 |n| \rfloor + 1$ iterations -> **$O(\log |n|)$ time**, **$O(1)$ auxiliary space**.
+
+  - id: invariant-binary-exp
+    type: cloze
+    text: |
+      In iterative binary exponentiation for **Pow(x, n)** (#50):
+      - Negative exponent normalization: `if n < 0: {{c1::x = 1.0 / x; n = -n}}`.
+      - Loop invariant preserved on every iteration: {{c2::`res * (x ** n) == x_0 ** n_0`}}.
+      - Per-iteration order: check {{c3::`if n & 1: res *= x`}} **before** squaring {{c4::`x *= x; n >>= 1`}}.
+    extra: |
+      Squaring `x` before multiplying into `res` breaks the loop invariant on every odd bit!
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      For **Pow(x, n)** (LeetCode #50):
+      - **Brute Force Linear Loop:** {{c1::$O(|n|)$ time, $O(1)$ space}}
+      - **Recursive Binary Exponentiation:** {{c2::$O(\log |n|)$ time, $O(\log |n|)$ call-stack space}}
+      - **Iterative Binary Exponentiation (Optimal):** {{c3::$O(\log |n|)$ time, $O(1)$ auxiliary space}}
+    extra: |
+      For 32-bit `n`, $\log_2 |n| \le 31$, so the optimal loop finishes in at most 32 iterations.
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the optimal iterative **Pow(x, n)** implementation:
+
+      ```python
+      def my_pow(x: float, n: int) -> float:
+          if n < 0:
+              {{c1::x = 1.0 / x}}
+              n = -n
+          res = 1.0
+          while n > 0:
+              if {{c2::n & 1}}:
+                  res *= x
+              {{c3::x *= x}}
+              {{c4::n >>= 1}}
+          return res
+      ```
+    extra: |
+      When `n == 0`, the loop runs 0 times and returns `1.0` automatically.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace iterative `my_pow(2.0, 10)`, logging `(n, n & 1, x, res)` at the end of each step and the final result. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_pow(x: float, n: int) -> float:
+            if n < 0:
+                x = 1.0 / x
+                n = -n
+            res = 1.0
+            steps: list[tuple[int, int, float, float]] = []
+            while n > 0:
+                bit = n & 1
+                if bit:
+                    res *= x
+                steps.append((n, bit, x, res))
+                x *= x
+                n >>= 1
+            print("STEPS:", steps, "ANS:", res)
+            return res
+
+
+        trace_pow(2.0, 10)
+    output: "STEPS: [(10, 0, 2.0, 1.0), (5, 1, 4.0, 4.0), (2, 0, 16.0, 4.0), (1, 1, 256.0, 1024.0)] ANS: 1024.0"
+    explanation: |
+      Binary $10 = (1010)_2$:
+      - Step 1 (`n=10`, bit 0): `res=1.0`, square `x -> 4.0`, `n -> 5`.
+      - Step 2 (`n=5`, bit 1): `res=1.0 * 4.0 = 4.0`, square `x -> 16.0`, `n -> 2`.
+      - Step 3 (`n=2`, bit 0): `res=4.0`, square `x -> 256.0`, `n -> 1`.
+      - Step 4 (`n=1`, bit 1): `res=4.0 * 256.0 = 1024.0`, `n -> 0` -> returns `1024.0`.
+    gotcha: |
+      Only 4 iterations computed $2^{10} = 1024.0$, multiplying `res` only on the two `1`-bits of $(1010)_2$ (`4.0` and `256.0`).
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `my_pow` on four boundary inputs: `(2.0, -2)`, `(5.0, 0)`, `(-2.0, 3)`, and `(1.0, -2147483648)`. What does it print?
+    code:
+      lang: python
+      code: |
+        def my_pow(x: float, n: int) -> float:
+            if n < 0:
+                x = 1.0 / x
+                n = -n
+            res = 1.0
+            while n > 0:
+                if n & 1:
+                    res *= x
+                x *= x
+                n >>= 1
+            return res
+
+
+        print(my_pow(2.0, -2), my_pow(5.0, 0), my_pow(-2.0, 3), my_pow(1.0, -2147483648))
+    output: "0.25 1.0 -8.0 1.0"
+    explanation: |
+      - `(2.0, -2)`: `x = 0.5, n = 2` -> `0.25`.
+      - `(5.0, 0)`: loop skipped -> `1.0`.
+      - `(-2.0, 3)`: `(-2.0) * 4.0 = -8.0`.
+      - `(1.0, -2147483648)`: `n = +2147483648` (safe in Python arbitrary-precision `int`), 32 steps -> `1.0`.
+    gotcha: |
+      In C++/Java, `(1.0, -2147483648)` crashes/loops infinitely if `n = -n` overflows 32-bit `int`—always widen to `long` there!
+
+  - id: bug-forgetting-negative-exponent
+    type: bug-hunt
+    prompt: |
+      This iterative `my_pow` forgets to handle negative `n`, returning `1.0` instead of `0.25` on `my_pow(2.0, -2)`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def my_pow(x: float, n: int) -> float:
+            res = 1.0
+            while n > 0:
+                if n & 1:
+                    res *= x
+                x *= x
+                n >>= 1
+            return res
+    good_code:
+      lang: python
+      code: |
+        def my_pow(x: float, n: int) -> float:
+            if n < 0:
+                x = 1.0 / x
+                n = -n
+            res = 1.0
+            while n > 0:
+                if n & 1:
+                    res *= x
+                x *= x
+                n >>= 1
+            return res
+    bug: |
+      Without `if n < 0: x = 1.0 / x; n = -n`, `while n > 0:` immediately evaluates to `False` for any negative exponent, returning `1.0` instead of `0.25` on `my_pow(2.0, -2)`.
+    explanation: |
+      Because $x^{-k} = (1 / x)^k$, inverting the base and negating `n` reduces all negative exponents to the non-negative binary exponentiation loop.
+
+  - id: bug-double-recursive-call
+    type: bug-hunt
+    prompt: |
+      This recursive `my_pow` calls `fast_pow(base, exp // 2)` **twice** instead of caching `half`, making `63` recursive calls instead of `6` on `n = 16` (degrading $O(\log n)$ to $O(n)$!). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def my_pow_calls(x: float, n: int) -> tuple[float, int]:
+            calls = 0
+
+            def fast_pow(base: float, exp: int) -> float:
+                nonlocal calls
+                calls += 1
+                if exp == 0:
+                    return 1.0
+                if exp % 2 == 0:
+                    return fast_pow(base, exp // 2) * fast_pow(base, exp // 2)
+                return fast_pow(base, exp // 2) * fast_pow(base, exp // 2) * base
+
+            if n < 0:
+                return fast_pow(1.0 / x, -n), calls
+            return fast_pow(x, n), calls
+    good_code:
+      lang: python
+      code: |
+        def my_pow_calls(x: float, n: int) -> tuple[float, int]:
+            calls = 0
+
+            def fast_pow(base: float, exp: int) -> float:
+                nonlocal calls
+                calls += 1
+                if exp == 0:
+                    return 1.0
+                half = fast_pow(base, exp // 2)
+                if exp % 2 == 0:
+                    return half * half
+                return half * half * base
+
+            if n < 0:
+                return fast_pow(1.0 / x, -n), calls
+            return fast_pow(x, n), calls
+    bug: |
+      Calling `fast_pow(base, exp // 2)` twice solves the recurrence $T(n) = 2T(n/2) + O(1) = \Theta(n)$ instead of $T(n) = T(n/2) + O(1) = \Theta(\log n)$—making `63` calls instead of `6` on `n = 16` (and TLEing on `n = 2^30`)!
+    explanation: |
+      Always store `half = fast_pow(base, exp // 2)` once and square `half * half` so each level makes only **one** recursive call.
+
+  - id: bug-square-before-odd-check
+    type: bug-hunt
+    prompt: |
+      This iterative `my_pow` squares `x *= x` **before** checking `if n & 1:`, returning `64.0` instead of `8.0` on `my_pow(2.0, 3)`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def my_pow(x: float, n: int) -> float:
+            if n < 0:
+                x = 1.0 / x
+                n = -n
+            res = 1.0
+            while n > 0:
+                x *= x
+                if n & 1:
+                    res *= x
+                n >>= 1
+            return res
+    good_code:
+      lang: python
+      code: |
+        def my_pow(x: float, n: int) -> float:
+            if n < 0:
+                x = 1.0 / x
+                n = -n
+            res = 1.0
+            while n > 0:
+                if n & 1:
+                    res *= x
+                x *= x
+                n >>= 1
+            return res
+    bug: |
+      Squaring `x` before checking `if n & 1:` multiplies `res` by $x^{2^{k+1}}$ instead of $x^{2^k}$—effectively computing $x^{2n}$ (`64.0` instead of `8.0` on `my_pow(2.0, 3)`)!
+    explanation: |
+      Always absorb the current power `x` into `res` (`if n & 1: res *= x`) **before** squaring `x` for the next bit position.
+
+  - id: api-python-pow-builtin
+    type: api
+    symbol: "pow(base, exp, mod=None)"
+    signature: "pow(base, exp[, mod]) -> int | float"
+    summary: Python's built-in binary exponentiation; supports 3-argument **modular exponentiation** `pow(a, b, mod)` in $O(\log b)$ time without forming huge intermediate integers.
+    when_to_use:
+      - Production code and competitive programming when implementing modular arithmetic (`pow(a, b, 10**9 + 7)` or modular inverse `pow(a, -1, mod)` in Python 3.8+).
+      - "On LeetCode #50, interviewers want you to implement the binary exponentiation algorithm yourself rather than calling `pow(x, n)`."
+    code_examples:
+      - lang: python
+        title: 3-Argument Modular Exponentiation
+        code: |
+          print(pow(2, 10), pow(2, 1000, 10**9 + 7))
+    alternatives:
+      - name: "(a ** b) % mod"
+        difference: Computes the full arbitrary-precision integer $a^b$ BEFORE taking modulo—catastrophically slow for huge `b` compared to `pow(a, b, mod)`!
+    bidirectional: true
+    extra: |
+      Never write `(a ** b) % mod` for large `b`; always use `pow(a, b, mod)` which reduces modulo at every squaring step!
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Pow(x, n) (LeetCode #50).'
+    items:
+      - Brute Force Linear Loop
+      - Recursive Binary Exponentiation
+      - Iterative Binary Exponentiation
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(|n|)$'
+          - '$O(\log |n|)$'
+          - '$O(\log |n|)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(1)$'
+          - '$O(\log |n|)$ (call stack)'
+          - '$O(1)$'
+      - aspect: Passes $|n| = 2^{31}$?
+        values:
+          - "No (TLE)"
+          - "Yes"
+          - "Yes"
+      - aspect: When to Pick
+        values:
+          - Baseline only
+          - Quick derivation
+          - Optimal interview & production solution
+    explanation: |
+      **Iterative Binary Exponentiation** achieves optimal $O(\log |n|)$ time and $O(1)$ auxiliary space with zero recursion overhead.
+
+  - id: trap-int-min-overflow
+    type: mcq
+    prompt: |
+      Why is `n = -2147483648` ($-2^{31}$, `INT_MIN`) a notorious edge case for **Pow(x, n)** (LeetCode #50) in 32-bit signed-integer languages like C++ and Java?
+    options:
+      - text: 'Because `+2147483648` exceeds `INT_MAX` ($2^{31} - 1$), so negating `n = -n` overflows signed 32-bit `int` (wrapping back to `-2147483648`) unless widened to 64-bit `long` first.'
+        correct: true
+        why: 'Two''s-complement 32-bit signed integers are asymmetric (`[-2^31, 2^31 - 1]`); widening to 64-bit `long` (or using Python''s arbitrary-precision `int`) avoids overflow completely.'
+      - text: 'Because `x` cannot be inverted when `n` is even.'
+        correct: false
+        why: '`1.0 / x` works for any non-zero `x` regardless of whether `n` is even or odd.'
+      - text: 'Because binary exponentiation only works for powers of 2 up to $2^{30}$.'
+        correct: false
+        why: 'Binary exponentiation handles any integer exponent in $O(\log |n|)$ steps.'
+      - text: 'Because `1.0 / 0.0` always occurs when `n = -2^31`.'
+        correct: false
+        why: 'Constraints guarantee that either `x != 0` or `n > 0`, so `0^negative` is never valid input.'
+    explanation: |
+      Even when coding in Python (where `int` never overflows), proactively calling out the `INT_MIN = -2^31` overflow trap in C++/Java signals strong systems awareness.
+
+  - id: trap-double-recursion-complexity
+    type: mcq
+    prompt: |
+      In recursive binary exponentiation, what is the time complexity of `return fast_pow(x, n // 2) * fast_pow(x, n // 2)` (calling the recursion **twice** without saving `half`)?
+    options:
+      - text: '$\Theta(n)$ — because $T(n) = 2T(n/2) + O(1)$ evaluates a full binary tree of $\approx 2n$ nodes.'
+        correct: true
+        why: 'By the Master Theorem ($a = 2, b = 2, f(n) = O(1)$), $T(n) = \Theta(n^{\log_2 2}) = \Theta(n)$, completely wiping out the speedup!'
+      - text: '$\Theta(\log n)$ — because `n` is halved on every call.'
+        correct: false
+        why: 'Halving `n` only yields $O(\log n)$ when you make **one** recursive call per level (`T(n) = T(n/2) + O(1)`), not two.'
+      - text: '$\Theta(n \log n)$ — because each level does $O(n)$ work.'
+        correct: false
+        why: 'Each node only does $O(1)$ scalar multiplication, so total work is $\Theta(n)$, not $\Theta(n \log n)$.'
+      - text: '$\Theta(2^n)$ — exponential in `n`.'
+        correct: false
+        why: 'The tree depth is $\log_2 n$, so $2^{\log_2 n} = n$, which is linear, not exponential.'
+    explanation: |
+      Always cache `half = fast_pow(x, n // 2)` once (or use the iterative loop) so `T(n) = T(n/2) + O(1) = O(log n)`.
+
+  - id: edge-cases-pow
+    type: basic
+    front: |
+      List the **5 key edge cases** for **Pow(x, n)** (LeetCode #50).
+    back: |
+      1. **`n == 0`:** Returns `1.0` immediately.
+      2. **Negative `n` (`x = 2.0, n = -2`):** Invert `x = 1.0 / x`, negate `n` -> `0.25`.
+      3. **`n = -2^31` (`INT_MIN`):** Safe in Python; requires 64-bit `long` before `-n` in C++/Java.
+      4. **Negative base (`x = -2.0`):** Odd `n = 3` -> `-8.0`; even `n = 4` -> `16.0`.
+      5. **`x = 1.0` or `x = -1.0` with huge `n`:** Runs in $\le 32$ steps cleanly without TLE.
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How does **Binary Exponentiation (#50)** generalize to **Modular Exponentiation**, **Matrix Exponentiation**, and **Super Pow (#372)**?
+    back: |
+      1. **Modular Exponentiation (`a^b mod m`):** Apply `% m` after every `res = (res * a) % m` and `a = (a * a) % m` -> $O(\log b)$ time, no overflow.
+      2. **Matrix Exponentiation:** Replace `res = 1.0` with the identity matrix $I$ and `*` with matrix multiplication `matmul` to compute $n$-th Fibonacci / linear recurrences for $n = 10^{18}$ in $O(k^3 \log n)$ time!
+      3. **Super Pow (LeetCode #372 — exponent given as array of digits `b`):** Process digits left-to-right via `res = pow(res, 10, 1337) * pow(a, digit, 1337) % 1337`.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Pow(x, n)** (LeetCode #50): clarify -> baseline -> optimize -> verify.
+    back: |
+      1. **Clarify:** *"Can `n` be negative down to $-2^{31}$? Is `0^0` or `0^negative` possible?"* (`-2^31 <= n <= 2^31 - 1`, `x != 0` or `n > 0`.)
+      2. **Baseline:** *"Multiplying `x` by itself `|n|` times takes $O(|n|)$ and TLEs at $2^{31}$; recursive binary exponentiation takes $O(\log |n|)$ time and $O(\log |n|)$ stack space."*
+      3. **Optimize:** *"Use **iterative binary exponentiation**: if `n < 0`, set `x = 1.0 / x` and `n = -n` (noting 64-bit `long` in C++/Java to avoid `INT_MIN` overflow). While `n > 0`: if `n & 1`, multiply `res *= x`, then square `x *= x` and shift `n >>= 1`. That gives $O(\log |n|)$ time ($\le 32$ steps) and $O(1)$ space."*
+      4. **Verify:** *"Dry-run `(2.0, 10)` (`(1010)_2` -> `4 * 256 = 1024.0`), `(2.0, -2) -> 0.25`, and `(5.0, 0) -> 1.0`."*

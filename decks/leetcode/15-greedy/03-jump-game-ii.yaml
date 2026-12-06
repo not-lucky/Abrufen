@@ -1,0 +1,513 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #45: Jump Game II (Greedy #03).
+# Covers O(n^2) DP, implicit BFS level window [l, r], and single-pass O(n) / O(1) greedy boundary tracking.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0045
+  name: "03. Jump Game II"
+  summary: Find the minimum number of jumps to reach the last index in O(n) time and O(1) space using an implicit BFS greedy level window.
+  problem:
+    number: 45
+    title: Jump Game II
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/jump-game-ii/
+    statement: >-
+      You are given a 0-indexed array of integers nums of length n. You are initially positioned at
+      nums[0]. Each element nums[i] represents the maximum length of a forward jump from index i.
+      In other words, if you are at nums[i], you can jump to any nums[i + j] where 0 <= j <= nums[i]
+      and i + j < n. Return the minimum number of jumps to reach nums[n - 1]. The test cases are
+      generated such that you can reach nums[n - 1].
+      Constraints: 1 <= len(nums) <= 10^4, 0 <= nums[i] <= 1000, and it is guaranteed that you can
+      reach nums[n - 1].
+    io_examples:
+      - input: "nums = [2, 3, 1, 1, 4]"
+        output: "2"
+        explanation: "Jump 1 step from index 0 to 1, then 3 steps to the last index (2 jumps)."
+      - input: "nums = [2, 3, 0, 1, 4]"
+        output: "2"
+        explanation: "Jump from index 0 to 1 (skipping 0 at index 2), then 3 steps to index 4 (2 jumps)."
+      - input: "nums = [0]"
+        output: "0"
+        explanation: "Already at the last index (n = 1), so 0 jumps are needed."
+  tags:
+    - greedy
+    - implicit-bfs
+    - dynamic-programming
+  sources:
+    - https://leetcode.com/problems/jump-game-ii/
+  related:
+    - lc.greedy.overview
+    - lc.0055
+    - lc.0053
+    - lc.0134
+    - lc.0042
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - greedy
+      - implicit-bfs
+    hint: 'Treat each jump as a **BFS level** `[l, r]` of reachable indices; expand `farthest = max(farthest, i + nums[i])` across `range(n - 1)` and increment `jumps` whenever `i == current_end`.'
+    intuition: |
+      Because we can jump to **any** index in `[i + 1, i + nums[i]]`, the set of indices reachable in `k` jumps always forms a contiguous interval `[l, r]`. Expanding `[l, r]` to `[r + 1, max(i + nums[i] for i in [l..r])]` is literally **implicit level-order BFS** without a queue!
+
+      **Constraints:** $1 \le n \le 10^4$, $0 \le \text{nums}[i] \le 1000$, reachability to `n - 1` is **guaranteed**.
+
+      **Core invariant:** Maintain `current_end` (rightmost index reachable with the current `jumps` count) and `farthest` (rightmost index reachable with `jumps + 1`). Scan `i` from `0` to `n - 2` (**excluding `n - 1`**): update `farthest = max(farthest, i + nums[i])`, and whenever `i == current_end`, commit one jump (`jumps += 1; current_end = farthest`).
+    approaches:
+      - name: Bottom-Up DP
+        time: O(n^2)
+        space: O(n)
+        notes: Computes dp[i] = min jumps to reach index i from all earlier j with j + nums[j] >= i; O(n^2) worst case (up to 10^7 ops for n = 10^4).
+        implementations:
+          - lang: python
+            title: Tabulated Min-Jumps DP
+            code: |
+              def jump(nums: list[int]) -> int:
+                  n = len(nums)
+                  dp = [n] * n
+                  dp[0] = 0
+                  for i in range(n):
+                      limit = min(n - 1, i + nums[i])
+                      for j in range(i + 1, limit + 1):
+                          if dp[i] + 1 < dp[j]:
+                              dp[j] = dp[i] + 1
+                  return dp[n - 1]
+            notes: Straightforward baseline; redundant updates because dp[i] is monotonically non-decreasing.
+      - name: Implicit BFS Level Window [l, r]
+        time: O(n)
+        space: O(1)
+        notes: Explicitly maintains the current BFS layer [l, r] and advances l = r + 1, r = farthest until r >= n - 1.
+        implementations:
+          - lang: python
+            title: Explicit Level Window [l, r]
+            code: |
+              def jump(nums: list[int]) -> int:
+                  jumps = 0
+                  l = r = 0
+                  while r < len(nums) - 1:
+                      farthest = 0
+                      for i in range(l, r + 1):
+                          if i + nums[i] > farthest:
+                              farthest = i + nums[i]
+                      l = r + 1
+                      r = farthest
+                      jumps += 1
+                  return jumps
+            notes: Makes the implicit-BFS intuition crystal clear; every index is visited at most once across all windows.
+      - name: Single-Pass Greedy Boundary (Optimal)
+        time: O(n)
+        space: O(1)
+        notes: Equivalent single-loop formulation scanning range(n - 1) and committing a jump when i == current_end.
+        implementations:
+          - lang: python
+            title: Single-Pass Greedy Level Boundary
+            code: |
+              def jump(nums: list[int]) -> int:
+                  jumps = 0
+                  current_end = 0
+                  farthest = 0
+                  for i in range(len(nums) - 1):
+                      if i + nums[i] > farthest:
+                          farthest = i + nums[i]
+                      if i == current_end:
+                          jumps += 1
+                          current_end = farthest
+                          if current_end >= len(nums) - 1:
+                              break
+                  return jumps
+            notes: Early break when current_end >= len(nums) - 1 avoids scanning the tail once the destination is reachable.
+    edge_cases:
+      - "Single element ([0] or [5]): already at index n - 1 -> 0 jumps."
+      - "Two elements ([1, 0]): 1 jump from index 0 to index 1."
+      - "Zero traps along the way ([2, 3, 0, 1, 4]): greedy picks reach 1 + 3 = 4, skipping index 2 cleanly."
+      - "One giant jump from index 0 ([10, 1, 1, 1]): returns 1 immediately."
+      - "Exact landing on n - 1 at current_end ([2, 3, 1, 1, 4]): loop must stop at n - 2 so index n - 1 does not trigger a phantom jump!"
+    pitfalls:
+      - "Looping `for i in range(len(nums))` instead of `range(len(nums) - 1)` triggers an extra jump when i == n - 1 == current_end (returns 1 on [0] and 3 on [2, 3, 1, 1, 4])."
+      - "Greedily jumping to the index with the largest `nums[j]` instead of the largest reach `j + nums[j]` fails on [3, 2, 1, 1, 1]."
+      - "Incrementing `jumps += 1` whenever `farthest` increases instead of only when `i == current_end` overcounts jumps (returns 3 instead of 2 on [2, 2, 2, 2, 1])."
+    follow_ups:
+      - "What if reaching the end is NOT guaranteed? Check `if i == current_end: if farthest <= i: return -1` before advancing `current_end = farthest`."
+      - "Jump Game I (LeetCode #55): only asks if `n - 1` is reachable—track `farthest` and return `False` if `i > farthest`."
+      - "Minimum Number of Taps to Open to Water a Garden (LeetCode #1326) & Video Stitching (#1024): convert each interval `[l, r]` into `max_reach[l] = max(max_reach[l], r)`, reducing directly to Jump Game II!"
+    extra: |
+      **Why `range(len(nums) - 1)` is mandatory:** Once you reach `n - 1`, you never jump *from* `n - 1`. Stopping at `n - 2` guarantees `0` jumps on `[0]` and prevents a phantom jump when `current_end` lands directly on `n - 1`.
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Jump Game II** (LeetCode #45), what do the constraints ($1 \le n \le 10^4$, $0 \le \text{nums}[i] \le 1000$, guaranteed reachable) imply about DP vs. greedy?
+    back: |
+      - **DP ($O(n \cdot \max(\text{nums})) \le 10^7$):** Passes loosely on $n = 10^4$ because `nums[i] <= 1000`, but uses $O(n)$ space and up to $10^7$ operations.
+      - **Greedy / Implicit BFS ($O(n)$ time, $O(1)$ space):** Visits every index at most once ($\le 10^4$ ops) with 3 scalar variables—strictly optimal and completely independent of `nums[i]` magnitude.
+
+  - id: approach-dp-intuition
+    type: basic
+    front: |
+      How does **Bottom-Up DP** solve **Jump Game II** (LeetCode #45), and what structural property of `dp` reveals the $O(n)$ greedy shortcut?
+    back: |
+      **DP:** `dp[j] = min(dp[j], dp[i] + 1)` for all `j in [i + 1 .. min(n - 1, i + nums[i])]` with `dp[0] = 0`.
+
+      **Key structural property:** `dp` is **monotonically non-decreasing** (`0, 1, 1, 2, 2, 2, ...`). Every jump value `k` occupies a contiguous slice `[l, r]`, so we never need an array `dp`—just track the right endpoint `r` (`current_end`) of slice `k` and the farthest reach of slice `k + 1`!
+
+  - id: approach-dp-complexity
+    type: cloze
+    text: |
+      Bottom-up DP for **Jump Game II** runs in {{c1::$O(n^2)$}} worst-case time (or $O(n \cdot M)$ where $M = \max(\text{nums})$) and {{c2::$O(n)$}} space. Exploiting that `dp` is monotonically non-decreasing collapses this to {{c3::$O(n)$ time and $O(1)$ space}}.
+    extra: |
+      Every index in `[l, r]` has the exact same minimum jump count `k`, making explicit BFS/DP arrays unnecessary.
+
+  - id: approach-window-intuition
+    type: basic
+    front: |
+      Explain the **Implicit BFS Level Window `[l, r]`** view of **Jump Game II** (LeetCode #45).
+    back: |
+      Think of the array as an unweighted directed graph where `i` has edges to `i + 1 .. i + nums[i]`:
+      - **Level 0 (`jumps = 0`):** `[l, r] = [0, 0]`.
+      - **Level `k -> k + 1`:** Scan every `i` in `[l, r]` to find `farthest = max(i + nums[i])`. All newly reachable indices form the exact contiguous interval **`[r + 1, farthest]`**.
+      - Set `l = r + 1`, `r = farthest`, `jumps += 1`, and repeat while `r < n - 1`.
+      - Because `[l, r]` intervals are disjoint and strictly advance rightward, each index is scanned **once** -> **$O(n)$ time, $O(1)$ space**.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      How does the **Single-Pass Greedy Boundary** (`current_end`, `farthest`) fuse the `[l, r]` window into one `for` loop for **Jump Game II** (LeetCode #45)?
+    back: |
+      Instead of a nested `while r < n - 1` + `for i in range(l, r + 1)`, scan `i` linearly across `range(n - 1)`:
+      - Continuously track `farthest = max(farthest, i + nums[i])` (the right boundary of the *next* BFS level).
+      - When `i == current_end`, we have finished scanning every index in the current BFS level—commit `jumps += 1` and advance `current_end = farthest` (breaking early if `current_end >= n - 1`).
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove by induction that the **Implicit BFS Greedy** algorithm always finds the **minimum** number of jumps in **Jump Game II** (LeetCode #45).
+    back: |
+      **Inductive invariant:** After `jumps = k` commits, `current_end` equals the **maximum index reachable in at most `k` jumps** (and because every jump from `i` can land at *any* index in `[i + 1, i + nums[i]]`, every index in `[0, current_end]` is reachable in $\le k$ jumps).
+      - **Base (`k = 0`):** `current_end = 0`, exact.
+      - **Inductive step:** As `i` scans all indices reachable in $\le k$ jumps (`0..current_end`), `farthest = max_{0 <= i <= current_end} (i + nums[i])` is strictly the maximum index reachable in $\le k + 1$ jumps.
+      - Since `current_end` is the **first** level reaching `>= n - 1`, no path of `< k` jumps can reach `n - 1` -> `k` is provably minimum!
+
+  - id: invariant-greedy-boundary
+    type: cloze
+    text: |
+      In single-pass **Jump Game II**, loop `i` over {{c1::`range(len(nums) - 1)`}} (excluding the last index). On each step update `farthest =` {{c2::`max(farthest, i + nums[i])`}}; whenever {{c3::`i == current_end`}}, increment `jumps += 1` and set {{c4::`current_end = farthest`}}.
+    extra: |
+      Stopping at `len(nums) - 2` prevents taking a phantom jump when `current_end` lands directly on `len(nums) - 1`.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Jump Game II** (LeetCode #45):
+      - **Bottom-Up DP:** {{c1::$O(n^2)$ worst-case time, $O(n)$ space}}
+      - **Implicit BFS Window / Single-Pass Greedy Boundary:** {{c2::$O(n)$ time, $O(1)$ auxiliary space}}
+    extra: |
+      Note that the explicit `[l, r]` window loop is also $O(n)$ despite the nested `for` inside `while`, because `[l, r]` partitions `0..n-1` into disjoint ranges.
+
+  - id: code-optimal-jump-ii
+    type: cloze
+    text: |
+      Complete the optimal single-pass **Jump Game II** implementation:
+
+      ```python
+      def jump(nums: list[int]) -> int:
+          jumps = current_end = farthest = 0
+          for i in range({{c1::len(nums) - 1}}):
+              farthest = max(farthest, {{c2::i + nums[i]}})
+              if {{c3::i == current_end}}:
+                  jumps += 1
+                  current_end = farthest
+          return jumps
+      ```
+    extra: |
+      You can optionally add `if current_end >= len(nums) - 1: break` right after `current_end = farthest` to short-circuit once the end is within reach.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace single-pass `jump` on `[2, 3, 1, 1, 4]`, logging `(i, farthest, current_end, jumps)` whenever a jump is committed. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_jump(nums: list[int]) -> int:
+            jumps = current_end = farthest = 0
+            events: list[tuple[int, int, int, int]] = []
+            for i in range(len(nums) - 1):
+                farthest = max(farthest, i + nums[i])
+                if i == current_end:
+                    jumps += 1
+                    current_end = farthest
+                    events.append((i, farthest, current_end, jumps))
+            print("EVENTS:", events, "ANS:", jumps)
+            return jumps
+
+
+        trace_jump([2, 3, 1, 1, 4])
+    output: "EVENTS: [(0, 2, 2, 1), (2, 4, 4, 2)] ANS: 2"
+    explanation: |
+      - `i = 0 (nums[0]=2)`: `farthest = 2`; `i == current_end (0)` -> `jumps = 1, current_end = 2`.
+      - `i = 1 (nums[1]=3)`: `farthest = max(2, 1 + 3) = 4`.
+      - `i = 2 (nums[2]=1)`: `farthest = max(4, 2 + 1) = 4`; `i == current_end (2)` -> `jumps = 2, current_end = 4`.
+      - `i = 3 (nums[3]=1)`: `farthest = 4`; `i != current_end`. Loop ends (`range(4)`), returning `2`.
+    gotcha: |
+      Notice that jump 2 is committed at `i = 2` (the end of level 1), even though the optimal jump actually *originated* from `i = 1`—the greedy boundary doesn't need to know which index inside `[1, 2]` jumped!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `jump` on `[0]`, `[2, 3, 0, 1, 4]`, and `[3, 2, 1, 1, 1]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def jump(nums: list[int]) -> int:
+            jumps = current_end = farthest = 0
+            for i in range(len(nums) - 1):
+                farthest = max(farthest, i + nums[i])
+                if i == current_end:
+                    jumps += 1
+                    current_end = farthest
+            return jumps
+
+
+        print(jump([0]), jump([2, 3, 0, 1, 4]), jump([3, 2, 1, 1, 1]))
+    output: "0 2 2"
+    explanation: |
+      - `[0]`: `range(0)` skips loop -> `0`.
+      - `[2, 3, 0, 1, 4]`: level 1 `[1, 2]` reaches `1 + 3 = 4` -> `2`.
+      - `[3, 2, 1, 1, 1]`: level 1 `[1, 3]` reaches `3 + 1 = 4` -> `2`.
+    gotcha: |
+      On `[3, 2, 1, 1, 1]`, index `3` has smaller value (`1 < 2`) than index `1` yet achieves strictly greater reach (`3 + 1 = 4 > 1 + 2 = 3`).
+
+  - id: bug-loop-includes-last-index
+    type: bug-hunt
+    prompt: |
+      This `jump` loops over `range(len(nums))` instead of `range(len(nums) - 1)`. It returns `1` instead of `0` on `[0]` and `3` instead of `2` on `[2, 3, 1, 1, 4]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def jump(nums: list[int]) -> int:
+            jumps = current_end = farthest = 0
+            for i in range(len(nums)):
+                farthest = max(farthest, i + nums[i])
+                if i == current_end:
+                    jumps += 1
+                    current_end = farthest
+            return jumps
+    good_code:
+      lang: python
+      code: |
+        def jump(nums: list[int]) -> int:
+            jumps = current_end = farthest = 0
+            for i in range(len(nums) - 1):
+                farthest = max(farthest, i + nums[i])
+                if i == current_end:
+                    jumps += 1
+                    current_end = farthest
+            return jumps
+    bug: |
+      Visiting `i = len(nums) - 1` triggers `if i == current_end: jumps += 1` whenever `current_end` lands directly on the last index (`i = 0` on `[0]`, `i = 4` on `[2, 3, 1, 1, 4]`), adding a phantom jump!
+    explanation: |
+      Once you reach index `n - 1`, you are done and never jump from it—always loop `for i in range(len(nums) - 1):`.
+
+  - id: bug-greedy-largest-value
+    type: bug-hunt
+    prompt: |
+      This greedy `jump` always jumps to the reachable index with the largest `nums[j]` value instead of the largest reach `j + nums[j]`. It fails on `[3, 2, 1, 1, 1]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def jump(nums: list[int]) -> int:
+            n = len(nums)
+            jumps = pos = 0
+            while pos < n - 1:
+                if pos + nums[pos] >= n - 1:
+                    return jumps + 1
+                best_next = max(range(pos + 1, pos + nums[pos] + 1), key=lambda j: nums[j])
+                pos = best_next
+                jumps += 1
+            return jumps
+    good_code:
+      lang: python
+      code: |
+        def jump(nums: list[int]) -> int:
+            n = len(nums)
+            jumps = pos = 0
+            while pos < n - 1:
+                if pos + nums[pos] >= n - 1:
+                    return jumps + 1
+                best_next = max(range(pos + 1, pos + nums[pos] + 1), key=lambda j: j + nums[j])
+                pos = best_next
+                jumps += 1
+            return jumps
+    bug: |
+      Maximizing `nums[j]` ignores how far right `j` already is! On `[3, 2, 1, 1, 1]`, from `pos = 0` it picks `j = 1` (`nums[1] = 2`, reach `3`) instead of `j = 3` (`nums[3] = 1`, reach `4`), stepping `0 -> 1 -> 2 -> 3 -> 4` and wrongly returning `4` instead of `2`.
+    explanation: |
+      The true greedy objective is **farthest landing index `j + nums[j]`**, not raw jump length `nums[j]`.
+
+  - id: bug-jump-on-farthest-update
+    type: bug-hunt
+    prompt: |
+      This `jump` increments `jumps += 1` every time `farthest` increases instead of only when `i == current_end`. It fails on `[2, 2, 2, 2, 1]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def jump(nums: list[int]) -> int:
+            jumps = farthest = 0
+            for i in range(len(nums) - 1):
+                if i + nums[i] > farthest:
+                    farthest = i + nums[i]
+                    jumps += 1
+                    if farthest >= len(nums) - 1:
+                        break
+            return jumps
+    good_code:
+      lang: python
+      code: |
+        def jump(nums: list[int]) -> int:
+            jumps = current_end = farthest = 0
+            for i in range(len(nums) - 1):
+                if i + nums[i] > farthest:
+                    farthest = i + nums[i]
+                if i == current_end:
+                    jumps += 1
+                    current_end = farthest
+                    if current_end >= len(nums) - 1:
+                        break
+            return jumps
+    bug: |
+      Incrementing `jumps` whenever `farthest` improves charges a jump for every intermediate candidate in the same level! On `[2, 2, 2, 2, 1]`, `i=0` (`farthest=2`), `i=1` (`farthest=3`), and `i=2` (`farthest=4`) charge `3` jumps instead of `2` (`0 -> 2 -> 4`).
+    explanation: |
+      Track `farthest` freely while scanning the current level, and charge **one** jump only when reaching the level boundary `i == current_end`.
+
+  - id: api-range-n-minus-1
+    type: api
+    symbol: "range(len(nums) - 1) (Exclude Destination Index)"
+    signature: "for i in range(len(nums) - 1): ..."
+    summary: Cleanly excludes the destination index `n - 1` from jump-origin iteration, automatically handling `n = 1` (`range(0)` executes 0 times -> `0` jumps).
+    when_to_use:
+      - 'Jump Game II (`#45`), Video Stitching (`#1024`), and Minimum Taps (`#1326`) where jumping *from* the final index is never needed.'
+    code_examples:
+      - lang: python
+        title: Zero-Jump Handling on n = 1
+        code: |
+          for nums in ([0], [2, 3, 1, 1, 4]):
+              print(nums, "iters:", list(range(len(nums) - 1)))
+    alternatives:
+      - name: "while r < len(nums) - 1"
+        difference: Explicit BFS window style; equally safe on `n = 1` (`0 < 0` is `False` -> returns `0`).
+    bidirectional: true
+    extra: |
+      Always check `n = 1` (`[0]`) on any greedy boundary loop—`range(len(nums) - 1)` passes it with zero extra `if n == 1:` branches.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Jump Game II (LeetCode #45).'
+    items:
+      - Bottom-Up DP
+      - Implicit BFS Window [l, r]
+      - Single-Pass Greedy Boundary
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^2)$ worst-case'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n)$'
+          - '$O(1)$'
+          - '$O(1)$'
+      - aspect: Handles Unreachable?
+        values:
+          - 'Yes (`dp[-1] == inf`)'
+          - 'Yes (if `farthest <= r`)'
+          - 'Yes (if `farthest <= i`)'
+      - aspect: When to Pick
+        values:
+          - Baseline derivation only
+          - Easiest to visualize as BFS levels
+          - Cleanest optimal interview solution
+    explanation: |
+      Both the **explicit `[l, r]` window** and **single-pass `current_end` boundary** are optimal $O(n)$ time and $O(1)$ space—pick whichever you explain more clearly!
+
+  - id: trap-unreachable-variant
+    type: mcq
+    prompt: |
+      Suppose a follow-up removes the guarantee that `nums[n - 1]` is reachable in **Jump Game II** and asks you to return `-1` if unreachable. What check inside the single-pass greedy loop detects unreachability?
+    options:
+      - text: 'When `i == current_end`, if `farthest <= i` (the next level cannot advance past `i`), immediately return `-1`.'
+        correct: true
+        why: 'If every index in `[0..i]` can reach at most `i`, then index `i + 1` (and thus `n - 1`) is unreachable.'
+      - text: 'If `nums[i] == 0` at any index `i < n - 1`, immediately return `-1`.'
+        correct: false
+        why: 'Counterexample `[2, 3, 0, 1, 4]` contains `nums[2] == 0` yet easily jumps over it in 2 jumps!'
+      - text: 'If `farthest < n - 1` after `i == 0`, return `-1`.'
+        correct: false
+        why: 'Multiple jumps are allowed; `farthest` only needs to grow past `current_end`, not reach `n - 1` on jump 1.'
+      - text: 'Unreachability cannot be detected in $O(n)$ time.'
+        correct: false
+        why: 'Checking `farthest <= i` at `i == current_end` detects unreachability in $O(1)$ per level.'
+    explanation: |
+      Adding `if farthest <= i: return -1` inside `if i == current_end:` unifies Jump Game I (`#55`) and Jump Game II (`#45`) in 1 extra line!
+
+  - id: trap-why-implicit-bfs-o-n
+    type: mcq
+    prompt: |
+      In the explicit `[l, r]` window version of **Jump Game II** (`while r < n - 1: for i in range(l, r + 1): ...`), why is the total runtime $O(n)$ instead of $O(n^2)$?
+    options:
+      - text: 'Because `l` is updated to `r + 1` after each window, so the intervals `[l, r]` are strictly **disjoint** and every index `0..n - 1` is visited at most once.'
+        correct: true
+        why: 'The inner `for` loop sums $\sum (r_k - l_k + 1) \le n$ across all levels, giving $\Theta(n)$ total iterations.'
+      - text: 'Because `nums[i] <= 1000` caps the number of windows at 1000.'
+        correct: false
+        why: 'Even if `nums[i]` were all `1`s ($n - 1$ windows), each window has size 1, so total work is still $n - 1 = O(n)$!'
+      - text: 'Because `r` always doubles on every iteration.'
+        correct: false
+        why: 'On `[1, 1, 1, 1, 1]`, `r` increases by only `1` per iteration, yet total work is still $O(n)$.'
+      - text: 'Because `l` never changes from `0`.'
+        correct: false
+        why: 'If `l` stayed at `0`, re-scanning `0..r` on every level *would* degrade to $O(n^2)$!'
+    explanation: |
+      Setting `l = r + 1` ensures zero overlap between consecutive BFS layers, guaranteeing linear $O(n)$ time.
+
+  - id: cue-implicit-bfs-greedy
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #45):** Minimum number of jumps/intervals needed to cover `0..n - 1` where index `i` reaches up to `i + nums[i]` ($n \le 10^4$). What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Implicit BFS Greedy Level Boundary** (`for i in range(n - 1): farthest = max(farthest, i + nums[i]); if i == current_end: jumps += 1; current_end = farthest`).
+
+      **Complexity:** **$O(n)$ time** and **$O(1)$ auxiliary space**.
+    hint: Minimum jumps / minimum intervals covering [0, n - 1] -> greedy level boundary (current_end, farthest).
+
+  - id: edge-cases-45
+    type: basic
+    front: |
+      List the **4 key edge cases** to verify for **Jump Game II** (LeetCode #45).
+    back: |
+      1. **`[0]` ($n = 1$):** Already at target -> `0` jumps (catches `range(n)` bug).
+      2. **`[2, 3, 1, 1, 4]` (lands exactly on `n - 1`):** Catches phantom extra jump at `i = n - 1`.
+      3. **`[2, 3, 0, 1, 4]` (interior `0`):** Verifies we jump cleanly past `0`s.
+      4. **`[3, 2, 1, 1, 1]` (smaller value, larger reach):** Catches maximizing `nums[j]` instead of `j + nums[j]`.
+
+  - id: followup-taps-and-stitching
+    type: basic
+    front: |
+      How do **Minimum Number of Taps to Water a Garden (`#1326`)** and **Video Stitching (`#1024`)** reduce directly to **Jump Game II (`#45`)**?
+    back: |
+      Both problems give intervals `[start, end]` and ask for the minimum number of intervals covering `[0, T]`:
+      1. Build an array `max_reach = [0] * (T + 1)`: for each interval `[l, r]` (clamped to `[0, T]`), update `max_reach[l] = max(max_reach[l], r)`.
+      2. Now run **Jump Game II** on `max_reach` over `i = 0..T - 1` (with `farthest = max(farthest, max_reach[i])` and unreachability check `if farthest <= i: return -1` at `i == current_end`) -> **$O(T + M)$ time**!
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Jump Game II** (LeetCode #45).
+    back: |
+      1. **Clarify:** *"Is reaching the last index always guaranteed, and does `n = 1` return `0`?"* (Yes to both.)
+      2. **Baseline:** *"Bottom-up DP takes $O(n^2)$ time and $O(n)$ space, but notice `dp` is monotonically non-decreasing: each jump count `k` covers a contiguous interval `[l, r]`."*
+      3. **Optimize:** *"That gives an **implicit BFS** in **$O(n)$ time and $O(1)$ space**: iterate `i` over `range(n - 1)`, track `farthest = max(farthest, i + nums[i])`, and whenever `i == current_end`, increment `jumps += 1` and advance `current_end = farthest` (breaking early if `current_end >= n - 1`)."*
+      4. **Verify:** *"I'll dry-run `[0]` (`range(0)` -> `0`) and `[2, 3, 1, 1, 4]` (commits jump 1 at `i=0`, jump 2 at `i=2`, exits at `n - 2` -> `2`)."*

@@ -1,0 +1,972 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Full Stack Open — Part 5d: End to end testing.
+# Covers Playwright E2E testing architecture (replacing Cypress), playwright.config.js
+# (workers: 1, fullyParallel: false, baseURL, timeout), user-facing locators and strict mode,
+# /api/testing/reset guarded by NODE_ENV === 'test', race conditions and waitFor(),
+# CLI debugging (--ui, --debug, --trace, codegen), and Blog List E2E Exercises 5.17–5.23.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: fso.05.end-to-end-testing
+  name: "5d. End to end testing"
+  summary: End-to-end testing with Playwright, playwright.config.js sequential DB-safe config, user-facing locators and strict mode violations, test-only /api/testing/reset backend route, helpers and waitFor() race-condition fixes, Playwright CLI debugging tools, and Blog List Exercises 5.17–5.23 from Full Stack Open Part 5d.
+  tags:
+    - subpart::5d
+    - e2e-testing
+    - playwright
+    - testing
+  sources:
+    - https://fullstackopen.com/en/part5
+    - https://fullstackopen.com/en/part5/end_to_end_testing
+  related:
+    - fso.05.testing-react-apps
+cards:
+  # ---------------------------------------------------------------------------
+  # E2E Testing Concepts & Playwright vs. Cypress (7 cards)
+  # ---------------------------------------------------------------------------
+  - id: e2e-testing-definition-and-tradeoffs
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::e2e-concepts
+    front: |
+      What is **end-to-end (E2E) testing** in Part 5d, and what are its three main practical drawbacks compared to unit tests?
+    back: |
+      E2E testing exercises the **entire running system** (React frontend + Express backend + MongoDB) through a real browser UI (GUI or headless). Its three main drawbacks are:
+      1. **Harder configuration** (separate test runner + running frontend/backend/DB).
+      2. **Slow execution** (minutes to hours on large apps, limiting frequent regression checks while coding).
+      3. **Flakiness** (tests intermittently passing or failing without code changes due to async timing/rendering).
+
+  - id: playwright-vs-cypress-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::e2e-concepts
+      - topic::playwright
+    prompt: Compare **Playwright** (current Part 5d) and **Cypress** (previously taught in Full Stack Open).
+    items:
+      - Playwright
+      - Cypress
+    criteria:
+      - aspect: Where test code executes
+        values:
+          - Inside a Node.js process driving the browser over APIs
+          - Entirely inside the browser itself
+      - aspect: Browser engines bundled
+        values:
+          - Chromium, Firefox, and WebKit (Safari engine)
+          - Chromium-family and Firefox (no WebKit by default)
+      - aspect: Current Part 5d status
+        values:
+          - Sole E2E framework taught (surpassed Cypress downloads in 2024)
+          - Removed from Full Stack Open Part 5 (March 2026 update)
+    explanation: |
+      Running tests out-of-process in Node lets Playwright control multiple browser engines, tabs, and direct API calls (`request` fixture) cleanly.
+
+  - id: playwright-does-not-start-sut
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::e2e-concepts
+      - topic::playwright
+    front: |
+      Unlike backend SuperTest tests (Part 4b), why must you manually start both the backend (`npm run start:test`) and frontend (`npm run dev`) before running Playwright tests?
+    back: |
+      By default in Part 5d, Playwright treats the application as an **external System Under Test (SUT)** and does not boot either server—it only opens a browser and sends HTTP requests to `baseURL` (`http://localhost:5173`).
+
+  - id: playwright-browser-zero-state
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::e2e-concepts
+      - topic::playwright
+    front: |
+      Even when Playwright runs tests sequentially (`workers: 1`), does a login performed in Test 1 persist into Test 2? Why or why not?
+    back: |
+      **No.** Playwright starts every `test(...)` in a clean browser **"zero state"** with fresh cookies, empty `localStorage`, and no active session. If multiple tests require an authenticated user, log in inside a `beforeEach` hook.
+
+  - id: headless-browser-meaning-reversed
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::e2e-concepts
+    front: |
+      What is **headless mode** in Playwright E2E testing?
+    back: |
+      Running a real browser engine (Chromium, Firefox, or WebKit) **without rendering a visible GUI window**—the default for `playwright test` because it is faster and works on headless CI servers.
+
+  - id: flaky-test-definition-reversed
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::e2e-concepts
+    front: |
+      In E2E testing terminology (Part 5d), what is a **flaky test**?
+    back: |
+      A test that intermittently passes and fails across runs **without any changes to the application or test code**, typically caused by asynchronous race conditions or shared mutable state.
+
+  - id: playwright-shared-auth-vs-db-reset-mcq
+    type: mcq
+    difficulty: hard
+    tags:
+      - topic::playwright
+      - topic::test-lifecycle
+    prompt: Why does Part 5d use `loginWith(...)` inside `beforeEach` instead of Playwright's official shared authentication state feature (logging in once before all tests)?
+    options:
+      - text: Because `beforeEach` resets the database (`/api/testing/reset`) and recreates the test user on every test, invalidating any previously saved user ID/token
+        correct: true
+        why: Shared auth assumes the user account persists across the whole suite; wiping and reseeding MongoDB before each test makes per-test `loginWith` simpler and safer.
+      - text: Playwright forbids using `localStorage` across tests
+        correct: false
+        why: Playwright's `storageState` feature specifically exists to reuse `localStorage` and cookies when DB state is not reset per test.
+      - text: "`beforeEach` cannot call `page.goto('/')`"
+        correct: false
+        why: "`beforeEach` routinely navigates with `page.goto('/')`."
+      - text: Express 5 rejects JWTs generated during `beforeAll`
+        correct: false
+        why: Express 5 only checks the JWT signature, expiration, and that `decodedToken.id` exists in MongoDB.
+
+  # ---------------------------------------------------------------------------
+  # Setup, Project Scaffolding & playwright.config.js (8 cards)
+  # ---------------------------------------------------------------------------
+  - id: playwright-separate-project-init-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::playwright-setup
+    text: |
+      Part 5d sets up Playwright in its **own separate npm project** by running `npm init` followed by `{{c1::npm init playwright@latest}}`, choosing `JavaScript`, test folder `tests`, no GitHub Actions (`false`), and installing browsers (`true`).
+
+  - id: playwright-config-sequential-db-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::playwright-setup
+      - topic::concurrency
+    text: |
+      In `playwright.config.js`, force tests to run sequentially so they do not clobber the shared test database by setting `{{c1::fullyParallel: false}}` and `{{c2::workers: 1}}`.
+
+  - id: playwright-config-timeout-and-baseurl-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::playwright-setup
+    text: |
+      In `playwright.config.js`, speed up failure feedback during development with `{{c1::timeout: 3000}}` (3 seconds instead of 30s), and enable relative paths (`page.goto('/')`, `request.post('/api/testing/reset')`) by setting `use: { {{c2::baseURL: 'http://localhost:5173'}} }`.
+
+  - id: playwright-baseurl-vite-proxy-dependency
+    type: basic
+    difficulty: hard
+    tags:
+      - topic::playwright-setup
+      - topic::tooling
+    front: |
+      When `playwright.config.js` sets `baseURL: 'http://localhost:5173'` (the Vite frontend port), why does `await request.post('/api/testing/reset')` successfully reach the Express backend on port `3001`?
+    back: |
+      Because Vite's `vite.config.js` configures `server.proxy['/api']` to forward `/api` requests from `http://localhost:5173` to `http://localhost:3001` (`changeOrigin: true`). Without the Vite proxy, `request.post('/api/...')` would hit `404` on port `5173`.
+
+  - id: bug-parallel-workers-clobbering-shared-db
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::playwright-setup
+      - topic::concurrency
+    prompt: |
+      Playwright tests pass when run one by one with `-g`, but randomly fail with `401` or missing notes when running the full suite. Find and fix the bug in `playwright.config.js`.
+    bad_code:
+      lang: javascript
+      code: |
+        export default defineConfig({
+          testDir: './tests',
+          fullyParallel: true,
+          workers: undefined,
+          use: { baseURL: 'http://localhost:5173' }
+        })
+    good_code:
+      lang: javascript
+      code: |
+        export default defineConfig({
+          testDir: './tests',
+          fullyParallel: false,
+          workers: 1,
+          use: { baseURL: 'http://localhost:5173' }
+        })
+    bug: |
+      With `fullyParallel: true` and multiple workers, concurrent tests call `/api/testing/reset` simultaneously, wiping each other's seeded users and notes mid-execution.
+    explanation: |
+      Whenever E2E tests share a single backend database, set `fullyParallel: false` and `workers: 1` in `playwright.config.js`.
+
+  - id: webkit-missing-os-libs-workaround
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::playwright-setup
+      - topic::tooling
+    front: |
+      If running `npm test` on Linux fails on WebKit due to missing host libraries (`libicu*`, `libjpeg`, `libwebp`), what two workarounds does Part 5d suggest?
+    back: |
+      1. Restrict the `package.json` test script to working engines: `playwright test --project=chromium --project=firefox` (or pass `-- --project chromium`).
+      2. Comment out the `webkit` entry under `projects: [...]` in `playwright.config.js`.
+
+  - id: playwright-default-timeouts-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::playwright-setup
+    prompt: Compare Playwright's **default timeouts** vs. Part 5d's **development override**.
+    items:
+      - Default `expect(...)` assertion
+      - Default action / test timeout
+      - Part 5d `playwright.config.js` override
+    criteria:
+      - aspect: Duration
+        values:
+          - 5 seconds (`5000` ms)
+          - 30 seconds (`30000` ms)
+          - "3 seconds (`timeout: 3000`)"
+      - aspect: Why it matters
+        values:
+          - Retries assertions automatically until UI updates
+          - Long wait makes typo failures slow across 3 browsers
+          - Fails fast during local test development
+    explanation: |
+      Remember to raise or remove `timeout: 3000` if a slow CI machine legitimately needs more than 3 seconds per test.
+
+  - id: playwright-vscode-extension
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::playwright-setup
+      - topic::tooling
+    front: |
+      Which official IDE extension does Part 5d mention for running, debugging, and picking locators directly inside VS Code?
+    back: |
+      The **Playwright Test for VSCode** extension (`ms-playwright.playwright`).
+
+  # ---------------------------------------------------------------------------
+  # Locators, Chaining & Strict Mode (11 cards)
+  # ---------------------------------------------------------------------------
+  - id: api-playwright-locators
+    type: api
+    difficulty: easy
+    tags:
+      - topic::locators
+    symbol: Playwright User-Facing Locators
+    signature: "page.getByRole(role, { name }) / page.getByLabel(text) / page.getByText(text) / page.getByTestId(id)"
+    summary: |
+      Lazy, auto-waiting element selectors in Playwright that locate elements the way real users perceive them (ARIA roles, form labels, visible text) and enforce strict single-element matching.
+    when_to_use:
+      - "Clicking buttons/links (`page.getByRole('button', { name: 'login' })`)."
+      - Filling labeled form inputs (`page.getByLabel('username').fill('mluukkai')`).
+      - Falling back to `page.getByTestId(...)` or `page.locator('.error')` when visible labels are ambiguous.
+    code_examples:
+      - lang: javascript
+        title: Logging in using getByRole and getByLabel
+        code: |
+          await page.getByRole('button', { name: 'login' }).click()
+          await page.getByLabel('username').fill('mluukkai')
+          await page.getByLabel('password').fill('salainen')
+          await page.getByRole('button', { name: 'login' }).click()
+    alternatives:
+      - name: "`page.getByRole('textbox').first()` / `.last()` / `.all()[i]`"
+        difference: Couples tests to DOM input order and silently targets the wrong field if inputs are reordered.
+    bidirectional: true
+
+  - id: playwright-strict-mode-violation-concept
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::locators
+      - topic::strict-mode
+    front: |
+      What is a Playwright **strict mode violation**, and why is it a helpful default?
+    back: |
+      When a locator (such as `page.getByRole('textbox')` or `page.getByText('a note')`) matches **more than one element** in the DOM, Playwright throws `Error: strict mode violation: ... resolved to N elements` instead of silently clicking or filling the wrong element.
+
+  - id: bug-strict-mode-two-textboxes
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::locators
+      - topic::strict-mode
+    prompt: |
+      Filling a multi-field form (e.g., `BlogForm`'s title/author/url inputs, or a login form with two text inputs) throws `Error: strict mode violation: getByRole('textbox') resolved to multiple elements`. Fix the test using the cleanest, order-independent Part 5d locator strategy.
+    bad_code:
+      lang: javascript
+      code: |
+        await page.getByRole('textbox').fill('mluukkai')
+        await page.getByRole('textbox').fill('salainen')
+    good_code:
+      lang: javascript
+      code: |
+        await page.getByLabel('username').fill('mluukkai')
+        await page.getByLabel('password').fill('salainen')
+    bug: |
+      `getByRole('textbox')` throws a strict mode violation whenever 2+ text inputs exist (and note that per ARIA HTML-AAM, `<input type="password">` has no `textbox` role at all).
+    explanation: |
+      Using `page.getByLabel('username')` and `page.getByLabel('password')` (backed by `<label>` elements) uniquely targets both text and `type="password"` inputs without depending on DOM order.
+
+  - id: bug-span-refactor-breaks-parent-locator
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::locators
+      - topic::strict-mode
+    prompt: |
+      After wrapping `{note.content}` inside `<span>{note.content}</span>` within `<li className="note">`, this test fails because the `'make not important'` button is now a *sibling* of the `<span>` instead of a descendant! Fix the locator using either `.locator('..')` or `.filter({ hasText })`.
+    bad_code:
+      lang: javascript
+      code: |
+        const otherNoteElement = page.getByText('second note')
+        await otherNoteElement.getByRole('button', { name: 'make not important' }).click()
+    good_code:
+      lang: javascript
+      code: |
+        const otherNoteText = page.getByText('second note')
+        const otherNoteElement = otherNoteText.locator('..')
+        await otherNoteElement.getByRole('button', { name: 'make not important' }).click()
+        // Or: await page.locator('li').filter({ hasText: 'second note' }).getByRole('button', { name: 'make not important' }).click()
+    bug: |
+      `page.getByText('second note')` now resolves to the inner `<span>`, which does not contain the `<button>`, so chaining `.getByRole('button', ...)` times out.
+    explanation: |
+      Step up to the parent `<li>` via XPath `.locator('..')`, or locate the `<li>` directly with `page.locator('li').filter({ hasText: 'second note' })`.
+
+  - id: xpath-parent-locator-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::locators
+    text: |
+      In Playwright, climb from a matched child element (`<span>`) to its immediate parent element (`<li>`) using `.locator('{{c1::..}}')`, or target the parent directly via `page.locator('li').{{c2::filter}}({ {{c3::hasText}}: 'second note' })`.
+
+  - id: bug-missing-dot-css-class-locator
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::locators
+    prompt: |
+      Checking the failed-login error banner times out with `waiting for locator('error')` even though `<div className="error">wrong credentials</div>` is visible on screen. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const errorDiv = page.locator('error')
+        await expect(errorDiv).toContainText('wrong credentials')
+    good_code:
+      lang: javascript
+      code: |
+        const errorDiv = page.locator('.error')
+        await expect(errorDiv).toContainText('wrong credentials')
+    bug: |
+      Without the leading dot (`.`), `page.locator('error')` searches for an HTML `<error>` tag instead of an element with `class="error"`.
+    explanation: |
+      CSS class selectors in `page.locator(...)` require a leading dot (`'.error'`).
+
+  - id: multi-match-disambiguation-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::locators
+    prompt: Compare the four ways to disambiguate multiple matching inputs/elements in Playwright.
+    items:
+      - "`getByLabel('username')`"
+      - "`getByTestId('username')`"
+      - "`.first()` / `.last()`"
+      - "`.all()` + array index"
+    criteria:
+      - aspect: Resilient to reordering inputs
+        values:
+          - "Yes"
+          - "Yes"
+          - "No"
+          - "No"
+      - aspect: Mirrors how real users locate controls
+        values:
+          - "Yes (highest preference)"
+          - "No (test-only attribute)"
+          - "No (position-based)"
+          - "No (position-based)"
+      - aspect: Requires changing component markup
+        values:
+          - Only adding accessible `<label>`
+          - Adding `data-testid="..."`
+          - "No"
+          - "No"
+    explanation: |
+      Part 5d explicitly progresses from `.first()`/`.all()` to `getByLabel` (and mentions `getByTestId` as an escape hatch) because label-based locators stay valid even when form layouts change.
+
+  - id: playwright-strict-mode-duplicate-db-data
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::strict-mode
+      - topic::test-lifecycle
+    front: |
+      If you run `test('a new note can be created', ...)` twice **without** resetting the database in `beforeEach`, why does `expect(page.getByText('a note created by playwright')).toBeVisible()` fail on the second run?
+    back: |
+      Because two notes with the exact text `'a note created by playwright'` now exist in the DOM, triggering a Playwright **strict mode violation** (`resolved to 2 elements`).
+
+  - id: locator-all-method-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::locators
+    text: |
+      When converting a multi-match Playwright locator into an array of individual `Locator` objects, await `.{{c1::all()}}`: `const textboxes = await page.getByRole('textbox').{{c1::all()}}`.
+
+  - id: playwright-getbyrole-options-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::locators
+    text: |
+      Locate a specific button by its ARIA role and accessible name in Playwright with `page.getByRole('{{c1::button}}', { {{c2::name}}: 'make not important' })`.
+
+  - id: playwright-auto-waiting-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::locators
+      - topic::playwright
+    prompt: |
+      What does Playwright do automatically when you run `await page.getByRole('button', { name: 'save' }).click()`?
+    options:
+      - text: It automatically waits for the element to appear in the DOM, become visible, stable, and enabled before clicking (throwing `TimeoutError` if the timeout expires)
+        correct: true
+        why: Playwright's built-in auto-waiting and actionability checks eliminate most manual `sleep()` calls.
+      - text: It clicks immediately at `(0, 0)` if the button has not rendered yet
+        correct: false
+        why: Playwright never clicks a non-existent element; it polls until actionable or times out.
+      - text: It restarts the Express backend if the button is missing
+        correct: false
+        why: Playwright does not control or restart the backend server.
+      - text: It silently skips the click and passes the test if the button is hidden
+        correct: false
+        why: A missing or hidden element causes a `TimeoutError` failure.
+
+  # ---------------------------------------------------------------------------
+  # Test Structure, Fixtures & Assertions (9 cards)
+  # ---------------------------------------------------------------------------
+  - id: playwright-page-vs-request-fixtures
+    type: comparison
+    difficulty: easy
+    tags:
+      - topic::playwright
+      - topic::fixtures
+    prompt: Compare the **`page`** and **`request`** fixtures injected into `test(title, async ({ page, request }) => ...)`.
+    items:
+      - "`page` fixture"
+      - "`request` fixture"
+    criteria:
+      - aspect: Underlying Playwright type
+        values:
+          - "`Page` (browser tab)"
+          - "`APIRequestContext` (direct HTTP client)"
+      - aspect: Primary use in Part 5d
+        values:
+          - Navigating UI, clicking buttons, filling forms, DOM assertions
+          - Calling `/api/testing/reset` and seeding users via `POST /api/users`
+      - aspect: Renders React UI
+        values:
+          - "Yes"
+          - "No (raw HTTP requests)"
+    explanation: |
+      Combining `request` for fast, reliable DB reset/seeding with `page` for user-facing browser flows keeps E2E tests concise and deterministic.
+
+  - id: bug-tohavecss-named-color-instead-of-rgb
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::assertions
+      - topic::css
+    prompt: |
+      The `.error` div has CSS `color: red;`, yet `await expect(errorDiv).toHaveCSS('color', 'red')` fails with `Expected string: "red", Received string: "rgb(255, 0, 0)"`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const errorDiv = page.locator('.error')
+        await expect(errorDiv).toContainText('wrong credentials')
+        await expect(errorDiv).toHaveCSS('border-style', 'solid')
+        await expect(errorDiv).toHaveCSS('color', 'red')
+    good_code:
+      lang: javascript
+      code: |
+        const errorDiv = page.locator('.error')
+        await expect(errorDiv).toContainText('wrong credentials')
+        await expect(errorDiv).toHaveCSS('border-style', 'solid')
+        await expect(errorDiv).toHaveCSS('color', 'rgb(255, 0, 0)')
+    bug: |
+      Browsers compute CSS colors in `rgb(...)` format, so `toHaveCSS('color', ...)` compares against `'rgb(255, 0, 0)'` rather than CSS keywords (`'red'`) or hex (`'#ff0000'`).
+    explanation: |
+      Always assert computed CSS colors with `rgb(r, g, b)` strings in Playwright's `toHaveCSS`.
+
+  - id: failed-login-needs-negative-assertion
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::assertions
+    front: |
+      In Part 5d's `login fails with wrong password` test, why is asserting `toContainText('wrong credentials')` on `.error` not enough on its own?
+    back: |
+      Checking only the error banner does not prove the user was actually denied login. Part 5d also asserts `await expect(page.getByText('Matti Luukkainen logged in')).not.toBeVisible()` to confirm no authenticated state appeared.
+
+  - id: playwright-assertions-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::assertions
+    text: |
+      In Playwright, assert an element is shown with `await expect(locator).{{c1::toBeVisible()}}`, assert it is absent/hidden with `await expect(locator).{{c2::not.toBeVisible()}}`, and assert text substring with `await expect(errorDiv).{{c3::toContainText}}('wrong credentials')`.
+
+  - id: nested-describe-beforeeach-execution-order
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::test-lifecycle
+    front: |
+      In Part 5d's nested structure (`Note app` → `when logged in` → `and a note exists`), in what order do the three `beforeEach` hooks run before a test inside `and a note exists`?
+    back: |
+      **Outer to inner:**
+      1. `Note app`'s `beforeEach`: reset DB (`/api/testing/reset`), seed user (`POST /api/users`), `page.goto('/')`.
+      2. `when logged in`'s `beforeEach`: `loginWith(page, 'mluukkai', 'salainen')`.
+      3. `and a note exists`'s `beforeEach`: `createNote(page, 'another note')`.
+
+  - id: request-post-data-property-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::fixtures
+    text: |
+      Seed a test user directly via Playwright's `request` fixture by passing the JSON payload under the `{{c1::data}}` key: `await request.post('/api/users', { {{c1::data}}: { name: 'Matti Luukkainen', username: 'mluukkai', password: 'salainen' } })`.
+
+  - id: expect-tohavetitle-regex-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::assertions
+    text: |
+      Verify a page's `<title>` matches a pattern in Playwright using `await expect(page).{{c1::toHaveTitle}}(/Playwright/)`.
+
+  - id: playwright-test-only-hazard
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::test-lifecycle
+    front: |
+      How does `test.only(...)` behave in Playwright compared to `node:test`, and what risk does it carry?
+    back: |
+      Unlike `node:test` (which requires `--test-only`), Playwright immediately skips all other tests whenever `test.only(...)` is present—so accidentally committing `test.only` silently disables the rest of the E2E suite.
+
+  - id: playwright-await-on-expect-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::assertions
+      - topic::async-await
+    prompt: Why must Playwright web-first assertions like `expect(page.getByText('Matti logged in')).toBeVisible()` always be preceded by `await`?
+    options:
+      - text: Playwright locator assertions are asynchronous—they poll the DOM until the condition becomes true or times out, returning a Promise that must be awaited
+        correct: true
+        why: Omitting `await` lets the test finish before the assertion resolves or rejects, potentially causing false passes or unhandled rejections.
+      - text: JavaScript syntax requires `await` before every `expect()` call in all test frameworks
+        correct: false
+        why: Synchronous Vitest assertions like `expect(1 + 1).toBe(2)` do not return Promises and do not use `await`.
+      - text: "`await` forces Playwright to open a visible GUI window"
+        correct: false
+        why: GUI vs. headless mode is controlled by CLI flags (`--ui`, `--headed`, `--debug`), not `await`.
+      - text: Without `await`, Playwright deletes the database
+        correct: false
+        why: Database resets only happen when `/api/testing/reset` is called.
+
+  # ---------------------------------------------------------------------------
+  # Controlling Backend State & Test Mode Security (7 cards)
+  # ---------------------------------------------------------------------------
+  - id: testing-reset-router-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::backend-test-mode
+    text: |
+      In the backend's `controllers/testing.js`, `testingRouter.post('/reset', ...)` wipes test collections with `await Note.deleteMany({})` and `await User.deleteMany({})` and responds with HTTP `{{c1::204}}`; in `app.js`, mount it **only** inside `if (process.env.NODE_ENV === '{{c2::test}}') { app.use('/api/testing', testingRouter) }`.
+
+  - id: bug-exposing-testing-reset-in-production
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::backend-test-mode
+      - topic::security
+    prompt: |
+      This `app.js` snippet introduces a catastrophic production vulnerability when deployed to Render/Fly.io. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const testingRouter = require('./controllers/testing')
+        app.use('/api/notes', notesRouter)
+        app.use('/api/users', usersRouter)
+        app.use('/api/login', loginRouter)
+        app.use('/api/testing', testingRouter)
+    good_code:
+      lang: javascript
+      code: |
+        app.use('/api/notes', notesRouter)
+        app.use('/api/users', usersRouter)
+        app.use('/api/login', loginRouter)
+
+        if (process.env.NODE_ENV === 'test') {
+          const testingRouter = require('./controllers/testing')
+          app.use('/api/testing', testingRouter)
+        }
+    bug: |
+      Mounting `testingRouter` unconditionally exposes `POST /api/testing/reset` in production, allowing any unauthenticated attacker on the internet to wipe the entire production database with a single HTTP request!
+    explanation: |
+      Always guard both requiring and mounting `testingRouter` inside `if (process.env.NODE_ENV === 'test')`.
+
+  - id: backend-start-test-script-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::backend-test-mode
+      - topic::cli
+    text: |
+      In the backend's `package.json`, add `"start:test": "cross-env {{c1::NODE_ENV=test}} node {{c2::--watch}} index.js"` so the backend boots against `TEST_MONGODB_URI` with `/api/testing/reset` mounted during Playwright runs.
+
+  - id: bug-running-dev-instead-of-start-test
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::backend-test-mode
+    front: |
+      What happens during Playwright E2E tests if you accidentally start the backend with `npm run dev` instead of `npm run start:test`?
+    back: |
+      1. `NODE_ENV` is `'development'` instead of `'test'`, so `POST /api/testing/reset` is **not mounted** and returns `404` (database is never reset!).
+      2. Even worse, Playwright writes test users and notes into your **development database** (`MONGODB_URI`) instead of `TEST_MONGODB_URI`.
+
+  - id: why-seed-user-via-request-post
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::backend-test-mode
+      - topic::fixtures
+    front: |
+      Why does Part 5d's `beforeEach` create the test user via `await request.post('/api/users', ...)` instead of filling out a UI registration form?
+    back: |
+      The Notes and Blog List frontends do not have a user-registration UI—and even if they did, seeding prerequisites directly via backend HTTP API (`request.post`) is much faster and keeps each test focused on the feature under test.
+
+  - id: testing-reset-deletes-both-collections
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::backend-test-mode
+    front: |
+      Why must `POST /api/testing/reset` call both `await Note.deleteMany({})` (or `Blog.deleteMany({})`) **and** `await User.deleteMany({})`?
+    back: |
+      If `User` documents are not deleted, `beforeEach`'s `POST /api/users` with `username: 'mluukkai'` fails on the second test with a `400` unique-index violation (`E11000`), and stale `user.notes`/`user.blogs` references remain in the DB.
+
+  - id: playwright-e2e-db-reset-flow-mcq
+    type: mcq
+    difficulty: easy
+    tags:
+      - topic::backend-test-mode
+    prompt: In Part 5d's E2E architecture, how does the Playwright test process reset MongoDB before each test?
+    options:
+      - text: It sends `await request.post('/api/testing/reset')` to a test-only Express endpoint on the running backend, which deletes all documents from the test collections
+        correct: true
+        why: The E2E project is a separate npm repo without Mongoose models, so it resets state cleanly through the backend's `NODE_ENV=test`-only reset endpoint.
+      - text: Playwright connects directly to MongoDB Atlas via `page.evaluate()`
+        correct: false
+        why: Browser pages cannot connect directly to MongoDB; resets go through the backend HTTP API.
+      - text: Playwright clicks the delete button on every item in the UI during `beforeEach`
+        correct: false
+        why: Deleting via UI would be slow, fragile, and impossible for users (which have no delete UI).
+      - text: Vite automatically wipes MongoDB whenever `page.goto('/')` is called
+        correct: false
+        why: Vite is only a frontend dev server/proxy and has no MongoDB access.
+
+  # ---------------------------------------------------------------------------
+  # Helpers, Concurrency & Race Conditions (6 cards)
+  # ---------------------------------------------------------------------------
+  - id: bug-rapid-create-note-race-condition-waitfor
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::race-conditions
+      - topic::helpers
+    prompt: |
+      Calling `createNote` three times in a row inside `beforeEach` (`first note`, `second note`, `third note`) intermittently drops one of the notes and makes the test flaky! Find and fix the bug in `tests/helper.js`.
+    bad_code:
+      lang: javascript
+      code: |
+        const createNote = async (page, content) => {
+          await page.getByRole('button', { name: 'new note' }).click()
+          await page.getByRole('textbox').fill(content)
+          await page.getByRole('button', { name: 'save' }).click()
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const createNote = async (page, content) => {
+          await page.getByRole('button', { name: 'new note' }).click()
+          await page.getByRole('textbox').fill(content)
+          await page.getByRole('button', { name: 'save' }).click()
+          await page.getByText(content).waitFor()
+        }
+    bug: |
+      Without `await page.getByText(content).waitFor()`, `createNote` returns as soon as `save` is clicked—before the backend responds and React updates `notes` state—so rapid consecutive `createNote` calls read stale `notes` closures and overwrite each other's state!
+    explanation: |
+      Waiting for the newly created item's text to render (`await page.getByText(content).waitFor()`) ensures the full HTTP round-trip and React state update finish before the next insertion begins.
+
+  - id: bug-missing-await-on-playwright-click
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::async-await
+      - topic::playwright
+    prompt: |
+      This chained click test intermittently fails on the subsequent `toBeVisible()` check (a real subtle omission shown in Part 5d's one-liner refactor). Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        page.getByText('first note')
+          .getByRole('button', { name: 'make not important' })
+          .click()
+
+        await expect(page.getByText('make important')).toBeVisible()
+    good_code:
+      lang: javascript
+      code: |
+        await page.getByText('first note')
+          .getByRole('button', { name: 'make not important' })
+          .click()
+
+        await expect(page.getByText('make important')).toBeVisible()
+    bug: |
+      Omitting `await` before the `.click()` chain fires the click concurrently with the assertion, causing a race condition (or silently swallowing click errors).
+    explanation: |
+      Always `await` every Playwright action (`goto`, `click`, `fill`, `waitFor`) and web-first `expect(...)`.
+
+  - id: helper-functions-module-part5d
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::helpers
+    front: |
+      What two reusable helper functions does Part 5d extract into `tests/helper.js` to eliminate repetition in `note_app.spec.js`?
+    back: |
+      1. `loginWith(page, username, password)` — clicks `login`, fills `username` and `password` via `getByLabel`, and submits.
+      2. `createNote(page, content)` — opens the `new note` form, fills the textbox, clicks `save`, and awaits `page.getByText(content).waitFor()`.
+
+  - id: locator-waitfor-purpose-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::helpers
+      - topic::race-conditions
+    text: |
+      Pause a Playwright helper until an asynchronously saved item actually appears in the rendered DOM by calling `await page.getByText(content).{{c1::waitFor()}}`.
+
+  - id: trace-stale-state-race-in-rapid-creates
+    type: code-output
+    difficulty: hard
+    tags:
+      - topic::race-conditions
+      - topic::react-state
+    prompt: What does this standalone simulation of two unawaited rapid `POST` creates reading the same React `notes` state closure print?
+    code:
+      lang: javascript
+      code: |
+        let notes = []
+        const setNotes = (next) => { notes = next }
+
+        const addNoteStale = (text, delay) => {
+          const snapshot = notes // React closure captured before prior POST resolved
+          return new Promise((r) => setTimeout(() => {
+            setNotes(snapshot.concat(text))
+            r()
+          }, delay))
+        }
+
+        ;(async () => {
+          await Promise.all([addNoteStale('first', 10), addNoteStale('second', 20)])
+          console.log(notes.join(','))
+        })()
+    output: |
+      second
+    explanation: |
+      Because both calls captured `snapshot = []` before the first request finished, the second `setNotes` overwrites `'first'`—leaving only `'second'`. Waiting with `waitFor()` between inserts prevents this race.
+
+  - id: helpers-exported-with-esm-or-cjs
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::helpers
+      - topic::playwright
+    front: |
+      Why does Part 5d's `tests/note_app.spec.js` work when importing `tests/helper.js` (written with `export { loginWith, createNote }`) using `require('./helper')`?
+    back: |
+      Playwright's built-in test loader transparently transpiles and resolves ESM/CommonJS interop across `*.spec.js` and helper files.
+
+  # ---------------------------------------------------------------------------
+  # CLI Execution, Debugging & Tooling (6 cards)
+  # ---------------------------------------------------------------------------
+  - id: playwright-cli-flags-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::cli
+      - topic::debugging
+    prompt: Compare the five primary Playwright CLI flags taught in Part 5d.
+    items:
+      - "`--project chromium`"
+      - "`-g \"pattern\"`"
+      - "`--ui`"
+      - "`--debug`"
+      - "`--trace on`"
+    criteria:
+      - aspect: Exact npm invocation
+        values:
+          - "`npm test -- --project chromium`"
+          - "`npm test -- -g \"login fails\"`"
+          - "`npm test -- --ui`"
+          - "`npm test -- -g 'name' --debug`"
+          - "`npm run test -- --trace on`"
+      - aspect: Primary purpose
+        values:
+          - Run only in Chromium for fast local feedback
+          - Filter to tests whose title matches substring/regex
+          - Interactive UI Mode with timeline & locator picker
+          - Step-by-step Playwright Inspector debugger
+          - Record full visual trace viewable via `show-report`
+    explanation: |
+      Remember to include `--` between `npm test` and Playwright's flags so npm forwards them to `playwright test`.
+
+  - id: playwright-page-pause-usage
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::debugging
+    front: |
+      How do you jump straight to a specific line in a long test when debugging with `--debug` (Playwright Inspector)?
+    back: |
+      Insert `await page.pause()` at the line of interest, run with `--debug`, and click the green **Resume** arrow in Playwright Inspector to run straight up to `page.pause()` without stepping through earlier lines.
+
+  - id: playwright-codegen-cli-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::cli
+      - topic::debugging
+    text: |
+      Launch Playwright's interactive Test Generator in Record mode against your local Vite app with `npx playwright {{c1::codegen}} http://localhost:5173/`.
+
+  - id: playwright-show-report-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::cli
+      - topic::debugging
+    text: |
+      After running tests (especially with `--trace on`), open Playwright's interactive HTML report and Trace Viewer using `npx playwright {{c1::show-report}}` (or `npm run test:report`).
+
+  - id: playwright-ui-mode-locator-picker
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::debugging
+      - topic::locators
+    front: |
+      What advantage does Playwright's **UI Mode (`--ui`)** / **Trace Viewer** locator picker offer when writing tricky selectors (like finding a specific note's button)?
+    back: |
+      Hovering and clicking any element in the DOM snapshot automatically suggests clean, resilient chained locators—such as `page.locator('li').filter({ hasText: 'third note' }).getByRole('button')`—matching Playwright's strict-mode best practices.
+
+  - id: bug-forgetting-double-dash-playwright-ui
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::cli
+    front: |
+      Why does `npm test --ui` run headless tests instead of opening Playwright UI Mode?
+    back: |
+      Without `--`, `npm` consumes `--ui` itself instead of passing it to `playwright test`. Always run `npm test -- --ui`.
+
+  # ---------------------------------------------------------------------------
+  # Blog List E2E Exercises (5.17–5.23) & Edge Cases (6 cards)
+  # ---------------------------------------------------------------------------
+  - id: ex5-17-to-5-19-blog-e2e-differences
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+    front: |
+      In Exercises 5.17–5.19 (Blog List E2E), what two UI differences from the Notes app affect your locators?
+    back: |
+      1. **5.17:** The login form is shown **by default** on `/` (no initial `login` toggle button to click).
+      2. **5.19:** If a success notification banner also prints the newly created blog's title, `page.getByText(title)` matches both the notification and the blog list (strict mode violation)—scope the assertion to the blog list container or `.blog` locator!
+
+  - id: ex5-21-playwright-window-confirm-dialog
+    type: cloze
+    difficulty: hard
+    tags:
+      - topic::exercises
+      - topic::playwright
+    text: |
+      In Exercise 5.21 (deleting a blog with `window.confirm`), Playwright **auto-dismisses** dialogs by default; to click OK, register a listener **before** clicking `remove`: `page.{{c1::on}}('{{c2::dialog}}', dialog => dialog.{{c3::accept()}})`.
+
+  - id: bug-ex5-21-dialog-listener-after-click
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::exercises
+      - topic::playwright
+    prompt: |
+      In Exercise 5.21, clicking `remove` never deletes the blog in Playwright even though `dialog.accept()` is written right after the click. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        await page.getByRole('button', { name: 'remove' }).click()
+        page.on('dialog', dialog => dialog.accept())
+        await expect(page.getByText('Clean Code')).not.toBeVisible()
+    good_code:
+      lang: javascript
+      code: |
+        page.on('dialog', dialog => dialog.accept())
+        await page.getByRole('button', { name: 'remove' }).click()
+        await expect(page.getByText('Clean Code')).not.toBeVisible()
+    bug: |
+      Because `window.confirm()` fires synchronously during `.click()`, registering `page.on('dialog', ...)` *after* `.click()` is too late—Playwright already auto-dismissed the dialog (returning `false`).
+    explanation: |
+      Always register `page.on('dialog', dialog => dialog.accept())` (or `page.once(...)`) **before** triggering the click that opens `window.confirm`.
+
+  - id: ex5-22-multi-user-delete-visibility-flow
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+    front: |
+      What step sequence verifies Exercise 5.22 ("only the user who added the blog sees the blog's delete button") in Playwright?
+    back: |
+      1. Seed **two** users via `request.post('/api/users', ...)`.
+      2. Log in as User 1, create a blog (optionally open `view` and confirm `remove` `toBeVisible()`), then log out.
+      3. Log in as User 2, open `view` on User 1's blog, and assert `await expect(page.getByRole('button', { name: 'remove' })).not.toBeVisible()`.
+
+  - id: ex5-23-like-sorting-race-conditions
+    type: basic
+    difficulty: hard
+    tags:
+      - topic::exercises
+      - topic::race-conditions
+    front: |
+      Exercise 5.23 (verifying blogs are ordered by descending likes) is flagged as the hardest E2E exercise in Part 5d. What three race/locator pitfalls must you handle?
+    back: |
+      1. **Creation race:** `await page.getByText(title).waitFor()` after each `createBlog` call so rapid inserts don't drop blogs.
+      2. **Like-increment race:** Wait for each updated like count (`likes 1`, `likes 2`, ...) to appear before clicking `like` again—otherwise concurrent `PUT`s overwrite each other or clicking while blogs re-sort hits the wrong blog!
+      3. **Scoped buttons & order assertion:** Scope `view` and `like` clicks to each blog's container (`filter({ hasText })`) and verify final DOM order via `.nth(0)`, `.nth(1)`, `.nth(2)` (or `allTextContents()`).
+
+  - id: ex5-20-blog-like-collapsed-first
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+    front: |
+      In Exercise 5.20 (testing that a blog can be liked), why must the Playwright test click `view` before clicking `like`?
+    back: |
+      Blog details (including the like count and `like` button) are collapsed by default; Playwright's `click()` requires the target button to be visible and actionable, so `view` must be clicked first.

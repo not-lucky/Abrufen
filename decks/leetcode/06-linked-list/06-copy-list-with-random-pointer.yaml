@@ -1,0 +1,803 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #138: Copy List with Random Pointer (Linked List #06).
+# Covers two-pass old-to-new hash map, recursive DFS memoization, and O(1) auxiliary space interweaving.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0138
+  name: "06. Copy List with Random Pointer"
+  summary: Deep-copy a linked list with arbitrary random pointers in O(n) time using either an old-to-new hash map (O(n) aux space) or 3-pass node interweaving (O(1) aux space).
+  problem:
+    number: 138
+    title: Copy List with Random Pointer
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/copy-list-with-random-pointer/
+    statement: >-
+      A linked list of length n is given such that each node contains an additional random
+      pointer, which could point to any node in the list, or null. Construct a deep copy of
+      the list consisting of n brand-new nodes where each new node has its value set to the
+      corresponding original node's value, and both next and random pointers point to the
+      corresponding new nodes (none of the pointers in the new list should point to nodes in
+      the original list). Return the head of the copied linked list.
+      Constraints: 0 <= n <= 1000, -10^4 <= Node.val <= 10^4, Node.random is null or points
+      to some node in the linked list.
+    io_examples:
+      - input: "head = [[7, null], [13, 0], [11, 4], [10, 2], [1, 0]]"
+        output: "[[7, null], [13, 0], [11, 4], [10, 2], [1, 0]]"
+        explanation: Each node is deep-copied with its next and random links mapped to the new nodes.
+      - input: "head = [[1, 1], [2, 1]]"
+        output: "[[1, 1], [2, 1]]"
+        explanation: Handles self-referencing random pointers (node 1's random points to itself).
+      - input: "head = []"
+        output: "[]"
+        explanation: Empty list (n = 0) must return None cleanly.
+  tags:
+    - linked-list
+    - hash-map
+    - deep-copy
+  sources:
+    - https://leetcode.com/problems/copy-list-with-random-pointer/
+  related:
+    - lc.linked-list.overview
+    - lc.0206
+    - lc.0001
+    - lc.0146
+    - lc.0002
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - linked-list
+      - hash-map
+      - node-interweaving
+    hint: 'Map each original node to its clone via `old_to_new: dict[Node | None, Node | None] = {None: None}` in two passes, or interweave `A -> A'' -> B -> B''` for $O(1)$ auxiliary space.'
+    intuition: |
+      Copying `.next` alone is trivial, but `.random` can point **forward** to a node not yet allocated, **backward** to an earlier node, to **itself**, or to `None`.
+
+      **Constraints:** $0 \le n \le 1000$, $-10^4 \le \text{Node.val} \le 10^4$, empty list (`head is None`) is valid, and **every** copied pointer must reference a brand-new node (never an original node).
+
+      **Core invariant:** Maintain a 1-to-1 bijection `orig -> clone`. Either materialize it explicitly in a hash map (`old_to_new[None] = None`, Pass 1 creates clones, Pass 2 wires `.next` and `.random`), or encode the bijection **implicitly inside the list itself** by interweaving each clone right after its original (`orig.next = clone`), wiring `clone.random = orig.random.next`, and unweaving both lists in $O(1)$ auxiliary space.
+    approaches:
+      - name: Recursive DFS + Memoization Map
+        time: O(n)
+        space: O(n)
+        notes: Treats the linked list as a directed graph; stores memo[node] = clone BEFORE recursing on next/random to avoid infinite cycles. Uses O(n) map + O(n) call stack.
+        implementations:
+          - lang: python
+            title: Graph-Style DFS Clone
+            code: |
+              from __future__ import annotations
+
+
+              class Node:
+                  def __init__(
+                      self,
+                      val: int,
+                      next: Node | None = None,
+                      random: Node | None = None,
+                  ) -> None:
+                      self.val = val
+                      self.next = next
+                      self.random = random
+
+
+              def copy_random_list(head: Node | None) -> Node | None:
+                  memo: dict[Node, Node] = {}
+
+                  def clone(node: Node | None) -> Node | None:
+                      if node is None:
+                          return None
+                      if node in memo:
+                          return memo[node]
+                      copy = Node(node.val)
+                      memo[node] = copy
+                      copy.next = clone(node.next)
+                      copy.random = clone(node.random)
+                      return copy
+
+                  return clone(head)
+            notes: Same pattern as Clone Graph (#133); recursion depth can reach n = 1000.
+      - name: Two-Pass Hash Map (Old -> New)
+        time: O(n)
+        space: O(n)
+        notes: Pass 1 allocates all clones in old_to_new (seeded with None -> None); Pass 2 wires every next and random pointer iteratively with zero recursion stack.
+        implementations:
+          - lang: python
+            title: Two-Pass Hash Map
+            code: |
+              from __future__ import annotations
+
+
+              class Node:
+                  def __init__(
+                      self,
+                      val: int,
+                      next: Node | None = None,
+                      random: Node | None = None,
+                  ) -> None:
+                      self.val = val
+                      self.next = next
+                      self.random = random
+
+
+              def copy_random_list(head: Node | None) -> Node | None:
+                  old_to_new: dict[Node | None, Node | None] = {None: None}
+                  curr = head
+                  while curr:
+                      old_to_new[curr] = Node(curr.val)
+                      curr = curr.next
+                  curr = head
+                  while curr:
+                      copy = old_to_new[curr]
+                      assert copy is not None
+                      copy.next = old_to_new[curr.next]
+                      copy.random = old_to_new[curr.random]
+                      curr = curr.next
+                  return old_to_new[head]
+            notes: "Cleanest interview solution; seeding {None: None} eliminates all None checks in Pass 2 and on empty input."
+      - name: Three-Pass Node Interweaving (Optimal Auxiliary Space)
+        time: O(n)
+        space: O(1)
+        notes: Interweaves clones directly after originals (A -> A' -> B -> B') so orig.next acts as the O(1)-space hash map, then wires randoms, then unweaves both lists cleanly.
+        implementations:
+          - lang: python
+            title: O(1) Auxiliary Space Interweaving
+            code: |
+              from __future__ import annotations
+
+
+              class Node:
+                  def __init__(
+                      self,
+                      val: int,
+                      next: Node | None = None,
+                      random: Node | None = None,
+                  ) -> None:
+                      self.val = val
+                      self.next = next
+                      self.random = random
+
+
+              def copy_random_list(head: Node | None) -> Node | None:
+                  if not head:
+                      return None
+                  # Pass 1: interweave A -> A' -> B -> B'
+                  curr: Node | None = head
+                  while curr:
+                      copy = Node(curr.val, curr.next)
+                      curr.next = copy
+                      curr = copy.next
+
+                  # Pass 2: assign random pointers on clones
+                  curr = head
+                  while curr:
+                      copy = curr.next
+                      assert copy is not None
+                      if curr.random:
+                          copy.random = curr.random.next
+                      curr = copy.next
+
+                  # Pass 3: unweave original and copied lists
+                  curr = head
+                  new_head = head.next
+                  while curr:
+                      copy = curr.next
+                      assert copy is not None
+                      curr.next = copy.next
+                      if copy.next:
+                          copy.next = copy.next.next
+                      curr = curr.next
+                  return new_head
+            notes: Uses O(1) auxiliary space (O(n) total space for the required output list) and restores the original list untouched.
+    edge_cases:
+      - Empty list (head = None) must return None without dereferencing head.next.
+      - Single node with random = None ([[1, null]]) and self-loop random ([[1, 0]]).
+      - Backward random pointer (e.g., node 2 -> node 0) and forward random pointer (node 0 -> node 2).
+      - Duplicate node values (e.g., two nodes both with val = 7) — keys in old_to_new MUST be Node object references, never Node.val!
+      - Original list must remain structurally intact after interweaving Pass 3.
+    pitfalls:
+      - Wiring copy.random = curr.random instead of old_to_new[curr.random] creates a shallow copy pointing into the original list.
+      - 'Forgetting `if curr.random:` in Pass 2 of interweaving raises AttributeError when curr.random is None.'
+      - Combining Pass 2 (wire random) and Pass 3 (unweave) into one pass breaks backward random pointers because unweaving an earlier node changes orig.next from orig' back to the next original node!
+      - Keying the hash map by curr.val instead of the Node object itself breaks whenever duplicate values exist.
+    follow_ups:
+      - "Clone Graph (LeetCode #133): generalizes Copy List with Random Pointer to arbitrary undirected graphs using the exact same `old_to_new` DFS/BFS memoization map."
+      - "Read-only input list (cannot temporarily mutate `curr.next`): O(1) interweaving is forbidden; use the Two-Pass Hash Map in O(n) auxiliary space."
+      - "Thread-safe concurrent reads on the original list: interweaving temporarily mutates `curr.next`, so hash map is required."
+    extra: |
+      **Auxiliary vs. total space:** Creating the deep copy always allocates $n$ new `Node` objects ($O(n)$ output space). **Auxiliary space** counts only extra memory *beyond* the input and required output: $O(n)$ for the hash map vs. **$O(1)$** for 3-pass interweaving.
+
+  - id: cue-copy-random-list
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #138):** Deep-copy a linked list where each node has an arbitrary `.random` pointer (forward, backward, self, or `None`). What are the two canonical patterns and their auxiliary spaces?
+    back: |
+      1. **Two-Pass Hash Map (`old_to_new = {None: None}`):** $O(n)$ time, $O(n)$ auxiliary space (cleanest, read-only input).
+      2. **3-Pass Node Interweaving (`A -> A' -> B -> B'`):** $O(n)$ time, **$O(1)$ auxiliary space** (`orig.next` encodes the clone mapping; restores original list in Pass 3).
+    hint: 'Arbitrary forward/backward/self links -> old-to-new map (O(n) aux) or interweave clones (O(1) aux).'
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Copy List with Random Pointer** (LeetCode #138), what do the constraints $0 \le n \le 1000$ and arbitrary `.random` pointers tell you about correctness and space?
+    back: |
+      - **Empty list (`n = 0`):** `head` can be `None` $\Rightarrow$ guard `if not head: return None` (or seed `{None: None}`).
+      - **Duplicate values allowed:** Values lie in $[-10^4, 10^4]$ with no uniqueness guarantee $\Rightarrow$ always key the map by **`Node` identity**, never `Node.val`.
+      - **Cycles via `.random`:** Self-loops and backward pointers create cycles $\Rightarrow$ in DFS, register `memo[node] = copy` **before** recursing; in interweaving, finish wiring all `.random` links in Pass 2 **before** unweaving in Pass 3.
+
+  - id: approach-dfs-intuition
+    type: basic
+    front: |
+      How does **Recursive DFS + Memoization** solve LeetCode #138, and why must `memo[node] = copy` happen **before** recursing on `node.next` and `node.random`?
+    back: |
+      **Mechanism:** Treat `next` and `random` as outgoing edges of a directed graph. On visiting `node`, return `memo[node]` if already cloned; otherwise create `copy = Node(node.val)`, immediately save `memo[node] = copy`, then recursively set `copy.next = clone(node.next)` and `copy.random = clone(node.random)`.
+
+      **Why insert before recursing:** Because `.random` can point to `node` itself or an ancestor on the current call stack, inserting `memo[node] = copy` first ensures cycles hit the cache in $O(1)$ instead of triggering `RecursionError`.
+
+  - id: approach-dfs-complexity
+    type: cloze
+    text: |
+      Recursive DFS + Memoization for LeetCode #138 runs in {{c1::$O(n)$ time}} (each node cloned once) and {{c2::$O(n)$ auxiliary space}} (both the `memo` dict and up to $n$ recursion stack frames), whereas the **Two-Pass Hash Map** eliminates the {{c3::call-stack overhead}}.
+
+  - id: approach-hashmap-intuition
+    type: basic
+    front: |
+      Why is initializing `old_to_new = {None: None}` so clean in the **Two-Pass Hash Map** approach for LeetCode #138?
+    back: |
+      - **Pass 1:** Allocates `old_to_new[curr] = Node(curr.val)` for every node `curr`.
+      - **Pass 2:** Wires `copy.next = old_to_new[curr.next]` and `copy.random = old_to_new[curr.random]`.
+      - **Zero `None` branches:** Because `None` maps directly to `None`, tail `.next` (`None`), null `.random` (`None`), and empty input (`head is None` -> `return old_to_new[None]`) all resolve automatically without any `if` checks!
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      How does **3-Pass Node Interweaving** eliminate the $O(n)$ hash map in **Copy List with Random Pointer** (LeetCode #138)?
+    back: |
+      Instead of storing `old_to_new[orig] = clone` in a dictionary, **Pass 1** inserts each clone immediately after its original: `A -> A' -> B -> B' -> C -> C'`.
+
+      Now, for **any** original node `X`, its clone `X'` is simply **`X.next`** in $O(1)$ time and $O(1)$ extra space!
+      - **Pass 2:** For every original node `curr`, if `curr.random` exists, its clone's random is `curr.random.next`.
+      - **Pass 3:** Separate odd nodes back into the restored original list (`curr.next = copy.next`) and even nodes into the cloned list (`copy.next = copy.next.next` when `copy.next` exists).
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why **Pass 2** and **Pass 3** of 3-pass interweaving **cannot** be merged into a single pass, and state the exact time and auxiliary vs. total space.
+    back: |
+      **Why Pass 2 and Pass 3 must stay separate:** Suppose node `B` has a backward random pointer `B.random = A`. If Pass 3 unwove `A` before visiting `B`, it would restore `A.next = B` (replacing `A'`). Then when `B` tries to compute `B'.random = B.random.next = A.next`, it gets the **original node `B`** instead of the clone **`A'`**! Completing all `.random` assignments in Pass 2 before touching any `orig.next` link preserves the invariant `orig.next == orig'` globally.
+
+      **Complexity:** 3 linear passes = **$\Theta(n)$ time**; **$O(1)$ auxiliary space** ($O(n)$ total space including the required output list).
+
+  - id: invariant-interweave-random
+    type: cloze
+    text: |
+      After Pass 1 of interweaving (`A -> A' -> B -> B'`), the clone of any original node `orig` sits at {{c1::`orig.next`}}. Therefore in Pass 2, whenever `curr.random` is not `None`, we set `curr.next.random =` {{c2::`curr.random.next`}}, and we must finish all random links **before** Pass 3 so {{c3::backward random pointers still see `orig.next == orig'`}}.
+
+  - id: code-optimal-interweave
+    type: cloze
+    text: |
+      Complete Pass 2 and Pass 3 of the $O(1)$ auxiliary space **Copy List with Random Pointer** solution:
+
+      ```python
+      curr = head
+      while curr:
+          copy = curr.next
+          if curr.random:
+              copy.random = {{c1::curr.random.next}}
+          curr = copy.next
+
+      curr, new_head = head, head.next
+      while curr:
+          copy = curr.next
+          curr.next = {{c2::copy.next}}
+          if copy.next:
+              copy.next = {{c3::copy.next.next}}
+          curr = curr.next
+      return new_head
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Run 3-pass interweaving `copy_random_list` on a 3-node list `[(7, None), (13, 0), (11, 2)]` (null, backward, and self randoms) and verify both cloned values/randoms and deep-copy independence (`orig is not clone`). What does it print?
+    code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class Node:
+            def __init__(
+                self,
+                val: int,
+                next: Node | None = None,
+                random: Node | None = None,
+            ) -> None:
+                self.val = val
+                self.next = next
+                self.random = random
+
+
+        def copy_random_list(head: Node | None) -> Node | None:
+            if not head:
+                return None
+            curr: Node | None = head
+            while curr:
+                copy = Node(curr.val, curr.next)
+                curr.next = copy
+                curr = copy.next
+            curr = head
+            while curr:
+                copy = curr.next
+                assert copy is not None
+                if curr.random:
+                    copy.random = curr.random.next
+                curr = copy.next
+            curr = head
+            new_head = head.next
+            while curr:
+                copy = curr.next
+                assert copy is not None
+                curr.next = copy.next
+                if copy.next:
+                    copy.next = copy.next.next
+                curr = curr.next
+            return new_head
+
+
+        n0, n1, n2 = Node(7), Node(13), Node(11)
+        n0.next, n1.next = n1, n2
+        n0.random, n1.random, n2.random = None, n0, n2
+        c0 = copy_random_list(n0)
+        assert c0 is not None and c0.next is not None and c0.next.next is not None
+        c1, c2 = c0.next, c0.next.next
+        vals = [(c.val, c.random.val if c.random else None) for c in (c0, c1, c2)]
+        deep = (c0 is not n0) and (c1.random is c0) and (c2.random is c2)
+        orig_intact = (n0.next is n1) and (n1.next is n2) and (n2.next is None)
+        print(vals, deep, orig_intact)
+    output: "[(7, None), (13, 7), (11, 11)] True True"
+    explanation: |
+      - Pass 1 builds `7 -> 7' -> 13 -> 13' -> 11 -> 11'`.
+      - Pass 2 sets `7'.random = None`, `13'.random = n0.next = 7'`, `11'.random = n2.next = 11'`.
+      - Pass 3 restores `7 -> 13 -> 11 -> None` and extracts `7' -> 13' -> 11' -> None`, with every cloned pointer referencing only new nodes (`deep == True`, `orig_intact == True`).
+    gotcha: |
+      Checking `c1.random is c0` (object identity, not just `.val == 7`) confirms a true deep copy rather than a shallow link into `n0`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run the Two-Pass Hash Map `copy_random_list` on an empty list (`None`) and a 1-node self-loop (`n0.random = n0`). What does it print?
+    code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class Node:
+            def __init__(
+                self,
+                val: int,
+                next: Node | None = None,
+                random: Node | None = None,
+            ) -> None:
+                self.val = val
+                self.next = next
+                self.random = random
+
+
+        def copy_random_list(head: Node | None) -> Node | None:
+            old_to_new: dict[Node | None, Node | None] = {None: None}
+            curr = head
+            while curr:
+                old_to_new[curr] = Node(curr.val)
+                curr = curr.next
+            curr = head
+            while curr:
+                copy = old_to_new[curr]
+                assert copy is not None
+                copy.next = old_to_new[curr.next]
+                copy.random = old_to_new[curr.random]
+                curr = curr.next
+            return old_to_new[head]
+
+
+        n0 = Node(42)
+        n0.random = n0
+        c0 = copy_random_list(n0)
+        assert c0 is not None
+        print(copy_random_list(None), c0.val, c0 is not n0, c0.random is c0)
+    output: "None 42 True True"
+    explanation: |
+      - On `None`: both loops run 0 times and `old_to_new[None]` immediately returns `None`.
+      - On 1-node self-loop: `c0` is a distinct object (`c0 is not n0`) whose `c0.random` points to `c0` itself (`c0.random is c0`).
+    gotcha: |
+      Seeding `{None: None}` handles empty input automatically with zero extra `if not head:` checks.
+
+  - id: bug-shallow-random-copy
+    type: bug-hunt
+    prompt: |
+      This two-pass `copy_random_list` produces matching `.val` values, yet fails LeetCode's deep-copy check because cloned `.random` pointers still point into the original list! Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class Node:
+            def __init__(
+                self,
+                val: int,
+                next: Node | None = None,
+                random: Node | None = None,
+            ) -> None:
+                self.val = val
+                self.next = next
+                self.random = random
+
+
+        def copy_random_list(head: Node | None) -> Node | None:
+            old_to_new: dict[Node | None, Node | None] = {None: None}
+            curr = head
+            while curr:
+                old_to_new[curr] = Node(curr.val)
+                curr = curr.next
+            curr = head
+            while curr:
+                copy = old_to_new[curr]
+                assert copy is not None
+                copy.next = old_to_new[curr.next]
+                copy.random = curr.random
+                curr = curr.next
+            return old_to_new[head]
+    good_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class Node:
+            def __init__(
+                self,
+                val: int,
+                next: Node | None = None,
+                random: Node | None = None,
+            ) -> None:
+                self.val = val
+                self.next = next
+                self.random = random
+
+
+        def copy_random_list(head: Node | None) -> Node | None:
+            old_to_new: dict[Node | None, Node | None] = {None: None}
+            curr = head
+            while curr:
+                old_to_new[curr] = Node(curr.val)
+                curr = curr.next
+            curr = head
+            while curr:
+                copy = old_to_new[curr]
+                assert copy is not None
+                copy.next = old_to_new[curr.next]
+                copy.random = old_to_new[curr.random]
+                curr = curr.next
+            return old_to_new[head]
+    bug: |
+      Assigning `copy.random = curr.random` links the cloned node directly to an **original** `Node` object instead of its clone (`old_to_new[curr.random]`), violating the deep-copy invariant.
+    explanation: |
+      Both `.next` and `.random` on every cloned node must be translated through `old_to_new[...]` so zero references leak back to the original list.
+
+  - id: bug-interweave-null-random
+    type: bug-hunt
+    prompt: |
+      This $O(1)$-space interweaving `copy_random_list` works when every node has a non-null `random`, but crashes with `AttributeError` on `[[7, null], [13, 0]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class Node:
+            def __init__(
+                self,
+                val: int,
+                next: Node | None = None,
+                random: Node | None = None,
+            ) -> None:
+                self.val = val
+                self.next = next
+                self.random = random
+
+
+        def copy_random_list(head: Node | None) -> Node | None:
+            if not head:
+                return None
+            curr: Node | None = head
+            while curr:
+                copy = Node(curr.val, curr.next)
+                curr.next = copy
+                curr = copy.next
+            curr = head
+            while curr:
+                copy = curr.next
+                assert copy is not None
+                copy.random = curr.random.next
+                curr = copy.next
+            curr = head
+            new_head = head.next
+            while curr:
+                copy = curr.next
+                assert copy is not None
+                curr.next = copy.next
+                if copy.next:
+                    copy.next = copy.next.next
+                curr = curr.next
+            return new_head
+    good_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class Node:
+            def __init__(
+                self,
+                val: int,
+                next: Node | None = None,
+                random: Node | None = None,
+            ) -> None:
+                self.val = val
+                self.next = next
+                self.random = random
+
+
+        def copy_random_list(head: Node | None) -> Node | None:
+            if not head:
+                return None
+            curr: Node | None = head
+            while curr:
+                copy = Node(curr.val, curr.next)
+                curr.next = copy
+                curr = copy.next
+            curr = head
+            while curr:
+                copy = curr.next
+                assert copy is not None
+                if curr.random:
+                    copy.random = curr.random.next
+                curr = copy.next
+            curr = head
+            new_head = head.next
+            while curr:
+                copy = curr.next
+                assert copy is not None
+                curr.next = copy.next
+                if copy.next:
+                    copy.next = copy.next.next
+                curr = curr.next
+            return new_head
+    bug: |
+      Evaluating `curr.random.next` unconditionally when `curr.random` is `None` immediately raises `AttributeError: 'NoneType' object has no attribute 'next'`.
+    explanation: |
+      Guard `if curr.random: copy.random = curr.random.next` (clones are already initialized with `random = None`).
+
+  - id: bug-merged-pass2-pass3
+    type: bug-hunt
+    prompt: |
+      This interweaving `copy_random_list` tries to save a pass by wiring `copy.random` and unweaving `curr.next` in the **same** loop. On `[(1, 1), (2, 0)]` (backward random from node 1 to node 0), it wires `c1.random` to an **original** node instead of `c0`! Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class Node:
+            def __init__(
+                self,
+                val: int,
+                next: Node | None = None,
+                random: Node | None = None,
+            ) -> None:
+                self.val = val
+                self.next = next
+                self.random = random
+
+
+        def copy_random_list(head: Node | None) -> Node | None:
+            if not head:
+                return None
+            curr: Node | None = head
+            while curr:
+                copy = Node(curr.val, curr.next)
+                curr.next = copy
+                curr = copy.next
+            curr = head
+            new_head = head.next
+            while curr:
+                copy = curr.next
+                assert copy is not None
+                if curr.random:
+                    copy.random = curr.random.next
+                curr.next = copy.next
+                if copy.next:
+                    copy.next = copy.next.next
+                curr = curr.next
+            return new_head
+    good_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class Node:
+            def __init__(
+                self,
+                val: int,
+                next: Node | None = None,
+                random: Node | None = None,
+            ) -> None:
+                self.val = val
+                self.next = next
+                self.random = random
+
+
+        def copy_random_list(head: Node | None) -> Node | None:
+            if not head:
+                return None
+            curr: Node | None = head
+            while curr:
+                copy = Node(curr.val, curr.next)
+                curr.next = copy
+                curr = copy.next
+            curr = head
+            while curr:
+                copy = curr.next
+                assert copy is not None
+                if curr.random:
+                    copy.random = curr.random.next
+                curr = copy.next
+            curr = head
+            new_head = head.next
+            while curr:
+                copy = curr.next
+                assert copy is not None
+                curr.next = copy.next
+                if copy.next:
+                    copy.next = copy.next.next
+                curr = curr.next
+            return new_head
+    bug: |
+      Unweaving `n0` (`n0.next = n1`) before processing `n1` destroys the mapping `n0.next == c0`. When the loop reaches `n1` (`n1.random == n0`), `n1.random.next` evaluates to `n0.next == n1` (an original node!) instead of `c0`.
+    explanation: |
+      Pass 2 (random assignment) must complete across the entire list **before** Pass 3 restores any `orig.next` pointers.
+
+  - id: api-object-identity-dict
+    type: api
+    symbol: "Python object identity hashing (`dict[Node, Node]` & `is`)"
+    signature: "old_to_new: dict[Node | None, Node | None] = {None: None}"
+    summary: Custom Python classes without `__eq__` default to identity hashing (`id(obj)`), making `Node` instances valid dictionary keys even when multiple nodes share the same `.val`.
+    when_to_use:
+      - Deep-copying graphs or linked lists with arbitrary pointers (`#138`, `#133`) where values can repeat.
+      - Verifying true deep copies in tests using `copy is not orig` rather than `copy.val == orig.val`.
+    code_examples:
+      - lang: python
+        title: Identity-Keyed Clone Map
+        code: |
+          from __future__ import annotations
+
+
+          class Node:
+              def __init__(self, val: int) -> None:
+                  self.val = val
+
+
+          a, b = Node(7), Node(7)
+          mapping: dict[Node | None, Node | None] = {None: None, a: Node(a.val), b: Node(b.val)}
+          print(len(mapping), mapping[a] is not mapping[b])
+    alternatives:
+      - name: "Keying by `id(node)`"
+        difference: Unnecessary in Python when `Node` is hashable by identity, though useful if a custom `__eq__` disables default `__hash__`.
+    bidirectional: true
+    extra: |
+      Never key `old_to_new` by `node.val`: two distinct nodes can both have `val == 7` and would collide in the dict!
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Copy List with Random Pointer (LeetCode #138).'
+    items:
+      - Recursive DFS + Memo
+      - Two-Pass Hash Map
+      - 3-Pass Node Interweaving
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Auxiliary Space (excl. output)
+        values:
+          - '$O(n)$ (map + stack)'
+          - '$O(n)$ (map only)'
+          - '$O(1)$'
+      - aspect: Mutates Input Temporarily
+        values:
+          - "No"
+          - "No"
+          - "Yes (restored in Pass 3)"
+      - aspect: Interview Pick
+        values:
+          - Good for graph-cloning mindset
+          - Best default (clean & read-only)
+          - Optimal follow-up for O(1) aux space
+    explanation: |
+      Start with **Two-Pass Hash Map** for clarity and read-only safety, then offer **3-Pass Node Interweaving** when asked to optimize auxiliary space to $O(1)$.
+
+  - id: trap-aux-vs-total-space
+    type: mcq
+    prompt: |
+      What is the accurate **auxiliary space** vs. **total space** complexity of 3-Pass Node Interweaving for **Copy List with Random Pointer** (LeetCode #138)?
+    options:
+      - text: '$O(1)$ auxiliary space and $O(n)$ total space (counting the $n$ newly allocated output nodes).'
+        correct: true
+        why: Interweaving uses only a constant number of pointer variables beyond the required $n$-node output list itself.
+      - text: '$O(1)$ total space because no new nodes are allocated.'
+        correct: false
+        why: A deep copy must allocate $n$ brand-new `Node` objects, so total output space is always $\Omega(n)$.
+      - text: '$O(n)$ auxiliary space because interweaving doubles the list length temporarily.'
+        correct: false
+        why: The extra $n$ nodes *are* the required output nodes—no temporary hash map or extra nodes are discarded.
+      - text: '$O(n^2)$ time because unweaving rescans the list for each random pointer.'
+        correct: false
+        why: All three passes are linear, giving $\Theta(n)$ total time.
+    explanation: |
+      Distinguishing **auxiliary space** ($O(1)$) from **output/total space** ($O(n)$) shows clear algorithmic rigor in interviews.
+
+  - id: trap-pass2-pass3-merge
+    type: mcq
+    prompt: |
+      In 3-Pass Node Interweaving for **Copy List with Random Pointer**, why can you **not** wire `copy.random = curr.random.next` and unweave `curr.next = copy.next` in the same loop?
+    options:
+      - text: Because unweaving an earlier node `A` restores `A.next` from `A'` back to `B`, so any later node with a backward `random` pointing to `A` would read `A.next == B` (original) instead of `A'` (clone).
+        correct: true
+        why: Pass 2 relies on the global invariant `orig.next == clone` for every original node; mutating `orig.next` prematurely breaks backward random lookups.
+      - text: Because `copy.next` is always `None` until Pass 3 runs.
+        correct: false
+        why: After Pass 1, `copy.next` already points to the next original node (except on the final clone, where it is `None`).
+      - text: Because forward random pointers are not yet created in Pass 1.
+        correct: false
+        why: Pass 1 creates all `n` clones before Pass 2 begins, so forward pointers already exist.
+      - text: Because Python forbids modifying two attributes of a node in the same loop iteration.
+        correct: false
+        why: Python allows arbitrary attribute updates; the constraint is purely algorithmic (preserving `orig.next == clone`).
+    explanation: |
+      Always keep Pass 1 (interweave), Pass 2 (assign randoms), and Pass 3 (unweave) as three separate loops.
+
+  - id: edge-cases-checklist
+    type: basic
+    front: |
+      List the 5 must-test edge cases for **Copy List with Random Pointer** (LeetCode #138).
+    back: |
+      1. **Empty list (`None`):** Must return `None`.
+      2. **Single node, `random = None`:** Verifies null-random guard and single-node unweaving (`copy.next` is `None`).
+      3. **Single node self-loop (`n0.random = n0`):** Must produce `c0.random is c0` (not `n0`).
+      4. **Backward + forward randoms (`[(1, 1), (2, 0)]`):** Catches merged Pass 2/Pass 3 bugs and shallow-copy bugs.
+      5. **Duplicate values (`[(7, 1), (7, 0)]`):** Catches keying `old_to_new` by `node.val` instead of `Node` object identity.
+
+  - id: followup-variants
+    type: basic
+    front: |
+      When would you choose **Two-Pass Hash Map** over **3-Pass Interweaving** in production, and how does LeetCode #138 generalize to **Clone Graph (#133)**?
+    back: |
+      1. **Read-only / concurrent input:** 3-Pass Interweaving temporarily mutates `curr.next` on the input list; if the input is immutable or read concurrently by another thread, **Two-Pass Hash Map** is required.
+      2. **Clone Graph (LeetCode #133):** Because an arbitrary graph has no single `.next` spine to interweave into, use the exact same `old_to_new: dict[Node, Node]` map with DFS or BFS (registering `old_to_new[node] = clone` before traversing neighbors to handle cycles).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a 45-second **interview narration script** for **Copy List with Random Pointer** (LeetCode #138): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Can the list be empty (`n = 0`)? Can node values repeat, and can `random` point to itself or earlier/later nodes? Am I allowed to temporarily mutate the input list if I restore it?"*
+      2. **Baseline:** *"A two-pass hash map `old_to_new = {None: None}` maps each `Node` object (never `.val`) to its clone in Pass 1, then wires `.next` and `.random` in Pass 2 — $O(n)$ time and $O(n)$ auxiliary space, with no recursion stack."*
+      3. **Optimize:** *"If temporary mutation is allowed, 3-pass interweaving drops auxiliary space to $O(1)$: (1) splice each clone right after its original (`A -> A' -> B -> B'`), (2) set `curr.next.random = curr.random.next` when `curr.random` exists, and (3) unweave into the restored original and cloned lists."*
+      4. **Verify:** *"I'll dry-run empty `None`, a self-loop `[[1, 0]]`, and a backward random `[(1, 1), (2, 0)]` confirming deep-copy identity and original-list restoration."*

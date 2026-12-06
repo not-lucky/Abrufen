@@ -1,0 +1,599 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #703: Kth Largest Element in a Stream (Heap / Priority Queue #01).
+# Covers size-k min-heap invariant, O(log k) streaming updates, and sorting vs bisect.insort trade-offs.
+schema_version: 1
+defaults:
+  difficulty: easy
+topic:
+  id: lc.0703
+  name: "01. Kth Largest Element in a Stream"
+  summary: Maintain the kth largest element of a live integer stream in O(log k) per add and O(k) space using a size-k min-heap.
+  problem:
+    number: 703
+    title: Kth Largest Element in a Stream
+    difficulty: easy
+    platform: leetcode
+    url: https://leetcode.com/problems/kth-largest-element-in-a-stream/
+    statement: >-
+      Design a class to find the kth largest element in a stream. Note that it is the kth largest
+      element in the sorted order, not the kth distinct element. Implement KthLargest(int k,
+      int[] nums) which initializes the object with the integer k and the stream of integers nums,
+      and int add(int val) which appends the integer val to the stream and returns the element
+      representing the kth largest element in the stream.
+      Constraints: 0 <= nums.length <= 10^4, 1 <= k <= nums.length + 1,
+      -10^4 <= nums[i], val <= 10^4, at most 10^4 calls will be made to add.
+    io_examples:
+      - input: "KthLargest(3, [4, 5, 8, 2]); add(3); add(5); add(10); add(9); add(4)"
+        output: "[null, 4, 5, 5, 8, 8]"
+        explanation: Top 3 elements evolve [4,5,8] -> [4,5,8] -> [5,5,8] -> [5,8,10] -> [8,9,10] -> [8,9,10].
+      - input: "KthLargest(1, []); add(-3); add(-2); add(-4); add(0); add(4)"
+        output: "[null, -3, -2, -2, 0, 4]"
+        explanation: Initial nums may be empty when k = 1; heap[0] tracks the running maximum.
+  tags:
+    - heap
+    - priority-queue
+    - top-k
+    - design
+  sources:
+    - https://leetcode.com/problems/kth-largest-element-in-a-stream/
+  related:
+    - lc.heap-priority-queue.overview
+    - lc.0215
+    - lc.0973
+    - lc.0295
+    - lc.1046
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - min-heap
+      - top-k
+      - design
+    hint: Maintain a **min-heap** of size at most `k` holding the `k` largest elements seen so far—the smallest of those `k` elements (`self.heap[0]`) is always the `k`-th largest!
+    intuition: |
+      Elements smaller than the current `k`-th largest can **never** become the `k`-th largest in the future because the stream only grows (`add` never removes elements). Therefore, we only ever need to remember the **`k` largest** elements seen so far.
+
+      **Constraints:** $0 \le n \le 10^4$, $1 \le k \le n + 1$ (`nums` can start with `k - 1` elements, including `[]` when `k = 1`), values in $[-10^4, 10^4]$, up to $m \le 10^4$ calls to `add`.
+
+      **Core invariant:** Store the `k` largest elements in a **min-heap** `self.heap`. Whenever `len(self.heap) > k`, pop the minimum (`heappop`) to evict the `(k + 1)`-th largest. Once `len(self.heap) == k`, `self.heap[0]` is the smallest of the top `k`—which is by definition the **`k`-th largest** in $O(1)$ peek time!
+    approaches:
+      - name: Brute Force Append & Re-Sort
+        time: init O(n), add O((n + m) log(n + m))
+        space: O(n + m)
+        notes: Appends val to a list and re-sorts the entire stream on every add call; O(m * (n + m) log(n + m)) total time risks TLE.
+        implementations:
+          - lang: python
+            title: Re-Sort on Every Add
+            code: |
+              class KthLargest:
+                  def __init__(self, k: int, nums: list[int]) -> None:
+                      self.k = k
+                      self.nums = list(nums)
+
+                  def add(self, val: int) -> int:
+                      self.nums.append(val)
+                      self.nums.sort()
+                      return self.nums[-self.k]
+            notes: Simple baseline; wastes time re-sorting already-ordered elements and retains all n + m values.
+      - name: Sorted List + bisect.insort
+        time: init O(n log n), add O(n + m)
+        space: O(n + m)
+        notes: Uses binary search to locate insertion point in O(log n), but list.insert shifts O(n + m) elements and keeps unbounded history.
+        implementations:
+          - lang: python
+            title: Sorted Array Insertion
+            code: |
+              import bisect
+
+
+              class KthLargest:
+                  def __init__(self, k: int, nums: list[int]) -> None:
+                      self.k = k
+                      self.nums = sorted(nums)
+
+                  def add(self, val: int) -> int:
+                      bisect.insort(self.nums, val)
+                      return self.nums[-self.k]
+            notes: Faster constant factor in CPython than full re-sort, but still O(n + m) per add and O(n + m) space.
+      - name: Size-k Min-Heap (Optimal)
+        time: init O(n + (n - k) log n), add O(log k)
+        space: O(k) (after init trimming)
+        notes: Heapifies nums in O(n), trims to size k, and maintains size k on each add in O(log k) time and O(k) space.
+        implementations:
+          - lang: python
+            title: Size-k Min-Heap
+            code: |
+              import heapq
+
+
+              class KthLargest:
+                  def __init__(self, k: int, nums: list[int]) -> None:
+                      self.k = k
+                      self.heap = list(nums)
+                      heapq.heapify(self.heap)
+                      while len(self.heap) > k:
+                          heapq.heappop(self.heap)
+
+                  def add(self, val: int) -> int:
+                      if len(self.heap) < self.k:
+                          heapq.heappush(self.heap, val)
+                      elif val > self.heap[0]:
+                          heapq.heapreplace(self.heap, val)
+                      return self.heap[0]
+            notes: Checking val > self.heap[0] skips heap work completely in O(1) when an incoming value cannot enter the top k.
+    edge_cases:
+      - Empty initial nums with k = 1 (e.g., KthLargest(1, []); add(-3)) must push without popping and return -3.
+      - Initial nums has k - 1 elements (e.g., KthLargest(3, [4, 5]); add(2)) must grow heap to size 3 and return 2.
+      - Duplicate values count separately (kth largest in sorted order, not kth distinct element).
+      - All negative values (e.g., [-5, -2, -10]) require no special handling in a min-heap.
+      - Initial nums much larger than k (e.g., len(nums) = 10^4, k = 1) must trim in __init__ via a while loop, not a single if.
+    pitfalls:
+      - Using a max-heap of size k instead of a min-heap evicts the largest elements and tracks the k smallest instead!
+      - Calling heapq.heapreplace(self.heap, val) or heappushpop before len(self.heap) == k drops elements or crashes on an empty heap.
+      - Trimming with if len(self.heap) > k instead of while len(self.heap) > k in __init__ leaves extra elements when len(nums) > k + 1.
+      - Writing self.heap = heapq.heapify(nums) sets self.heap to None.
+    follow_ups:
+      - "Support delete(val) in addition to add(val): a size-k min-heap can no longer discard elements below the top k; store all elements in a balanced BST (SortedList) for O(log n) add/delete/kth."
+      - "Static array version (Kth Largest Element in an Array, LeetCode 215): Quickselect improves average time to O(n) in O(1) space."
+      - "Dynamic median (k = n / 2 growing with stream, LeetCode 295): switch to two heaps (max-heap small + min-heap large) in O(log n) add and O(1) median."
+    extra: |
+      **Constraints to remember:** $1 \le k \le n + 1$ guarantees that after the very first `add(val)` call, `len(self.heap) == k`, so `self.heap[0]` is always valid to index.
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Kth Largest Element in a Stream** (LeetCode #703), what do the constraints ($n \le 10^4$, $1 \le k \le n + 1$, up to $10^4$ `add` calls) tell you about complexity and edge safety?
+    back: |
+      - **$m \le 10^4$ `add` calls on up to $2 \times 10^4$ elements:** Re-sorting on every `add` takes $O(m \cdot (n + m) \log(n + m)) \approx 2.8 \times 10^9$ ops (TLE). A size-$k$ min-heap drops each `add` to **$O(\log k)$** ($\le 14$ ops per call, $\approx 1.4 \times 10^5$ total).
+      - **`1 <= k <= len(nums) + 1`:** `nums` may start with `k - 1` elements (even `[]` when `k = 1`), so `add` must check `if len(self.heap) < self.k:` before replacing, yet `self.heap` is guaranteed to reach size `k` by the end of the first `add`.
+      - **Duplicate values allowed:** "kth largest in sorted order, not kth distinct" means we must NOT deduplicate with a `set`.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does the **Append & Re-Sort** brute-force baseline solve **Kth Largest Element in a Stream** (LeetCode #703), and what two inefficiencies make it suboptimal?
+    back: |
+      **Approach:** Store all numbers in `self.nums`. On each `add(val)`, append `val`, call `self.nums.sort()`, and return `self.nums[-self.k]`.
+
+      - **Inefficiency 1 (Time):** Re-sorts the entire stream on every `add` instead of maintaining only the top `k` boundary in $O(\log k)$.
+      - **Inefficiency 2 (Space):** Retains all $n + m$ historical elements forever even though any element smaller than the current $k$-th largest can never become the answer again.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Appending and re-sorting on every `add` in **Kth Largest Element in a Stream** takes {{c1::$O((n + m) \log(n + m))$}} per `add` (or $O(n + m)$ with `bisect.insort` due to array shifting) and {{c2::$O(n + m)$}} space. A size-$k$ min-heap improves this to {{c3::$O(\log k)$ per `add` and $O(k)$ space}}.
+    extra: |
+      Even though `bisect.insort` finds the insertion index in $O(\log n)$, inserting into a Python `list` shifts up to $O(n)$ trailing elements.
+
+  - id: approach-insort-intuition
+    type: basic
+    front: |
+      Why is maintaining a sorted Python `list` with `bisect.insort` still asymptotically slower than a **size-$k$ min-heap** for LeetCode #703?
+    back: |
+      `bisect.insort(self.nums, val)` locates the insertion index in $O(\log(n + m))$ via binary search, **but** inserting into the middle of a contiguous dynamic array (`list`) shifts all subsequent elements rightward in **$O(n + m)$** time. It also stores all $n + m$ elements ($O(n + m)$ space).
+
+      By contrast, a **size-$k$ min-heap** updates in **$O(\log k)$** time (and $O(1)$ whenever `val <= heap[0]`) while capping memory at **$O(k)$**.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Why does a **min-heap** (and NOT a max-heap) of size `k` solve **Kth Largest Element in a Stream** (LeetCode #703)?
+    back: |
+      Think in terms of **which element you need to see and evict**:
+      - We want to **retain** the `k` largest values seen so far and **discard** everything smaller.
+      - Among those `k` retained winners, the **`k`-th largest overall** is the **smallest** element inside the top-`k` group!
+      - A **min-heap** puts that exact smallest survivor at `self.heap[0]`:
+        - **Query:** `self.heap[0]` returns the `k`-th largest in $O(1)$.
+        - **Eviction:** When a new `val > self.heap[0]` arrives, `heapreplace(self.heap, val)` evicts the old minimum and sifts `val` into place in $O(\log k)$.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove the **loop invariant** and **exact time/space complexity** (for both `__init__` and `add`) of the size-$k$ min-heap solution to LeetCode #703.
+    back: |
+      **Invariant:** After `__init__` (and after every `add`), `self.heap` is a min-heap containing the `min(k, total_seen)` **largest** elements seen so far.
+      - **Base (`__init__`):** `heapify` builds a min-heap of all `n` elements; popping `max(0, n - k)` minimums removes the `n - k` smallest elements, leaving the `k` largest.
+      - **Inductive step (`add(val)`):**
+        - If `len(heap) < k`: pushing `val` keeps all seen elements (guaranteed `len == k` after the first `add` since `k <= n + 1`).
+        - If `len(heap) == k`: if `val <= heap[0]`, `val` is smaller than all `k` elements in `heap` and cannot be in the top `k`; if `val > heap[0]`, replacing `heap[0]` with `val` evicts the smallest of the `k + 1` elements, preserving the top `k`.
+
+      **Complexity:**
+      - **`__init__`:** `heapify` $O(n)$ + up to `n - k` pops at $O(\log n)$ = **$O(n + (n - k) \log n)$** (or $O(n \log k)$ if pushing one-by-one into a size-$k$ heap).
+      - **`add`:** **$O(\log k)$** worst-case ($O(1)$ when `val <= heap[0]`).
+      - **Space:** **$O(k)$** steady-state (briefly $O(n)$ during `heapify(list(nums))`; strict $O(k)$ if building via `add` loop).
+
+  - id: invariant-size-k-min-heap
+    type: cloze
+    text: |
+      In **Kth Largest Element in a Stream**, `self.heap` is a {{c1::min-heap}} of size at most {{c2::`k`}}. In `add(val)`: if `len(self.heap) < self.k`, call `heapq.heappush(self.heap, val)`; else if {{c3::`val > self.heap[0]`}}, call {{c4::`heapq.heapreplace(self.heap, val)`}}; then return `self.heap[0]`.
+    extra: |
+      When `val <= self.heap[0]` and `len(self.heap) == self.k`, `add` skips heap sifting completely and returns `self.heap[0]` in $O(1)$ time!
+
+  - id: formula-complexity-703
+    type: cloze
+    text: |
+      For **Kth Largest Element in a Stream** (`n` initial items, `m` calls to `add`):
+      - **Init via `heapify` + trim:** {{c1::$O(n + (n - k) \log n)$}} time (or $O(n \log k)$ via streaming push into size-$k$ heap).
+      - **Each `add(val)`:** {{c2::$O(\log k)$}} worst-case time ($O(1)$ when `val <= heap[0]`).
+      - **Steady-state auxiliary space:** {{c3::$O(k)$}}.
+    extra: |
+      If `n >> k` (e.g., `n = 10^6, k = 5`), streaming each element through a size-`k` heap uses $O(n \log k)$ time and strict $O(k)$ space without ever allocating an $O(n)$ heap!
+
+  - id: code-optimal-kth-stream
+    type: cloze
+    text: |
+      Complete `KthLargest.__init__` and `add`:
+
+      ```python
+      import heapq
+
+      class KthLargest:
+          def __init__(self, k: int, nums: list[int]) -> None:
+              self.k = k
+              self.heap = list(nums)
+              {{c1::heapq.heapify(self.heap)}}
+              while {{c2::len(self.heap) > k}}:
+                  heapq.heappop(self.heap)
+
+          def add(self, val: int) -> int:
+              if len(self.heap) < self.k:
+                  heapq.heappush(self.heap, val)
+              elif {{c3::val > self.heap[0]}}:
+                  heapq.heapreplace(self.heap, val)
+              return {{c4::self.heap[0]}}
+      ```
+    extra: |
+      Copying `list(nums)` before `heapify` avoids mutating the caller's input list.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace `KthLargest(3, [4, 5, 8, 2])` across `add(3), add(5), add(10), add(9), add(4)`. What does it print?
+    code:
+      lang: python
+      code: |
+        import heapq
+
+
+        class KthLargest:
+            def __init__(self, k: int, nums: list[int]) -> None:
+                self.k = k
+                self.heap = list(nums)
+                heapq.heapify(self.heap)
+                while len(self.heap) > k:
+                    heapq.heappop(self.heap)
+
+            def add(self, val: int) -> int:
+                if len(self.heap) < self.k:
+                    heapq.heappush(self.heap, val)
+                elif val > self.heap[0]:
+                    heapq.heapreplace(self.heap, val)
+                return self.heap[0]
+
+
+        kl = KthLargest(3, [4, 5, 8, 2])
+        print([kl.add(v) for v in (3, 5, 10, 9, 4)])
+    output: "[4, 5, 5, 8, 8]"
+    explanation: |
+      - Init `[4, 5, 8, 2]` -> heapify + pop `2` -> `heap` holds `{4, 5, 8}` (`heap[0] = 4`).
+      - `add(3)`: `3 <= 4` -> ignored -> returns `4`.
+      - `add(5)`: `5 > 4` -> replace `4` with `5` -> `{5, 5, 8}` -> returns `5`.
+      - `add(10)`: `10 > 5` -> replace `5` with `10` -> `{5, 8, 10}` -> returns `5`.
+      - `add(9)`: `9 > 5` -> replace `5` with `9` -> `{8, 9, 10}` -> returns `8`.
+      - `add(4)`: `4 <= 8` -> ignored -> returns `8`.
+    gotcha: |
+      Notice that after `add(5)`, duplicate `5` enters the heap (`{5, 5, 8}`), so the next `add(10)` replaces one `5` and the 3rd largest is still `5`!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace `KthLargest(1, [])` (empty initial stream with negative values) across `add(-3), add(-2), add(-4), add(0), add(4)`. What does it print?
+    code:
+      lang: python
+      code: |
+        import heapq
+
+
+        class KthLargest:
+            def __init__(self, k: int, nums: list[int]) -> None:
+                self.k = k
+                self.heap = list(nums)
+                heapq.heapify(self.heap)
+                while len(self.heap) > k:
+                    heapq.heappop(self.heap)
+
+            def add(self, val: int) -> int:
+                if len(self.heap) < self.k:
+                    heapq.heappush(self.heap, val)
+                elif val > self.heap[0]:
+                    heapq.heapreplace(self.heap, val)
+                return self.heap[0]
+
+
+        kl = KthLargest(1, [])
+        print([kl.add(v) for v in (-3, -2, -4, 0, 4)])
+    output: "[-3, -2, -2, 0, 4]"
+    explanation: |
+      - Init `k = 1, nums = []` -> `heap = []`.
+      - `add(-3)`: `len(heap) < 1` -> push `-3` -> returns `-3`.
+      - `add(-2)`: `-2 > -3` -> replace with `-2` -> returns `-2`.
+      - `add(-4)`: `-4 <= -2` -> ignored -> returns `-2`.
+      - `add(0)` -> `0`; `add(4)` -> `4`.
+    gotcha: |
+      Because `nums` starts empty, `len(self.heap) < self.k` must be checked **before** indexing `self.heap[0]`.
+
+  - id: bug-max-heap-instead-of-min
+    type: bug-hunt
+    prompt: |
+      This `KthLargest` negates values to build a size-`k` **max-heap**, thinking "largest -> max-heap". On `KthLargest(3, [4, 5, 8, 2])`, `add(3)` happens to return `4`, but `add(5)` wrongly returns `4` instead of `5`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        class KthLargest:
+            def __init__(self, k: int, nums: list[int]) -> None:
+                self.k = k
+                self.heap = [-x for x in nums]
+                heapq.heapify(self.heap)
+                while len(self.heap) > k:
+                    heapq.heappop(self.heap)
+
+            def add(self, val: int) -> int:
+                heapq.heappush(self.heap, -val)
+                if len(self.heap) > self.k:
+                    heapq.heappop(self.heap)
+                return -self.heap[0]
+    good_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        class KthLargest:
+            def __init__(self, k: int, nums: list[int]) -> None:
+                self.k = k
+                self.heap = list(nums)
+                heapq.heapify(self.heap)
+                while len(self.heap) > k:
+                    heapq.heappop(self.heap)
+
+            def add(self, val: int) -> int:
+                heapq.heappush(self.heap, val)
+                if len(self.heap) > self.k:
+                    heapq.heappop(self.heap)
+                return self.heap[0]
+    bug: |
+      Negating values creates a size-`k` **max-heap**, which pops the **largest** element (`8`, then `5`, then `5` again on `add(5)`) whenever `len(heap) > 3`, leaving `{2, 3, 4}` and returning the 3rd *smallest* (`4`) instead of the 3rd largest (`5`)!
+    explanation: |
+      To keep the `k` largest elements, you must evict the smallest element on overflow—requiring a **min-heap** of size `k` (no negation).
+
+  - id: bug-if-trim-in-init
+    type: bug-hunt
+    prompt: |
+      This `KthLargest` uses `if len(self.heap) > k:` instead of `while` in `__init__`. It passes when `len(nums) <= k + 1`, but fails on `KthLargest(2, [4, 5, 8, 2, 1]); add(3)`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        class KthLargest:
+            def __init__(self, k: int, nums: list[int]) -> None:
+                self.k = k
+                self.heap = list(nums)
+                heapq.heapify(self.heap)
+                if len(self.heap) > k:
+                    heapq.heappop(self.heap)
+
+            def add(self, val: int) -> int:
+                heapq.heappush(self.heap, val)
+                if len(self.heap) > self.k:
+                    heapq.heappop(self.heap)
+                return self.heap[0]
+    good_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        class KthLargest:
+            def __init__(self, k: int, nums: list[int]) -> None:
+                self.k = k
+                self.heap = list(nums)
+                heapq.heapify(self.heap)
+                while len(self.heap) > k:
+                    heapq.heappop(self.heap)
+
+            def add(self, val: int) -> int:
+                heapq.heappush(self.heap, val)
+                if len(self.heap) > self.k:
+                    heapq.heappop(self.heap)
+                return self.heap[0]
+    bug: |
+      `if len(self.heap) > k` pops only **one** element in `__init__`, leaving 4 elements `[2, 4, 5, 8]` for `k = 2`. Then `add(3)` pops `2` and leaves 4 elements `[3, 4, 5, 8]`, wrongly returning `3` instead of `5`!
+    explanation: |
+      `__init__` can receive up to `10^4` elements for `k = 1`, so you must trim with `while len(self.heap) > k: heapq.heappop(self.heap)` to establish the size-`k` invariant.
+
+  - id: bug-heapreplace-when-under-k
+    type: bug-hunt
+    prompt: |
+      This `KthLargest.add` calls `heapq.heapreplace` unconditionally without checking `len(self.heap) < self.k`. It crashes on `KthLargest(1, []); add(-3)`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        class KthLargest:
+            def __init__(self, k: int, nums: list[int]) -> None:
+                self.k = k
+                self.heap = list(nums)
+                heapq.heapify(self.heap)
+                while len(self.heap) > k:
+                    heapq.heappop(self.heap)
+
+            def add(self, val: int) -> int:
+                if val > self.heap[0]:
+                    heapq.heapreplace(self.heap, val)
+                return self.heap[0]
+    good_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        class KthLargest:
+            def __init__(self, k: int, nums: list[int]) -> None:
+                self.k = k
+                self.heap = list(nums)
+                heapq.heapify(self.heap)
+                while len(self.heap) > k:
+                    heapq.heappop(self.heap)
+
+            def add(self, val: int) -> int:
+                if len(self.heap) < self.k:
+                    heapq.heappush(self.heap, val)
+                elif val > self.heap[0]:
+                    heapq.heapreplace(self.heap, val)
+                return self.heap[0]
+    bug: |
+      When `nums = []` and `k = 1` (permitted by `1 <= k <= len(nums) + 1`), `self.heap` is empty on the first `add`, so `self.heap[0]` raises `IndexError`! Similarly, when `len(nums) == k - 1 > 0`, it replaces instead of growing to size `k`.
+    explanation: |
+      Always guard `if len(self.heap) < self.k: heapq.heappush(self.heap, val)` first before comparing against `self.heap[0]`.
+
+  - id: api-heapq-heapreplace
+    type: api
+    symbol: "heapq.heapreplace(heap, item)"
+    signature: "heapq.heapreplace(heap: list[T], item: T) -> T"
+    summary: Pops and returns the smallest item from a non-empty min-heap, then inserts `item` in a single $O(\log k)$ sift-down—faster than separate `heappop` + `heappush`.
+    when_to_use:
+      - 'Replacing `self.heap[0]` in `KthLargest.add` once `len(self.heap) == k` and `val > self.heap[0]`.'
+      - Advancing a $k$-way merge cursor when you unconditionally replace the popped head with its successor.
+    code_examples:
+      - lang: python
+        title: Guarded Top-k Replacement
+        code: |
+          import heapq
+
+          h = [4, 5, 8]
+          if 9 > h[0]:
+              evicted = heapq.heapreplace(h, 9)
+              print("evicted:", evicted, "new kth:", h[0])
+    alternatives:
+      - name: "heapq.heappushpop(heap, item)"
+        difference: Does not need an explicit `if val > heap[0]` check (returns `val` in $O(1)$ if `val <= heap[0]`), though it still requires `len(heap) == k` first.
+    bidirectional: true
+    extra: |
+      `heapreplace` raises `IndexError` on an empty list, so only call it after verifying `len(self.heap) == self.k`.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Kth Largest Element in a Stream (LeetCode #703).'
+    items:
+      - Append & Re-Sort
+      - Sorted List + bisect.insort
+      - Size-k Min-Heap (Optimal)
+    criteria:
+      - aspect: add() Time
+        values:
+          - '$O((n + m) \log(n + m))$'
+          - '$O(n + m)$ (array shift)'
+          - '$O(\log k)$ ($O(1)$ if `val <= heap[0]`)'
+      - aspect: Space Complexity
+        values:
+          - '$O(n + m)$'
+          - '$O(n + m)$'
+          - '$O(k)$ steady-state'
+      - aspect: Handles Arbitrary Delete?
+        values:
+          - "Yes ($O(n)$)"
+          - "Yes ($O(n)$)"
+          - "No (discards `< kth`)"
+      - aspect: When to Pick
+        values:
+          - Baseline only
+          - Never for large streams
+          - Default optimal streaming solution
+    explanation: |
+      The **size-$k$ min-heap** achieves optimal $O(\log k)$ updates and $O(k)$ memory by discarding elements that can never enter the top $k$.
+
+  - id: trap-duplicates-distinct
+    type: mcq
+    prompt: |
+      Suppose `KthLargest(3, [4, 5, 8, 2])` receives `add(5)`. What are the 3 elements in the min-heap afterward and what does `add(5)` return?
+    options:
+      - text: 'Heap holds `[5, 5, 8]` and returns `5`, because the problem asks for the $k$-th largest in **sorted order** (counting duplicates), not the $k$-th distinct value.'
+        correct: true
+        why: 'Sorted stream is `[2, 4, 5, 5, 8]`; the 3rd largest element is `5` (and the 2nd largest is also `5`).'
+      - text: 'Heap holds `[4, 5, 8]` and returns `4`, because duplicate `5` must be ignored.'
+        correct: false
+        why: Deduplicating with a `set` violates the problem statement ("not the kth distinct element").
+      - text: 'Heap holds `[5, 8]` and returns `5`, because duplicates collapse into one heap entry.'
+        correct: false
+        why: Python `heapq` is a multiset backed by a `list`; duplicate values occupy separate entries.
+      - text: 'Heap holds `[4, 5, 5, 8]` and returns `4`, because equal values never trigger eviction.'
+        correct: false
+        why: '`5 > heap[0] (4)` triggers `heapreplace`, evicting `4` and keeping `len(heap) == 3`.'
+    explanation: |
+      Never deduplicate in `#703` or `#215`—both ask for the $k$-th largest in sorted order, including duplicates.
+
+  - id: trap-init-complexity
+    type: mcq
+    prompt: |
+      What happens to `__init__` space and time if `len(nums) = 10^6` and `k = 3`, comparing `heapify(list(nums))` + pop `n - k` times vs. pushing into a size-`k` heap?
+    options:
+      - text: 'Pushing into a size-`k` heap uses **$O(n \log k)$** time and **$O(k)$** space (faster and leaner when $k \ll n$), whereas `heapify` + popping $n - k$ times uses $O(n \log n)$ time and $O(n)$ temporary space.'
+        correct: true
+        why: 'Popping $n - k \approx n$ times from a size-$n$ heap costs $O((n - k) \log n) = O(n \log n)$, whereas maintaining a size-3 heap costs only $O(n \log 3) = O(n)$ and $O(3) = O(1)$ memory!'
+      - text: '`heapify` + popping $n - k$ times is always $O(n)$ total time.'
+        correct: false
+        why: '`heapify` itself is $O(n)$, but each of the $n - k$ `heappop` calls costs $O(\log n)$, making total init time $O(n + (n - k) \log n)$.'
+      - text: 'Pushing into a size-`k` heap takes $O(n^2)$ time when $k = 3$.'
+        correct: false
+        why: Each push/replace on a heap of size `k` costs at most $O(\log k)$, so `n` items take $O(n \log k)$.
+      - text: 'Both use $O(1)$ time and $O(1)$ space.'
+        correct: false
+        why: Every element in `nums` must be examined at least once ($\Omega(n)$).
+    explanation: |
+      Great interview nuance: `heapify` + trim is concise for small `n`, while streaming into a size-`k` heap guarantees strict **$O(n \log k)$ time and $O(k)$ space** even when $k \ll n$!
+
+  - id: cue-kth-largest-stream
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #703):** Online stream with `add(val)` returning the **$k$-th largest** element in sorted order ($n, m \le 10^4$, $1 \le k \le n + 1$). What is the optimal data structure and complexity?
+    back: |
+      **Pattern:** **Size-$k$ Min-Heap** (`self.heap[0]` is always the $k$-th largest).
+
+      **Complexity:** `add` in **$O(\log k)$** worst-case ($O(1)$ when `val <= heap[0]`), steady-state space **$O(k)$**.
+    hint: Streaming kth largest -> min-heap of size k with kth largest at heap[0].
+
+  - id: edge-cases-703
+    type: basic
+    front: |
+      List the **5 must-test edge cases** for **Kth Largest Element in a Stream** (LeetCode #703).
+    back: |
+      1. **`KthLargest(1, []); add(-3)`:** Empty initial array (`k = n + 1`) — catches missing `len(heap) < k` guard.
+      2. **`KthLargest(3, [4, 5]); add(2)`:** Initial length `k - 1` — must grow to size `3` and return `2`.
+      3. **`KthLargest(2, [4, 5, 8, 2, 1])`:** Initial length `> k + 1` — catches `if` instead of `while` trim in `__init__`.
+      4. **Duplicate values (`[4, 5, 5, 8]`):** Must keep both `5`s (sorted order, not distinct).
+      5. **Incoming `val <= heap[0]`:** Must not alter the top `k` and returns `heap[0]` in $O(1)$.
+
+  - id: followup-delete-and-median
+    type: basic
+    front: |
+      How does **Kth Largest Element in a Stream** (LeetCode #703) change if we add **`remove(val)`** or ask for the **running median** (`k = n // 2`)?
+    back: |
+      1. **Supporting `remove(val)`:** A size-$k$ min-heap **cannot** recover previously discarded elements smaller than `heap[0]` if a top-$k$ element is deleted. You must retain all active elements in a **balanced BST** (e.g., `sortedcontainers.SortedList` or an order-statistic tree) for $O(\log n)$ `add`, `remove`, and `k`-th lookup.
+      2. **Running median (`k` grows with `n`, LeetCode #295):** Since `k` is no longer fixed, use **two heaps** (a max-heap for the lower half and a min-heap for the upper half) for $O(\log n)$ `addNum` and $O(1)$ `findMedian`.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Kth Largest Element in a Stream** (LeetCode #703).
+    back: |
+      1. **Clarify:** *"Are duplicate values counted separately? Can `nums` initially have fewer than `k` elements (like `[]` when `k = 1`)?"* (Yes to both; `1 <= k <= len(nums) + 1`.)
+      2. **Baseline:** *"Appending and re-sorting takes $O((n + m) \log(n + m))$ per `add`, and `bisect.insort` still shifts in $O(n + m)$ and keeps all elements."*
+      3. **Optimize:** *"Since elements smaller than the current $k$-th largest can never become the answer, keep only the `k` largest elements in a **min-heap** of size `k`. Then `heap[0]` is always the $k$-th largest in $O(1)$ peek. In `add(val)`, push if `len(heap) < k`, else if `val > heap[0]` call `heapreplace(heap, val)`. That gives **$O(\log k)$** per `add` and **$O(k)$** space."*
+      4. **Verify:** *"I'll dry-run `KthLargest(1, []); add(-3)` (verifying empty-init guard) and `KthLargest(3, [4, 5, 8, 2])` with `add(5)` (verifying duplicates stay in the heap)."*

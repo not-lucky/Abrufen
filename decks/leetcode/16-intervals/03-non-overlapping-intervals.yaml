@@ -1,0 +1,523 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #435: Non-overlapping Intervals (Intervals #03).
+# Covers earliest-end-time greedy (Interval Scheduling Maximization), exchange-argument proof, and negative-coord traps.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0435
+  name: "03. Non-overlapping Intervals"
+  summary: Minimize interval removals to eliminate all overlaps in O(n log n) time by sorting by end time and greedily keeping intervals that finish earliest.
+  problem:
+    number: 435
+    title: Non-overlapping Intervals
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/non-overlapping-intervals/
+    statement: >-
+      Given an array of intervals where intervals[i] = [start_i, end_i], return the minimum
+      number of intervals you need to remove to make the rest of the intervals non-overlapping.
+      Note that intervals which only touch at a point are non-overlapping. For example, [1, 2]
+      and [2, 3] are non-overlapping.
+      Constraints: 1 <= len(intervals) <= 10^5, intervals[i].length == 2,
+      -5 * 10^4 <= start_i < end_i <= 5 * 10^4.
+    io_examples:
+      - input: "intervals = [[1, 2], [2, 3], [3, 4], [1, 3]]"
+        output: "1"
+        explanation: Removing [1, 3] leaves [[1, 2], [2, 3], [3, 4]], which are non-overlapping.
+      - input: "intervals = [[1, 2], [1, 2], [1, 2]]"
+        output: "2"
+        explanation: Two of the three identical intervals must be removed.
+      - input: "intervals = [[1, 2], [2, 3]]"
+        output: "0"
+        explanation: Touching endpoints do not overlap, so 0 removals are needed.
+  tags:
+    - intervals
+    - greedy
+    - sorting
+  sources:
+    - https://leetcode.com/problems/non-overlapping-intervals/
+  related:
+    - lc.intervals.overview
+    - lc.0056
+    - lc.0057
+    - lc.0252
+    - lc.0253
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - intervals
+      - greedy
+      - earliest-finish-time
+    hint: 'Minimizing removals = maximizing kept non-overlapping intervals: sort by **`end`** (`key=lambda x: x[1]`), initialize `prev_end = -math.inf`, keep whenever `s >= prev_end`, else increment `removed`.'
+    intuition: |
+      Removing the **minimum** number of intervals is identical to keeping the **maximum** number of mutually non-overlapping intervals (`removals = n - max_kept`)—classic **Interval Scheduling Maximization**.
+
+      **Constraints:** $1 \le n \le 10^5$ (rules out $O(n^2)$ DP!), **negative coordinates** allowed (`[-5 * 10^4, 5 * 10^4]`), and **touching endpoints (`[1, 2]` and `[2, 3]`) do NOT overlap**.
+
+      **Core invariant (Earliest-End-Time Greedy):** Always keep the compatible interval that **finishes earliest**, because an earlier `end` leaves the strictly largest remaining timeline `[end, +inf)` for future intervals. Sort by `end` (`key=lambda x: x[1]`): if `s >= prev_end`, keep it (`prev_end = e`); otherwise it overlaps and must be removed (`removed += 1`). Runs in **$O(n \log n)$ time**.
+    approaches:
+      - name: LIS-Style Dynamic Programming (Max Kept Intervals)
+        time: O(n^2)
+        space: O(n)
+        notes: Sorts by start and computes dp[i] = 1 + max(dp[j] for j < i if ends[j] <= starts[i]); times out at n = 10^5.
+        implementations:
+          - lang: python
+            title: O(n^2) Interval DP
+            code: |
+              def erase_overlap_intervals(intervals: list[list[int]]) -> int:
+                  ordered = sorted(intervals, key=lambda x: x[0])
+                  n = len(ordered)
+                  dp = [1] * n
+                  for i in range(n):
+                      for j in range(i):
+                          if ordered[j][1] <= ordered[i][0]:
+                              dp[i] = max(dp[i], dp[j] + 1)
+                  return n - max(dp)
+            notes: Clear DP baseline; greedy earliest-finish eliminates the O(n) inner loop completely.
+      - name: Sort by Start + Greedy Keep Smaller End
+        time: O(n log n)
+        space: O(n)
+        notes: Sorts by start; whenever s < prev_end, removes one interval and keeps min(prev_end, e) (discarding the later-ending one).
+        implementations:
+          - lang: python
+            title: Sort by Start + Min-End Retention
+            code: |
+              def erase_overlap_intervals(intervals: list[list[int]]) -> int:
+                  ordered = sorted(intervals, key=lambda x: x[0])
+                  prev_end = ordered[0][1]
+                  removed = 0
+                  for s, e in ordered[1:]:
+                      if s < prev_end:
+                          removed += 1
+                          prev_end = min(prev_end, e)
+                      else:
+                          prev_end = e
+                  return removed
+            notes: Mathematically equivalent to sort-by-end greedy; easy to remember if you always sort intervals by start.
+      - name: Sort by End Time + Earliest-Finish Greedy (Optimal Canonical)
+        time: O(n log n)
+        space: O(n)
+        notes: Sorts by end time (O(n) Timsort space, O(1) extra variables); single pass keeping any interval with s >= prev_end.
+        implementations:
+          - lang: python
+            title: Earliest-Finish-Time Greedy
+            code: |
+              import math
+
+
+              def erase_overlap_intervals(intervals: list[list[int]]) -> int:
+                  ordered = sorted(intervals, key=lambda x: x[1])
+                  prev_end = -math.inf
+                  removed = 0
+                  for s, e in ordered:
+                      if s >= prev_end:
+                          prev_end = e
+                      else:
+                          removed += 1
+                  return removed
+            notes: Textbook greedy optimal solution; using -math.inf handles negative coordinates down to -5 * 10^4 cleanly.
+    edge_cases:
+      - 'Touching intervals ([[1, 2], [2, 3]] -> 0): must NOT count as overlapping (use s >= prev_end).'
+      - 'Negative coordinates ([[-5, -2], [-2, 0]] -> 0): catches initializing prev_end = 0 instead of -math.inf.'
+      - 'Giant outer interval ([[1, 100], [2, 3], [4, 5]] -> 1): must remove [1, 100], not [2, 3] and [4, 5].'
+      - All identical intervals ([[1, 2], [1, 2], [1, 2]] -> 2).
+      - Single interval ([[1, 2]] -> 0).
+    pitfalls:
+      - Using `if s > prev_end:` instead of `>=` falsely flags touching intervals `[1, 2]` and `[2, 3]` as overlapping.
+      - Initializing `prev_end = 0` fails on negative intervals like `[[-5, -2], [-2, 0]]` (returns 2 instead of 0).
+      - Sorting by `start` and forgetting `prev_end = min(prev_end, e)` on conflict keeps `[1, 100]` instead of `[2, 3]` on `[[1, 100], [2, 3], [4, 5]]`.
+      - Sorting by shortest duration (`e - s`) fails on `[[1, 5], [4, 6], [5, 10]]` (picking `[4, 6]` blocks both `[1, 5]` and `[5, 10]`!).
+    follow_ups:
+      - "Minimum Number of Arrows to Burst Balloons (LeetCode #452): exact dual—sort by end and shoot an arrow at `end` whenever `s > arrow_pos` (here touching balloons DO burst together!)."
+      - "Weighted Interval Scheduling (LeetCode #1235 Maximum Profit in Job Scheduling): once intervals have arbitrary weights, greedy breaks -> sort by end + DP + `bisect_right` in O(n log n)."
+    extra: |
+      **Why shortest-duration greedy fails:** On `[[1, 5], [4, 6], [5, 10]]`, `[4, 6]` has the shortest length (`2`), yet keeping `[4, 6]` forces removing **both** `[1, 5]` and `[5, 10]` (2 removals), whereas earliest-end greedy keeps `[1, 5]` and `[5, 10]` (only 1 removal)!
+
+  - id: cue-non-overlapping-intervals
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #435):** $n \le 10^5$ intervals (possibly negative coords; touching does NOT overlap); find the **minimum removals** to make the rest non-overlapping. What is the optimal greedy strategy and complexity?
+    back: |
+      **Pattern:** **Earliest-End-Time Greedy** — sort by `end` (`key=lambda x: x[1]`), start `prev_end = -math.inf`, keep whenever `s >= prev_end` (`prev_end = e`), else `removed += 1`.
+
+      **Complexity:** **$O(n \log n)$ time**, $O(n)$ sort space ($O(1)$ extra variables).
+    hint: 'Min removals = max non-overlapping intervals -> sort by end time (earliest finish greedy).'
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Non-overlapping Intervals** (LeetCode #435), what do $n \le 10^5$ and $-5 \times 10^4 \le \text{start} < \text{end} \le 5 \times 10^4$ dictate?
+    back: |
+      - **Time ceiling ($n \le 10^5$):** Rules out $O(n^2)$ LIS-style DP ($\approx 5 \times 10^9$ pairs -> TLE); requires **$O(n \log n)$** greedy.
+      - **Negative coordinates (`-5 * 10^4`):** Never initialize `prev_end = 0`! Use **`-math.inf`** (or `ordered[0][1]`).
+      - **Touching is non-overlapping:** `[1, 2]` and `[2, 3]` are valid together -> use `s >= prev_end` (keep) / `s < prev_end` (remove).
+
+  - id: approach-dp-intuition
+    type: basic
+    front: |
+      How does $O(n^2)$ DP solve **Non-overlapping Intervals** (LeetCode #435), and when does DP become necessary over greedy?
+    back: |
+      **DP formulation:** Sort by `start`; let `dp[i]` = max number of non-overlapping intervals ending with interval `i` (`dp[i] = 1 + max(dp[j] for j < i if ends[j] <= starts[i])`), then return `n - max(dp)`.
+
+      **When DP is required:** For unweighted intervals (`#435`), greedy earliest-finish is optimal in $O(n \log n)$ and dominates $O(n^2)$ DP. However, if each interval has a **profit weight** (LeetCode #1235), greedy fails and you need **DP + Binary Search** in $O(n \log n)$!
+
+  - id: approach-dp-complexity
+    type: cloze
+    text: |
+      LIS-style DP for **Non-overlapping Intervals** runs in {{c1::$O(n^2)$ time}} (TLE for $n = 10^5$) and {{c2::$O(n)$ space}}, whereas **Earliest-End-Time Greedy** achieves {{c3::$O(n \log n)$ time}} and $O(1)$ extra working space (beyond Timsort).
+
+  - id: approach-sort-start-intuition
+    type: basic
+    front: |
+      How does the **Sort by Start + `min(prev_end, e)`** greedy variant match **Sort by End** in **Non-overlapping Intervals** (LeetCode #435)?
+    back: |
+      When sorted by `start`, if interval `[s, e]` overlaps the previously kept interval (`s < prev_end`), you MUST drop one of the two (`removed += 1`). Which one should you keep? The one that **ends earlier** (`prev_end = min(prev_end, e)`), because it is strictly less likely to collide with any future interval! That makes the exact same greedy choice as sorting by end time.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Why does minimizing removals in **Non-overlapping Intervals** (LeetCode #435) reduce to **Interval Scheduling Maximization**, and why is sorting by **`end`** optimal?
+    back: |
+      Every interval is either **kept** or **removed**, so `min_removals = n - max_kept`. To pack the maximum number of non-overlapping intervals into the timeline, always choose the compatible interval that **finishes earliest**—leaving the maximum remaining suffix `[end, +inf)` for future intervals.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove by **exchange argument** why sorting by **end time** and greedily picking the earliest-finishing compatible interval is globally optimal for **Non-overlapping Intervals** (LeetCode #435).
+    back: |
+      **Exchange-argument proof:** Let $G = (g_1, g_2, \dots, g_k)$ be the greedy schedule (sorted by end time) and $O = (o_1, o_2, \dots, o_m)$ be any optimal schedule of maximum size $m \ge k$.
+      - **Claim (by induction on $r$):** $\text{end}(g_r) \le \text{end}(o_r)$ for all $1 \le r \le k$.
+        - *Base ($r = 1$):* $g_1$ has the globally minimum end time among all intervals, so $\text{end}(g_1) \le \text{end}(o_1)$.
+        - *Step:* By hypothesis $\text{end}(g_{r-1}) \le \text{end}(o_{r-1}) \le \text{start}(o_r)$, so $o_r$ is compatible with $g_{r-1}$ and was a legal candidate when greedy picked $g_r$. Since greedy picks the earliest-ending compatible candidate, $\text{end}(g_r) \le \text{end}(o_r)$.
+      - **Conclusion:** If $m > k$, then $o_{k+1}$ satisfies $\text{start}(o_{k+1}) \ge \text{end}(o_k) \ge \text{end}(g_k)$, so greedy would have picked $o_{k+1}$—contradiction! Hence $k = m$ (maximum kept $\iff$ minimum `n - k` removed).
+
+  - id: invariant-earliest-end
+    type: cloze
+    text: |
+      In **Non-overlapping Intervals** (LeetCode #435), sort by {{c1::`end` (`key=lambda x: x[1]`)}}, initialize `prev_end =` {{c2::`-math.inf`}}, keep interval `[s, e]` whenever {{c3::`s >= prev_end`}} (updating `prev_end = e`), and otherwise increment `removed += 1`.
+
+  - id: code-optimal-greedy
+    type: cloze
+    text: |
+      Complete the optimal earliest-end-time greedy solution for **Non-overlapping Intervals** (LeetCode #435):
+
+      ```python
+      def erase_overlap_intervals(intervals: list[list[int]]) -> int:
+          ordered = sorted(intervals, key=lambda x: {{c1::x[1]}})
+          prev_end = {{c2::-math.inf}}
+          removed = 0
+          for s, e in ordered:
+              if {{c3::s >= prev_end}}:
+                  prev_end = e
+              else:
+                  removed += 1
+          return removed
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace earliest-end greedy on `[[1, 2], [2, 3], [3, 4], [1, 3]]`, printing the end-sorted order, kept intervals, and removal count. What does it print?
+    code:
+      lang: python
+      code: |
+        import math
+
+
+        def trace_erase(intervals: list[list[int]]) -> int:
+            ordered = sorted(intervals, key=lambda x: x[1])
+            prev_end = -math.inf
+            kept: list[list[int]] = []
+            removed = 0
+            for s, e in ordered:
+                if s >= prev_end:
+                    prev_end = e
+                    kept.append([s, e])
+                else:
+                    removed += 1
+            print("SORTED:", ordered, "KEPT:", kept, "REMOVED:", removed)
+            return removed
+
+
+        trace_erase([[1, 2], [2, 3], [3, 4], [1, 3]])
+    output: "SORTED: [[1, 2], [2, 3], [1, 3], [3, 4]] KEPT: [[1, 2], [2, 3], [3, 4]] REMOVED: 1"
+    explanation: |
+      - `[1, 2]`: `1 >= -inf` -> keep (`prev_end = 2`).
+      - `[2, 3]`: `2 >= 2` (touching!) -> keep (`prev_end = 3`).
+      - `[1, 3]`: `1 < 3` -> overlap -> `removed = 1`.
+      - `[3, 4]`: `3 >= 3` -> keep (`prev_end = 4`). Total removed = `1`.
+    gotcha: |
+      Even if `[1, 3]` tied with `[2, 3]` in end time and appeared first, `[1, 3]` would fail `1 >= 2` and still be removed, keeping `[2, 3]`!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run earliest-end greedy on negative intervals `[[-5, -2], [-2, 0]]`, giant outer `[[1, 100], [2, 3], [4, 5]]`, and duplicates `[[1, 2], [1, 2], [1, 2]]`. What does it print?
+    code:
+      lang: python
+      code: |
+        import math
+
+
+        def erase_overlap_intervals(intervals: list[list[int]]) -> int:
+            ordered = sorted(intervals, key=lambda x: x[1])
+            prev_end = -math.inf
+            removed = 0
+            for s, e in ordered:
+                if s >= prev_end:
+                    prev_end = e
+                else:
+                    removed += 1
+            return removed
+
+
+        print(
+            erase_overlap_intervals([[-5, -2], [-2, 0]]),
+            erase_overlap_intervals([[1, 100], [2, 3], [4, 5]]),
+            erase_overlap_intervals([[1, 2], [1, 2], [1, 2]]),
+        )
+    output: "0 1 2"
+    explanation: |
+      - `[[-5, -2], [-2, 0]]`: `-5 >= -inf` (keep, `prev_end = -2`), `-2 >= -2` (keep, `prev_end = 0`) -> `0`.
+      - `[[1, 100], [2, 3], [4, 5]]`: sorted by end -> `[2, 3], [4, 5], [1, 100]` -> keeps `[2, 3]` & `[4, 5]`, drops `[1, 100]` -> `1`.
+      - `[[1, 2], [1, 2], [1, 2]]`: keeps first, drops other two -> `2`.
+    gotcha: |
+      Initializing `prev_end = -math.inf` is what makes `[[-5, -2], [-2, 0]]` return `0` instead of `2`.
+
+  - id: bug-touching-counted-as-overlap
+    type: bug-hunt
+    prompt: |
+      This `erase_overlap_intervals` uses strict `s > prev_end` instead of `s >= prev_end`, wrongly returning `1` instead of `0` on `[[1, 2], [2, 3]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import math
+
+
+        def erase_overlap_intervals(intervals: list[list[int]]) -> int:
+            ordered = sorted(intervals, key=lambda x: x[1])
+            prev_end = -math.inf
+            removed = 0
+            for s, e in ordered:
+                if s > prev_end:
+                    prev_end = e
+                else:
+                    removed += 1
+            return removed
+    good_code:
+      lang: python
+      code: |
+        import math
+
+
+        def erase_overlap_intervals(intervals: list[list[int]]) -> int:
+            ordered = sorted(intervals, key=lambda x: x[1])
+            prev_end = -math.inf
+            removed = 0
+            for s, e in ordered:
+                if s >= prev_end:
+                    prev_end = e
+                else:
+                    removed += 1
+            return removed
+    bug: |
+      Using strict `s > prev_end` rejects `[2, 3]` after `[1, 2]` (`2 > 2` is False), even though touching intervals are explicitly non-overlapping in LeetCode #435!
+    explanation: |
+      Always use `s >= prev_end` to keep touching intervals in `#435`.
+
+  - id: bug-init-prev-end-zero
+    type: bug-hunt
+    prompt: |
+      This `erase_overlap_intervals` initializes `prev_end = 0` instead of `-math.inf` and wrongly returns `2` instead of `0` on `[[-5, -2], [-2, 0]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def erase_overlap_intervals(intervals: list[list[int]]) -> int:
+            ordered = sorted(intervals, key=lambda x: x[1])
+            prev_end = 0
+            removed = 0
+            for s, e in ordered:
+                if s >= prev_end:
+                    prev_end = e
+                else:
+                    removed += 1
+            return removed
+    good_code:
+      lang: python
+      code: |
+        import math
+
+
+        def erase_overlap_intervals(intervals: list[list[int]]) -> int:
+            ordered = sorted(intervals, key=lambda x: x[1])
+            prev_end = -math.inf
+            removed = 0
+            for s, e in ordered:
+                if s >= prev_end:
+                    prev_end = e
+                else:
+                    removed += 1
+            return removed
+    bug: |
+      With `prev_end = 0`, both `[-5, -2]` (`-5 < 0`) and `[-2, 0]` (`-2 < 0`) fail `s >= 0` and are wrongly removed!
+    explanation: |
+      Coordinates can be as low as `-5 * 10^4`—initialize `prev_end = -math.inf` (or `ordered[0][1]` and loop from `ordered[1:]`).
+
+  - id: bug-sort-start-keep-later-end
+    type: bug-hunt
+    prompt: |
+      This `erase_overlap_intervals` sorts by `start` and forgets `prev_end = min(prev_end, e)` on overlap, returning `2` instead of `1` on `[[1, 100], [2, 3], [4, 5]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def erase_overlap_intervals(intervals: list[list[int]]) -> int:
+            ordered = sorted(intervals, key=lambda x: x[0])
+            prev_end = ordered[0][1]
+            removed = 0
+            for s, e in ordered[1:]:
+                if s < prev_end:
+                    removed += 1
+                else:
+                    prev_end = e
+            return removed
+    good_code:
+      lang: python
+      code: |
+        def erase_overlap_intervals(intervals: list[list[int]]) -> int:
+            ordered = sorted(intervals, key=lambda x: x[0])
+            prev_end = ordered[0][1]
+            removed = 0
+            for s, e in ordered[1:]:
+                if s < prev_end:
+                    removed += 1
+                    prev_end = min(prev_end, e)
+                else:
+                    prev_end = e
+            return removed
+    bug: |
+      Keeping `prev_end = 100` on conflict drops `[2, 3]` and retains the giant `[1, 100]`, which then also conflicts with `[4, 5]`, causing 2 removals instead of 1.
+    explanation: |
+      When sorting by `start`, always keep the **smaller** end (`prev_end = min(prev_end, e)`) on overlap—or sort directly by `end`.
+
+  - id: api-sort-by-second-element
+    type: api
+    symbol: "sorted(intervals, key=lambda x: x[1])"
+    signature: "sorted(intervals, key=lambda x: x[1]) -> list[list[int]]"
+    summary: Sorts intervals in ascending order of their end coordinate in $O(n \log n)$ time for earliest-finish-time greedy scheduling (`#435`, `#452`).
+    when_to_use:
+      - Unweighted interval scheduling maximization (`#435` Non-overlapping Intervals).
+      - Minimum arrows to burst balloons (`#452`) and weighted job scheduling (`#1235`).
+    code_examples:
+      - lang: python
+        title: Sort by End Coordinate
+        code: |
+          from operator import itemgetter
+
+          intervals = [[1, 100], [4, 5], [2, 3]]
+          print(sorted(intervals, key=itemgetter(1)))
+    alternatives:
+      - name: "operator.itemgetter(1)"
+        difference: 'C-implemented key function slightly faster than `lambda x: x[1]` on large $10^5$-element lists.'
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Non-overlapping Intervals (LeetCode #435).'
+    items:
+      - LIS-Style DP
+      - Sort by Start + Min-End
+      - Sort by End (Earliest-Finish)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^2)$ (TLE at $10^5$)'
+          - '$O(n \log n)$'
+          - '$O(n \log n)$'
+      - aspect: Extra Working Space (excl. sort)
+        values:
+          - '$O(n)$ (`dp` array)'
+          - '$O(1)$'
+          - '$O(1)$'
+      - aspect: Extends to Weighted Intervals (`#1235`)?
+        values:
+          - 'Yes (with binary search -> $O(n \log n)$)'
+          - "No"
+          - "No"
+      - aspect: Interview Pick
+        values:
+          - Baseline only
+          - Great equivalent optimal
+          - Canonical optimal answer
+    explanation: |
+      Both **Sort by End** and **Sort by Start + `min(prev_end, e)`** are optimal $O(n \log n)$ greedy algorithms; **Sort by End** maps directly to the textbook earliest-finish exchange proof.
+
+  - id: trap-shortest-duration-greedy
+    type: mcq
+    prompt: |
+      Why does sorting intervals by **shortest duration (`end - start`)** fail to minimize removals in **Non-overlapping Intervals** (LeetCode #435)?
+    options:
+      - text: A short interval bridging the boundary of two longer disjoint intervals (e.g., `[4, 6]` in `[[1, 5], [4, 6], [5, 10]]`) forces removing **both** longer intervals (2 removals instead of 1).
+        correct: true
+        why: Duration ignores how many other intervals an interval conflicts with; earliest-end-time greedy picks `[1, 5]` and `[5, 10]` (1 removal).
+      - text: Because `end - start` can be negative when coordinates are negative.
+        correct: false
+        why: Constraints guarantee `start < end`, so `end - start` is always strictly positive even for negative coordinates.
+      - text: Because sorting by duration takes $O(n^2)$ time.
+        correct: false
+        why: Sorting by `x[1] - x[0]` still takes $O(n \log n)$ time; the failure is **optimality**, not speed.
+      - text: Because two intervals can have the same duration.
+        correct: false
+        why: Ties do not break correctness; the counterexample `[[1, 5], [4, 6], [5, 10]]` has a strictly shortest middle interval.
+    explanation: |
+      Keep `[[1, 5], [4, 6], [5, 10]]` in your back pocket to disprove shortest-duration greedy in 5 seconds!
+
+  - id: trap-435-vs-452-touching
+    type: mcq
+    prompt: |
+      How does the touching-endpoint rule in **Non-overlapping Intervals (`#435`)** differ from **Minimum Number of Arrows to Burst Balloons (`#452`)**?
+    options:
+      - text: 'In `#435`, touching intervals `[1, 2]` and `[2, 3]` do **not** overlap (keep both via `s >= prev_end`), whereas in `#452`, an arrow at `x = 2` bursts **both** `[1, 2]` and `[2, 3]` (need a new arrow only when `s > arrow_pos`).'
+        correct: true
+        why: Both sort by `end`, differing solely in `>=` (`#435`, touching allowed) vs. `>` (`#452`, touching shares one arrow).
+      - text: 'In `#435`, touching intervals DO overlap, while in `#452` they do NOT.'
+        correct: false
+        why: That is exact opposite of both problem statements.
+      - text: '`#452` requires sorting by `start` while `#435` sorts by `end`.'
+        correct: false
+        why: 'Both use earliest-end-time greedy (`key=lambda x: x[1]`).'
+      - text: '`#452` requires $O(n^2)$ DP.'
+        correct: false
+        why: Both `#435` and `#452` run in $O(n \log n)$ greedy time.
+    explanation: |
+      `#435` and `#452` are duals of the exact same greedy algorithm, differing by one character (`>=` vs `>`).
+
+  - id: edge-cases-checklist
+    type: basic
+    front: |
+      List the 5 must-test edge cases for **Non-overlapping Intervals** (LeetCode #435).
+    back: |
+      1. **Touching endpoints (`[[1, 2], [2, 3]]`):** Returns `0` (catches `>` vs `>=`).
+      2. **Negative coordinates (`[[-5, -2], [-2, 0]]`):** Returns `0` (catches `prev_end = 0`).
+      3. **Giant outer interval (`[[1, 100], [2, 3], [4, 5]]`):** Returns `1` (catches naive sort-by-start).
+      4. **Shortest-duration trap (`[[1, 5], [4, 6], [5, 10]]`):** Returns `1` (proves earliest-end beats shortest-length).
+      5. **All identical (`[[1, 2], [1, 2], [1, 2]]`):** Returns `2`.
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How do you adapt **Non-overlapping Intervals** (`#435`) for **Minimum Arrows (#452)** and **Weighted Job Scheduling (#1235)**?
+    back: |
+      1. **Minimum Arrows to Burst Balloons (`#452`):** Sort by `end`; shoot a new arrow at `e` whenever `s > arrow_pos` (`arrows += 1; arrow_pos = e`) in $O(n \log n)$.
+      2. **Maximum Profit in Job Scheduling (`#1235`, weighted):** Greedy breaks when intervals have different profits. Sort jobs by `end`, then run 1D DP `dp[i] = max(dp[i - 1], profit[i] + dp[prev_compatible])` finding `prev_compatible` via `bisect_right(ends, start[i])` in $O(n \log n)$ time and $O(n)$ space.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a 45-second **interview narration script** for **Non-overlapping Intervals** (LeetCode #435): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Touching intervals like `[1, 2]` and `[2, 3]` are non-overlapping, and coordinates can be negative, right?"*
+      2. **Baseline:** *"Minimizing removals equals maximizing kept non-overlapping intervals (`n - max_kept`). LIS-style DP takes $O(n^2)$ and times out for $n = 10^5$."*
+      3. **Optimize:** *"By the earliest-finish-time exchange argument, keeping the interval that ends earliest always leaves maximum room for future intervals. I'll sort by `end` (`key=lambda x: x[1]`), start `prev_end = -math.inf`, keep whenever `s >= prev_end`, else increment `removed`. That runs in $O(n \log n)$ time and $O(1)$ extra working space."*
+      4. **Verify:** *"I'll dry-run `[[1, 2], [2, 3]]` (`0`), `[[-5, -2], [-2, 0]]` (`0`, checks `-math.inf`), and `[[1, 100], [2, 3], [4, 5]]` (`1`)."*

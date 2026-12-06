@@ -1,0 +1,686 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #239: Sliding Window Maximum (Sliding Window #06).
+# Covers monotonic decreasing deque of indices, lazy-deletion max-heap, block prefix/suffix DP, and amortized O(n) analysis.
+schema_version: 1
+defaults:
+  difficulty: hard
+topic:
+  id: lc.0239
+  name: "06. Sliding Window Maximum"
+  summary: Compute the maximum of every contiguous window of size k in O(n) amortized time and O(k) auxiliary space using a monotonic decreasing deque of indices.
+  problem:
+    number: 239
+    title: Sliding Window Maximum
+    difficulty: hard
+    platform: leetcode
+    url: https://leetcode.com/problems/sliding-window-maximum/
+    statement: >-
+      You are given an array of integers nums and a sliding window of size k moving from the
+      very left of the array to the very right. You can only see the k numbers in the window.
+      Each time the sliding window moves right by one position, return the max sliding window
+      (an array of length len(nums) - k + 1 containing the maximum of each window).
+      Constraints: 1 <= len(nums) <= 10^5, -10^4 <= nums[i] <= 10^4, 1 <= k <= len(nums).
+    io_examples:
+      - input: "nums = [1, 3, -1, -3, 5, 3, 6, 7], k = 3"
+        output: "[3, 3, 5, 5, 6, 7]"
+        explanation: "Each of the 6 windows of size 3 yields its maximum: [1,3,-1]->3, [3,-1,-3]->3, [-1,-3,5]->5, [-3,5,3]->5, [5,3,6]->6, [3,6,7]->7."
+      - input: "nums = [1], k = 1"
+        output: "[1]"
+        explanation: Single-element window returns [1].
+      - input: "nums = [9, 11], k = 2"
+        output: "[11]"
+        explanation: When k == len(nums), there is exactly one window whose maximum is max(nums).
+  tags:
+    - sliding-window
+    - fixed-window
+    - monotonic-deque
+    - heap
+  sources:
+    - https://leetcode.com/problems/sliding-window-maximum/
+  related:
+    - lc.sliding-window.overview
+    - lc.0076
+    - lc.0567
+    - lc.0424
+    - lc.0003
+    - lc.0042
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - sliding-window
+      - fixed-window
+      - monotonic-deque
+      - heap
+    hint: Maintain a **monotonic decreasing deque of indices**—pop smaller-or-equal values from the back, evict `dq[0] <= r - k` from the front, and emit `nums[dq[0]]` once `r >= k - 1`.
+    intuition: |
+      A naive fixed window can add `nums[r]` and subtract `nums[r - k]` for a **sum**, because addition is invertible. **`max` is not invertible**—evicting the current maximum forces us to know the *next* largest element still inside the window.
+
+      **Constraints:** $1 \le n \le 10^5$, $-10^4 \le \text{nums}[i] \le 10^4$, $1 \le k \le n$. This rules out $O(n \cdot k)$ (up to $2.5 \times 10^9$ when $k = n / 2$).
+
+      **Core invariant:** Maintain a **deque of indices** `dq` whose indices are **strictly increasing** and whose values `nums[i]` are **strictly decreasing**. Whenever a new `nums[r]` arrives, any older index `j` in `dq` with `nums[j] <= nums[r]` is both **smaller (or equal) AND expires earlier**, so it can never be the maximum of any current or future window—pop it from the back. Evict `dq[0]` from the front once `dq[0] <= r - k`; then `nums[dq[0]]` is always the window maximum in $O(1)$.
+    approaches:
+      - name: Brute Force Per-Window Scan
+        time: O(n * k)
+        space: O(1)
+        notes: "Scans each of the n - k + 1 windows [i..i + k - 1] via generator (no slice copy) for true O(1) auxiliary space and O(n - k + 1) output space. TLE when k ~ n / 2."
+        implementations:
+          - lang: python
+            title: Direct Window Maximum Scan
+            code: |
+              def max_sliding_window(nums: list[int], k: int) -> list[int]:
+                  n = len(nums)
+                  if n == 0 or k == 0:
+                      return []
+                  return [max(nums[j] for j in range(i, i + k)) for i in range(n - k + 1)]
+            notes: Re-scans k - 1 overlapping elements on every window shift.
+      - name: Max-Heap with Lazy Deletion
+        time: O(n log n)
+        space: O(n)
+        notes: Stores (-nums[i], i) in a min-heap to simulate a max-heap; lazily pops expired top elements (idx <= r - k). Heap can hold up to n entries in worst case, so time is O(n log n) and auxiliary space is O(n).
+        implementations:
+          - lang: python
+            title: Lazy-Deletion Max-Heap
+            code: |
+              import heapq
+
+
+              def max_sliding_window(nums: list[int], k: int) -> list[int]:
+                  if not nums or k == 0:
+                      return []
+                  heap: list[tuple[int, int]] = []
+                  result: list[int] = []
+                  for r, num in enumerate(nums):
+                      heapq.heappush(heap, (-num, r))
+                      if r >= k - 1:
+                          while heap[0][1] <= r - k:
+                              heapq.heappop(heap)
+                          result.append(-heap[0][0])
+                  return result
+            notes: Easy to code and generalizes well (e.g., Sliding Window Median), but O(n log n) time and O(n) aux space.
+      - name: Block Prefix/Suffix Maximum (DP Partitioning)
+        time: O(n)
+        space: O(n)
+        notes: Partitions nums into blocks of size k, computes left_max (prefix max within each block) and right_max (suffix max within each block); every window [i..i+k-1] equals max(right_max[i], left_max[i + k - 1]). O(n) time, O(n) aux space.
+        implementations:
+          - lang: python
+            title: Block Prefix and Suffix Max
+            code: |
+              def max_sliding_window(nums: list[int], k: int) -> list[int]:
+                  n = len(nums)
+                  if n == 0 or k == 0:
+                      return []
+                  left_max = [0] * n
+                  right_max = [0] * n
+
+                  for i in range(n):
+                      if i % k == 0:
+                          left_max[i] = nums[i]
+                      else:
+                          left_max[i] = max(left_max[i - 1], nums[i])
+
+                  for i in range(n - 1, -1, -1):
+                      if i == n - 1 or (i + 1) % k == 0:
+                          right_max[i] = nums[i]
+                      else:
+                          right_max[i] = max(right_max[i + 1], nums[i])
+
+                  return [max(right_max[i], left_max[i + k - 1]) for i in range(n - k + 1)]
+            notes: Strict O(n) without a deque and generalizes to any associative range operation (min, GCD, bitwise OR).
+      - name: Monotonic Decreasing Deque (Optimal)
+        time: O(n)
+        space: O(k)
+        notes: Each index is pushed once and popped at most once -> O(n) amortized time; front eviction bounds deque size to <= k -> O(k) auxiliary space (plus O(n - k + 1) output space).
+        implementations:
+          - lang: python
+            title: Monotonic Decreasing Deque of Indices
+            code: |
+              from collections import deque
+
+
+              def max_sliding_window(nums: list[int], k: int) -> list[int]:
+                  if not nums or k == 0:
+                      return []
+                  dq: deque[int] = deque()
+                  result: list[int] = []
+
+                  for r, num in enumerate(nums):
+                      while dq and nums[dq[-1]] <= num:
+                          dq.pop()
+                      dq.append(r)
+
+                      if dq[0] <= r - k:
+                          dq.popleft()
+
+                      if r >= k - 1:
+                          result.append(nums[dq[0]])
+
+                  return result
+            notes: Optimal O(n) time and O(k) auxiliary space; storing indices cleanly handles duplicate values and exact window expiration.
+    edge_cases:
+      - 'k == 1 (e.g., nums = [1, -1], k = 1): every element is its own window maximum; returns nums unchanged.'
+      - 'k == len(nums) (e.g., nums = [9, 11], k = 2): returns a 1-element list [max(nums)].'
+      - 'All negative values (e.g., nums = [-7, -8, -1, -3], k = 2): never initialize a max variable to 0; deque stores indices directly.'
+      - 'Duplicate maxima (e.g., nums = [3, 3, 1, 2], k = 2): storing indices ensures the newer 3 survives when the older 3 expires.'
+      - 'Strictly decreasing array (e.g., [5, 4, 3, 2, 1], k = 3): nothing is popped from the back, so deque reaches its maximum size k and relies on front eviction.'
+      - 'Strictly increasing array (e.g., [1, 2, 3, 4, 5], k = 3): every new element clears the deque, so len(dq) stays 1.'
+    pitfalls:
+      - Storing values instead of indices in the deque and popping with <= breaks on duplicate maxima like [3, 3, 1], k = 2 when evicting nums[r - k].
+      - Off-by-one front eviction dq[0] < r - k instead of dq[0] <= r - k leaves an expired index at the front (e.g., [9, 1, 1], k = 2 wrongly outputs [9, 9]).
+      - Using if instead of while in lazy-deletion max-heap eviction fails when multiple consecutive stale maxima sit at the top of the heap.
+      - Using a Python list and calling list.pop(0) instead of collections.deque.popleft() degrades front eviction from O(1) to O(k), reverting to O(n * k) time.
+    follow_ups:
+      - "Sliding Window Minimum: flip the back-pop comparison from nums[dq[-1]] <= num to nums[dq[-1]] >= num (monotonic increasing deque)."
+      - "Longest Continuous Subarray With Absolute Diff <= Limit (LeetCode #1438): maintain two monotonic deques simultaneously (decreasing for max, increasing for min) with a variable sliding window in O(n)."
+      - "Sliding Window Median (LeetCode #480): monotonic deque cannot track medians—use two heaps (max-heap + min-heap) with lazy deletion in O(n log n)."
+      - "2D Sliding Window Maximum (r x c window over R x C matrix): run 1D monotonic deque horizontally across every row, then vertically down every column in O(R * C) time."
+    extra: |
+      **Why `<=` (strictly decreasing) is preferred over `<`:** Using `nums[dq[-1]] <= num` keeps only the **newest** index among equal values. Since an older equal value expires sooner and offers no larger value, keeping it only wastes deque space.
+
+  - id: constraints-and-signals
+    type: basic
+    front: |
+      For **Sliding Window Maximum** (LeetCode #239), what do the constraints ($1 \le n \le 10^5$, $1 \le k \le n$, $-10^4 \le \text{nums}[i] \le 10^4$) imply about target complexity and pattern choice?
+    back: |
+      **Constraints:** $1 \le n \le 10^5$, $1 \le k \le n$, signed values in $[-10^4, 10^4]$.
+
+      - **Ruled out:** Brute force $O(n \cdot k)$ — when $k = n / 2 = 5 \times 10^4$, it performs $\approx 2.5 \times 10^9$ comparisons (TLE).
+      - **Acceptable fallback:** Lazy-deletion max-heap in $O(n \log n)$ time, $O(n)$ space ($\approx 1.7 \times 10^6$ ops).
+      - **Optimal target:** **$O(n)$ time and $O(k)$ auxiliary space** via a **Monotonic Decreasing Deque of indices** (or $O(n)$ time / $O(n)$ space via Block Prefix/Suffix DP).
+      - **Recognition signal:** *"Max (or min) of every fixed window of size $k$"* -> non-invertible range extremum -> **Monotonic Deque**.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      Explain the brute-force approach for **Sliding Window Maximum** (LeetCode #239), its exact comparison count, and when it hits its worst case.
+    back: |
+      **Approach:** For each of the $n - k + 1$ window start positions `i = 0 .. n - k`, scan all `k` elements `nums[i : i + k]` to find the maximum.
+
+      - **Exact comparisons:** $(n - k + 1)(k - 1)$ comparisons.
+      - **Worst case:** Occurs when $k = \lfloor n / 2 \rfloor$, giving $\approx \frac{n^2}{4} = \Theta(n^2)$ work (e.g., $2.5 \times 10^9$ ops at $n = 10^5$).
+      - **Redundancy:** Adjacent windows `[i .. i+k-1]` and `[i+1 .. i+k]` share $k - 1$ elements, yet brute force throws away all prior comparisons on every single step.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      An array of length $n$ has exactly {{c1::$n - k + 1$}} contiguous windows of size $k$. Scanning each window takes $O(k)$ time, giving {{c2::$O(n \cdot k)$}} overall — which degrades to {{c3::$\Theta(n^2)$}} when {{c4::$k \approx n / 2$}}.
+    extra: |
+      When $k = 1$ or $k = n$, brute force is $O(n)$, which is why testing only small $k$ hides the quadratic blowup.
+
+  - id: approach-heap-intuition
+    type: basic
+    front: |
+      How does the **Max-Heap with Lazy Deletion** solve **Sliding Window Maximum** (LeetCode #239), and why is its worst-case time $O(n \log n)$ rather than $O(n \log k)$?
+    back: |
+      **Algorithm:** Push `(-nums[r], r)` into Python's min-heap `heapq`. Once `r >= k - 1`, repeatedly pop stale tops (`while heap[0][1] <= r - k: heapq.heappop(heap)`), then append `-heap[0][0]`.
+
+      **Why $O(n \log n)$ and $O(n)$ space (not $O(n \log k)$ / $O(k)$):**
+      - Python's `heapq` has no $O(\log k)$ arbitrary-element delete, so expired elements remain buried below larger newer elements until they float to the root.
+      - On a **strictly increasing** array `[1, 2, ..., n]`, every new element sits above all earlier elements, so **zero** elements are ever popped — the heap grows to size $n$, making pushes $O(\log n)$ and space $O(n)$.
+
+  - id: approach-prefix-suffix-intuition
+    type: basic
+    front: |
+      How does the **Block Prefix/Suffix Maximum** (DP partitioning) approach solve **Sliding Window Maximum** (LeetCode #239) in $O(n)$ time without a deque?
+    back: |
+      **Mechanism:** Partition `nums` into contiguous blocks of size `k` (boundaries at `0, k, 2k, ...`). Precompute two arrays in linear passes:
+      - `left_max[i]`: running maximum from the start of `i`'s block to `i`.
+      - `right_max[i]`: running maximum from `i` to the end of `i`'s block.
+
+      **Key insight:** Every window `[i .. i + k - 1]` either aligns exactly with one block or straddles **exactly one** block boundary into a suffix of the left block (`right_max[i]`) and a prefix of the right block (`left_max[i + k - 1]`). Therefore:
+      $$\max(\text{nums}[i \dots i + k - 1]) = \max(\text{right\_max}[i],\ \text{left\_max}[i + k - 1])$$
+
+      **Complexity:** Strict $O(n)$ time, $O(n)$ auxiliary space. Bonus: generalizes to any associative operation (min, GCD, bitwise OR) where monotonic deques do not apply.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the **dominance rule** and **two-ended eviction** behind the optimal **Monotonic Decreasing Deque** for **Sliding Window Maximum** (LeetCode #239).
+    back: |
+      **Dominance rule (back eviction):** When `nums[r]` enters the window, any older index `j < r` currently in `dq` with `nums[j] <= nums[r]` is strictly dominated: `j` is both **no larger than `nums[r]`** AND **leaves the window earlier than `r`**. Thus `j` can never be the maximum of any window from `r` onward—pop it from the back (`dq.pop()`).
+
+      **Expiration rule (front eviction):** Because indices in `dq` are strictly increasing, the oldest index is always at `dq[0]`. If `dq[0] <= r - k`, it has fallen outside `[r - k + 1 .. r]`—pop it from the front (`dq.popleft()`).
+
+      **Window maximum:** Because values in `dq` are strictly decreasing, `nums[dq[0]]` is always the exact maximum of the current window in $O(1)$ time.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove the **amortized $O(n)$ time** and **$O(k)$ auxiliary space** complexity of the Monotonic Decreasing Deque for **Sliding Window Maximum** (LeetCode #239).
+    back: |
+      **Amortized $O(n)$ time proof (aggregate analysis):**
+      - Every index `r` in `0 .. n - 1` is appended to `dq` **exactly once** (`n` total `append` calls).
+      - Every index in `dq` can be removed **at most once** (either via `pop()` from the back or `popleft()` from the front) -> at most `n` total pop operations across the **entire** run, regardless of how many iterations the inner `while` loop executes on a single step.
+      - Each deque operation is $O(1)$, so total work is $\le 2n$ ops = **$O(n)$ time**.
+
+      **$O(k)$ auxiliary space proof:**
+      - After front eviction (`if dq[0] <= r - k: dq.popleft()`), every index remaining in `dq` lies in `[r - k + 1 .. r]`, which contains at most $k$ distinct integers -> `len(dq) <= k` at all times -> **$O(k)$ auxiliary space** (plus $O(n - k + 1)$ required output array).
+
+  - id: invariant-monotonic-deque
+    type: cloze
+    text: |
+      In the optimal **Sliding Window Maximum** deque `dq`:
+      - Indices in `dq` are stored in {{c1::strictly increasing}} order, while their corresponding values `nums[i]` are in {{c2::strictly decreasing}} order.
+      - Before appending `r`, pop from the back while {{c3::`nums[dq[-1]] <= nums[r]`}}.
+      - Evict the front when {{c4::`dq[0] <= r - k`}}, so `nums[dq[0]]` is always the current window maximum.
+    extra: |
+      Because `r` advances by 1 each step, at most one index can expire per iteration—so `if dq[0] <= r - k:` suffices instead of `while`.
+
+  - id: formula-window-bounds
+    type: cloze
+    text: |
+      For a fixed window of size $k$ ending at index `r` ($0$-indexed):
+      - The inclusive window range is {{c1::`[r - k + 1, r]`}}.
+      - An index `idx` is expired (outside the window) iff {{c2::`idx <= r - k`}} (equivalently `idx < r - k + 1`).
+      - The first complete window finishes at {{c3::`r == k - 1`}}, producing a total of {{c4::`n - k + 1`}} output elements.
+    extra: |
+      Sanity check with `k = 3`: the first full window is `[0, 1, 2]` at `r = 2 = k - 1`, and at `r = 3` (`[1, 2, 3]`) index `0 == r - k` expires.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      For **Sliding Window Maximum** (LeetCode #239, excluding the $O(n - k + 1)$ output list):
+      - **Brute Force:** {{c1::$O(n \cdot k)$ time, $O(1)$ aux space}}
+      - **Max-Heap (Lazy Deletion):** {{c2::$O(n \log n)$ time, $O(n)$ aux space}}
+      - **Block Prefix/Suffix DP:** {{c3::$O(n)$ time, $O(n)$ aux space}}
+      - **Monotonic Deque (Optimal):** {{c4::$O(n)$ amortized time, $O(k)$ aux space}}
+    extra: |
+      Always clarify whether space includes the required $O(n - k + 1)$ output array—Monotonic Deque wins on **auxiliary** space ($O(k)$ vs $O(n)$).
+
+  - id: code-optimal-core
+    type: cloze
+    text: |
+      Complete the load-bearing loop of the optimal **Sliding Window Maximum** solution:
+
+      ```python
+      dq: deque[int] = deque()
+      result: list[int] = []
+      for r, num in enumerate(nums):
+          while dq and {{c1::nums[dq[-1]] <= num}}:
+              dq.pop()
+          dq.append(r)
+          if {{c2::dq[0] <= r - k}}:
+              dq.popleft()
+          if {{c3::r >= k - 1}}:
+              result.append({{c4::nums[dq[0]]}})
+      ```
+    extra: |
+      Always append `nums[dq[0]]` (the value at the front index), never the index `dq[0]` itself!
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace the monotonic deque on `nums = [1, 3, -1, -3, 5, 3, 6, 7], k = 3`, printing the final result and the deque indices after the last step. What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def trace_max_window(nums: list[int], k: int) -> None:
+            dq: deque[int] = deque()
+            res: list[int] = []
+            for r, num in enumerate(nums):
+                while dq and nums[dq[-1]] <= num:
+                    dq.pop()
+                dq.append(r)
+                if dq[0] <= r - k:
+                    dq.popleft()
+                if r >= k - 1:
+                    res.append(nums[dq[0]])
+            print("RES:", res, "FINAL_DQ:", list(dq))
+
+
+        trace_max_window([1, 3, -1, -3, 5, 3, 6, 7], 3)
+    output: "RES: [3, 3, 5, 5, 6, 7] FINAL_DQ: [7]"
+    explanation: |
+      - `r=0 (1)`: `dq=[0]`
+      - `r=1 (3)`: pop `0` (`1<=3`) -> `dq=[1]`
+      - `r=2 (-1)`: `dq=[1, 2]` -> emit `nums[1]=3`
+      - `r=3 (-3)`: `dq=[1, 2, 3]` -> emit `nums[1]=3`
+      - `r=4 (5)`: pop `3, 2, 1` -> `dq=[4]` -> emit `nums[4]=5`
+      - `r=5 (3)`: `dq=[4, 5]` -> emit `nums[4]=5`
+      - `r=6 (6)`: pop `5, 4` -> `dq=[6]` -> emit `nums[6]=6`
+      - `r=7 (7)`: pop `6` -> `dq=[7]` -> emit `nums[7]=7`
+    gotcha: |
+      Notice that index `1` (`3`) was popped from the **back** by `5` at `r = 4` right as it would have expired anyway, while on a decreasing tail `dq` holds up to `k` indices.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace optimal `max_sliding_window` on three edge cases: duplicate maxima `[3, 3, 1, 2], k = 2`, strictly decreasing `[5, 4, 3, 2], k = 3`, and negative values `[-7, -8, -1, -3], k = 2`. What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def max_sliding_window(nums: list[int], k: int) -> list[int]:
+            dq: deque[int] = deque()
+            res: list[int] = []
+            for r, num in enumerate(nums):
+                while dq and nums[dq[-1]] <= num:
+                    dq.pop()
+                dq.append(r)
+                if dq[0] <= r - k:
+                    dq.popleft()
+                if r >= k - 1:
+                    res.append(nums[dq[0]])
+            return res
+
+
+        print(
+            max_sliding_window([3, 3, 1, 2], 2),
+            max_sliding_window([5, 4, 3, 2], 3),
+            max_sliding_window([-7, -8, -1, -3], 2),
+        )
+    output: "[3, 3, 2] [5, 4] [-7, -1, -1]"
+    explanation: |
+      1. `[3, 3, 1, 2], k = 2`: At `r=1`, `3 <= 3` pops index `0` and pushes `1` (`dq=[1]`), emits `3`; at `r=2`, `dq=[1, 2]`, `1 > 2 - 2 = 0` (not expired!) -> emits `3`; at `r=3`, `2` pops `2 (1)`, `1 <= 3 - 2` evicts `1` -> `dq=[3]` -> emits `2`.
+      2. `[5, 4, 3, 2], k = 3`: `r=2` has `dq=[0, 1, 2]` -> `5`; `r=3` appends `3`, front-evicts `0 <= 1` -> `dq=[1, 2, 3]` -> `4`.
+      3. `[-7, -8, -1, -3], k = 2`: Windows `[-7, -8] -> -7`, `[-8, -1] -> -1`, `[-1, -3] -> -1`.
+    gotcha: |
+      Because `dq` stores indices and never uses a `0` sentinel for the maximum, negative arrays and duplicate maxima work with zero special cases.
+
+  - id: bug-deque-stores-values
+    type: bug-hunt
+    prompt: |
+      This monotonic deque stores **values** instead of indices and tries to evict by value (`dq[0] == nums[r - k]`). It passes `[1, 3, -1, -3, 5, 3, 6, 7], k = 3` but returns `[3, 1]` instead of `[3, 3]` on `nums = [3, 3, 1], k = 2`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def max_sliding_window(nums: list[int], k: int) -> list[int]:
+            dq: deque[int] = deque()
+            res: list[int] = []
+            for r, num in enumerate(nums):
+                while dq and dq[-1] <= num:
+                    dq.pop()
+                dq.append(num)
+                if r >= k and dq[0] == nums[r - k]:
+                    dq.popleft()
+                if r >= k - 1:
+                    res.append(dq[0])
+            return res
+    good_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def max_sliding_window(nums: list[int], k: int) -> list[int]:
+            dq: deque[int] = deque()
+            res: list[int] = []
+            for r, num in enumerate(nums):
+                while dq and nums[dq[-1]] <= num:
+                    dq.pop()
+                dq.append(r)
+                if dq[0] <= r - k:
+                    dq.popleft()
+                if r >= k - 1:
+                    res.append(nums[dq[0]])
+            return res
+    bug: |
+      Storing values with `<=` collapses duplicate `3`s into a single entry. At `r = 2` on `[3, 3, 1], k = 2`, `nums[r - k] == nums[0] == 3 == dq[0]` wrongly evicts the **second** `3` (which is still inside `[3, 1]`), producing `[3, 1]` instead of `[3, 3]`.
+    explanation: |
+      Storing **indices** in `dq` eliminates ambiguity between duplicate values: index `1` survives `dq[0] <= 2 - 2` (`1 <= 0` is false), accurately preserving the newer `3` in `[3, 1]`.
+
+  - id: bug-wrong-eviction-bound
+    type: bug-hunt
+    prompt: |
+      This monotonic deque has an off-by-one bug in its front eviction condition, returning `[9, 9]` instead of `[9, 1]` on `nums = [9, 1, 1], k = 2`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def max_sliding_window(nums: list[int], k: int) -> list[int]:
+            dq: deque[int] = deque()
+            res: list[int] = []
+            for r, num in enumerate(nums):
+                while dq and nums[dq[-1]] <= num:
+                    dq.pop()
+                dq.append(r)
+                if dq[0] < r - k:
+                    dq.popleft()
+                if r >= k - 1:
+                    res.append(nums[dq[0]])
+            return res
+    good_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def max_sliding_window(nums: list[int], k: int) -> list[int]:
+            dq: deque[int] = deque()
+            res: list[int] = []
+            for r, num in enumerate(nums):
+                while dq and nums[dq[-1]] <= num:
+                    dq.pop()
+                dq.append(r)
+                if dq[0] <= r - k:
+                    dq.popleft()
+                if r >= k - 1:
+                    res.append(nums[dq[0]])
+            return res
+    bug: |
+      Using strict `<` (`dq[0] < r - k`) fails to evict index `r - k`, which just exited the window `[r - k + 1 .. r]`. On `[9, 1, 1], k = 2`, at `r = 2` (`r - k = 0`), `dq[0] == 0` is not `< 0`, so expired `9` remains at the front and outputs `[9, 9]`.
+    explanation: |
+      The valid window is `[r - k + 1, r]`, so an index is expired when `dq[0] <= r - k` (equivalently `dq[0] < r - k + 1`).
+
+  - id: bug-heap-if-instead-of-while
+    type: bug-hunt
+    prompt: |
+      This lazy-deletion max-heap solution uses `if` instead of `while` when discarding stale top elements, returning `[9, 10, 10, 9]` instead of `[9, 10, 10, 2]` on `nums = [8, 9, 10, 1, 2], k = 2`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def max_sliding_window(nums: list[int], k: int) -> list[int]:
+            heap: list[tuple[int, int]] = []
+            res: list[int] = []
+            for r, num in enumerate(nums):
+                heapq.heappush(heap, (-num, r))
+                if r >= k - 1:
+                    if heap[0][1] <= r - k:
+                        heapq.heappop(heap)
+                    res.append(-heap[0][0])
+            return res
+    good_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def max_sliding_window(nums: list[int], k: int) -> list[int]:
+            heap: list[tuple[int, int]] = []
+            res: list[int] = []
+            for r, num in enumerate(nums):
+                heapq.heappush(heap, (-num, r))
+                if r >= k - 1:
+                    while heap[0][1] <= r - k:
+                        heapq.heappop(heap)
+                    res.append(-heap[0][0])
+            return res
+    bug: |
+      Using `if` pops at most **one** expired entry per step. On `nums = [8, 9, 10, 1, 2], k = 2`, `10` masks earlier elements until `r = 4` (`window = [1, 2]`), when `(-10, 2)`, `(-9, 1)`, and `(-8, 0)` are all stale; `if` pops only `(-10, 2)`, leaving stale `(-9, 1)` and wrongly emitting `9` instead of `2`.
+    explanation: |
+      Because lazy deletion lets arbitrarily many expired elements accumulate underneath newer maxima, you must always drain stale roots with `while heap[0][1] <= r - k: heapq.heappop(heap)`.
+
+  - id: api-deque
+    type: api
+    symbol: "collections.deque"
+    signature: "deque(iterable=(), maxlen=None); append(x), pop(), popleft(), dq[0], dq[-1] -> O(1)"
+    summary: Doubly-linked block queue providing $O(1)$ insertion, removal, and peeking at **both** ends—essential for monotonic queues and BFS.
+    when_to_use:
+      - Implementing monotonic decreasing/increasing deques where elements are popped from the back (`pop`) and expired from the front (`popleft`).
+      - Any FIFO queue or sliding-window buffer where `list.pop(0)` would be $O(k)$.
+    code_examples:
+      - lang: python
+        title: Double-Ended Monotonic Operations
+        code: |
+          from collections import deque
+
+          dq: deque[int] = deque([0, 2])
+          dq.pop()        # O(1) back eviction -> deque([0])
+          dq.append(3)    # O(1) back insert   -> deque([0, 3])
+          dq.popleft()    # O(1) front eviction -> deque([3])
+          print(dq[0], dq[-1])
+    alternatives:
+      - name: "Python list"
+        difference: '`list.pop(0)` shifts all remaining elements in $O(k)$ time, turning Sliding Window Maximum from $O(n)$ into $O(n \cdot k)$.'
+      - name: "queue.Queue"
+        difference: Thread-safe locking overhead and lacks `pop()` / `dq[-1]` back inspection needed by monotonic deques.
+    bidirectional: true
+    extra: |
+      Random middle indexing `dq[i]` on a `deque` is $O(n)$, but peeking at either end (`dq[0]`, `dq[-1]`) is guaranteed $O(1)$.
+
+  - id: api-heapq
+    type: api
+    symbol: "heapq (heappush / heappop)"
+    signature: "heapq.heappush(heap, item) -> None; heapq.heappop(heap) -> T; heap[0] -> min item"
+    summary: Binary **min-heap** over a Python list with $O(\log m)$ push/pop and $O(1)$ peek (`heap[0]`); negate numeric values for a max-heap.
+    when_to_use:
+      - Lazy-deletion sliding window maximum/median where you need the current extremum in $O(1)$ peek and $O(\log n)$ amortized updates.
+      - Top-$k$ elements, $k$-way merge, and Dijkstra's algorithm.
+    code_examples:
+      - lang: python
+        title: Negated Max-Heap with Index Tie-Breaker
+        code: |
+          import heapq
+
+          heap: list[tuple[int, int]] = []
+          heapq.heappush(heap, (-5, 0))
+          heapq.heappush(heap, (-7, 1))
+          val, idx = heapq.heappop(heap)
+          print(-val, idx)  # 7 1
+    alternatives:
+      - name: "collections.deque (monotonic)"
+        difference: Strictly faster ($O(n)$ vs $O(n \log n)$) and smaller ($O(k)$ vs $O(n)$) for Sliding Window Maximum, though heaps generalize to medians and arbitrary priorities.
+    bidirectional: true
+    extra: |
+      Python's `heapq` has **no** $O(\log n)$ decrease-key or arbitrary delete; pair each entry with its index or version ID and discard stale entries lazily at `heap[0]`.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the four approaches for Sliding Window Maximum (LeetCode #239).'
+    items:
+      - Brute Force
+      - Max-Heap (Lazy Deletion)
+      - Block Prefix/Suffix DP
+      - Monotonic Deque
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n \cdot k)$'
+          - '$O(n \log n)$'
+          - '$O(n)$'
+          - '$O(n)$ amortized'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(1)$'
+          - '$O(n)$'
+          - '$O(n)$'
+          - '$O(k)$'
+      - aspect: Generalizes to Arbitrary Associative Ops?
+        values:
+          - "Yes"
+          - "No (extrema / order stats only)"
+          - "Yes (min, max, GCD, bitwise OR)"
+          - "No (extrema only)"
+      - aspect: When to Pick
+        values:
+          - Baseline only; TLE for large $n, k$
+          - Quick fallback or Sliding Window Median (#480)
+          - When associative non-monotonic ops or branchless passes are needed
+          - Default optimal interview solution
+    explanation: |
+      **Monotonic Deque** is the optimal choice for Sliding Window Maximum ($O(n)$ time, $O(k)$ auxiliary space). **Block Prefix/Suffix DP** matches $O(n)$ time and shines if an interviewer asks for sliding-window GCD or bitwise OR.
+
+  - id: trap-amortized-nested-while
+    type: mcq
+    prompt: |
+      In the optimal **Sliding Window Maximum** code, there is a `while dq and nums[dq[-1]] <= num: dq.pop()` loop nested inside `for r, num in enumerate(nums):`. Why is the total time complexity **$O(n)$** rather than $O(n \cdot k)$ or $O(n^2)$?
+    options:
+      - text: Each of the $n$ indices is appended to `dq` once and popped at most once across the entire run, bounding total deque operations by $2n$.
+        correct: true
+        why: Even if one iteration pops up to $k$ elements, those elements can never be popped again, so the aggregate cost over all $n$ iterations is at most $n$ pushes + $n$ pops = $O(n)$.
+      - text: Because `len(dq)` is always $O(1)$ constant size regardless of $k$.
+        correct: false
+        why: On a strictly decreasing array, `len(dq)` reaches $k$, which can be as large as $n$.
+      - text: Because `dq.pop()` removes all smaller elements in a single $O(1)$ batch operation.
+        correct: false
+        why: Each `dq.pop()` removes one element in $O(1)$; a single iteration can execute up to $k$ pops, which is why the bound is **amortized** $O(1)$ per step, not worst-case $O(1)$ per step.
+      - text: Because the `while` loop only runs when `r >= k - 1`.
+        correct: false
+        why: The `while` loop runs on every `r` from `0` to `n - 1`, including during the first $k - 1$ elements.
+    explanation: |
+      This is the canonical **amortized aggregate analysis** for monotonic stacks and deques: count total pushes and pops across the full lifetime of the data structure rather than multiplying worst-case inner iterations by outer iterations.
+
+  - id: trap-heap-log-n-vs-log-k
+    type: mcq
+    prompt: |
+      Why is the **lazy-deletion max-heap** solution to **Sliding Window Maximum** (LeetCode #239) **$O(n \log n)$** worst-case time and **$O(n)$** space instead of $O(n \log k)$ time and $O(k)$ space?
+    options:
+      - text: Because expired elements buried beneath larger newer elements are never removed until they reach the heap root, allowing heap size to grow to $O(n)$ (e.g., on a strictly increasing array).
+        correct: true
+        why: On `[1, 2, 3, ..., n]`, every new element becomes the root, so `heap[0][1] <= r - k` is never true and all $n$ elements remain in the heap simultaneously.
+      - text: Because `heapq.heappush` in Python takes $O(n)$ time whenever a tuple `(-num, r)` is inserted.
+        correct: false
+        why: '`heapq.heappush` is always $O(\log m)$ where $m$ is the current heap size.'
+      - text: Because `k` can be at most `n`, and $\log k$ is always asymptotically different from $\log n$ even when $k = n$.
+        correct: false
+        why: When $k = n$, $\log k = \log n$; the issue is specifically that even for small $k$ (like $k = 2$), lazy deletion lets the heap grow to size $n$, not $k$.
+      - text: Because Python's `heapq` copies the entire list on every `heappop`.
+        correct: false
+        why: '`heappop` swaps the root with the last element and sifts down in $O(\log m)$ without copying the list.'
+    explanation: |
+      A balanced BST (e.g., C++ `std::multiset` or Java `TreeMap`) supports true $O(\log k)$ arbitrary removal of `nums[r - k]`, achieving $O(n \log k)$ time and $O(k)$ space—whereas Python's `heapq` lazy-deletion pattern trades that for $O(n \log n)$ time and $O(n)$ space.
+
+  - id: cue-sliding-window-max
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #239):** Return the **maximum** (or minimum) of every contiguous fixed-size window of length $k$ in an array of size $n \le 10^5$ in $O(n)$ time. What is the optimal pattern and invariant?
+    back: |
+      **Pattern:** **Monotonic Decreasing Deque of Indices** (`collections.deque`).
+
+      **Invariant:** Pop indices from the back while `nums[dq[-1]] <= nums[r]`, append `r`, evict the front if `dq[0] <= r - k`, and emit `nums[dq[0]]` once `r >= k - 1`. Runs in **$O(n)$ amortized time** and **$O(k)$ auxiliary space**.
+    hint: Max/min of every fixed window of size k -> monotonic deque of indices.
+
+  - id: edge-cases-sliding-window-max
+    type: basic
+    front: |
+      List the 6 critical **edge cases** to verify before finishing **Sliding Window Maximum** (LeetCode #239).
+    back: |
+      1. **`k == 1`:** Every element is emitted as-is (`len(result) == n`); front eviction pops the previous index on every step.
+      2. **`k == len(nums)`:** Only `r == n - 1` satisfies `r >= k - 1`, emitting a 1-element list `[max(nums)]`.
+      3. **All negative numbers (e.g., `[-7, -8, -1, -3], k = 2`):** Works cleanly because `dq` holds indices, never a `0` sentinel.
+      4. **Duplicate maxima (e.g., `[3, 3, 1, 2], k = 2`):** Storing indices (not values) guarantees the newer `3` is not evicted when the older `3` leaves the window.
+      5. **Strictly decreasing array (e.g., `[5, 4, 3, 2, 1], k = 3`):** Back-pop never fires; tests that front eviction `dq[0] <= r - k` actually runs and caps `len(dq) <= k`.
+      6. **Strictly increasing array (e.g., `[1, 2, 3, 4, 5], k = 3`):** Back-pop empties `dq` on every step (`len(dq) == 1`).
+
+  - id: followup-sliding-window-max
+    type: basic
+    front: |
+      How do you adapt **Sliding Window Maximum** (LeetCode #239) for: (1) **Sliding Window Minimum**, (2) **Longest Subarray with `max - min <= limit`** (LeetCode #1438), (3) **Sliding Window Median** (LeetCode #480), and (4) **2D Sliding Window Maximum**?
+    back: |
+      1. **Sliding Window Minimum:** Flip the back-pop condition from `nums[dq[-1]] <= num` to `nums[dq[-1]] >= num` (monotonic **increasing** deque).
+      2. **Max - Min $\le$ Limit (LeetCode #1438):** Maintain **two** monotonic deques (`max_dq` decreasing, `min_dq` increasing) alongside a variable window `[l..r]`; while `nums[max_dq[0]] - nums[min_dq[0]] > limit`, advance `l` and pop expired fronts from both deques in $O(n)$ time.
+      3. **Sliding Window Median (LeetCode #480):** Monotonic deques only track extrema, not order statistics—use **two heaps** (max-heap for lower half, min-heap for upper half) with lazy deletion and balance counts in $O(n \log n)$ time.
+      4. **2D Sliding Window Maximum ($r \times c$ window on $R \times C$ matrix):** Apply 1D monotonic deque across every row (window size $c$) to get an $R \times (C - c + 1)$ grid, then apply 1D monotonic deque down every column (window size $r$) -> **$O(R \cdot C)$ time**.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Sliding Window Maximum** (LeetCode #239): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Can `nums` contain negative numbers or duplicate values? Is $1 \le k \le n$ guaranteed, and can `nums` be empty?"* (Negatives and duplicates allowed; $1 \le k \le n$.)
+      2. **Baseline:** *"Scanning `max(nums[i : i + k])` for each of the $n - k + 1$ windows takes $O(n \cdot k)$ time, which is $\Theta(n^2)$ when $k = n / 2$. A lazy-deletion max-heap drops this to $O(n \log n)$ time and $O(n)$ space."*
+      3. **Optimize:** *"To hit $O(n)$ time and $O(k)$ auxiliary space, I'll use a **monotonic decreasing deque of indices**. Any older index `j` with `nums[j] <= nums[r]` is both smaller and expires sooner, so I pop it from the back. I evict `dq[0]` from the front when `dq[0] <= r - k`, and once `r >= k - 1`, `nums[dq[0]]` is the window max. Each index is pushed once and popped at most once -> $O(n)$ amortized time."*
+      4. **Verify:** *"I'll dry-run `[3, 3, 1, 2], k = 2` (duplicate maxima prove why indices beat values) and `[5, 4, 3, 2], k = 3` (strictly decreasing array exercises front eviction `dq[0] <= r - k`)."*

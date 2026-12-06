@@ -1,0 +1,608 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #46: Permutations (Backtracking #04).
+# Covers remaining-slice recursion, used-boolean backtracking, and O(n)-space in-place swap backtracking.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0046
+  name: "04. Permutations"
+  summary: Generate all n! permutations of a distinct integer array in O(n * n!) time and O(n) auxiliary space using backtracking with a used array or in-place swaps.
+  problem:
+    number: 46
+    title: Permutations
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/permutations/
+    statement: >-
+      Given an array nums of distinct integers, return all the possible permutations. You can
+      return the answer in any order.
+      Constraints: 1 <= len(nums) <= 6, -10 <= nums[i] <= 10, all the integers of nums are unique.
+    io_examples:
+      - input: "nums = [1, 2, 3]"
+        output: "[[1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]]"
+        explanation: Three distinct elements yield 3! = 6 permutations.
+      - input: "nums = [0, 1]"
+        output: "[[0, 1], [1, 0]]"
+        explanation: Two distinct elements yield 2! = 2 permutations.
+      - input: "nums = [1]"
+        output: "[[1]]"
+        explanation: Single-element array yields 1! = 1 permutation.
+  tags:
+    - backtracking
+    - permutations
+    - recursion
+  sources:
+    - https://leetcode.com/problems/permutations/
+  related:
+    - lc.backtracking.overview
+    - lc.0078
+    - lc.0090
+    - lc.0039
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - backtracking
+      - recursion
+    hint: Choose each unused element for the next slot (`used[i] = True`), recurse, and undo (`used[i] = False`, `path.pop()`), or swap `nums[start]` with `nums[i]` in place and swap back. Always append a **copy** (`path[:]`).
+    intuition: |
+      Building a permutation of $n$ distinct elements means making $n$ sequential slot choices: $n$ options for slot `0`, $n - 1$ remaining options for slot `1`, down to $1$ option for slot `n - 1`—a decision tree with $n!$ leaves.
+
+      **Constraints:** $1 \le n \le 6$ ($6! = 720$, so $O(n \cdot n!)$ is tiny), values in $[-10, 10]$, **all integers unique**, return in any order.
+
+      **Core invariant:** Maintain either (a) a boolean `used[i]` array + mutable `path`, or (b) an in-place prefix `nums[0..start - 1]` of chosen elements and suffix `nums[start..n - 1]` of remaining candidates. On every recursive return, **restore state** (`used[i] = False; path.pop()`, or swap back) and **copy** the completed permutation (`path[:]` or `nums[:]`) into `res`.
+    approaches:
+      - name: Recursive Remaining-Slice Backtracking
+        time: O(n * n!)
+        space: O(n^2)
+        notes: Passes rem[:i] + rem[i + 1:] slices at each recursive level; easy to read, but allocates O(n) slice copies per depth (O(n^2) auxiliary space beyond the O(n * n!) output).
+        implementations:
+          - lang: python
+            title: Slicing Remaining Candidates
+            code: |
+              def permute(nums: list[int]) -> list[list[int]]:
+                  res: list[list[int]] = []
+
+                  def dfs(path: list[int], rem: list[int]) -> None:
+                      if not rem:
+                          res.append(path)
+                          return
+                      for i, val in enumerate(rem):
+                          dfs(path + [val], rem[:i] + rem[i + 1 :])
+
+                  dfs([], nums)
+                  return res
+            notes: Allocates fresh path and rem lists at every branch, incurring extra copying overhead.
+      - name: Backtracking with used Boolean Array
+        time: O(n * n!)
+        space: O(n)
+        notes: Reuses one mutable path and a boolean used[n] array; O(n) auxiliary space (excluding O(n * n!) output) and produces lexicographic order when nums is sorted.
+        implementations:
+          - lang: python
+            title: Mutable Path + used Array
+            code: |
+              def permute(nums: list[int]) -> list[list[int]]:
+                  n = len(nums)
+                  res: list[list[int]] = []
+                  path: list[int] = []
+                  used = [False] * n
+
+                  def dfs() -> None:
+                      if len(path) == n:
+                          res.append(path[:])
+                          return
+                      for i in range(n):
+                          if used[i]:
+                              continue
+                          used[i] = True
+                          path.append(nums[i])
+                          dfs()
+                          path.pop()
+                          used[i] = False
+
+                  dfs()
+                  return res
+            notes: 'Clean template that generalizes directly to Permutations II (LC #47) with duplicates.'
+      - name: In-Place Swap Backtracking (Optimal Auxiliary Space)
+        time: O(n * n!)
+        space: O(n)
+        notes: Partitions nums into chosen prefix [0..start-1] and candidate suffix [start..n-1] via swaps; O(n) call-stack auxiliary space (zero used array, zero intermediate slices).
+        implementations:
+          - lang: python
+            title: In-Place Swap Backtracking
+            code: |
+              def permute(nums: list[int]) -> list[list[int]]:
+                  n = len(nums)
+                  res: list[list[int]] = []
+
+                  def dfs(start: int) -> None:
+                      if start == n:
+                          res.append(nums[:])
+                          return
+                      for i in range(start, n):
+                          nums[start], nums[i] = nums[i], nums[start]
+                          dfs(start + 1)
+                          nums[start], nums[i] = nums[i], nums[start]
+
+                  dfs(0)
+                  return res
+            notes: Restores nums back to its exact original order upon completion.
+    edge_cases:
+      - Single-element array [1] returns [[1]] (1! = 1).
+      - Negative integers and zero such as [-1, 0, 1] work identically since indexing uses positions, not values.
+      - Maximum size n = 6 produces 6! = 720 permutations (4320 total integers in output).
+    pitfalls:
+      - Appending `path` directly (`res.append(path)`) instead of `path[:]` aliases the mutated buffer, making every entry in `res` equal to `[]` at the end.
+      - Forgetting `used[i] = False` after returning from `dfs()` leaves all indices permanently locked after the first permutation.
+      - Forgetting to swap back `nums[start], nums[i] = nums[i], nums[start]` corrupts the candidate suffix for sibling branches.
+      - Checking `if val in path:` instead of `used[i]` adds an $O(n)$ scan inside every inner loop.
+    follow_ups:
+      - "Permutations II (LeetCode #47 — duplicates allowed): sort `nums` and skip `if i > 0 and nums[i] == nums[i - 1] and not used[i - 1]: continue`."
+      - 'Next Permutation (LeetCode #31): generate the next lexicographic permutation in-place in $O(n)$ time and $O(1)$ space without enumerating all $n!$.'
+      - 'k-Permutations (choose k of n): stop at `len(path) == k`, yielding $P(n, k) = \frac{n!}{(n - k)!}$ results.'
+    extra: |
+      **Auxiliary vs. Total Space:** Auxiliary space is **$O(n)$** (recursion depth $n$, plus `path`/`used` of length $n$). Total space including the required output list of $n!$ arrays of length $n$ is **$O(n \cdot n!)$**.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Permutations** (LeetCode #46), what does the tiny constraint `1 <= len(nums) <= 6` tell you about the expected time complexity?
+    back: |
+      - **$n \le 6$ is the textbook signature of $O(n \cdot n!)$ factorial backtracking:** Since $6! = 720$ and $6 \times 720 = 4320$, enumerating every permutation is instantaneous. (At $n = 12$, $12! \approx 4.8 \times 10^8$ already hits time/memory limits.)
+      - **Distinct elements guaranteed:** No duplicate-skipping logic or sorting is required (unlike Permutations II, LC #47).
+      - **Any order allowed:** Lets you pick the cleanest $O(n)$-auxiliary-space backtracking (either `used` array or in-place swaps).
+
+  - id: approach-slice-intuition
+    type: basic
+    front: |
+      How does **Remaining-Slice Recursion** solve **Permutations** (LeetCode #46), and why is it slower in practice than `used`-array or swap backtracking?
+    back: |
+      **Approach:** Pass `(path, rem)` down; for each `i`, recurse with `dfs(path + [rem[i]], rem[:i] + rem[i + 1:])` until `rem` is empty.
+
+      **Overhead:** Every recursive call allocates **two new lists** (`path + [val]` and `rem[:i] + rem[i + 1:]`), costing $O(n)$ allocation and GC work at every internal node of the recursion tree (and $O(n^2)$ live auxiliary memory across the $n$-deep stack) instead of $O(1)$ push/pop or swap!
+
+  - id: approach-slice-complexity
+    type: cloze
+    text: |
+      Passing `path + [val]` and `rem[:i] + rem[i + 1:]` in **Permutations** runs in {{c1::$O(n \cdot n!)$}} time and {{c2::$O(n^2)$}} auxiliary stack-frame space (excluding the {{c3::$O(n \cdot n!)$}} output list).
+    extra: |
+      Because each level $d$ holds a `path` of size $d$ and `rem` of size $n - d$, the live call stack holds $\sum_{d=0}^n n = \Theta(n^2)$ references simultaneously.
+
+  - id: approach-used-intuition
+    type: basic
+    front: |
+      How does **`used`-Array Backtracking** improve on slicing in **Permutations** (LeetCode #46), and what extra benefit does it have over in-place swaps?
+    back: |
+      **Mechanism:** Share a single mutable `path: list[int]` and `used = [False] * n`. At each depth, iterate `i` from `0` to `n - 1`: if `not used[i]`, mark `used[i] = True`, `path.append(nums[i])`, recurse, then `path.pop()` and `used[i] = False`. Copy `path[:]` at `len(path) == n`.
+
+      **Benefits:**
+      - Drops auxiliary space to **$O(n)$** (zero intermediate slice copies).
+      - Preserves **lexicographic output order** when `nums` is sorted and generalizes cleanly to **Permutations II** (LC #47 with duplicates).
+
+  - id: approach-used-complexity
+    type: cloze
+    text: |
+      Backtracking **Permutations** with a `used` boolean array runs in {{c1::$O(n \cdot n!)$}} time (dominated by copying `path[:]` at each of the $n!$ leaves) and {{c2::$O(n)$}} auxiliary space (excluding the {{c3::$O(n \cdot n!)$}} output).
+    extra: |
+      Note the internal tree nodes sum to $\sum_{k=0}^{n-1} \frac{n!}{(n-k)!} < e \cdot n! = O(n!)$, so the $O(n)$ copy at each of the $n!$ leaves strictly dominates at $\Theta(n \cdot n!)$.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the **prefix/suffix partition invariant** of **In-Place Swap Backtracking** for **Permutations** (LeetCode #46).
+    back: |
+      At recursion depth `start`:
+      - `nums[0..start - 1]` holds the **fixed prefix** of choices already made.
+      - `nums[start..n - 1]` holds the exact multiset of **remaining unused elements**.
+
+      Swapping `nums[start]` with each `nums[i]` (`i` in `start..n - 1`) places every remaining candidate into slot `start` in $O(1)$ time with zero extra arrays. After `dfs(start + 1)` returns, swapping back restores the exact pre-call partition for the next sibling `i + 1`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Derive the **exact node count, time complexity, and auxiliary vs. total space** of **In-Place Swap Backtracking** for **Permutations** (LeetCode #46).
+    back: |
+      1. **Recursion tree size:** At depth $k$ ($0 \le k \le n$), there are $P(n, k) = \frac{n!}{(n - k)!}$ nodes.
+         - Total internal + leaf nodes: $\sum_{k=0}^{n} \frac{n!}{(n - k)!} = n! \sum_{j=0}^{n} \frac{1}{j!} < e \cdot n! = \Theta(n!)$.
+      2. **Work per node:** Each internal transition performs two $O(1)$ swaps. Each of the $n!$ leaves copies `nums[:]` in $\Theta(n)$ time.
+         - Total time: $\Theta(n!) + \Theta(n \cdot n!) = \mathbf{\Theta(n \cdot n!)}$.
+      3. **Space:**
+         - **Auxiliary space:** **$O(n)$** for the recursion stack of depth $n$ (no `used` array, no `path` buffer).
+         - **Total space (with output):** **$O(n \cdot n!)$** to store all $n!$ length-$n$ lists.
+
+  - id: invariant-choose-explore-unchoose
+    type: cloze
+    text: |
+      Every backtracking transition in **Permutations** follows the 3-step **Choose -> Explore -> Unchoose** invariant:
+      - In `used`-array backtracking: mark `used[i] = True; path.append(nums[i])`, recurse `dfs()`, then restore {{c1::`path.pop(); used[i] = False`}}.
+      - At the base case `len(path) == n`, always record {{c2::`res.append(path[:])`}} (a shallow copy), never `res.append(path)`.
+    extra: |
+      Because `path` is mutated back to `[]` as recursion unwinds, appending `path` without copying leaves `res` full of references to the same empty list `[]`.
+
+  - id: formula-factorial-tree
+    type: cloze
+    text: |
+      For $n$ distinct elements in **Permutations** (LeetCode #46), the recursion tree has {{c1::$n!$}} leaves and fewer than {{c2::$e \cdot n!$}} total nodes, so copying each length-$n$ leaf takes {{c3::$\Theta(n \cdot n!)$}} total time.
+    extra: |
+      Because $\sum_{j=0}^{\infty} \frac{1}{j!} = e \approx 2.718$, the internal nodes add only a constant factor $O(n!)$, strictly dominated by the $O(n \cdot n!)$ leaf copies.
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the in-place swap **Permutations** implementation:
+
+      ```python
+      def permute(nums: list[int]) -> list[list[int]]:
+          n = len(nums)
+          res: list[list[int]] = []
+
+          def dfs(start: int) -> None:
+              if start == n:
+                  res.append({{c1::nums[:]}})
+                  return
+              for i in range({{c2::start, n}}):
+                  nums[start], nums[i] = nums[i], nums[start]
+                  dfs({{c3::start + 1}})
+                  {{c4::nums[start], nums[i] = nums[i], nums[start]}}
+
+          dfs(0)
+          return res
+      ```
+    extra: |
+      Starting `i` at `start` (not `start + 1`) is essential so the identity swap `i == start` keeps `nums[start]` in its current slot!
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Run `used`-array `permute` on `[1, 2, 3]`. What exact list of permutations does it print?
+    code:
+      lang: python
+      code: |
+        def permute(nums: list[int]) -> list[list[int]]:
+            n = len(nums)
+            res: list[list[int]] = []
+            path: list[int] = []
+            used = [False] * n
+
+            def dfs() -> None:
+                if len(path) == n:
+                    res.append(path[:])
+                    return
+                for i in range(n):
+                    if used[i]:
+                        continue
+                    used[i] = True
+                    path.append(nums[i])
+                    dfs()
+                    path.pop()
+                    used[i] = False
+
+            dfs()
+            return res
+
+        print(permute([1, 2, 3]))
+    output: "[[1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]]"
+    explanation: |
+      - `i=0 (1)`: explores `2 -> 3` (`[1, 2, 3]`) and `3 -> 2` (`[1, 3, 2]`).
+      - `i=1 (2)`: explores `1 -> 3` (`[2, 1, 3]`) and `3 -> 1` (`[2, 3, 1]`).
+      - `i=2 (3)`: explores `1 -> 2` (`[3, 1, 2]`) and `2 -> 1` (`[3, 2, 1]`).
+    gotcha: |
+      Notice `used`-array backtracking on sorted `[1, 2, 3]` emits permutations in exact lexicographic order, whereas in-place swap emits `[3, 2, 1]` before `[3, 1, 2]`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run in-place swap `permute` on `[0, 1]` and `[-1]` (verifying `nums` is also restored to its original order). What does it print?
+    code:
+      lang: python
+      code: |
+        def permute(nums: list[int]) -> list[list[int]]:
+            n = len(nums)
+            res: list[list[int]] = []
+
+            def dfs(start: int) -> None:
+                if start == n:
+                    res.append(nums[:])
+                    return
+                for i in range(start, n):
+                    nums[start], nums[i] = nums[i], nums[start]
+                    dfs(start + 1)
+                    nums[start], nums[i] = nums[i], nums[start]
+
+            dfs(0)
+            return res
+
+        a = [0, 1]
+        print(permute(a), a, permute([-1]))
+    output: "[[0, 1], [1, 0]] [0, 1] [[-1]]"
+    explanation: |
+      1. On `[0, 1]`: `i=0` keeps `[0, 1]` -> records `[0, 1]`; `i=1` swaps to `[1, 0]` -> records `[1, 0]`, then swaps back so `a` remains `[0, 1]`.
+      2. On `[-1]`: `start=0, i=0` swaps index 0 with itself -> `start=1 == n` records `[[-1]]`.
+    gotcha: |
+      Even though in-place swap mutates `nums` temporarily during recursion, balanced swap/unswap guarantees `nums` is completely unchanged on return.
+
+  - id: bug-append-path-reference
+    type: bug-hunt
+    prompt: |
+      This `permute` returns `[[], [], [], [], [], []]` instead of 6 distinct permutations on `[1, 2, 3]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def permute(nums: list[int]) -> list[list[int]]:
+            n = len(nums)
+            res: list[list[int]] = []
+            path: list[int] = []
+            used = [False] * n
+
+            def dfs() -> None:
+                if len(path) == n:
+                    res.append(path)
+                    return
+                for i in range(n):
+                    if used[i]:
+                        continue
+                    used[i] = True
+                    path.append(nums[i])
+                    dfs()
+                    path.pop()
+                    used[i] = False
+
+            dfs()
+            return res
+    good_code:
+      lang: python
+      code: |
+        def permute(nums: list[int]) -> list[list[int]]:
+            n = len(nums)
+            res: list[list[int]] = []
+            path: list[int] = []
+            used = [False] * n
+
+            def dfs() -> None:
+                if len(path) == n:
+                    res.append(path[:])
+                    return
+                for i in range(n):
+                    if used[i]:
+                        continue
+                    used[i] = True
+                    path.append(nums[i])
+                    dfs()
+                    path.pop()
+                    used[i] = False
+
+            dfs()
+            return res
+    bug: |
+      `res.append(path)` stores 6 references to the **same** mutable `path` list, which is popped back to `[]` by the time `dfs()` finishes.
+    explanation: |
+      Always snapshot the current permutation with `path[:]` (or `path.copy()` / `list(path)`) at the base case.
+
+  - id: bug-missing-unmark-used
+    type: bug-hunt
+    prompt: |
+      This `permute` returns only `[[1, 2, 3]]` instead of all 6 permutations on `[1, 2, 3]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def permute(nums: list[int]) -> list[list[int]]:
+            n = len(nums)
+            res: list[list[int]] = []
+            path: list[int] = []
+            used = [False] * n
+
+            def dfs() -> None:
+                if len(path) == n:
+                    res.append(path[:])
+                    return
+                for i in range(n):
+                    if used[i]:
+                        continue
+                    used[i] = True
+                    path.append(nums[i])
+                    dfs()
+                    path.pop()
+
+            dfs()
+            return res
+    good_code:
+      lang: python
+      code: |
+        def permute(nums: list[int]) -> list[list[int]]:
+            n = len(nums)
+            res: list[list[int]] = []
+            path: list[int] = []
+            used = [False] * n
+
+            def dfs() -> None:
+                if len(path) == n:
+                    res.append(path[:])
+                    return
+                for i in range(n):
+                    if used[i]:
+                        continue
+                    used[i] = True
+                    path.append(nums[i])
+                    dfs()
+                    path.pop()
+                    used[i] = False
+
+            dfs()
+            return res
+    bug: |
+      Forgetting `used[i] = False` after `path.pop()` leaves every index permanently marked `True` after the first leaf `[1, 2, 3]`, blocking all remaining branches.
+    explanation: |
+      Every state mutation performed before `dfs()` must have a matching undo after `dfs()` (`path.pop()` AND `used[i] = False`).
+
+  - id: bug-swap-missing-restore
+    type: bug-hunt
+    prompt: |
+      This in-place swap `permute` omits the second swap after `dfs(start + 1)` and produces duplicate/missing permutations on `[1, 2, 3]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def permute(nums: list[int]) -> list[list[int]]:
+            n = len(nums)
+            res: list[list[int]] = []
+
+            def dfs(start: int) -> None:
+                if start == n:
+                    res.append(nums[:])
+                    return
+                for i in range(start, n):
+                    nums[start], nums[i] = nums[i], nums[start]
+                    dfs(start + 1)
+
+            dfs(0)
+            return res
+    good_code:
+      lang: python
+      code: |
+        def permute(nums: list[int]) -> list[list[int]]:
+            n = len(nums)
+            res: list[list[int]] = []
+
+            def dfs(start: int) -> None:
+                if start == n:
+                    res.append(nums[:])
+                    return
+                for i in range(start, n):
+                    nums[start], nums[i] = nums[i], nums[start]
+                    dfs(start + 1)
+                    nums[start], nums[i] = nums[i], nums[start]
+
+            dfs(0)
+            return res
+    bug: |
+      Without swapping `nums[start]` and `nums[i]` back after `dfs(start + 1)`, the suffix `nums[start..n - 1]` stays scrambled when the loop advances to `i + 1`, repeating previously chosen elements and omitting valid permutations.
+    explanation: |
+      Restoring `nums[start], nums[i] = nums[i], nums[start]` guarantees each iteration `i` of `range(start, n)` starts from the exact same array state.
+
+  - id: api-itertools-permutations
+    type: api
+    symbol: "itertools.permutations(iterable, r=None)"
+    signature: "itertools.permutations(iterable: Iterable[T], r: int | None = None) -> Iterator[tuple[T, ...]]"
+    summary: C-implemented lazy generator yielding all $r$-length permutations of `iterable` in lexicographic index order in $O(n)$ auxiliary memory (internal `pool` tuple plus index/cycle arrays, avoiding $O(n \cdot n!)$ full materialization).
+    when_to_use:
+      - Production Python code or quick brute-force verification scripts for small $n \le 9$.
+      - Testing your manual backtracking implementation against ground truth (`[list(p) for p in permutations(nums)]`).
+    code_examples:
+      - lang: python
+        title: Ground-Truth Permutation Enumeration
+        code: |
+          from itertools import permutations
+
+          print([list(p) for p in permutations([1, 2, 3])])
+    alternatives:
+      - name: "Manual backtracking (used array or swap)"
+        difference: Required in coding interviews to demonstrate state-space search and easily add pruning constraints (e.g., duplicates, N-Queens, sum bounds).
+    bidirectional: true
+    extra: |
+      `itertools.permutations` treats elements as unique by **position**, not value—so `permutations([1, 1])` yields `[(1, 1), (1, 1)]` (2 copies).
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three backtracking approaches for Permutations (LeetCode #46).'
+    items:
+      - Remaining-Slice Recursion
+      - '`used`-Array Backtracking'
+      - In-Place Swap Backtracking
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n \cdot n!)$'
+          - '$O(n \cdot n!)$'
+          - '$O(n \cdot n!)$'
+      - aspect: Auxiliary Space (Excl. Output)
+        values:
+          - '$O(n^2)$'
+          - '$O(n)$'
+          - '$O(n)$ (stack only)'
+      - aspect: Preserves Lexicographic Order?
+        values:
+          - "Yes"
+          - "Yes"
+          - "No"
+      - aspect: When to Pick
+        values:
+          - Conceptual intro only
+          - 'Best default (extends cleanly to LC #47 duplicates)'
+          - Minimal auxiliary memory
+    explanation: |
+      All three run in $\Theta(n \cdot n!)$ time; **`used`-array** and **in-place swap** both achieve $O(n)$ auxiliary space, with `used`-array preserving sorted order and generalizing smoothly to duplicates.
+
+  - id: trap-time-n-factorial-vs-n-n-factorial
+    type: mcq
+    prompt: |
+      Why is the exact time complexity of **Permutations** (LeetCode #46) **$O(n \cdot n!)$** rather than just $O(n!)$?
+    options:
+      - text: Because there are $n!$ complete permutations and copying each length-$n$ list (`path[:]`) into `res` takes $\Theta(n)$ time per leaf, totaling $\Theta(n \cdot n!)$.
+        correct: true
+        why: Even though internal recursion nodes sum to $< e \cdot n! = O(n!)$, materializing all $n!$ output lists of length $n$ requires $\Omega(n \cdot n!)$ writes.
+      - text: Because each recursive call sorts `nums` in $O(n \log n)$ time.
+        correct: false
+        why: Neither `used`-array nor swap backtracking ever sorts `nums`.
+      - text: Because `used[i]` lookup takes $O(n)$ time in Python.
+        correct: false
+        why: Indexing a Python boolean list `used[i]` is $O(1)$.
+      - text: Because there are $n^n$ permutations of $n$ distinct elements.
+        correct: false
+        why: Without replacement there are $n!$ permutations, not $n^n$.
+    explanation: |
+      In enumeration problems, always multiply **number of valid outputs** ($n!$) by **copy/materialization cost per output** ($n$).
+
+  - id: trap-swap-vs-lexicographic
+    type: mcq
+    prompt: |
+      What happens if you run **in-place swap backtracking** on sorted `nums = [1, 2, 3]`—does it emit permutations in lexicographic order?
+    options:
+      - text: "No—when `start = 0, i = 2`, swapping `1` and `3` turns `[1, 2, 3]` into `[3, 2, 1]`, so `[3, 2, 1]` is emitted before `[3, 1, 2]`."
+        correct: true
+        why: 'Swapping `nums[0]` with `nums[2]` disrupts the sorted order of the suffix `[2, 1]`, breaking lexicographic output order (which is allowed in LC #46).'
+      - text: "Yes—in-place swap always preserves sorted order of the remaining suffix."
+        correct: false
+        why: Only `used`-array backtracking (scanning `i = 0..n - 1` in order) preserves lexicographic order on sorted input.
+      - text: "No—in-place swap omits `[3, 1, 2]` completely."
+        correct: false
+        why: It still generates all 6 permutations accurately—only the emission order differs.
+      - text: "Yes—because Python swaps two variables lexicographically."
+        correct: false
+        why: Tuple swapping exchanges values at `start` and `i` without sorting the suffix.
+    explanation: |
+      LC #46 allows any output order, so in-place swap is completely valid; if a follow-up requires **lexicographic order**, use `used`-array backtracking on sorted `nums`.
+
+  - id: cue-all-orderings
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #46):** Return **all orderings** (permutations) of $n \le 6$ **distinct** elements. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Backtracking** with `used: list[bool]` + `path` (or **In-Place Swap** `dfs(start)`), appending `path[:]` at `len(path) == n`.
+
+      **Complexity:** $O(n \cdot n!)$ time, $O(n)$ auxiliary space ($O(n \cdot n!)$ total with output).
+    hint: All orderings of distinct elements (n <= 6) -> backtracking with used[] or in-place swaps.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **Permutations** (LeetCode #46)?
+    back: |
+      **Edge Cases:**
+      - `n == 1` (`[1]` -> `[[1]]`).
+      - Negative values and `0` (`[-1, 0, 1]`): indexing by position avoids any value-sign assumptions.
+      - Caller immutability: swap backtracking restores `nums` on exit, so the caller's list is unchanged.
+
+      **Follow-Ups:**
+      1. **Permutations II (LeetCode #47 — duplicates):** Sort `nums` and use `used`-array backtracking with `if i > 0 and nums[i] == nums[i - 1] and not used[i - 1]: continue` (enforces using identical values in left-to-right order).
+      2. **Next Permutation (LeetCode #31):** Find the rightmost ascent `nums[i] < nums[i + 1]`, swap with the smallest larger element to its right, and reverse `nums[i + 1:]` in $O(n)$ time and $O(1)$ space.
+      3. **$k$-Permutations:** Stop recursion at `len(path) == k` to generate $P(n, k)$ ordered tuples.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Permutations** (LeetCode #46).
+    back: |
+      1. **Clarify:** *"Are all elements guaranteed distinct? Does output order matter, and may I temporarily swap `nums` in place if I restore it?"* (Distinct, any order, yes.)
+      2. **Baseline:** *"Passing sliced subarrays `rem[:i] + rem[i+1:]` works in $O(n \cdot n!)$ time but allocates $O(n^2)$ auxiliary slice memory."*
+      3. **Optimize:** *"Use backtracking with a mutable `path` + `used` boolean array (or in-place `dfs(start)` swaps): choose, recurse, and undo on return, appending a copy `path[:]` at depth `n`. Time is $O(n \cdot n!)$ and auxiliary space is $O(n)$."*
+      4. **Verify:** *"I'll dry-run `[1, 2, 3]` (6 outputs, confirming `path[:]` copy avoids empty aliasing) and `[1]` (1 output)."*

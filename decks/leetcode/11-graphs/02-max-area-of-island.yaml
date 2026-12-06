@@ -1,0 +1,621 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #695: Max Area of Island (Graphs #02).
+# Covers bottom-up area-returning DFS flood-fill, iterative BFS/stack DFS, and DSU component-size tracking.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0695
+  name: "02. Max Area of Island"
+  summary: Find the largest 4-directionally connected component of 1s in an m x n binary grid in O(m * n) time using area-returning DFS or BFS.
+  problem:
+    number: 695
+    title: Max Area of Island
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/max-area-of-island/
+    statement: >-
+      You are given an m x n binary matrix grid. An island is a group of 1's (representing land)
+      connected 4-directionally (horizontal or vertical). You may assume all four edges of the grid
+      are surrounded by water. The area of an island is the number of cells with a value 1 in the
+      island. Return the maximum area of an island in grid. If there is no island, return 0.
+      Constraints: m == len(grid), n == len(grid[0]), 1 <= m, n <= 50, and grid[i][j] is 0 or 1.
+    io_examples:
+      - input: "grid = [[1, 1, 0, 0], [1, 0, 0, 1], [0, 0, 1, 1]]"
+        output: "3"
+        explanation: "Two islands of area 3 each (top-left L-shape and bottom-right L-shape); max area is 3."
+      - input: "grid = [[0, 0, 0, 0, 0, 0, 0, 0]]"
+        output: "0"
+        explanation: "No land cells exist, so return 0."
+      - input: "grid = [[1, 1, 1], [1, 1, 1]]"
+        output: "6"
+        explanation: "Entire 2x3 grid is one island of area 6."
+  tags:
+    - graphs
+    - grid-dfs
+    - bfs
+    - union-find
+  sources:
+    - https://leetcode.com/problems/max-area-of-island/
+  related:
+    - lc.graphs.overview
+    - lc.0200
+    - lc.0130
+    - lc.0417
+    - lc.0323
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - grid-dfs
+      - bfs
+      - union-find
+    hint: 'Flood-fill every unvisited `1` cell (integer `1`, not string `"1"`) using a DFS helper that returns `1 + dfs(r+1, c) + dfs(r-1, c) + dfs(r, c+1) + dfs(r, c-1)`, and track `best = max(best, area)`.'
+    intuition: |
+      Like Number of Islands (`#200`), each `1` cell belongs to a unique 4-directionally connected component; instead of counting components, we sum the **size** of each component and return the maximum (`0` if all water).
+
+      **Constraints:** $1 \le m, n \le 50$ (at most $2500$ cells), `grid[r][c]` is **integer** `0` or `1`, 4-directional adjacency only.
+
+      **Core invariant:** Mark each visited `1` cell as `0` (or add to `visited`) **before** expanding its 4 neighbors so every land cell contributes `1` to its component's area **exactly once**, yielding **$O(m \cdot n)$ time**.
+    approaches:
+      - name: Disjoint Set Union with Component Size
+        time: O(m * n * alpha(m * n))
+        space: O(m * n)
+        notes: Tracks size[root] during union-by-size across right/down '1' neighbors; avoids recursion and does not mutate grid.
+        implementations:
+          - lang: python
+            title: Union-By-Size Grid DSU
+            code: |
+              def max_area_of_island(grid: list[list[int]]) -> int:
+                  rows, cols = len(grid), len(grid[0])
+                  parent = list(range(rows * cols))
+                  size = [1 if grid[i // cols][i % cols] == 1 else 0 for i in range(rows * cols)]
+                  best = max(size)
+
+                  def find(x: int) -> int:
+                      while parent[x] != x:
+                          parent[x] = parent[parent[x]]
+                          x = parent[x]
+                      return x
+
+                  def union(a: int, b: int) -> None:
+                      nonlocal best
+                      ra, rb = find(a), find(b)
+                      if ra == rb:
+                          return
+                      if size[ra] < size[rb]:
+                          ra, rb = rb, ra
+                      parent[rb] = ra
+                      size[ra] += size[rb]
+                      if size[ra] > best:
+                          best = size[ra]
+
+                  for r in range(rows):
+                      for c in range(cols):
+                          if grid[r][c] != 1:
+                              continue
+                          idx = r * cols + c
+                          if r + 1 < rows and grid[r + 1][c] == 1:
+                              union(idx, (r + 1) * cols + c)
+                          if c + 1 < cols and grid[r][c + 1] == 1:
+                              union(idx, r * cols + (c + 1))
+                  return best
+            notes: Initializing best = max(size) cleanly handles single-cell islands (area 1) and all-water grids (area 0).
+      - name: Iterative BFS Flood-Fill
+        time: O(m * n)
+        space: O(min(m, n)) (in-place sink)
+        notes: Counts cells popped from a mark-on-enqueue deque per island; immune to recursion limits and tightest worst-case space.
+        implementations:
+          - lang: python
+            title: Mark-on-Enqueue Grid BFS
+            code: |
+              from collections import deque
+
+
+              def max_area_of_island(grid: list[list[int]]) -> int:
+                  rows, cols = len(grid), len(grid[0])
+                  best = 0
+                  for r in range(rows):
+                      for c in range(cols):
+                          if grid[r][c] != 1:
+                              continue
+                          grid[r][c] = 0
+                          q = deque([(r, c)])
+                          area = 0
+                          while q:
+                              cr, cc = q.popleft()
+                              area += 1
+                              for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                                  nr, nc = cr + dr, cc + dc
+                                  if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == 1:
+                                      grid[nr][nc] = 0
+                                      q.append((nr, nc))
+                          if area > best:
+                              best = area
+                  return best
+            notes: Sinking grid[nr][nc] = 0 before q.append() ensures each cell increments area exactly once.
+      - name: Recursive Area-Returning DFS (Optimal)
+        time: O(m * n)
+        space: O(m * n) worst-case call stack
+        notes: Cleanest functional recursion returning 1 + sum of 4-directional neighbor areas.
+        implementations:
+          - lang: python
+            title: Area-Returning DFS
+            code: |
+              def max_area_of_island(grid: list[list[int]]) -> int:
+                  rows, cols = len(grid), len(grid[0])
+
+                  def dfs(r: int, c: int) -> int:
+                      if r < 0 or r >= rows or c < 0 or c >= cols or grid[r][c] != 1:
+                          return 0
+                      grid[r][c] = 0
+                      return 1 + dfs(r + 1, c) + dfs(r - 1, c) + dfs(r, c + 1) + dfs(r, c - 1)
+
+                  best = 0
+                  for r in range(rows):
+                      for c in range(cols):
+                          if grid[r][c] == 1:
+                              best = max(best, dfs(r, c))
+                  return best
+            notes: Note that on a 50x50 all-land grid (2500 cells), recursion depth can exceed Python's default limit of 1000—mention iterative BFS/stack DFS!
+    edge_cases:
+      - "All-water grid ([[0, 0, 0]]) -> 0 (best must initialize to 0)."
+      - "Single land cell ([[1]]) -> 1; single water cell ([[0]]) -> 0."
+      - "Larger island appears BEFORE a smaller island ([[1, 1, 0, 1]]) -> must keep max (2), not overwrite with last (1)."
+      - "Diagonal land cells ([[1, 0], [0, 1]]) -> max area is 1, not 2."
+      - "Full 50x50 all-land grid -> area 2500 (exceeds Python's default 1000 recursion depth if using recursive DFS!)."
+    pitfalls:
+      - "Forgetting the `1 +` in `return 1 + dfs(...)` returns 0 for every island."
+      - "Sinking `grid[r][c] = 0` after recursing causes infinite recursion (RecursionError) on any two adjacent 1s."
+      - "Assigning `best = area` instead of `best = max(best, area)` returns the last island's area instead of the maximum."
+      - "Testing `grid[r][c] == '1'` (string) instead of `1` (int) always returns 0 (confusing LC #695 with LC #200)."
+    follow_ups:
+      - "Making a Large Island (LeetCode #827 — flip at most one 0 to 1): label each island with an ID >= 2, store id -> area, then test every 0 cell by summing distinct neighboring island IDs + 1 in O(m * n)."
+      - "Read-only grid: maintain a visited set instead of overwriting grid[r][c] = 0."
+      - "Avoid Python RecursionError on 50x50 all-land grid: use iterative BFS (O(min(m, n)) space) or iterative stack DFS."
+    extra: |
+      **Subtle Python gotcha on LC #695:** Even though $m, n \le 50$ looks small, $50 \times 50 = 2500 > 1000$ (Python's default recursion limit)! Iterative BFS (`deque`) or an explicit stack is strictly safer in Python when an all-`1` $50 \times 50$ grid is possible.
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Max Area of Island** (LeetCode #695), what do the constraints ($1 \le m, n \le 50$, integer `0`/`1`) tell you about runtime, Python recursion depth, and cell types?
+    back: |
+      - **Runtime ($O(m \cdot n)$):** At most $50 \times 50 = 2500$ cells, so visiting each cell once runs in microseconds.
+      - **Hidden Python recursion trap:** $50 \times 50 = 2500$ exceeds Python's default recursion limit (`1000`) on a snake-like or all-`1` grid—prefer iterative BFS (`deque`) or stack DFS in production.
+      - **Cell type difference from `#200`:** Here cells are **integers** (`0` / `1`), whereas `#200` Number of Islands uses **strings** (`"0"` / `"1"`).
+
+  - id: approach-dsu-intuition
+    type: basic
+    front: |
+      How does **Union-By-Size DSU** solve **Max Area of Island** (LeetCode #695), and why must `best` be initialized to `max(size)` rather than `0`?
+    back: |
+      **Approach:** Assign `size[i] = 1` for each land cell (`0` for water), then union every land cell with its right and down land neighbors. On each merge of distinct roots `ra != rb`, attach the smaller root under the larger (`size[ra] += size[rb]`) and update `best = max(best, size[ra])`.
+
+      **Why `best = max(size)` up front:** If the grid contains only isolated `1`s (e.g., `[[1, 0], [0, 1]]` or `[[1]]`), `union()` is **never called**—so initializing `best = 0` would wrongly return `0` instead of `1`!
+
+  - id: approach-dsu-complexity
+    type: cloze
+    text: |
+      Union-By-Size DSU solves **Max Area of Island** in {{c1::$O(m \cdot n \cdot \alpha(m \cdot n))$}} amortized time and {{c2::$O(m \cdot n)$}} auxiliary space without mutating `grid`, initializing `best =` {{c3::`max(size)`}} so isolated 1-cell islands still report area `1`.
+    extra: |
+      Union-by-size simultaneously balances the DSU trees AND directly computes each island's exact area!
+
+  - id: approach-bfs-intuition
+    type: basic
+    front: |
+      How does **Iterative BFS** compute island area in **Max Area of Island** (LeetCode #695), and why must `grid[nr][nc] = 0` happen on enqueue?
+    back: |
+      **Approach:** On each `grid[r][c] == 1`, sink `grid[r][c] = 0`, push `(r, c)` to `deque`, set `area = 0`, and while `q` is non-empty, pop `(cr, cc)`, increment `area += 1`, and for each valid `1` neighbor sink it to `0` **before** enqueuing.
+
+      **Why mark on enqueue is critical for area:** If you mark on pop instead of enqueue, a cell pushed twice by two neighbors gets popped twice and **double-counted in `area`** (unless you also add a `if visited: continue` guard), AND wastes queue memory.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      State the **recursive decomposition** of area-returning DFS for **Max Area of Island** (LeetCode #695) and why `grid[r][c] = 0` must precede the 4 recursive calls.
+    back: |
+      **Recurrence:**
+      - Base case: out of bounds or `grid[r][c] != 1` -> return `0`.
+      - Visit: mark `grid[r][c] = 0` immediately.
+      - Combine: return `1 + dfs(r + 1, c) + dfs(r - 1, c) + dfs(r, c + 1) + dfs(r, c - 1)`.
+
+      **Why mark before recursing:** Because adjacency is undirected, marking `(r, c)` as `0` *before* recursing ensures no neighbor can bounce back to `(r, c)` (preventing both infinite recursion and double-counting).
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove the exact **time and auxiliary space complexity** of DFS vs. BFS for **Max Area of Island** (LeetCode #695).
+    back: |
+      - **Time ($O(m \cdot n)$):** Every cell is scanned once in the outer loop, flipped from `1` to `0` at most once, and triggers at most 4 neighbor checks -> $\le 5 m n = \Theta(m \cdot n)$ operations.
+      - **Auxiliary space:**
+        - **In-place BFS (`deque`):** **$O(\min(m, n))$** (maximum diagonal frontier).
+        - **In-place recursive DFS:** **$O(m \cdot n)$** worst-case call-stack depth (all-land grid).
+        - **Non-mutating (`visited` set):** **$O(m \cdot n)$** for both DFS and BFS.
+
+  - id: invariant-area-counting
+    type: cloze
+    text: |
+      In area-returning DFS for **Max Area of Island**, after checking bounds and `grid[r][c] != 1`, you must mark {{c1::`grid[r][c] = 0`}} **before** returning {{c2::`1 + dfs(r + 1, c) + dfs(r - 1, c) + dfs(r, c + 1) + dfs(r, c - 1)`}}, and update the global answer with {{c3::`best = max(best, dfs(r, c))`}} (initialized to `0`).
+    extra: |
+      Omitting `1 +` yields `0` for every island; omitting `max(...)` returns the last island's area instead of the largest.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Max Area of Island** (LeetCode #695, $m \times n$ grid):
+      - **In-Place Recursive DFS:** {{c1::$O(m \cdot n)$ time, $O(m \cdot n)$ worst-case stack space}}
+      - **In-Place Iterative BFS:** {{c2::$O(m \cdot n)$ time, $O(\min(m, n))$ queue space}}
+      - **Union-By-Size DSU:** {{c3::$O(m \cdot n \cdot \alpha(m \cdot n))$ time, $O(m \cdot n)$ space}}
+    extra: |
+      Remember: on $50 \times 50 = 2500$ cells, iterative BFS or stack DFS avoids Python's default 1000-frame recursion limit.
+
+  - id: code-optimal-core
+    type: cloze
+    text: |
+      Complete the area-returning DFS for **Max Area of Island**:
+
+      ```python
+      def max_area_of_island(grid: list[list[int]]) -> int:
+          rows, cols = len(grid), len(grid[0])
+
+          def dfs(r: int, c: int) -> int:
+              if r < 0 or r >= rows or c < 0 or c >= cols or grid[r][c] != 1:
+                  return 0
+              {{c1::grid[r][c] = 0}}
+              return {{c2::1 + dfs(r + 1, c) + dfs(r - 1, c) + dfs(r, c + 1) + dfs(r, c - 1)}}
+
+          best = 0
+          for r in range(rows):
+              for c in range(cols):
+                  if grid[r][c] == 1:
+                      best = {{c3::max(best, dfs(r, c))}}
+          return best
+      ```
+    extra: |
+      Because `best` starts at `0`, an all-water grid cleanly returns `0`.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace `max_area_of_island` on `[[1, 1, 0, 1], [1, 0, 0, 0], [0, 1, 1, 1]]`, logging each island's `(seed, area)` and final `best`. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_max_area(grid: list[list[int]]) -> int:
+            rows, cols = len(grid), len(grid[0])
+
+            def dfs(r: int, c: int) -> int:
+                if r < 0 or r >= rows or c < 0 or c >= cols or grid[r][c] != 1:
+                    return 0
+                grid[r][c] = 0
+                return 1 + dfs(r + 1, c) + dfs(r - 1, c) + dfs(r, c + 1) + dfs(r, c - 1)
+
+            found: list[tuple[tuple[int, int], int]] = []
+            best = 0
+            for r in range(rows):
+                for c in range(cols):
+                    if grid[r][c] == 1:
+                        area = dfs(r, c)
+                        found.append(((r, c), area))
+                        best = max(best, area)
+            print("ISLANDS:", found, "BEST:", best)
+            return best
+
+
+        trace_max_area([[1, 1, 0, 1], [1, 0, 0, 0], [0, 1, 1, 1]])
+    output: "ISLANDS: [((0, 0), 3), ((0, 3), 1), ((2, 1), 3)] BEST: 3"
+    explanation: |
+      - `(0, 0)` floods `(0, 0), (1, 0), (0, 1)` -> area `3`, `best = 3`.
+      - `(0, 3)` is an isolated cell -> area `1`, `best` stays `3`.
+      - `(2, 1)` floods `(2, 1), (2, 2), (2, 3)` -> area `3`, `best = 3`.
+    gotcha: |
+      Notice `(0, 3)` (area `1`) sits between two area-`3` islands—confirming `max(best, area)` preserves the maximum rather than taking the latest island.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `max_area_of_island` on all-water `[[0, 0]]`, diagonal `[[1, 0], [0, 1]]`, and full-land `[[1, 1], [1, 1]]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def max_area_of_island(grid: list[list[int]]) -> int:
+            rows, cols = len(grid), len(grid[0])
+
+            def dfs(r: int, c: int) -> int:
+                if r < 0 or r >= rows or c < 0 or c >= cols or grid[r][c] != 1:
+                    return 0
+                grid[r][c] = 0
+                return 1 + dfs(r + 1, c) + dfs(r - 1, c) + dfs(r, c + 1) + dfs(r, c - 1)
+
+            best = 0
+            for r in range(rows):
+                for c in range(cols):
+                    if grid[r][c] == 1:
+                        best = max(best, dfs(r, c))
+            return best
+
+
+        print(
+            max_area_of_island([[0, 0]]),
+            max_area_of_island([[1, 0], [0, 1]]),
+            max_area_of_island([[1, 1], [1, 1]]),
+        )
+    output: "0 1 4"
+    explanation: |
+      - `[[0, 0]]`: no land -> `0`.
+      - `[[1, 0], [0, 1]]`: two separate 1-cell islands -> max area `1`.
+      - `[[1, 1], [1, 1]]`: one 4-cell island -> `4`.
+    gotcha: |
+      Always check `[[0, 0]]` to confirm `best` initializes to `0` (not `-inf`).
+
+  - id: bug-missing-plus-one
+    type: bug-hunt
+    prompt: |
+      This DFS `max_area_of_island` visits every land cell properly, yet returns `0` on `[[1, 1], [1, 0]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def max_area_of_island(grid: list[list[int]]) -> int:
+            rows, cols = len(grid), len(grid[0])
+
+            def dfs(r: int, c: int) -> int:
+                if r < 0 or r >= rows or c < 0 or c >= cols or grid[r][c] != 1:
+                    return 0
+                grid[r][c] = 0
+                return dfs(r + 1, c) + dfs(r - 1, c) + dfs(r, c + 1) + dfs(r, c - 1)
+
+            best = 0
+            for r in range(rows):
+                for c in range(cols):
+                    if grid[r][c] == 1:
+                        best = max(best, dfs(r, c))
+            return best
+    good_code:
+      lang: python
+      code: |
+        def max_area_of_island(grid: list[list[int]]) -> int:
+            rows, cols = len(grid), len(grid[0])
+
+            def dfs(r: int, c: int) -> int:
+                if r < 0 or r >= rows or c < 0 or c >= cols or grid[r][c] != 1:
+                    return 0
+                grid[r][c] = 0
+                return 1 + dfs(r + 1, c) + dfs(r - 1, c) + dfs(r, c + 1) + dfs(r, c - 1)
+
+            best = 0
+            for r in range(rows):
+                for c in range(cols):
+                    if grid[r][c] == 1:
+                        best = max(best, dfs(r, c))
+            return best
+    bug: |
+      Omitting `1 +` in `return 1 + dfs(...)` sums only base-case `0`s from the boundary/water, so every island evaluates to area `0`.
+    explanation: |
+      Each visited land cell contributes `1` to its own subtree sum; without `1 +`, recursion has no non-zero base contribution.
+
+  - id: bug-missing-mark-before-recurse
+    type: bug-hunt
+    prompt: |
+      This `max_area_of_island` passes `[[1]]` and `[[0]]`, but crashes with `RecursionError` on `[[1, 1]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def max_area_of_island(grid: list[list[int]]) -> int:
+            rows, cols = len(grid), len(grid[0])
+
+            def dfs(r: int, c: int) -> int:
+                if r < 0 or r >= rows or c < 0 or c >= cols or grid[r][c] != 1:
+                    return 0
+                area = 1 + dfs(r + 1, c) + dfs(r - 1, c) + dfs(r, c + 1) + dfs(r, c - 1)
+                grid[r][c] = 0
+                return area
+
+            best = 0
+            for r in range(rows):
+                for c in range(cols):
+                    if grid[r][c] == 1:
+                        best = max(best, dfs(r, c))
+            return best
+    good_code:
+      lang: python
+      code: |
+        def max_area_of_island(grid: list[list[int]]) -> int:
+            rows, cols = len(grid), len(grid[0])
+
+            def dfs(r: int, c: int) -> int:
+                if r < 0 or r >= rows or c < 0 or c >= cols or grid[r][c] != 1:
+                    return 0
+                grid[r][c] = 0
+                return 1 + dfs(r + 1, c) + dfs(r - 1, c) + dfs(r, c + 1) + dfs(r, c - 1)
+
+            best = 0
+            for r in range(rows):
+                for c in range(cols):
+                    if grid[r][c] == 1:
+                        best = max(best, dfs(r, c))
+            return best
+    bug: |
+      Setting `grid[r][c] = 0` **after** recursing lets `(0, 0)` and `(0, 1)` call each other endlessly until `RecursionError`.
+    explanation: |
+      Always mark `(r, c)` visited (`grid[r][c] = 0`) **immediately upon entry** before invoking any neighbor recursion.
+
+  - id: bug-overwrite-best
+    type: bug-hunt
+    prompt: |
+      This `max_area_of_island` passes `[[1, 1, 1]]` and `[[0, 0]]`, but wrongly returns `1` instead of `2` on `[[1, 1, 0, 1]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def max_area_of_island(grid: list[list[int]]) -> int:
+            rows, cols = len(grid), len(grid[0])
+
+            def dfs(r: int, c: int) -> int:
+                if r < 0 or r >= rows or c < 0 or c >= cols or grid[r][c] != 1:
+                    return 0
+                grid[r][c] = 0
+                return 1 + dfs(r + 1, c) + dfs(r - 1, c) + dfs(r, c + 1) + dfs(r, c - 1)
+
+            best = 0
+            for r in range(rows):
+                for c in range(cols):
+                    if grid[r][c] == 1:
+                        best = dfs(r, c)
+            return best
+    good_code:
+      lang: python
+      code: |
+        def max_area_of_island(grid: list[list[int]]) -> int:
+            rows, cols = len(grid), len(grid[0])
+
+            def dfs(r: int, c: int) -> int:
+                if r < 0 or r >= rows or c < 0 or c >= cols or grid[r][c] != 1:
+                    return 0
+                grid[r][c] = 0
+                return 1 + dfs(r + 1, c) + dfs(r - 1, c) + dfs(r, c + 1) + dfs(r, c - 1)
+
+            best = 0
+            for r in range(rows):
+                for c in range(cols):
+                    if grid[r][c] == 1:
+                        best = max(best, dfs(r, c))
+            return best
+    bug: |
+      Writing `best = dfs(r, c)` overwrites `best` with the **last** island's area (`1`) instead of keeping the maximum (`2`) across all islands.
+    explanation: |
+      Always aggregate component metrics with `best = max(best, dfs(r, c))`.
+
+  - id: api-dfs-return-vs-nonlocal
+    type: api
+    symbol: "Pure Return-Value DFS vs. nonlocal Counter"
+    signature: "def dfs(r: int, c: int) -> int  # returns 1 + sum of neighbor areas"
+    summary: Returning component size directly from recursive DFS avoids external mutable state (`nonlocal area`) and keeps the helper self-contained.
+    when_to_use:
+      - Subtree/component aggregations like Max Area of Island (`#695`) and Max Depth (`#104`).
+      - Keeping recursive helpers composable and easy to trace without resetting a shared counter per island.
+    code_examples:
+      - lang: python
+        title: Pure Return Aggregation
+        code: |
+          grid = [[1, 1], [1, 0]]
+          rows, cols = len(grid), len(grid[0])
+
+          def dfs(r: int, c: int) -> int:
+              if not (0 <= r < rows and 0 <= c < cols) or grid[r][c] != 1:
+                  return 0
+              grid[r][c] = 0
+              return 1 + dfs(r + 1, c) + dfs(r - 1, c) + dfs(r, c + 1) + dfs(r, c - 1)
+
+          print(dfs(0, 0))
+    alternatives:
+      - name: "Iterative stack DFS (`stack = [(r, c)]`)"
+        difference: Eliminates recursion depth limits ($2500 > 1000$ on $50 \times 50$ grids) while keeping the exact same DFS order.
+    bidirectional: true
+    extra: |
+      When converting recursive DFS to an iterative stack, remember to mark `grid[r][c] = 0` **when pushing** (just like BFS mark-on-enqueue) so no cell is pushed and counted twice!
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Max Area of Island (LeetCode #695).'
+    items:
+      - Union-By-Size DSU
+      - Iterative BFS (In-Place)
+      - Recursive DFS (In-Place)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(m \cdot n \cdot \alpha(m \cdot n))$'
+          - '$O(m \cdot n)$'
+          - '$O(m \cdot n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(m \cdot n)$'
+          - '$O(\min(m, n))$'
+          - '$O(m \cdot n)$ (call stack)'
+      - aspect: Recursion Limit Safe?
+        values:
+          - "Yes"
+          - "Yes"
+          - "No (fails on 50x50 all-1s in Python)"
+      - aspect: Mutates Grid?
+        values:
+          - "No"
+          - "Yes (or $O(mn)$ `visited`)"
+          - "Yes (or $O(mn)$ `visited`)"
+      - aspect: When to Pick
+        values:
+          - Dynamic updates or read-only grid
+          - Safest production solution in Python
+          - Shortest interview implementation
+    explanation: |
+      **Recursive DFS** is the cleanest 10-line answer, while **Iterative BFS** eliminates Python's recursion-limit risk on $50 \times 50$ all-land grids and tightens auxiliary space to $O(\min(m, n))$.
+
+  - id: trap-recursion-limit-50x50
+    type: mcq
+    prompt: |
+      In Python 3, why can recursive DFS on **Max Area of Island** (LeetCode #695) hit `RecursionError` even though constraints cap the grid at $m, n \le 50$?
+    options:
+      - text: 'An all-land $50 \times 50$ grid has $2500$ connected cells, so a snake-like DFS path can reach recursion depth $2500$, exceeding Python''s default recursion limit of `1000`.'
+        correct: true
+        why: 'Recursion depth is bounded by the total number of cells $m \cdot n = 2500$, not $\max(m, n) = 50$; iterative BFS or stack DFS avoids this completely.'
+      - text: 'Because $50$ recursive calls exceed Python''s default limit of `32`.'
+        correct: false
+        why: 'Python''s default recursion limit is `1000` (`sys.getrecursionlimit()`), not `32`.'
+      - text: 'Because Python lists cannot be nested 50 levels deep.'
+        correct: false
+        why: 'A `50 x 50` grid is only 2 levels deep (`list[list[int]]`); the issue is DFS call-stack depth.'
+      - text: 'Because `max(best, dfs(r, c))` doubles recursion depth on every call.'
+        correct: false
+        why: '`max()` runs in the outer loop after `dfs()` finishes; it does not add stack frames inside `dfs()`.'
+    explanation: |
+      Pointing out that $50 \times 50 = 2500 > 1000$ and offering iterative BFS/stack DFS demonstrates strong Python systems awareness in interviews.
+
+  - id: trap-double-count-bfs
+    type: mcq
+    prompt: |
+      In iterative BFS for **Max Area of Island**, what bug occurs if you increment `area += 1` on `q.popleft()` while marking `grid[cr][cc] = 0` **on pop** (without a skip check) instead of **on enqueue**?
+    options:
+      - text: 'Cells reachable from two already-queued neighbors are enqueued and popped multiple times, **overcounting `area`** (e.g., returning `5` instead of `4` on `[[1, 1], [1, 1]]`).'
+        correct: true
+        why: 'On `[[1, 1], [1, 1]]`, `(0, 1)` and `(1, 0)` both see `(1, 1) == 1` and both enqueue `(1, 1)`, causing `(1, 1)` to be counted twice!'
+      - text: 'It always undercounts `area` by 1.'
+        correct: false
+        why: 'Duplicate enqueues **overcount** cells rather than undercounting them.'
+      - text: 'It returns `0` on every grid.'
+        correct: false
+        why: 'It returns inflated positive areas on any 2x2 or larger land block.'
+      - text: 'It has no effect on `area`, only on runtime.'
+        correct: false
+        why: 'Without a guard or mark-on-enqueue, every duplicate pop increments `area` again, producing a wrong answer!'
+    explanation: |
+      Marking `grid[nr][nc] = 0` immediately **on enqueue** fixes both the correctness bug (double-counting) and the performance bug (duplicate pushes).
+
+  - id: cue-max-grid-component
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #695):** Binary integer grid ($m, n \le 50$); return the size of the **largest 4-directionally connected component** of `1`s (or `0` if none). What is the optimal pattern and recurrence?
+    back: |
+      **Pattern:** **Area-Returning Grid DFS** (or **Mark-on-Enqueue BFS**).
+
+      **Recurrence & Complexity:** Mark `grid[r][c] = 0` on entry, return `1 + dfs(r+1, c) + dfs(r-1, c) + dfs(r, c+1) + dfs(r, c-1)`, track `best = max(best, area)` -> **$O(m \cdot n)$ time** ($O(\min(m, n))$ space for in-place BFS).
+    hint: Largest 4-directional region in binary grid -> flood-fill returning 1 + sum of 4 neighbors.
+
+  - id: followup-making-large-island
+    type: basic
+    front: |
+      How does **Max Area of Island** (LeetCode #695) generalize to **Making a Large Island** (LeetCode #827 — flip at most one `0` to `1`)?
+    back: |
+      **Two-pass $O(m \cdot n)$ algorithm for LeetCode #827:**
+      1. **Pass 1 (Label & measure):** Run `#695` flood-fill, painting each island with a unique integer ID `island_id = 2, 3, ...` directly in `grid` and storing `area_of[island_id] = area`.
+      2. **Pass 2 (Test every `0` cell):** For each `grid[r][c] == 0`, collect the **`set`** of distinct neighboring `island_id`s (`>= 2`) among its 4 neighbors (using a `set` avoids double-counting the same island touching from two sides!), and compute `1 + sum(area_of[i] for i in seen_ids)`.
+      3. Return the global max (or `m * n` if no `0` exists).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Max Area of Island** (LeetCode #695).
+    back: |
+      1. **Clarify:** *"Are cells integers `0`/`1` (unlike `#200` strings), 4-directionally connected, and should I return `0` if there are no islands? May I sink visited cells in place?"*
+      2. **Baseline & insight:** *"Every `1` cell belongs to one connected component. Flood-filling each unvisited `1` once gives its exact area in $O(m \cdot n)$ total time."*
+      3. **Optimize:** *"I'll use **mark-on-enqueue BFS** (or area-returning DFS `1 + sum(4 neighbors)`), sinking each cell to `0` before expanding so no cell is double-counted, and updating `best = max(best, area)`. Iterative BFS runs in **$O(m \cdot n)$ time**, **$O(\min(m, n))$ space**, and avoids Python's 1000-frame recursion limit on $50 \times 50$ grids."*
+      4. **Verify:** *"I'll dry-run `[[0, 0]]` (`0`), diagonal `[[1, 0], [0, 1]]` (`1`), and `[[1, 1, 0, 1]]` (`2`, verifying `max` isn't overwritten by the smaller trailing island)."*

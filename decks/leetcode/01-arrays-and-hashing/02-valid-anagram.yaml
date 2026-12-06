@@ -1,0 +1,564 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #242: Valid Anagram (Arrays & Hashing #02).
+# Covers frequency counting (fixed 26-slot array vs hash map), sorting, and Unicode follow-ups.
+schema_version: 1
+defaults:
+  difficulty: easy
+topic:
+  id: lc.0242
+  name: "02. Valid Anagram"
+  summary: Check whether two strings are character permutations by comparing their exact character frequency distributions in O(n) time.
+  problem:
+    number: 242
+    title: Valid Anagram
+    difficulty: easy
+    platform: leetcode
+    url: https://leetcode.com/problems/valid-anagram/
+    statement: >-
+      Given two strings s and t, return true if t is an anagram of s, and false otherwise.
+      An anagram is a word or phrase formed by rearranging the letters of a different word or phrase,
+      using all the original letters exactly once. Constraints: 1 <= len(s), len(t) <= 5 * 10^4;
+      s and t consist of lowercase English letters.
+    io_examples:
+      - input: 's = "anagram", t = "nagaram"'
+        output: "true"
+        explanation: Both strings have length 7 and identical character counts (a:3, g:1, m:1, n:1, r:1).
+      - input: 's = "rat", t = "car"'
+        output: "false"
+        explanation: Both have length 3, but character multiplicities differ (t:1 vs c:1).
+      - input: 's = "aab", t = "abb"'
+        output: "false"
+        explanation: Same unique character set {a, b} and same length, but different frequencies (a:2,b:1 vs a:1,b:2).
+  tags:
+    - frequency-map
+    - string-hashing
+  sources:
+    - https://leetcode.com/problems/valid-anagram/
+  related:
+    - lc.arrays-hashing.overview
+    - lc.0217
+    - lc.0049
+    - lc.0001
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - frequency-map
+      - fixed-alphabet-array
+      - sorting
+    hint: Reject mismatched lengths in $O(1)$, then verify that every character's net count (`+1` for `s`, `-1` for `t`) finishes at `0`.
+    intuition: |
+      Two strings are anagrams if and only if they have the **exact same length** and the **exact same multiplicity for every character**.
+
+      **Constraints:** $1 \le |s|, |t| \le 5 \times 10^4$, lowercase English letters `'a'`–`'z'`.
+
+      Check `len(s) != len(t)` in $O(1)$ first. Then increment counts for `s` and decrement counts for `t` in a single pass using a 26-element array indexed by `ord(ch) - ord('a')` (strictly $O(1)$ space) or a hash map / `Counter` (which generalizes directly to arbitrary Unicode in $O(k)$ space).
+    approaches:
+      - name: Brute Force Character Deletion
+        time: O(n^2)
+        space: O(n)
+        notes: Converts t to a list and linearly searches/removes each character of s; quadratic time times out near n = 5 * 10^4.
+        implementations:
+          - lang: python
+            title: Linear Search and Delete
+            code: |
+              def is_anagram(s: str, t: str) -> bool:
+                  if len(s) != len(t):
+                      return False
+                  remaining = list(t)
+                  for ch in s:
+                      if ch not in remaining:
+                          return False
+                      remaining.remove(ch)
+                  return True
+            notes: Useful only as a baseline to show why frequency indexing beats repeated linear search.
+      - name: Sort Both Strings
+        time: O(n log n)
+        space: O(n)
+        notes: Two strings are anagrams iff their sorted character sequences are identical; simple and Unicode-safe, but slower than linear counting.
+        implementations:
+          - lang: python
+            title: Sorted Comparison
+            code: |
+              def is_anagram(s: str, t: str) -> bool:
+                  if len(s) != len(t):
+                      return False
+                  return sorted(s) == sorted(t)
+            notes: Clean one-liner that works on Unicode automatically, but costs O(n log n) time and O(n) space.
+      - name: Hash Map / Counter (Unicode-Safe Optimal)
+        time: O(n)
+        space: O(k)
+        notes: Space is O(k) where k is the number of distinct characters (at most 26 for lowercase ASCII, up to n for arbitrary Unicode).
+        implementations:
+          - lang: python
+            title: Dictionary Frequency Balance
+            code: |
+              def is_anagram(s: str, t: str) -> bool:
+                  if len(s) != len(t):
+                      return False
+                  counts: dict[str, int] = {}
+                  for ch_s, ch_t in zip(s, t):
+                      counts[ch_s] = counts.get(ch_s, 0) + 1
+                      counts[ch_t] = counts.get(ch_t, 0) - 1
+                  return all(v == 0 for v in counts.values())
+            notes: Handles full Unicode seamlessly without changing algorithm structure.
+      - name: Fixed 26-Letter Frequency Array (Optimal for Lowercase ASCII)
+        time: O(n)
+        space: O(1)
+        notes: Exploits the 26-letter alphabet constraint for strictly constant auxiliary space and zero hashing overhead.
+        implementations:
+          - lang: python
+            title: Single-Pass 26-Slot Balance Array
+            code: |
+              def is_anagram(s: str, t: str) -> bool:
+                  if len(s) != len(t):
+                      return False
+                  counts = [0] * 26
+                  base = ord("a")
+                  for ch_s, ch_t in zip(s, t):
+                      counts[ord(ch_s) - base] += 1
+                      counts[ord(ch_t) - base] -= 1
+                  return all(c == 0 for c in counts)
+            notes: Because len(s) == len(t), every net-zero bucket proves identical character frequencies.
+    edge_cases:
+      - Different lengths such as "a" and "ab" must immediately return False.
+      - Identical strings such as "abc" and "abc" are valid anagrams and return True.
+      - Single-character strings such as "a" vs "a" (True) and "a" vs "b" (False).
+      - Repeated characters with same unique set but different counts such as "aab" vs "abb" must return False.
+      - Empty strings "" and "" return True if constraints are relaxed.
+      - Prefix-anagram trap such as "abc" vs "abcd" must not pass due to zip() truncation.
+    pitfalls:
+      - Comparing set(s) == set(t) ignores character frequencies and wrongly accepts "aab" and "abb".
+      - Using zip(s, t) without an upfront len(s) != len(t) check silently truncates the longer string and wrongly accepts "abc" and "abcd".
+      - Using a 26-slot array fails with IndexError if uppercase letters, spaces, or Unicode characters are introduced.
+      - Summing ASCII ordinals or XORing characters causes collisions (for example "ac" and "bb" have the same ordinal sum 196).
+    follow_ups:
+      - What if inputs contain arbitrary Unicode characters? Replace the 26-slot array with a hash map (dict/Counter) so space is O(k) for k distinct code points; apply Unicode normalization (NFC/NFD) when combining marks must match canonical forms.
+      - What if strings are too large to fit in memory? Stream characters into a frequency map (bounded by alphabet size) or externally sort chunks.
+      - "Group Anagrams (LeetCode 49): extend frequency counting from 2 strings to grouping n strings by a canonical 26-tuple frequency key."
+    extra: |
+      **Constraints to remember:** $1 \le |s|, |t| \le 5 \times 10^4$, lowercase English letters `'a'`–`'z'`.
+
+      **Key mathematical property:** When $|s| = |t|$, `all(c == 0)` after `+1` for `s` and `-1` for `t` is both necessary and sufficient. You can also decrement in a second pass and fail fast as soon as any count drops below `0`.
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #242):** Two strings of length $\le 5 \times 10^4$ over a fixed lowercase alphabet `'a'`–`'z'`; test whether they are exact character permutations (multiset equality). What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** Upfront `len(s) != len(t)` guard + **Fixed 26-Slot Frequency Balance Array** (`+1` for `s`, `-1` for `t`, verify `all(c == 0)`), or **`dict` / `collections.Counter`** for arbitrary Unicode.
+
+      **Complexity:** $O(n)$ worst-case time, $O(1)$ space for fixed 26-letter alphabet ($O(k)$ space for $k$ distinct Unicode code points).
+    hint: Order-insensitive multiset equality over strings -> frequency counting.
+
+  - id: constraints-and-signals
+    type: basic
+    front: |
+      For **Valid Anagram** (LeetCode #242), what are the exact constraints, what complexity do they imply, and what cues signal frequency counting?
+    back: |
+      **Constraints:** $1 \le |s|, |t| \le 5 \times 10^4$; `s` and `t` consist solely of lowercase English letters (`'a'`–`'z'`).
+
+      - **Target complexity:** $O(n)$ time and $O(1)$ auxiliary space. At $n = 5 \times 10^4$, $O(n^2)$ deletion takes $\sim 1.25 \times 10^9$ operations and times out.
+      - **Alphabet cue:** A fixed 26-letter lowercase alphabet enables a 26-slot integer array `[0] * 26` indexed by `ord(ch) - ord('a')` with strictly $O(1)$ space and no hashing overhead.
+      - **Recognition signals:** Checking whether two strings are *order-insensitive permutations* (exact multiset equality) immediately signals **frequency counting**.
+
+  - id: brute-force
+    type: basic
+    front: |
+      What is the brute-force approach for **Valid Anagram** (LeetCode #242), its exact time and space complexity, and why does it bottleneck?
+    back: |
+      **Approach:** Verify `len(s) == len(t)`, copy `t` into a mutable list `remaining = list(t)`, and for each character `ch` in `s`, search for `ch` in `remaining` and delete one occurrence (returning `False` if not found).
+
+      - **Time complexity:** Each `in` + `.remove()` scans up to $k$ remaining elements, totaling $\sum_{k=1}^{n} k = \frac{n(n + 1)}{2} = \Theta(n^2)$ in the worst case.
+      - **Space complexity:** $O(n)$ for the mutable list copy of `t` (Python strings are immutable).
+      - **Bottleneck:** Linearly scanning and shifting list elements on every character instead of aggregating counts in $O(1)$ per character.
+
+  - id: intermediate-approach
+    type: basic
+    front: |
+      Compare **Sorting**, the **26-Slot Array**, and a **Hash Map / `Counter`** for **Valid Anagram** (LeetCode #242): how does each work, what are their complexities, and when do you pick each?
+    back: |
+      1. **Sorting (`sorted(s) == sorted(t)`):**
+         - Canonicalizes both strings into sorted character lists and compares them element-by-element.
+         - **Complexity:** $O(n \log n)$ time, $O(n)$ space (Python strings are immutable, so `sorted()` allocates new lists).
+         - **Trade-off:** Simplest one-liner and automatically Unicode-safe, but asymptotically slower than $O(n)$ counting.
+      2. **Fixed 26-Slot Array (`[0] * 26`):**
+         - Maps `'a'..'z'` to indices `0..25` via `ord(ch) - ord('a')`, incrementing for `s` and decrementing for `t`.
+         - **Complexity:** $O(n)$ time, strictly $O(1)$ space (26 integers).
+         - **Trade-off:** Fastest in practice with zero hashing overhead, but **breaks on uppercase/Unicode** (`IndexError`).
+      3. **Hash Map / `Counter` (`dict[str, int]`):**
+         - Tracks character balance in a dictionary keyed by code point.
+         - **Complexity:** $O(n)$ average time, $O(k)$ space ($k =$ distinct characters, at most 26 for lowercase ASCII, up to $n$ for Unicode).
+         - **Trade-off:** Slightly higher constant factor than a 26-slot list, but **immediately answers the Unicode follow-up**.
+
+  - id: optimal-intuition
+    type: basic
+    front: |
+      Explain the mental model, loop invariant, and complexity proof for the single-pass **balance array** solution to **Valid Anagram** (LeetCode #242).
+    back: |
+      **Mental model:** Anagrams have identical frequency histograms, which is equivalent to saying the *difference* histogram `freq(s) - freq(t)` is identically zero everywhere.
+
+      **Loop invariant:** After processing prefix index `i` (with `len(s) == len(t)` verified upfront), for every letter `c`, `counts[c]` equals $\text{count}(s[0..i], c) - \text{count}(t[0..i], c)$, and the sum of all 26 entries $\sum_{c} \text{counts}[c] = 0$.
+
+      **Complexity proof:**
+      - **Time:** One pass of length $n$ doing two $O(1)$ array updates + one 26-element zero check = $O(n + 26) = O(n)$ worst-case (no hash collisions possible).
+      - **Space:** Fixed array of 26 integers = $O(1)$ auxiliary space. (With a `dict`, time is $O(n)$ average / $O(n^2)$ theoretical collision worst-case and space is $O(k)$.)
+
+  - id: time-complexity-proof
+    type: basic
+    front: |
+      Derive the **best, average/amortized, and worst-case time complexity** across all approaches for **Valid Anagram** (LeetCode #242).
+    back: |
+      Let $n = |s| = |t|$ (if $|s| \ne |t|$, every approach exits in **$O(1)$ best-case time** via the upfront length guard).
+
+      1. **Brute Force Deletion:**
+         - **Best case:** $O(1)$ when `len(s) != len(t)` (or $O(n)$ if `s[0]` is absent from `t`).
+         - **Worst case (valid anagram):** Each `in` + `list.remove()` scans and shifts $O(k)$ elements for $k = n, n-1, \dots, 1$, totaling $\sum_{k=1}^n k = \Theta(n^2)$.
+      2. **Sorting (`sorted(s) == sorted(t)`):**
+         - **Best case:** $O(1)$ on length mismatch; $O(n)$ on already-sorted inputs with Timsort.
+         - **Average / worst case:** $O(n \log n)$ to sort both strings + $O(n)$ list equality check = $\Theta(n \log n)$.
+      3. **26-Slot Balance Array:**
+         - **Best case:** $O(1)$ on length mismatch.
+         - **Average & worst case:** Exact $n$ iterations of two $O(1)$ direct array updates + 26 zero checks = $\Theta(n + 26) = \Theta(n)$ deterministic worst-case (no hashing or resizing).
+      4. **Hash Map / `Counter`:**
+         - **Average / amortized:** $O(n)$ across $2n$ amortized $O(1)$ dict lookups/updates + $O(k)$ final equality/zero check.
+         - **Theoretical worst case:** $O(n^2)$ under adversarial hash collisions, though $O(n)$ in practice with CPython's SipHash.
+
+  - id: space-complexity-analysis
+    type: basic
+    front: |
+      Compare **auxiliary vs. total space** for **Valid Anagram** (LeetCode #242) across Sorting, 26-Slot Array, and `dict` / `Counter`, highlighting the $O(1)$ vs. $O(k)$ alphabet nuance.
+    back: |
+      Total space includes the two $O(n)$ input strings `s` and `t`. Auxiliary space differs sharply by representation:
+
+      - **Sorting (`sorted(s) == sorted(t)`):** Python `str` is immutable, so `sorted()` allocates two new $n$-element character lists plus Timsort's merge buffer -> **$O(n)$ auxiliary space**. (Even in C++ with mutable strings, in-place sort uses $O(\log n)$–$O(n)$ stack/buffer and mutates inputs.)
+      - **Fixed 26-Slot Array (`[0] * 26`):** Strictly **$O(|\Sigma|) = O(26) = O(1)$** auxiliary space—independent of $n$, with zero hash-table load-factor overhead.
+      - **Hash Map / `Counter`:** **$O(k)$** auxiliary space where $k \le \min(n, |\Sigma|)$ is the number of distinct characters:
+        - Under the lowercase ASCII constraint ($|\Sigma| = 26$), $k \le 26$ so space is still technically **$O(1)$**.
+        - Under arbitrary Unicode ($|\Sigma| > 1.5 \times 10^5$ code points), $k$ can grow up to $n$, making space **$O(\min(n, |\Sigma|)) = O(n)$** worst case (with hash-table load factor $\le 2/3$).
+
+  - id: cloze-invariant
+    type: cloze
+    text: |
+      In the single-pass balance approach for **Valid Anagram**, you must first verify {{c1::len(s) == len(t)}} in $O(1)$ time; after incrementing for each character in `s` and decrementing for each character in `t`, the strings are anagrams if and only if {{c2::every entry in counts equals 0}}.
+    extra: |
+      Skipping the upfront length guard breaks `zip(s, t)` because Python truncates silently to the shorter string.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      For **Valid Anagram** (LeetCode #242) with $n = |s| = |t|$ and $k$ distinct characters:
+      - **Brute Force Deletion:** {{c1::$O(n^2)$ time, $O(n)$ space}}
+      - **Sorting (`sorted(s) == sorted(t)`):** {{c2::$O(n \log n)$ time, $O(n)$ space}}
+      - **26-Slot Array vs. Hash Map (`Counter`):** {{c3::$O(n)$ time with $O(1)$ space (26-slot array) vs. $O(k)$ space (Unicode-safe hash map)}}
+    extra: |
+      When $|\Sigma|$ is fixed at 26, $O(k) = O(1)$, but stating $O(k)$ explicitly shows awareness of the Unicode follow-up.
+
+  - id: cloze-code
+    type: cloze
+    text: |
+      Complete the optimal $O(n)$ time, $O(1)$ space **Valid Anagram** implementation for lowercase English letters:
+
+      ```python
+      def is_anagram(s: str, t: str) -> bool:
+          if len(s) != len(t):
+              return False
+          counts = [0] * 26
+          base = ord("a")
+          for ch_s, ch_t in zip(s, t):
+              {{c1::counts[ord(ch_s) - base] += 1}}
+              counts[ord(ch_t) - base] -= 1
+          return {{c2::all(c == 0 for c in counts)}}
+      ```
+    extra: |
+      Each character maps deterministically to `0..25` via `ord(ch) - ord("a")`.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace this dictionary balance implementation on the canonical valid anagram `s = "anagram"`, `t = "nagaram"`, printing non-zero entries after each step. What is the final printed output?
+    code:
+      lang: python
+      code: |
+        def trace_anagram_steps(s: str, t: str) -> None:
+            if len(s) != len(t):
+                print("LEN_MISMATCH")
+                return
+            counts: dict[str, int] = {}
+            nonzero_counts: list[int] = []
+            for ch_s, ch_t in zip(s, t):
+                counts[ch_s] = counts.get(ch_s, 0) + 1
+                counts[ch_t] = counts.get(ch_t, 0) - 1
+                nonzero_counts.append(sum(1 for v in counts.values() if v != 0))
+            print("NONZERO_PER_STEP:", nonzero_counts, "RESULT:", all(v == 0 for v in counts.values()))
+
+        trace_anagram_steps("anagram", "nagaram")
+    output: "NONZERO_PER_STEP: [2, 0, 2, 0, 0, 0, 0] RESULT: True"
+    explanation: |
+      Step-by-step non-zero balance counts on `s = "anagram"`, `t = "nagaram"`:
+      1. `('a', 'n')`: `{a: +1, n: -1}` -> 2 non-zero.
+      2. `('n', 'a')`: `{a: 0, n: 0}` -> 0 non-zero.
+      3. `('a', 'g')`: `{a: +1, g: -1}` -> 2 non-zero.
+      4. `('g', 'a')`: `{a: 0, g: 0}` -> 0 non-zero.
+      5. `('r', 'r')`, `('a', 'a')`, `('m', 'm')`: matching characters add `+1` and `-1` to the same key, keeping 0 non-zero entries through the end -> `RESULT: True`.
+    gotcha: |
+      Every prefix where `s[:i+1]` is already an anagram of `t[:i+1]` has 0 non-zero entries, and matching pairs like `('r', 'r')` leave the balance unchanged.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace this balance-array implementation on `"aab"` vs `"abb"` (same length and same unique character set, different multiplicities). What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_anagram(s: str, t: str) -> tuple[bool, list[int]]:
+            if len(s) != len(t):
+                return False, []
+            counts = [0] * 26
+            base = ord("a")
+            for ch_s, ch_t in zip(s, t):
+                counts[ord(ch_s) - base] += 1
+                counts[ord(ch_t) - base] -= 1
+            return all(c == 0 for c in counts), counts[:3]
+
+        print(trace_anagram("aab", "abb"))
+    output: "(False, [1, -1, 0])"
+    explanation: |
+      Step-by-step execution on `s = "aab"`, `t = "abb"`:
+      1. `('a', 'a')`: `counts[0]` `+1` then `-1` -> `0`.
+      2. `('a', 'b')`: `counts[0]` becomes `+1`, `counts[1]` becomes `-1`.
+      3. `('b', 'b')`: `counts[1]` `+1` then `-1` -> stays `-1`.
+      Final prefix `counts[:3]` is `[1, -1, 0]` (`'a'` has +1 surplus in `s`, `'b'` has -1 deficit), so `all(c == 0)` returns `False`.
+    gotcha: |
+      Notice that `sum(counts)` is still `0` (`1 + (-1) = 0`) and `set("aab") == set("abb") == {"a", "b"}`—only checking every individual slot catches the frequency mismatch.
+
+  - id: bug-hunt-1
+    type: bug-hunt
+    prompt: |
+      This `is_anagram` implementation passes `"anagram"/"nagaram"` and `"rat"/"car"`, but returns the wrong answer on `"abc"` and `"abcd"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def is_anagram(s: str, t: str) -> bool:
+            counts = [0] * 26
+            base = ord("a")
+            for ch_s, ch_t in zip(s, t):
+                counts[ord(ch_s) - base] += 1
+                counts[ord(ch_t) - base] -= 1
+            return all(c == 0 for c in counts)
+    good_code:
+      lang: python
+      code: |
+        def is_anagram(s: str, t: str) -> bool:
+            if len(s) != len(t):
+                return False
+            counts = [0] * 26
+            base = ord("a")
+            for ch_s, ch_t in zip(s, t):
+                counts[ord(ch_s) - base] += 1
+                counts[ord(ch_t) - base] -= 1
+            return all(c == 0 for c in counts)
+    bug: |
+      Missing `if len(s) != len(t): return False`. Python's `zip(s, t)` silently truncates to the shorter string, so `"abc"` and `"abcd"` wrongly return `True`.
+    explanation: |
+      `zip()` stops at the shortest iterable without raising an error. Without an upfront length check, any string whose prefix is an anagram of the shorter string produces all-zero counts and returns a false positive.
+
+  - id: bug-hunt-2
+    type: bug-hunt
+    prompt: |
+      This concise `is_anagram` implementation checks both lengths and character sets, yet fails on `"aab"` vs `"abb"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def is_anagram(s: str, t: str) -> bool:
+            return len(s) == len(t) and set(s) == set(t)
+    good_code:
+      lang: python
+      code: |
+        from collections import Counter
+
+        def is_anagram(s: str, t: str) -> bool:
+            return len(s) == len(t) and Counter(s) == Counter(t)
+    bug: |
+      `set(s) == set(t)` discards character multiplicities, so `"aab"` and `"abb"` both reduce to `{'a', 'b'}` with length 3 and falsely return `True`.
+    explanation: |
+      Anagrams require equal **multisets** (exact frequency per character), not merely equal **sets** of unique characters. Replacing `set` with `Counter` (or a 26-slot frequency array) preserves multiplicities in $O(n)$ time.
+
+  - id: bug-hunt-3
+    type: bug-hunt
+    prompt: |
+      An interviewer relaxes Valid Anagram to accept Unicode strings like `s = "café"`, `t = "éfac"`. This 26-slot solution crashes with `IndexError`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def is_anagram(s: str, t: str) -> bool:
+            if len(s) != len(t):
+                return False
+            counts = [0] * 26
+            base = ord("a")
+            for ch_s, ch_t in zip(s, t):
+                counts[ord(ch_s) - base] += 1
+                counts[ord(ch_t) - base] -= 1
+            return all(c == 0 for c in counts)
+    good_code:
+      lang: python
+      code: |
+        def is_anagram(s: str, t: str) -> bool:
+            if len(s) != len(t):
+                return False
+            counts: dict[str, int] = {}
+            for ch_s, ch_t in zip(s, t):
+                counts[ch_s] = counts.get(ch_s, 0) + 1
+                counts[ch_t] = counts.get(ch_t, 0) - 1
+            return all(v == 0 for v in counts.values())
+    bug: |
+      `ord("é") - ord("a") == 233 - 97 == 136`, which is out of range for a 26-element list and raises `IndexError` (and uppercase letters like `"A"` yield negative index `-32`, causing silent wraparound or `IndexError`).
+    explanation: |
+      Direct indexing into `[0] * 26` relies strictly on `'a' <= ch <= 'z'`. Switching to a `dict[str, int]` (or `collections.Counter`) handles any Unicode code point in $O(n)$ average time and $O(k)$ space.
+
+  - id: stdlib-api
+    type: api
+    symbol: "collections.Counter"
+    signature: "Counter(iterable=None) -> dict[Hashable, int]"
+    summary: Dictionary subclass optimized for counting hashable objects in $O(n)$ time, supporting direct multiset equality (`Counter(s) == Counter(t)`) and returning `0` for missing keys.
+    when_to_use:
+      - Comparing exact character or element multiplicities (anagrams, permutations, multiset equality).
+      - Handling arbitrary Unicode strings or unbounded integer domains where a fixed array cannot be indexed directly.
+      - Sliding-window frequency tracking or top-k frequency queries (`most_common(k)`).
+    code_examples:
+      - lang: python
+        title: Unicode-Safe Anagram Check
+        code: |
+          from collections import Counter
+
+          def is_anagram(s: str, t: str) -> bool:
+              return len(s) == len(t) and Counter(s) == Counter(t)
+
+          print(is_anagram("café", "éfac"))
+    alternatives:
+      - name: "[0] * 26 fixed array"
+        difference: Strictly $O(1)$ space with zero hashing overhead, but restricted to lowercase English letters `'a'`–`'z'`.
+      - name: "dict[str, int] balance map"
+        difference: Uses one single dictionary (`+1` / `-1`) instead of building two separate `Counter` objects, halving peak memory.
+      - name: "collections.defaultdict(int)"
+        difference: Similar $O(1)$ updates, but mutates the dict by inserting `0` on read of missing keys, whereas `Counter` returns `0` without inserting.
+    bidirectional: true
+    extra: |
+      `Counter("anagram")` is implemented with a C-accelerated helper (`_collections._count_elements`), making `Counter(s) == Counter(t)` both concise and very fast in CPython.
+
+  - id: tradeoff
+    type: comparison
+    prompt: 'Compare the four main approaches for Valid Anagram (LeetCode #242).'
+    items:
+      - Brute Force Deletion
+      - Sorting
+      - Hash Map / Counter
+      - 26-Slot Array
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^2)$'
+          - '$O(n \log n)$'
+          - '$O(n)$ average'
+          - '$O(n)$ worst-case'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n)$'
+          - '$O(n)$'
+          - '$O(k)$ ($k =$ distinct chars)'
+          - '$O(1)$ (26 ints)'
+      - aspect: Unicode Support
+        values:
+          - "Yes"
+          - "Yes"
+          - "Yes"
+          - No (lowercase ASCII only)
+      - aspect: Best Interview Use
+        values:
+          - Baseline only
+          - Quick one-liner when $O(n \log n)$ is fine
+          - Unicode follow-up
+          - Optimal for `'a'`–`'z'` constraint
+    explanation: |
+      Start with the **26-slot array** when the alphabet is explicitly fixed to lowercase English letters for strict $O(1)$ space, and pivot immediately to a **hash map (`dict`/`Counter`)** for the Unicode follow-up.
+
+  - id: complexity-trap
+    type: mcq
+    prompt: |
+      Why does checking `sum(ord(c) for c in s) == sum(ord(c) for c in t)` fail as an $O(1)$-space anagram check?
+    options:
+      - text: Distinct character multisets can produce identical ordinal sums (for example `"ac"` and `"bb"` both sum to 196).
+        correct: true
+        why: Summing ordinals is a lossy homomorphism; `'a' + 'c' = 97 + 99 = 196 = 98 + 98 = 'b' + 'b'`.
+      - text: Computing `ord(c)` takes $O(\log n)$ time per character in Python.
+        correct: false
+        why: '`ord(c)` is an $O(1)$ constant-time operation.'
+      - text: Python integers overflow past 32 bits for strings of length $5 \times 10^4$.
+        correct: false
+        why: Python `int` has arbitrary precision and never overflows; even in 32-bit ints, $5 \times 10^4 \times 122 \approx 6.1 \times 10^6 < 2^{31}$.
+      - text: It requires sorting both strings before summing.
+        correct: false
+        why: Addition is commutative, so order does not affect the sum.
+    explanation: |
+      Any single scalar reduction (sum, XOR, polynomial hash) risks collisions across distinct multisets; exact anagram verification requires comparing full per-character multiplicities.
+
+  - id: edge-cases-drill
+    type: mcq
+    prompt: |
+      Suppose a two-pass solution counts `s` into `counts`, then loops `for ch in t: counts[ch] -= 1; if counts[ch] < 0: return False` and returns `True` at the end—without checking `len(s) != len(t)`. Which edge case causes a wrong answer?
+    options:
+      - text: '`s = "abc"`, `t = "ab"` (a strict prefix/sub-multiset where `t` is shorter than `s`).'
+        correct: true
+        why: Every character in `t` decrements a positive count in `counts` without ever dropping below `0`, leaving `counts['c'] == 1` and falsely returning `True`.
+      - text: '`s = "ab"`, `t = "abc"` (where `t` is longer than `s`).'
+        correct: false
+        why: When `'c'` is processed, `counts['c']` drops from `0` to `-1` and correctly returns `False`.
+      - text: '`s = "aab"`, `t = "abb"` (same length, different multiplicities).'
+        correct: false
+        why: The second `'b'` in `t` drives `counts['b']` from `0` to `-1` and correctly returns `False`.
+      - text: '`s = "a"`, `t = "a"` (single-character identical strings).'
+        correct: false
+        why: '`counts[''a'']` goes from `1` to `0` and correctly returns `True`.'
+    explanation: |
+      Checking `counts[ch] < 0` during the second pass only guarantees `freq(t) <= freq(s)` component-wise. You still need `len(s) == len(t)` (or a final `all(c == 0)` check) to guarantee equality.
+
+  - id: follow-up-deep-dive
+    type: mcq
+    prompt: |
+      **Follow-Up (Unicode Valid Anagram):** Your interviewer asks how to handle arbitrary Unicode inputs where `"é"` may appear either as precomposed `"\u00e9"` (length 1) or decomposed `"e\u0301"` (length 2). What is the right design?
+    options:
+      - text: Normalize both strings to a canonical form with `unicodedata.normalize("NFC", ...)` before checking lengths and comparing `Counter` / `dict` frequencies.
+        correct: true
+        why: NFC collapses canonically equivalent combining sequences into identical code points, after which `len` and `Counter` compare exact character multiplicities in $O(n)$ time and $O(k)$ space.
+      - text: Expand the fixed array from `[0] * 26` to `[0] * 128` for full ASCII coverage.
+        correct: false
+        why: Unicode code points extend up to `U+10FFFF` (1,114,112 values), so a 128-slot array still crashes on non-ASCII characters like `"é"`.
+      - text: Encode both strings to UTF-8 bytes and compare `Counter(s.encode("utf-8")) == Counter(t.encode("utf-8"))` without normalization.
+        correct: false
+        why: Unnormalized `"\u00e9"` (`b"\xc3\xa9"`) and `"e\u0301"` (`b"e\xcc\x81"`) have different byte lengths and different byte multisets, causing false negatives.
+      - text: Strip all non-ASCII code points with `.isascii()` before running the 26-slot array.
+        correct: false
+        why: Dropping non-ASCII characters discards semantic content and falsely equates distinct Unicode strings.
+    explanation: |
+      For Unicode anagrams, switch from `[0] * 26` to a hash map (`dict`/`Counter`) for $O(k)$ space, and call `unicodedata.normalize("NFC", ...)` (or `"NFD"`) whenever canonical equivalence of combining marks is required.
+
+  - id: follow-ups-drill
+    type: basic
+    front: |
+      How do you handle the three classic interview follow-ups for **Valid Anagram** (LeetCode #242): **arbitrary Unicode**, **Unicode normalization**, and **huge streaming inputs**?
+    back: |
+      1. **Arbitrary Unicode characters:** Replace `[0] * 26` with a hash map (`dict[str, int]` or `collections.Counter`). Time remains $O(n)$ average, and auxiliary space becomes $O(k)$ where $k$ is the number of distinct code points ($k \le \min(n, |\Sigma|)$).
+      2. **Unicode canonical equivalence (combining marks):** A single character like `"é"` can be encoded either as precomposed `U+00E9` (length 1) or decomposed `'e' + '\u0301'` (length 2). Normalize both strings first with `unicodedata.normalize("NFC", s)` (or `"NFD"`) before comparing lengths and frequencies.
+      3. **Streams too large to fit in RAM:** Read `s` and `t` in chunks while updating a shared frequency map—total memory is bounded only by the number of distinct characters $k$, not stream length $n$. If $k$ itself exceeds RAM, externally sort both streams on disk and compare them sequentially.
+
+  - id: interview-progression
+    type: basic
+    front: |
+      Give a concise 60-second **interview narration script** for **Valid Anagram** (LeetCode #242): clarifying questions -> brute force -> bottleneck -> optimal -> complexity -> edge-case walkthrough.
+    back: |
+      1. **Clarify:** *"Are characters restricted to lowercase English letters `'a'`–`'z'`, or can we receive uppercase, whitespace, or arbitrary Unicode? Is case sensitivity required?"*
+      2. **Brute force:** *"After an $O(1)$ `len(s) != len(t)` check, sorting both strings (`sorted(s) == sorted(t)`) is clean and Unicode-safe, taking $O(n \log n)$ time and $O(n)$ space."*
+      3. **Bottleneck & pivot:** *"We don't actually need full ordering—only identical per-character counts. Counting frequencies eliminates the $\log n$ sorting factor."*
+      4. **Optimal design:** *"Because the alphabet is fixed to 26 lowercase letters, allocate `counts = [0] * 26`, iterate `zip(s, t)` incrementing `ord(ch_s) - ord('a')` and decrementing `ord(ch_t) - ord('a')`, and return `all(c == 0 for c in counts)`. If Unicode is allowed, swap `[0] * 26` for a `dict` or `Counter`."*
+      5. **Complexity:** *"$O(n)$ worst-case time and strictly $O(1)$ auxiliary space for `'a'`–`'z'` ($O(k)$ space for $k$ distinct Unicode code points)."*
+      6. **Edge cases:** *"Length mismatch (`"abc"` vs `"abcd"`) fails immediately; same unique set with different counts (`"aab"` vs `"abb"`) leaves `[1, -1, 0]` and returns `False`; single-character strings return `True`/`False` cleanly."*

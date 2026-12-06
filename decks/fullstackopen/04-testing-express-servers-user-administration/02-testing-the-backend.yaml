@@ -1,0 +1,1180 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Full Stack Open — Part 4b: Testing the backend.
+# Covers test environment isolation (NODE_ENV, cross-env, TEST_MONGODB_URI),
+# SuperTest integration testing, node:test lifecycle hooks and CLI filtering,
+# async/await refactoring with Express 5 automatic async error forwarding,
+# beforeEach async/forEach race conditions, and Blog List Exercises 4.8–4.14.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: fso.04.testing-the-backend
+  name: "4b. Testing the backend"
+  summary: Backend integration testing with SuperTest and node:test, NODE_ENV and cross-env test isolation, Express 5 async/await route refactoring, beforeEach seeding race conditions (forEach vs. Promise.all vs. for...of vs. insertMany), and Blog List Exercises 4.8–4.14 from Full Stack Open Part 4b.
+  tags:
+    - subpart::4b
+    - integration-testing
+    - supertest
+    - async-await
+    - express5
+  sources:
+    - https://fullstackopen.com/en/part4
+    - https://fullstackopen.com/en/part4/testing_the_backend
+  related:
+    - fso.04.structure-of-backend-application-introduction-to-testing
+cards:
+  # ---------------------------------------------------------------------------
+  # Integration Testing & Test Environment (9 cards)
+  # ---------------------------------------------------------------------------
+  - id: unit-vs-integration-testing-backend
+    type: comparison
+    difficulty: easy
+    tags:
+      - topic::testing-strategy
+    prompt: Compare **unit testing** (Part 4a) and **integration testing** (Part 4b) in the Notes/Blog backend.
+    items:
+      - Unit testing (Part 4a)
+      - Integration testing (Part 4b)
+    criteria:
+      - aspect: Scope under test
+        values:
+          - Single isolated pure function (e.g., `average`, `totalLikes`)
+          - Multiple collaborating components (Express routes, middleware, Mongoose, MongoDB)
+      - aspect: External dependencies
+        values:
+          - None; deterministic in-memory inputs
+          - Real test database (`TEST_MONGODB_URI`) and HTTP layer via SuperTest
+      - aspect: Speed & setup cost
+        values:
+          - Instant; zero setup/teardown
+          - Slower; requires `beforeEach` DB reset and `after` connection close
+    explanation: |
+      Because the backend has minimal pure business logic, Part 4b focuses on API-level integration tests that exercise the full Express + MongoDB stack together.
+
+  - id: node-env-modes-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::test-environment
+    text: |
+      By Node.js convention, `package.json` sets `NODE_ENV` to `'{{c1::production}}'` in `npm start`, `'{{c2::development}}'` in `npm run dev`, and `'{{c3::test}}'` in `npm test`.
+
+  - id: cross-env-why-needed
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::test-environment
+      - topic::tooling
+    front: |
+      Why does Part 4b install `cross-env` (`npm install cross-env`) as a regular dependency instead of writing `NODE_ENV=test node --test` directly in `package.json`?
+    back: |
+      Inline Unix-style environment variable assignment (`NODE_ENV=test ...`) fails in standard Windows command prompts/PowerShell. Wrapping scripts with `cross-env NODE_ENV=test node --test` works identically across Linux, macOS, and Windows (and keeping it in `dependencies` ensures `npm start` works in production too).
+
+  - id: config-test-mongodb-uri-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::test-environment
+      - topic::configuration
+    text: |
+      In `utils/config.js`, select the test database when running tests using a ternary: `const MONGODB_URI = process.env.NODE_ENV === '{{c1::test}}' ? process.env.{{c2::TEST_MONGODB_URI}} : process.env.{{c3::MONGODB_URI}}`.
+
+  - id: silence-logger-in-test-mode
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::logging
+      - topic::test-environment
+    prompt: |
+      After adding a test-mode guard to `utils/logger.js`, logs now flood `npm test` output while disappearing completely in `npm run dev` and production! Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const info = (...params) => {
+          if (process.env.NODE_ENV === 'test') {
+            console.log(...params)
+          }
+        }
+
+        const error = (...params) => {
+          if (process.env.NODE_ENV === 'test') {
+            console.error(...params)
+          }
+        }
+
+        module.exports = { info, error }
+    good_code:
+      lang: javascript
+      code: |
+        const info = (...params) => {
+          if (process.env.NODE_ENV !== 'test') {
+            console.log(...params)
+          }
+        }
+
+        const error = (...params) => {
+          if (process.env.NODE_ENV !== 'test') {
+            console.error(...params)
+          }
+        }
+
+        module.exports = { info, error }
+    bug: |
+      The `NODE_ENV` condition is inverted (`=== 'test'` instead of `!== 'test'`), printing logs exclusively during tests and silencing dev/production.
+    explanation: |
+      Guarding both `info` and `error` with `if (process.env.NODE_ENV !== 'test')` keeps production/development logs intact while keeping `npm test` output clean.
+
+  - id: shared-atlas-test-db-drawback
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::test-environment
+      - topic::mongodb
+    front: |
+      What is the main drawback of using a shared MongoDB Atlas database as `TEST_MONGODB_URI`, and what three alternatives does Part 4b mention?
+    back: |
+      If multiple developers (or CI jobs) run tests against the same shared Atlas database simultaneously, their `beforeEach` resets and writes collide and corrupt each other's test runs. Alternatives mentioned in Part 4b:
+      - Running a local MongoDB instance on each developer's machine,
+      - Running MongoDB in a **Docker container**, or
+      - Using an in-memory mock such as **`mongodb-memory-server`**.
+
+  - id: separate-test-db-vs-prod-db-mcq
+    type: mcq
+    difficulty: easy
+    tags:
+      - topic::test-environment
+    prompt: Why must automated backend integration tests point to a dedicated `TEST_MONGODB_URI` rather than the development or production `MONGODB_URI`?
+    options:
+      - text: Test lifecycle hooks like `beforeEach` call `Note.deleteMany({})`, which would wipe real development or production data
+        correct: true
+        why: Integration tests must start from a known, clean state by deleting and re-seeding collections on every test run.
+      - text: Mongoose refuses to run `find()` queries when `NODE_ENV === 'test'` unless the URI starts with `test`
+        correct: false
+        why: Mongoose has no URI naming requirement; the separation is purely to protect real data and isolate test state.
+      - text: SuperTest only connects to databases hosted on MongoDB Atlas
+        correct: false
+        why: SuperTest communicates only with the Express `app` over HTTP and has no knowledge of where MongoDB is hosted.
+      - text: Express 5 disables JSON serialization when `MONGODB_URI` is shared across environments
+        correct: false
+        why: Express 5 does not inspect MongoDB connection strings.
+
+  - id: node-config-alternative
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::configuration
+    front: |
+      Which npm library does Part 4b mention as a full-featured alternative to hand-rolling `utils/config.js` when an application's configuration grows complex?
+    back: |
+      `node-config` — manages hierarchical environment-specific configuration files once a custom `utils/config.js` becomes too small.
+
+  - id: bug-missing-test-env-in-script
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::test-environment
+    prompt: |
+      Running `npm test` accidentally wipes the development database in MongoDB Atlas even though `TEST_MONGODB_URI` is set in `.env` and `utils/config.js` checks `process.env.NODE_ENV === 'test'`. Find and fix the bug in `package.json`.
+    bad_code:
+      lang: json
+      code: |
+        {
+          "scripts": {
+            "start": "cross-env NODE_ENV=production node index.js",
+            "dev": "cross-env NODE_ENV=development node --watch index.js",
+            "test": "node --test"
+          }
+        }
+    good_code:
+      lang: json
+      code: |
+        {
+          "scripts": {
+            "start": "cross-env NODE_ENV=production node index.js",
+            "dev": "cross-env NODE_ENV=development node --watch index.js",
+            "test": "cross-env NODE_ENV=test node --test"
+          }
+        }
+    bug: |
+      The `"test"` script omits `cross-env NODE_ENV=test`, so `process.env.NODE_ENV` is `undefined` and `utils/config.js` falls back to `process.env.MONGODB_URI`.
+    explanation: |
+      Always set `NODE_ENV=test` via `cross-env` in the `"test"` script so `utils/config.js` resolves `TEST_MONGODB_URI` instead of the development/production database.
+
+  # ---------------------------------------------------------------------------
+  # SuperTest, Ephemeral Ports & Assertions (10 cards)
+  # ---------------------------------------------------------------------------
+  - id: api-supertest
+    type: api
+    difficulty: easy
+    tags:
+      - topic::supertest
+    symbol: supertest(app)
+    signature: const api = supertest(app)
+    summary: |
+      Wraps an Express `app` into a `superagent` HTTP test client that binds `app` to an ephemeral port automatically and provides chainable `.get()`, `.post()`, `.delete()`, `.send()`, and `.expect()` assertions.
+    when_to_use:
+      - Writing backend HTTP API integration tests without manually starting `index.js` or managing ports.
+      - Asserting HTTP status codes, headers (like `Content-Type`), and JSON response bodies in one fluent chain.
+    code_examples:
+      - lang: javascript
+        title: Testing GET /api/notes with SuperTest
+        code: |
+          const supertest = require('supertest')
+          const app = require('../app')
+          const api = supertest(app)
+
+          await api
+            .get('/api/notes')
+            .expect(200)
+            .expect('Content-Type', /application\/json/)
+    alternatives:
+      - name: "`axios` against a running server"
+        difference: Requires manually booting the server on a fixed port and writing separate status/header assertions instead of SuperTest's ephemeral-port binding and `.expect()` helpers.
+    bidirectional: true
+
+  - id: supertest-ephemeral-port-why-app-js
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::supertest
+      - topic::project-structure
+    front: |
+      Why do Part 4b's SuperTest files import `../app` instead of `../index`, and how does SuperTest handle network ports?
+    back: |
+      `app.js` exports the Express application without calling `app.listen()`. When `supertest(app)` receives an unbound app, it automatically binds the server to an **ephemeral (temporary) port** for the duration of the request, avoiding port conflicts and removing any need to start the server separately.
+
+  - id: supertest-dev-dependency-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::supertest
+    text: |
+      Install SuperTest strictly as a development dependency with `npm install {{c1::--save-dev}} {{c2::supertest}}`.
+
+  - id: bug-supertest-exact-content-type-string
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::supertest
+      - topic::http
+    prompt: |
+      This SuperTest assertion fails with `expected "Content-Type" of "application/json", got "application/json; charset=utf-8"`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        test('notes are returned as json', async () => {
+          await api
+            .get('/api/notes')
+            .expect(200)
+            .expect('Content-Type', 'application/json')
+        })
+    good_code:
+      lang: javascript
+      code: |
+        test('notes are returned as json', async () => {
+          await api
+            .get('/api/notes')
+            .expect(200)
+            .expect('Content-Type', /application\/json/)
+        })
+    bug: |
+      Passing an exact string `'application/json'` requires the entire header to match verbatim, failing when Express appends `; charset=utf-8`.
+    explanation: |
+      Pass a regular expression `/application\/json/` (escaping the forward slash as `\/`) so SuperTest asserts that the `Content-Type` header *contains* `application/json`.
+
+  - id: supertest-response-body-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::supertest
+    text: |
+      After `const response = await api.get('/api/notes')`, the parsed JSON payload is available at `response.{{c1::body}}`, so checking the returned count uses `assert.strictEqual(response.{{c1::body}}.length, helper.initialNotes.length)`.
+
+  - id: supertest-post-chain-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::supertest
+    text: |
+      To send a JSON payload with SuperTest and assert `201 Created` with a JSON response, chain `await api.post('/api/notes').{{c1::send(newNote)}}.expect({{c2::201}}).expect('Content-Type', {{c3::/application\/json/}})`.
+
+  - id: node-assert-ok-vs-strict-vs-deep-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::node-assert
+    prompt: Compare the three `node:assert` assertions used in Part 4b's `tests/note_api.test.js`.
+    items:
+      - "`assert(expr)`"
+      - "`assert.strictEqual(a, b)`"
+      - "`assert.deepStrictEqual(a, b)`"
+    criteria:
+      - aspect: What it checks
+        values:
+          - Truthiness (alias for `assert.ok`)
+          - Primitive value or same object reference (`Object.is`)
+          - Recursive structural equality of object/array properties
+      - aspect: Part 4b example
+        values:
+          - "`assert(contents.includes('HTML is easy'))`"
+          - "`assert.strictEqual(response.body.length, 2)`"
+          - "`assert.deepStrictEqual(resultNote.body, noteToView)`"
+      - aspect: Fails on distinct equal objects
+        values:
+          - "No (objects are truthy)"
+          - "Yes"
+          - "No"
+    explanation: |
+      `assert(contents.includes(...))` is cleaner than `assert.strictEqual(contents.includes(...), true)`, while `assert.deepStrictEqual` is mandatory when comparing `resultNote.body` (deserialized HTTP JSON) against `noteToView` (from `notesInDb()`).
+
+  - id: bug-strict-equal-http-vs-db-object
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::node-assert
+      - topic::mongoose
+      - topic::supertest
+    prompt: |
+      This `GET /api/notes/:id` test already uses `assert.deepStrictEqual`, yet still fails because `noteToView` contains Mongoose internals (`_id`, `__v`) while `resultNote.body` has string `id`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        test('succeeds with a valid id', async () => {
+          const notesAtStart = await Note.find({})
+          const noteToView = notesAtStart[0]
+
+          const resultNote = await api
+            .get(`/api/notes/${noteToView.id}`)
+            .expect(200)
+
+          assert.deepStrictEqual(resultNote.body, noteToView)
+        })
+    good_code:
+      lang: javascript
+      code: |
+        test('succeeds with a valid id', async () => {
+          const notesAtStart = await helper.notesInDb()
+          const noteToView = notesAtStart[0]
+
+          const resultNote = await api
+            .get(`/api/notes/${noteToView.id}`)
+            .expect(200)
+
+          assert.deepStrictEqual(resultNote.body, noteToView)
+        })
+    bug: |
+      `Note.find({})` returns raw Mongoose `Document` instances (with `_id`, `__v`, and prototype methods), whereas `resultNote.body` is a plain JSON object transformed by `toJSON`.
+    explanation: |
+      Use `helper.notesInDb()` (which maps every document through `note.toJSON()`) before comparing with `assert.deepStrictEqual`.
+
+  - id: supertest-expect-201-caught-200-bug
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::supertest
+      - topic::http
+    front: |
+      What HTTP status bug in Part 3's `POST /api/notes` handler did Part 4b's first `POST` SuperTest immediately catch?
+    back: |
+      `POST /api/notes` called `response.json(savedNote)`, which defaults to HTTP `200 OK` instead of `201 Created`. Updating it to `response.status(201).json(savedNote)` fixed the test and aligned it with REST conventions.
+
+  - id: supertest-vs-axios-mcq
+    type: mcq
+    difficulty: easy
+    tags:
+      - topic::supertest
+    prompt: Why does Part 4b choose `supertest` over `axios` for backend API integration tests?
+    options:
+      - text: "`supertest` binds the Express `app` to an ephemeral port automatically and provides built-in `.expect()` status and header assertions"
+        correct: true
+        why: SuperTest eliminates manual server startup/port management and streamlines HTTP assertions directly on the request chain.
+      - text: "`axios` cannot send HTTP `POST` or `DELETE` requests from Node.js"
+        correct: false
+        why: Axios supports all HTTP verbs in both Node.js and browsers.
+      - text: "`supertest` mocks MongoDB in memory so no database connection is needed"
+        correct: false
+        why: SuperTest hits the real Express app and real `TEST_MONGODB_URI` database; it does not mock MongoDB.
+      - text: "`supertest` is built into Node.js under `node:supertest`"
+        correct: false
+        why: SuperTest is an external npm dev dependency installed via `npm install --save-dev supertest`.
+
+  # ---------------------------------------------------------------------------
+  # Test Lifecycle, DB Reset & CLI Filtering (10 cards)
+  # ---------------------------------------------------------------------------
+  - id: api-node-test-lifecycle-hooks
+    type: api
+    difficulty: easy
+    tags:
+      - topic::node-test
+      - topic::test-lifecycle
+    symbol: node:test (`beforeEach`, `after`, `describe`, `test.only`)
+    signature: const { test, after, beforeEach, describe } = require('node:test')
+    summary: |
+      Lifecycle and grouping primitives from `node:test` that reset database state before every test (`beforeEach`), release open resources once all tests finish (`after`), group related scenarios (`describe`), and isolate a single test (`test.only`).
+    when_to_use:
+      - Seeding a deterministic test database in `beforeEach` so every test starts from the same known state.
+      - Closing the Mongoose connection in `after` so the Node process exits cleanly instead of hanging.
+    code_examples:
+      - lang: javascript
+        title: Standard Part 4b lifecycle structure
+        code: |
+          const { test, after, beforeEach, describe } = require('node:test')
+          const mongoose = require('mongoose')
+
+          describe('when there is initially some notes saved', () => {
+            beforeEach(async () => {
+              await Note.deleteMany({})
+              await Note.insertMany(helper.initialNotes)
+            })
+            // nested describe blocks and tests...
+          })
+
+          after(async () => {
+            await mongoose.connection.close()
+          })
+    alternatives:
+      - name: Manual seeding via `mongo.js`
+        difference: Leaves brittle state between tests; `beforeEach` guarantees full test independence on every run.
+    bidirectional: true
+
+  - id: bug-missing-after-mongoose-close
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::test-lifecycle
+      - topic::mongoose
+    prompt: |
+      Every test in `tests/note_api.test.js` prints a green checkmark, yet `npm test` hangs indefinitely and never returns to the shell prompt. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const { test } = require('node:test')
+        const supertest = require('supertest')
+        const app = require('../app')
+
+        const api = supertest(app)
+
+        test('notes are returned as json', async () => {
+          await api
+            .get('/api/notes')
+            .expect(200)
+            .expect('Content-Type', /application\/json/)
+        })
+    good_code:
+      lang: javascript
+      code: |
+        const { test, after } = require('node:test')
+        const mongoose = require('mongoose')
+        const supertest = require('supertest')
+        const app = require('../app')
+
+        const api = supertest(app)
+
+        test('notes are returned as json', async () => {
+          await api
+            .get('/api/notes')
+            .expect(200)
+            .expect('Content-Type', /application\/json/)
+        })
+
+        after(async () => {
+          await mongoose.connection.close()
+        })
+    bug: |
+      The Mongoose connection opened when `app.js` was imported is never closed after the test suite completes, keeping Node's event loop alive.
+    explanation: |
+      Register a top-level `after(async () => { await mongoose.connection.close() })` hook so the MongoDB socket closes cleanly once all tests finish.
+
+  - id: after-hook-placement-with-describe
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::test-lifecycle
+    front: |
+      When refactoring `tests/note_api.test.js` to wrap tests in `describe` blocks, where must `after(async () => { await mongoose.connection.close() })` be placed and why?
+    back: |
+      At the **top level** (outside the `describe` blocks). If placed inside a single `describe` block when multiple top-level `describe` blocks exist, it would close the Mongoose connection prematurely before subsequent `describe` blocks run.
+
+  - id: cli-test-only-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::node-test
+      - topic::cli
+    text: |
+      Marking a test with `test.{{c1::only}}(...)` in `node:test` only takes effect when you pass the `{{c2::--test-only}}` flag via npm: `npm test -- {{c2::--test-only}}`.
+
+  - id: cli-test-filtering-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::node-test
+      - topic::cli
+    prompt: Compare the three ways Part 4b runs a subset of backend tests with `node --test`.
+    items:
+      - "`test.only` + `--test-only`"
+      - Single test file path
+      - "`--test-name-pattern`"
+    criteria:
+      - aspect: Exact CLI command
+        values:
+          - "`npm test -- --test-only`"
+          - "`npm test -- tests/note_api.test.js`"
+          - "`npm test -- --test-name-pattern=\"notes\"`"
+      - aspect: Requires editing test source
+        values:
+          - "Yes (risk of committing `test.only`)"
+          - "No"
+          - "No"
+      - aspect: Matching granularity
+        values:
+          - Only marked `test.only` cases
+          - All tests in one file
+          - Any `test` or `describe` name containing the pattern
+    explanation: |
+      Note the `--` separator required by `npm test -- ...` so npm forwards the flags/arguments to `node --test` instead of consuming them itself.
+
+  - id: test-only-commit-hazard
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::node-test
+    front: |
+      What hazard does Part 4b warn about when using `test.only(...)` during debugging?
+    back: |
+      Accidentally leaving `test.only` in committed test files—anyone (or a script) running with `--test-only` will silently skip the rest of the suite. Prefer `--test-name-pattern` or remove `test.only` before committing.
+
+  - id: npm-double-dash-forwarding-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::cli
+      - topic::node-test
+    prompt: What happens if you run `npm test --test-name-pattern="notes"` without the `--` separator?
+    options:
+      - text: "`npm` interprets `--test-name-pattern` as an npm CLI option instead of forwarding it to `node --test`, so the filter is ignored"
+        correct: true
+        why: In npm scripts, flags intended for the underlying command (`node --test`) must appear after `--`, as in `npm test -- --test-name-pattern="notes"`.
+      - text: "`node --test` treats `notes` as a filename and crashes with `ENOENT`"
+        correct: false
+        why: Without `--`, npm consumes the flag itself before invoking the script.
+      - text: "`cross-env` strips the quotes and runs only `test.only` tests"
+        correct: false
+        why: "`cross-env` passes trailing arguments through once npm forwards them; the missing `--` is an npm CLI rule."
+      - text: It works identically to `npm test -- --test-name-pattern="notes"`
+        correct: false
+        why: npm requires `--` to forward double-dashed flags to the script command.
+
+  - id: nested-describe-organization-why
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::node-test
+    front: |
+      How does Part 4b's refactored `tests/note_api.test.js` organize tests with nested `describe` blocks?
+    back: |
+      An outer `describe('when there is initially some notes saved', ...)` owns the shared `beforeEach` DB seed and contains focused inner `describe` blocks—`viewing a specific note`, `addition of a new note`, and `deletion of a note`—making test output read like a structured specification.
+
+  - id: beforeeach-isolation-principle
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::test-lifecycle
+    front: |
+      Why is clearing and re-seeding the database inside `beforeEach` strictly better than relying on data previously inserted via `mongo.js`?
+    back: |
+      Tests that add, modify, or delete records mutate database state. Resetting and re-seeding in `beforeEach` guarantees every test begins from the exact same known dataset, so tests are independent and pass regardless of execution order.
+
+  - id: test-name-pattern-matches-describe-and-substring
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::node-test
+      - topic::cli
+    front: |
+      In `npm test -- --test-name-pattern="notes"`, what does `--test-name-pattern` match?
+    back: |
+      It matches any `test(...)` **or** `describe(...)` block whose name contains the given substring/pattern—not just exact full test titles.
+
+  # ---------------------------------------------------------------------------
+  # async/await & Express 5 Backend Refactoring (11 cards)
+  # ---------------------------------------------------------------------------
+  - id: async-await-rules-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::async-await
+    text: |
+      Introduced in ES7, `await` pauses execution until a {{c1::Promise}} settles and evaluates to its resolved value; (in CommonJS) `await` can **only** be used inside a function declared with the `{{c2::async}}` keyword.
+
+  - id: express5-automatic-async-error-handling
+    type: basic
+    difficulty: hard
+    tags:
+      - topic::express5
+      - topic::error-handling
+      - topic::async-await
+    front: |
+      Why does current Full Stack Open Part 4b **not** use `try/catch`, `.catch(next)`, or the `express-async-errors` library in `async` Express route handlers?
+    back: |
+      Starting with **Express 5** (the default npm version since March 31, 2025; upgradeable via `npm install express@5`), Express natively catches thrown errors and rejected promises from `async` route handlers and automatically forwards them to the `errorHandler` middleware—making `express-async-errors` and the `next` parameter unnecessary in those handlers.
+
+  - id: express4-vs-express5-async-errors-comparison
+    type: comparison
+    difficulty: hard
+    tags:
+      - topic::express5
+      - topic::error-handling
+    prompt: Compare how **Express 4** vs. **Express 5** handles a rejected promise inside an `async` route handler with no `try/catch`.
+    items:
+      - Express 4 (without `express-async-errors`)
+      - Express 5 (default since March 2025)
+    criteria:
+      - aspect: Automatic forwarding to `errorHandler`
+        values:
+          - "No (unhandled rejection / hanging request)"
+          - "Yes (built-in promise rejection handling)"
+      - aspect: Needs `next` parameter in `async` route
+        values:
+          - "Yes (must `try/catch` and call `next(error)`)"
+          - "No (unless explicitly calling `next()`)"
+      - aspect: Needs `express-async-errors` package
+        values:
+          - "Yes (if omitting `try/catch`)"
+          - "No (removed from Full Stack Open Part 4b)"
+    explanation: |
+      If an older project was initialized before Express 5 became default on March 31, 2025, run `npm install express@5` so rejected `async` handlers forward cleanly to `errorHandler`.
+
+  - id: regression-and-test-before-refactor
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::testing-strategy
+      - topic::refactoring
+    front: |
+      What is a **regression**, and how does Part 4b's workflow prevent regressions when converting Express routes from `.then()` chains to `async/await`?
+    back: |
+      A **regression** is unintentionally breaking previously working functionality during a code change. Part 4b prevents regressions by writing passing SuperTest integration tests for each route (`GET /`, `POST /`, `GET /:id`, `DELETE /:id`) **before** refactoring that route to `async/await`, then immediately re-running the tests after each edit.
+
+  - id: async-route-get-all-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::async-await
+      - topic::express5
+    text: |
+      Refactored to `async/await` in Express 5, `GET /api/notes` becomes `notesRouter.get('/', {{c1::async}} (request, response) => { const notes = {{c2::await}} Note.find({}); response.json(notes) })`.
+
+  - id: async-route-post-note-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::async-await
+      - topic::express5
+    text: |
+      In Part 4b's Express 5 `POST /api/notes` handler, saving and returning a note with `201 Created` uses `const savedNote = {{c1::await note.save()}}` followed by `response.status({{c2::201}}).json(savedNote)`—with no `try/catch` because Express 5 forwards `ValidationError` to `errorHandler` automatically.
+
+  - id: async-route-get-single-404
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::async-await
+      - topic::http
+    prompt: |
+      In `GET /api/notes/:id`, requesting a valid ObjectId that no longer exists in MongoDB returns `200 OK` with body `null` instead of `404 Not Found`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        notesRouter.get('/:id', async (request, response) => {
+          const note = await Note.findById(request.params.id)
+          response.json(note)
+        })
+    good_code:
+      lang: javascript
+      code: |
+        notesRouter.get('/:id', async (request, response) => {
+          const note = await Note.findById(request.params.id)
+          if (note) {
+            response.json(note)
+          } else {
+            response.status(404).end()
+          }
+        })
+    bug: |
+      `Note.findById(...)` resolves to `null` (it does not throw) when a valid-format ObjectId is absent from MongoDB, so `response.json(null)` sends `200 OK`.
+    explanation: |
+      Check `if (note)` explicitly and return `response.status(404).end()` in the `else` branch. (Malformed IDs still reject with `CastError`, which Express 5 forwards to `errorHandler` as `400`.)
+
+  - id: async-route-delete-204-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::async-await
+      - topic::express5
+    text: |
+      In Part 4b's Express 5 `DELETE /api/notes/:id` handler, remove the document and send `204 No Content`: `await Note.{{c1::findByIdAndDelete}}(request.params.id); response.status({{c2::204}}).end()`.
+
+  - id: bug-missing-await-in-async-route
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::async-await
+    prompt: |
+      In `POST /api/notes`, the server responds with `201` and an empty JSON object `{}` instead of the saved note, and validation errors are not caught. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        notesRouter.post('/', async (request, response) => {
+          const body = request.body
+          const note = new Note({
+            content: body.content,
+            important: body.important || false,
+          })
+
+          const savedNote = note.save()
+          response.status(201).json(savedNote)
+        })
+    good_code:
+      lang: javascript
+      code: |
+        notesRouter.post('/', async (request, response) => {
+          const body = request.body
+          const note = new Note({
+            content: body.content,
+            important: body.important || false,
+          })
+
+          const savedNote = await note.save()
+          response.status(201).json(savedNote)
+        })
+    bug: |
+      Omitting `await` before `note.save()` assigns a pending `Promise` object (which serializes as `{}` in JSON) to `savedNote` and detaches any rejection from the `async` handler.
+    explanation: |
+      Always `await` asynchronous Mongoose calls inside `async` routes so Express sends the resolved document and catches any `ValidationError` rejection.
+
+  - id: mixing-async-await-and-then-warning
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::async-await
+    prompt: What strong warning does Full Stack Open Part 4b give right before Exercises 4.8–4.12 regarding `async/await` and `.then()`?
+    options:
+      - text: Never mix `async/await` and `.then()` in the same code—doing so is almost guaranteed to indicate a bug; pick one style consistently
+        correct: true
+        why: Mixing `.then()` callbacks inside `async` functions breaks sequential control flow, detaches error propagation, and leads to subtle race conditions.
+      - text: Always chain `.then()` after every `await` expression to ensure errors reach Express 5 middleware
+        correct: false
+        why: "`await` already unwraps the resolved value and lets Express 5 catch rejections automatically."
+      - text: Use `.then()` for `GET` routes and `async/await` only for `POST` and `DELETE` routes
+        correct: false
+        why: Part 4b refactors `GET`, `POST`, `GET /:id`, and `DELETE /:id` uniformly to `async/await`.
+      - text: "`async/await` is slower than `.then()` in Node 22 because it blocks the event loop"
+        correct: false
+        why: "`async/await` is syntactic sugar over Promises and never blocks the Node event loop."
+
+  - id: trace-async-await-execution-order
+    type: code-output
+    difficulty: hard
+    tags:
+      - topic::async-await
+    prompt: What does this standalone Node.js `async/await` snippet print?
+    code:
+      lang: javascript
+      code: |
+        const fetchNotes = () => Promise.resolve(['a', 'b'])
+
+        const run = async () => {
+          console.log('1:start')
+          const notes = await fetchNotes()
+          console.log('2:count=' + notes.length)
+        }
+
+        run()
+        console.log('3:after-call')
+    output: |
+      1:start
+      3:after-call
+      2:count=2
+    explanation: |
+      Synchronous code before the first `await` (`1:start`) runs immediately; `await` suspends `run()` and yields control back to the caller (`3:after-call`), then resumes on the microtask queue (`2:count=2`).
+
+  # ---------------------------------------------------------------------------
+  # Test Helpers, beforeEach Race Conditions & Async Loops (12 cards)
+  # ---------------------------------------------------------------------------
+  - id: test-helper-three-exports-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::test-helpers
+    text: |
+      Part 4b's `tests/test_helper.js` exports three utilities: `{{c1::initialNotes}}` (seed array), `{{c2::nonExistingId}}` (creates and deletes a note to produce a valid nonexistent ID), and `{{c3::notesInDb}}` (fetches all DB notes mapped via `.toJSON()`).
+
+  - id: test-helper-notes-in-db-why-tojson
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::test-helpers
+      - topic::mongoose
+    front: |
+      Why does `notesInDb()` in `tests/test_helper.js` return `notes.map(note => note.toJSON())` instead of returning the raw `await Note.find({})` array?
+    back: |
+      Raw Mongoose documents still have `_id` (an `ObjectId` instance) and `__v`. Calling `.toJSON()` applies the schema's `toJSON` transform—producing plain objects with string `id` and no `_id`/`__v`—so they match the exact shape returned by HTTP JSON responses for `assert.deepStrictEqual`.
+
+  - id: test-helper-non-existing-id-how
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::test-helpers
+      - topic::mongoose
+    front: |
+      How does `nonExistingId()` in `tests/test_helper.js` generate an ID guaranteed to be a syntactically valid MongoDB ObjectId that does not exist in the collection?
+    back: |
+      It constructs a temporary `new Note({ content: 'willremovethissoon' })`, calls `await note.save()`, immediately removes it with `await note.deleteOne()`, and returns `note._id.toString()`. This tests the `404 Not Found` path without triggering `400 CastError`.
+
+  - id: negative-get-id-404-vs-400-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::supertest
+      - topic::error-handling
+    prompt: Compare the two negative test cases for `GET /api/notes/:id` in Part 4b's `tests/note_api.test.js`.
+    items:
+      - Valid but nonexistent ID (`await helper.nonExistingId()`)
+      - Malformed ID (e.g., `'5a3d5da59070081a82a3445'`)
+    criteria:
+      - aspect: Mongoose behavior
+        values:
+          - "`Note.findById` resolves to `null`"
+          - "`Note.findById` rejects with `CastError`"
+      - aspect: Who sends the response
+        values:
+          - Route handler (`if (!note) response.status(404).end()`)
+          - "`errorHandler` middleware (`CastError` branch)"
+      - aspect: Expected HTTP status
+        values:
+          - "`404 Not Found`"
+          - "`400 Bad Request`"
+    explanation: |
+      Testing both paths verifies that missing documents and invalid ObjectId strings are distinguished cleanly rather than collapsing into `500` or the same status code.
+
+  - id: bug-foreach-async-beforeeach
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::async-await
+      - topic::race-conditions
+      - topic::test-lifecycle
+    prompt: |
+      In `tests/note_api.test.js`, tests intermittently fail with `0` notes in the database because `beforeEach` finishes before the notes are saved. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        beforeEach(async () => {
+          await Note.deleteMany({})
+
+          helper.initialNotes.forEach(async (note) => {
+            let noteObject = new Note(note)
+            await noteObject.save()
+          })
+        })
+    good_code:
+      lang: javascript
+      code: |
+        beforeEach(async () => {
+          await Note.deleteMany({})
+          await Note.insertMany(helper.initialNotes)
+        })
+    bug: |
+      `Array.prototype.forEach` ignores promises returned by its `async` callback, so `beforeEach` resolves immediately while the `noteObject.save()` calls are still in flight.
+    explanation: |
+      Each `async` callback inside `forEach` spawns an unawaited asynchronous operation. Replace `forEach` with `await Note.insertMany(helper.initialNotes)`, `await Promise.all(...)`, or a `for...of` loop with `await`.
+
+  - id: trace-foreach-async-race-condition
+    type: code-output
+    difficulty: hard
+    tags:
+      - topic::async-await
+      - topic::race-conditions
+    prompt: What exact log order does this standalone reproduction of Part 4b's `forEach(async ...)` pitfall print?
+    code:
+      lang: javascript
+      code: |
+        const save = (x) => new Promise((resolve) => setTimeout(() => {
+          console.log('saved:' + x)
+          resolve()
+        }, 10))
+
+        const beforeEachFn = async () => {
+          console.log('cleared')
+          ;['n1', 'n2'].forEach(async (n) => {
+            await save(n)
+          })
+          console.log('done')
+        }
+
+        ;(async () => {
+          await beforeEachFn()
+          console.log('entered test')
+        })()
+    output: |
+      cleared
+      done
+      entered test
+      saved:n1
+      saved:n2
+    explanation: |
+      Because `forEach` does not await the promises returned by its `async` callback, `done` and `entered test` both execute *before* either `saved` callback completes—reproducing the exact Part 4b log trace.
+
+  - id: async-seeding-three-fixes-comparison
+    type: comparison
+    difficulty: hard
+    tags:
+      - topic::async-await
+      - topic::mongodb
+    prompt: Compare the three correct ways Part 4b fixes the `forEach(async ...)` seeding bug in `beforeEach`.
+    items:
+      - "`Promise.all(promiseArray)`"
+      - "`for (const note of initialNotes)` + `await`"
+      - "`Note.insertMany(initialNotes)`"
+    criteria:
+      - aspect: Execution mode
+        values:
+          - Concurrent (all `.save()` calls run in parallel)
+          - Sequential (each `.save()` finishes before the next starts)
+          - Single bulk Mongoose/MongoDB insert call
+      - aspect: Guaranteed DB write order
+        values:
+          - "No (resolves result array in input order, not execution order)"
+          - "Yes (strictly in array order)"
+          - "Yes (ordered bulk insert by default)"
+      - aspect: Best used when
+        values:
+          - Parallel async operations whose execution order does not matter
+          - Order of async operations must be strictly sequential
+          - Bulk-seeding Mongoose documents with minimal boilerplate
+    explanation: |
+      Part 4b teaches `Promise.all` and `for...of` to build general JavaScript async mastery, then simplifies `beforeEach` to `await Note.insertMany(helper.initialNotes)`.
+
+  - id: api-promise-all
+    type: api
+    difficulty: medium
+    tags:
+      - topic::async-await
+      - topic::promises
+    symbol: Promise.all(iterable)
+    signature: const results = await Promise.all(promiseArray)
+    summary: |
+      Combines an array of promises into a single promise that fulfills with an array of resolved values once every input promise succeeds, or rejects immediately if any promise rejects.
+    when_to_use:
+      - Waiting for multiple independent async operations (like saving seed documents in parallel) before continuing.
+      - Replacing broken `array.forEach(async ...)` loops when execution order does not matter.
+    code_examples:
+      - lang: javascript
+        title: Saving initialNotes concurrently with Promise.all
+        code: |
+          const noteObjects = helper.initialNotes.map(note => new Note(note))
+          const promiseArray = noteObjects.map(note => note.save())
+          await Promise.all(promiseArray)
+    alternatives:
+      - name: "`for...of` with `await`"
+        difference: Runs each promise sequentially one after another; use when execution order matters.
+      - name: "`Model.insertMany(docs)`"
+        difference: Mongoose built-in bulk insert that avoids manually constructing and saving each model instance.
+    bidirectional: true
+
+  - id: trace-promise-all-order
+    type: code-output
+    difficulty: hard
+    tags:
+      - topic::promises
+    prompt: What does this `Promise.all` snippet print when the second promise finishes faster than the first?
+    code:
+      lang: javascript
+      code: |
+        const delayed = (val, ms) => new Promise((r) => setTimeout(() => {
+          console.log('finished:' + val)
+          r(val)
+        }, ms))
+
+        ;(async () => {
+          const results = await Promise.all([delayed('slow', 30), delayed('fast', 5)])
+          console.log('results:' + results.join(','))
+        })()
+    output: |
+      finished:fast
+      finished:slow
+      results:slow,fast
+    explanation: |
+      `Promise.all` runs promises concurrently so `fast` completes before `slow`, yet the resolved `results` array always preserves the input array order (`slow,fast`).
+
+  - id: trace-for-of-sequential
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::async-await
+    prompt: What does replacing `Promise.all` with `for...of` + `await` print for the same delays?
+    code:
+      lang: javascript
+      code: |
+        const delayed = (val, ms) => new Promise((r) => setTimeout(() => {
+          console.log('finished:' + val)
+          r(val)
+        }, ms))
+
+        ;(async () => {
+          for (const [val, ms] of [['slow', 30], ['fast', 5]]) {
+            await delayed(val, ms)
+          }
+          console.log('all-done')
+        })()
+    output: |
+      finished:slow
+      finished:fast
+      all-done
+    explanation: |
+      `for...of` suspends on each `await` before starting the next iteration, guaranteeing strict sequential execution (`slow` finishes before `fast` starts).
+
+  - id: post-invalid-note-test-assertions
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::supertest
+      - topic::testing-strategy
+    front: |
+      When testing that `POST /api/notes` rejects a note without `content` (`400 Bad Request`), what second assertion does Part 4b make besides `.expect(400)`?
+    back: |
+      It queries the database via `const notesAtEnd = await helper.notesInDb()` and asserts `assert.strictEqual(notesAtEnd.length, helper.initialNotes.length)` to prove no invalid document was persisted despite the `400` response.
+
+  - id: full-stack-oath-part4b-additions
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::debugging
+    front: |
+      What two testing-focused practices does Part 4b add to "A true full stack developer's oath"?
+    back: |
+      1. Write generous `console.log` statements to verify how both application code **and test code** actually behave.
+      2. When a test fails, verify that the tested functionality actually works in the live application itself (rather than assuming only the test is wrong).
+
+  # ---------------------------------------------------------------------------
+  # Exercises 4.8–4.14 Specs & Edge Cases (8 cards)
+  # ---------------------------------------------------------------------------
+  - id: ex4-8-get-blogs-and-refactor
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::blog-list
+    front: |
+      What are the core requirements of Exercise 4.8 (Blog List Tests, step 1)?
+    back: |
+      Configure a separate test environment (`NODE_ENV=test`, `TEST_MONGODB_URI`, `cross-env`, silenced logger), write a SuperTest test verifying `GET /api/blogs` returns the correct number of blog posts in JSON format, and refactor the `GET /api/blogs` route handler to `async/await`.
+
+  - id: ex4-9-id-property-verification
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::mongoose
+    front: |
+      What does Exercise 4.9 verify about blog posts returned by `GET /api/blogs`, and how is it implemented in `models/blog.js`?
+    back: |
+      It verifies that each blog's unique identifier property is named `id` (not MongoDB's default `_id`). It is implemented by adding `blogSchema.set('toJSON', { transform })` that sets `returnedObject.id = returnedObject._id.toString()` and deletes `_id` and `__v`.
+
+  - id: ex4-10-post-blog-verification
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::supertest
+    front: |
+      In Exercise 4.10, what two things should the `POST /api/blogs` integration test verify after sending a new blog?
+    back: |
+      1. The HTTP response succeeds (`201 Created`, JSON `Content-Type`) and the total number of blogs in the database increases by **1** (`blogsAtEnd.length === blogsAtStart.length + 1`).
+      2. The newly saved blog's content (e.g., `title`) is actually present in the database (`blogsInDb()`).
+
+  - id: ex4-11-missing-likes-default-zero
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::mongoose
+    text: |
+      In Exercise 4.11*, if `likes` is omitted from a `POST /api/blogs` request, it must default to `0`—either declaratively on `blogSchema` with `likes: { type: Number, {{c1::default: 0}} }` or in the route handler via `likes: body.likes {{c2::?? 0::nullish coalescing fallback}}`.
+
+  - id: ex4-12-missing-title-or-url-400
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::validation
+    prompt: In Exercise 4.12*, how does Express 5 allow `POST /api/blogs` to return `400 Bad Request` when `title` or `url` is missing without manual `if` checks in the route?
+    options:
+      - text: "Mark `title` and `url` with `required: true` in `blogSchema` so `blog.save()` rejects with `ValidationError`, which Express 5 forwards automatically to `errorHandler` (`400`)"
+        correct: true
+        why: Express 5 catches rejected promises from `async` handlers automatically, and `errorHandler` maps `ValidationError` to HTTP `400`.
+      - text: "Mongoose automatically returns `400` for any missing `String` field even without `required: true`"
+        correct: false
+        why: "Schema fields in Mongoose are optional by default unless `required: true` is declared."
+      - text: SuperTest converts `500` responses into `400` automatically when `NODE_ENV === 'test'`
+        correct: false
+        why: SuperTest asserts the exact status code sent by Express and never rewrites status codes.
+      - text: Express 5 rejects empty JSON properties inside `express.json()` before reaching the router
+        correct: false
+        why: "`express.json()` parses valid JSON syntax; it does not know which domain fields are required."
+
+  - id: ex4-13-delete-blog-spec
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::exercises
+    text: |
+      After `DELETE /api/blogs/:id` returns `204` in Exercise 4.13, verify deletion in the DB by asserting both `blogsAtEnd.length === {{c1::blogsAtStart.length - 1}}` and `assert(!{{c2::ids}}.includes(blogToDelete.id))` (checking IDs rather than titles, which may not be unique).
+
+  - id: ex4-14-put-blog-likes-spec
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::mongoose
+    front: |
+      What does Exercise 4.14 require for `PUT /api/blogs/:id`, and what edge cases should its integration tests cover?
+    back: |
+      Implement updating an individual blog post (primarily its `likes` count) using `async/await` and write tests confirming the updated `likes` value persists in MongoDB. Key edge cases: returning `404` for a valid nonexistent ID (`nonExistingId()`) and `400` for a malformed ObjectId (`CastError`).
+
+  - id: bug-ex4-11-likes-missing-vs-zero
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::javascript
+    prompt: |
+      In Exercises 4.11*–4.12*, posting a valid blog with `likes: 0` fails with `400 Bad Request` even though `title` and `url` are provided. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        blogsRouter.post('/', async (request, response) => {
+          const { title, author, url, likes } = request.body
+          if (!title || !url || !likes) {
+            return response.status(400).end()
+          }
+          const blog = new Blog({ title, author, url, likes })
+          const saved = await blog.save()
+          response.status(201).json(saved)
+        })
+    good_code:
+      lang: javascript
+      code: |
+        blogsRouter.post('/', async (request, response) => {
+          const { title, author, url, likes } = request.body
+          if (!title || !url) {
+            return response.status(400).end()
+          }
+          const blog = new Blog({ title, author, url, likes: likes ?? 0 })
+          const saved = await blog.save()
+          response.status(201).json(saved)
+        })
+    bug: |
+      Checking `!likes` treats both `undefined` and explicit `0` as falsy, wrongly rejecting `likes: 0` with `400`—and Exercise 4.11* requires missing `likes` to default to `0` rather than failing.
+    explanation: |
+      Only require `title` and `url`, and default `likes` with `likes ?? 0` (or `default: 0` in `blogSchema`).

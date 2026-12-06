@@ -1,0 +1,744 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #110: Balanced Binary Tree (Trees #04).
+# Covers bottom-up post-order DFS with -1 sentinel pruning, (balanced, height) tuple DFS, and top-down height-recomputation trap.
+schema_version: 1
+defaults:
+  difficulty: easy
+topic:
+  id: lc.0110
+  name: "04. Balanced Binary Tree"
+  summary: Determine whether a binary tree is height-balanced in O(n) time and O(h) space using bottom-up post-order DFS with a -1 sentinel.
+  problem:
+    number: 110
+    title: Balanced Binary Tree
+    difficulty: easy
+    platform: leetcode
+    url: https://leetcode.com/problems/balanced-binary-tree/
+    statement: >-
+      Given a binary tree, determine if it is height-balanced. A height-balanced binary tree is a
+      binary tree in which the depth of the two subtrees of every node never differs by more than
+      one.
+      Constraints: The number of nodes in the tree is in the range [0, 5000], and
+      -10^4 <= Node.val <= 10^4.
+    io_examples:
+      - input: "root = [3, 9, 20, null, null, 15, 7]"
+        output: "True"
+        explanation: "Every node's left and right subtree heights differ by at most 1 (root has left=1, right=2)."
+      - input: "root = [1, 2, 2, 3, 3, null, null, 4, 4]"
+        output: "False"
+        explanation: "Root 1 has left subtree height 3 and right subtree height 1 (diff 2 > 1), so the tree is unbalanced."
+      - input: "root = []"
+        output: "True"
+        explanation: "An empty tree is height-balanced by definition."
+  tags:
+    - trees
+    - post-order-dfs
+    - bottom-up-recursion
+  sources:
+    - https://leetcode.com/problems/balanced-binary-tree/
+  related:
+    - lc.trees.overview
+    - lc.0104
+    - lc.0543
+    - lc.0100
+    - lc.0124
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - post-order-dfs
+      - bottom-up-recursion
+    hint: 'Compute subtree heights bottom-up in post-order; return `-1` as soon as any subtree has `abs(left - right) > 1` and propagate `-1` upward immediately.'
+    intuition: |
+      A tree is height-balanced iff **every** node satisfies `abs(height(left) - height(right)) <= 1`. Computing `height()` top-down at each node wastes time recounting the same subtrees repeatedly ($O(n \log n)$ on balanced trees, $\Theta(n\sqrt{n})$ worst-case with root-first short-circuiting, and $\Theta(n^2)$ without early exit).
+
+      **Constraints:** $0 \le n \le 5000$, $-10^4 \le \text{Node.val} \le 10^4$; empty tree is balanced.
+
+      **Core invariant:** In a single bottom-up **post-order DFS**, each call `height(node)` returns the exact non-negative height of `node` if its subtree is balanced, or the sentinel **`-1`** if *any* node inside its subtree is unbalanced. Checking `left == -1` before recursing right prunes unnecessary work and guarantees $O(n)$ time and $O(h)$ call-stack space.
+    approaches:
+      - name: Top-Down Height Recomputation
+        time: O(n sqrt(n)) worst-case with early exit (O(n log n) balanced; O(n) on a simple skewed chain; O(n^2) without early exit)
+        space: O(h) (O(n) worst-case)
+        notes: Calls a separate height() helper on both children at every node; root-first short-circuiting exits a simple skewed chain in O(n), but comb-of-chains trees still force Theta(n sqrt(n)) visits (and O(n log n) on balanced trees; O(n^2) without early exit).
+        implementations:
+          - lang: python
+            title: Top-Down Recursive Check
+            code: |
+              from typing import Optional
+
+
+              class TreeNode:
+                  def __init__(
+                      self,
+                      val: int = 0,
+                      left: Optional["TreeNode"] = None,
+                      right: Optional["TreeNode"] = None,
+                  ) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              def is_balanced(root: Optional[TreeNode]) -> bool:
+                  def height(node: Optional[TreeNode]) -> int:
+                      if not node:
+                          return 0
+                      return 1 + max(height(node.left), height(node.right))
+
+                  if not root:
+                      return True
+                  if abs(height(root.left) - height(root.right)) > 1:
+                      return False
+                  return is_balanced(root.left) and is_balanced(root.right)
+            notes: Easy to write first as a baseline; root-first short-circuiting exits a simple skewed chain at the root in O(n), but redundant height traversals still take O(n log n) on balanced trees and Theta(n sqrt(n)) worst-case (O(n^2) without early exit).
+      - name: Bottom-Up Post-Order Tuple DFS
+        time: O(n)
+        space: O(h) (O(log n) balanced, O(n) skewed)
+        notes: Visits each node once, returning (is_balanced, height) bottom-up; eliminates redundant height calls.
+        implementations:
+          - lang: python
+            title: Post-Order (balanced, height) Tuple
+            code: |
+              from typing import Optional
+
+
+              class TreeNode:
+                  def __init__(
+                      self,
+                      val: int = 0,
+                      left: Optional["TreeNode"] = None,
+                      right: Optional["TreeNode"] = None,
+                  ) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              def is_balanced(root: Optional[TreeNode]) -> bool:
+                  def dfs(node: Optional[TreeNode]) -> tuple[bool, int]:
+                      if not node:
+                          return True, 0
+                      left_ok, left_h = dfs(node.left)
+                      right_ok, right_h = dfs(node.right)
+                      ok = left_ok and right_ok and abs(left_h - right_h) <= 1
+                      return ok, 1 + max(left_h, right_h)
+
+                  return dfs(root)[0]
+            notes: Very readable and explicit; visits every node even after an early imbalance unless short-circuited.
+      - name: Bottom-Up Post-Order DFS with -1 Sentinel (Optimal)
+        time: O(n)
+        space: O(h) (O(log n) balanced, O(n) skewed)
+        notes: Returns height >= 0 when balanced or -1 when unbalanced, short-circuiting right subtrees immediately on failure.
+        implementations:
+          - lang: python
+            title: Sentinel Post-Order DFS
+            code: |
+              from typing import Optional
+
+
+              class TreeNode:
+                  def __init__(
+                      self,
+                      val: int = 0,
+                      left: Optional["TreeNode"] = None,
+                      right: Optional["TreeNode"] = None,
+                  ) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              def is_balanced(root: Optional[TreeNode]) -> bool:
+                  def check(node: Optional[TreeNode]) -> int:
+                      if not node:
+                          return 0
+                      left_h = check(node.left)
+                      if left_h == -1:
+                          return -1
+                      right_h = check(node.right)
+                      if right_h == -1 or abs(left_h - right_h) > 1:
+                          return -1
+                      return 1 + max(left_h, right_h)
+
+                  return check(root) != -1
+            notes: Optimal single-pass bottom-up DFS with zero tuple allocations and immediate early pruning.
+    edge_cases:
+      - "Empty tree (root = None) returns True."
+      - "Single-node tree (root = [1]) has left=0, right=0 -> True."
+      - "Root appears balanced (left height 3, right height 3) while both children are unbalanced: [1, 2, 2, 3, null, null, 3, 4, null, null, 4] -> False."
+      - "Two-node tree ([1, 2]) has diff 1 -> True; three-node chain ([1, 2, null, 3]) has diff 2 -> False."
+      - "Deeply skewed tree (n = 5000): watch Python's default recursion limit (1000) in production or use iterative post-order DFS."
+    pitfalls:
+      - "Checking abs(height(root.left) - height(root.right)) <= 1 only at the root misses unbalanced deeper subtrees."
+      - "Returning -1 without propagating it (if left_h == -1: return -1) breaks when both children return -1 because abs(-1 - (-1)) == 0 <= 1!"
+      - "Using 1 + min(left_h, right_h) instead of 1 + max(left_h, right_h) underestimates subtree depth and misses imbalances."
+      - "Claiming recursive DFS uses O(1) space: call-stack space is O(h), which is O(n) worst-case on a skewed tree."
+    follow_ups:
+      - "Iterative post-order DFS: use an explicit stack + height dict to avoid RecursionError on skewed trees with n > 1000."
+      - "Diameter of Binary Tree (LeetCode #543): same bottom-up post-order height pattern, updating global diameter with left_h + right_h while returning 1 + max(left_h, right_h)."
+      - "AVL Tree self-balancing: maintains balance factor height(left) - height(right) in {-1, 0, +1} dynamically via LL/RR/LR/RL rotations."
+    extra: |
+      **Pattern family:** LeetCode #104 (Max Depth), #543 (Diameter), #110 (Balanced), and #124 (Max Path Sum) all share the **bottom-up post-order DFS** engine: compute children first, aggregate at `node`, and return a single upward metric to the parent.
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Balanced Binary Tree** (LeetCode #110), what are the constraints ($0 \le n \le 5000$), and why is $O(n)$ bottom-up DFS strongly preferred over top-down height-recomputation recursion?
+    back: |
+      **Constraints:** $0 \le n \le 5000$ nodes, $-10^4 \le \text{Node.val} \le 10^4$.
+
+      - **Top-down baseline:** Recomputing `height()` at every node takes $O(n \log n)$ on balanced trees, $\Theta(n\sqrt{n})$ worst-case even with root-first early exit (on a comb-of-chains tree; a simple skewed chain exits at the root in $\Theta(n)$), and $\Theta(n^2)$ without early exit—wasteful repeated traversals.
+      - **Optimal target:** Each node's height depends only on its two children, so a single **bottom-up post-order DFS** visits every node **at most once** in **$O(n)$ time** and **$O(h)$ space** ($O(\log n)$ balanced, $O(n)$ worst-case skewed).
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does the **top-down recursive** baseline solve **Balanced Binary Tree** (LeetCode #110), and what exact redundant work causes it to be super-linear ($O(n \log n)$ balanced, $\Theta(n\sqrt{n})$ worst-case with early exit, $\Theta(n^2)$ without early exit)?
+    back: |
+      **Approach:** At each `node`, call a separate `height(node.left)` and `height(node.right)`, verify `abs(left_h - right_h) <= 1`, and then recursively call `is_balanced(node.left)` and `is_balanced(node.right)`.
+
+      - **Redundant work:** `height()` traverses the entire subtree of `node`, and then `is_balanced()` immediately traverses those exact same descendants again to recompute their heights from scratch.
+      - With root-first short-circuiting (`abs(lh - rh) > 1` checked before recursing), a simple skewed chain exits immediately at the root in $\Theta(n)$, balanced trees take $\Theta(n \log n)$, and the tight worst case is $\Theta(n\sqrt{n})$ (a spine of length $k = \Theta(\sqrt{n})$ whose sibling subtrees are chains of length $k - i$, since passing $k$ balance checks requires $\Omega(k^2)$ nodes). Without root-first early exit, a skewed chain degrades to $\sum_{i=1}^{n} i = \frac{n(n+1)}{2} = \Theta(n^2)$.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Top-down `is_balanced` (calling `height()` at every node with root-first short-circuiting) runs in {{c1::$O(n \log n)$}} time on a balanced tree, $\Theta(n)$ on a simple skewed chain, and degrades to {{c2::$\Theta(n\sqrt{n})$}} tight worst-case time ($O(n^2)$ without early exit), with {{c3::$O(h)$}} call-stack space.
+    extra: |
+      Flipping the traversal order from top-down (pre-order) to bottom-up (post-order) eliminates every redundant height call and drops runtime to $O(n)$.
+
+  - id: approach-tuple-dfs-intuition
+    type: basic
+    front: |
+      How does the intermediate **Bottom-Up `(balanced, height)` Tuple DFS** solve **Balanced Binary Tree** (LeetCode #110), and how does the `-1` sentinel optimize it further?
+    back: |
+      **Tuple DFS:** Each post-order call `dfs(node)` returns `(is_balanced, height)`:
+      - Base case `None` -> `(True, 0)`.
+      - Combine children: `ok = left_ok and right_ok and abs(left_h - right_h) <= 1`, returning `(ok, 1 + max(left_h, right_h))`.
+      - Complexity: **$O(n)$ time, $O(h)$ space**.
+
+      **Optimization with `-1` sentinel:** Since valid heights are always $\ge 0$, encoding "unbalanced" as `-1` eliminates tuple allocations and lets us **short-circuit immediately** (`if left_h == -1: return -1`) without even visiting `node.right`.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      State the **post-order invariant** of the optimal `-1`-sentinel DFS for **Balanced Binary Tree** (LeetCode #110).
+    back: |
+      **Invariant:** For any subtree rooted at `node`, `check(node)` returns:
+      - `>= 0`: the exact height of `node` (number of nodes on the longest downward path to a leaf), **and** a guarantee that *every* node in `node`'s subtree is height-balanced.
+      - `-1`: a sentinel proving that **at least one** node in `node`'s subtree violates `abs(left_h - right_h) <= 1`.
+
+      Because `-1` is checked immediately after `left_h = check(node.left)` and `right_h = check(node.right)`, any local imbalance propagates straight to the root in $O(h)$ unwind steps without visiting remaining subtrees.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove the **time and auxiliary space complexity** of bottom-up sentinel DFS for **Balanced Binary Tree** (LeetCode #110), distinguishing balanced vs. skewed trees.
+    back: |
+      - **Time complexity ($O(n)$):** Each of the $n$ nodes is entered at most once (fewer if `-1` short-circuits early) and performs $O(1)$ work (one `abs`, one `max`, two comparisons) -> **$O(n)$ worst-case time**.
+      - **Auxiliary space ($O(h)$):** No heap data structures are allocated; memory is solely the recursion call stack of maximum depth $h + 1$, where $h$ is the tree height:
+        - **Balanced tree:** $h = \Theta(\log n)$ -> **$O(\log n)$** space.
+        - **Skewed/degenerate tree:** $h = n$ -> **$O(n)$** worst-case space.
+
+  - id: invariant-sentinel-propagation
+    type: cloze
+    text: |
+      In `-1`-sentinel post-order DFS for **Balanced Binary Tree**, after computing `left_h = check(node.left)`, you must immediately check {{c1::`if left_h == -1: return -1`}} before recursing right; after `right_h = check(node.right)`, check {{c2::`if right_h == -1 or abs(left_h - right_h) > 1: return -1`}}. Without propagating `-1`, two unbalanced children returning `-1` would satisfy {{c3::`abs(-1 - (-1)) == 0 <= 1`}} and falsely report height `0`!
+    extra: |
+      Sentinel values are safe only when every caller checks and forwards the sentinel before performing arithmetic on the return value.
+
+  - id: formula-balance-condition
+    type: cloze
+    text: |
+      A binary tree rooted at `node` is height-balanced iff: (1) `node.left` is balanced, (2) `node.right` is balanced, and (3) {{c1::`abs(height(node.left) - height(node.right)) <= 1`}}. When balanced, `node`'s own height returned to its parent is {{c2::`1 + max(left_h, right_h)`}} (with empty `None` having height {{c3::`0`}}).
+    extra: |
+      Checking condition (3) only at the root is insufficient; all three conditions must hold at **every** node.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity summary for **Balanced Binary Tree** (LeetCode #110):
+      - **Top-Down Height Recomputation:** {{c1::$O(n \log n)$ balanced / $\Theta(n\sqrt{n})$ worst-case with early exit ($O(n^2)$ without early exit), $O(h)$ space}}
+      - **Bottom-Up Post-Order DFS (Tuple or `-1` Sentinel):** {{c2::$O(n)$ worst-case time, $O(h)$ space ($O(\log n)$ balanced, $O(n)$ skewed)}}
+    extra: |
+      The `-1` sentinel version has the same $O(n)$ worst-case bound as tuple DFS, but prunes right subtrees early whenever the left subtree is already unbalanced.
+
+  - id: code-optimal-core
+    type: cloze
+    text: |
+      Complete the optimal bottom-up sentinel **Balanced Binary Tree** check:
+
+      ```python
+      def is_balanced(root: Optional[TreeNode]) -> bool:
+          def check(node: Optional[TreeNode]) -> int:
+              if not node:
+                  return 0
+              left_h = check(node.left)
+              if {{c1::left_h == -1}}:
+                  return -1
+              right_h = check(node.right)
+              if {{c2::right_h == -1 or abs(left_h - right_h) > 1}}:
+                  return -1
+              return {{c3::1 + max(left_h, right_h)}}
+
+          return {{c4::check(root) != -1}}
+      ```
+    extra: |
+      Returning `check(root) != -1` cleanly converts the non-negative height / `-1` sentinel into the required `bool`.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace sentinel post-order `check` on `[3, 9, 20, None, None, 15, 7]`, logging `(node.val, left_h, right_h, ret)` in post-order. What does it print?
+    code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def trace_balanced(root: Optional[TreeNode]) -> bool:
+            log: list[tuple[int, int, int, int]] = []
+
+            def check(node: Optional[TreeNode]) -> int:
+                if not node:
+                    return 0
+                left_h = check(node.left)
+                if left_h == -1:
+                    return -1
+                right_h = check(node.right)
+                ret = -1 if right_h == -1 or abs(left_h - right_h) > 1 else 1 + max(left_h, right_h)
+                log.append((node.val, left_h, right_h, ret))
+                return ret
+
+            ans = check(root) != -1
+            print("LOG:", log, "ANS:", ans)
+            return ans
+
+
+        tree = TreeNode(3, TreeNode(9), TreeNode(20, TreeNode(15), TreeNode(7)))
+        trace_balanced(tree)
+    output: "LOG: [(9, 0, 0, 1), (15, 0, 0, 1), (7, 0, 0, 1), (20, 1, 1, 2), (3, 1, 2, 3)] ANS: True"
+    explanation: |
+      Post-order evaluates leaves before parents:
+      - Leaf `9`: `(0, 0)` -> returns `1`.
+      - Leaf `15`: `(0, 0)` -> returns `1`; Leaf `7`: `(0, 0)` -> returns `1`.
+      - Node `20`: `left_h = 1, right_h = 1` (`diff = 0 <= 1`) -> returns `1 + max(1, 1) = 2`.
+      - Root `3`: `left_h = 1, right_h = 2` (`diff = 1 <= 1`) -> returns `1 + max(1, 2) = 3` (`!= -1` -> `True`).
+    gotcha: |
+      Each node is logged **exactly once**—confirming $O(n)$ linear work.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run optimal `is_balanced` on three edge trees: empty `None`, an unbalanced left-heavy tree `[1, 2, 2, 3, 3, None, None, 4, 4]`, and a symmetric-root trap `[1, 2, 2, 3, None, None, 3, 4, None, None, 4]`. What does it print?
+    code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def is_balanced(root: Optional[TreeNode]) -> bool:
+            def check(node: Optional[TreeNode]) -> int:
+                if not node:
+                    return 0
+                left_h = check(node.left)
+                if left_h == -1:
+                    return -1
+                right_h = check(node.right)
+                if right_h == -1 or abs(left_h - right_h) > 1:
+                    return -1
+                return 1 + max(left_h, right_h)
+
+            return check(root) != -1
+
+
+        t_unbal = TreeNode(
+            1,
+            TreeNode(2, TreeNode(3, TreeNode(4), TreeNode(4)), TreeNode(3)),
+            TreeNode(2),
+        )
+        t_sym_trap = TreeNode(
+            1,
+            TreeNode(2, TreeNode(3, TreeNode(4), None), None),
+            TreeNode(2, None, TreeNode(3, None, TreeNode(4))),
+        )
+        print(is_balanced(None), is_balanced(t_unbal), is_balanced(t_sym_trap))
+    output: "True False False"
+    explanation: |
+      1. `None`: returns `0 != -1` -> `True`.
+      2. `t_unbal`: left child `2` has `left_h = 2, right_h = 1` (ok, returns `3`), root `1` has `left_h = 3, right_h = 1` (`diff = 2 > 1`) -> `-1` -> `False`.
+      3. `t_sym_trap`: left child `2` has `left_h = 2, right_h = 0` (`diff = 2 > 1`) -> returns `-1` immediately (never even visits right subtree) -> `False`.
+    gotcha: |
+      `t_sym_trap` has identical left and right heights (`3` and `3`) at the root, yet is **unbalanced** because both children have height difference `2`.
+
+  - id: bug-root-only-check
+    type: bug-hunt
+    prompt: |
+      This `is_balanced` passes `[3, 9, 20, None, None, 15, 7]` and `[1, 2, 2, 3, 3, None, None, 4, 4]`, but wrongly returns `True` on the symmetric-root tree `[1, 2, 2, 3, None, None, 3, 4, None, None, 4]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def is_balanced(root: Optional[TreeNode]) -> bool:
+            def height(node: Optional[TreeNode]) -> int:
+                if not node:
+                    return 0
+                return 1 + max(height(node.left), height(node.right))
+
+            if not root:
+                return True
+            return abs(height(root.left) - height(root.right)) <= 1
+    good_code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def is_balanced(root: Optional[TreeNode]) -> bool:
+            def check(node: Optional[TreeNode]) -> int:
+                if not node:
+                    return 0
+                left_h = check(node.left)
+                if left_h == -1:
+                    return -1
+                right_h = check(node.right)
+                if right_h == -1 or abs(left_h - right_h) > 1:
+                    return -1
+                return 1 + max(left_h, right_h)
+
+            return check(root) != -1
+    bug: |
+      Checking `abs(height(root.left) - height(root.right)) <= 1` **only at the root** ignores imbalances inside subtrees. When both children of root are height-3 chains, `abs(3 - 3) == 0 <= 1` wrongly returns `True`.
+    explanation: |
+      Height-balance is a **recursive property of every node**, not just the root. Bottom-up sentinel DFS verifies every node in a single $O(n)$ pass.
+
+  - id: bug-missing-sentinel-check
+    type: bug-hunt
+    prompt: |
+      This sentinel DFS returns `-1` on local imbalances, yet still wrongly returns `True` when **both** children of the root are unbalanced (e.g., `[1, 2, 2, 3, None, None, 3, 4, None, None, 4]`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def is_balanced(root: Optional[TreeNode]) -> bool:
+            def check(node: Optional[TreeNode]) -> int:
+                if not node:
+                    return 0
+                left_h = check(node.left)
+                right_h = check(node.right)
+                if abs(left_h - right_h) > 1:
+                    return -1
+                return 1 + max(left_h, right_h)
+
+            return check(root) != -1
+    good_code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def is_balanced(root: Optional[TreeNode]) -> bool:
+            def check(node: Optional[TreeNode]) -> int:
+                if not node:
+                    return 0
+                left_h = check(node.left)
+                if left_h == -1:
+                    return -1
+                right_h = check(node.right)
+                if right_h == -1 or abs(left_h - right_h) > 1:
+                    return -1
+                return 1 + max(left_h, right_h)
+
+            return check(root) != -1
+    bug: |
+      Missing `if left_h == -1 or right_h == -1: return -1`. When both subtrees are unbalanced, `left_h == -1` and `right_h == -1`, so `abs(-1 - (-1)) == 0 <= 1` and the root returns `1 + max(-1, -1) = 0 != -1` (`True`)!
+    explanation: |
+      Any sentinel value must be checked and propagated *before* arithmetic (`abs`, `max`). Even a single unbalanced child (`-1`) paired with an empty (`None`) child (`0`) has `abs(-1 - 0) == 1 <= 1`, silently erasing the failure!
+
+  - id: bug-min-instead-of-max
+    type: bug-hunt
+    prompt: |
+      This post-order `is_balanced` propagates `-1` properly, yet wrongly returns `True` on an unbalanced tree `TreeNode(1, TreeNode(2, TreeNode(3, TreeNode(4))), TreeNode(5))`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def is_balanced(root: Optional[TreeNode]) -> bool:
+            def check(node: Optional[TreeNode]) -> int:
+                if not node:
+                    return 0
+                left_h = check(node.left)
+                if left_h == -1:
+                    return -1
+                right_h = check(node.right)
+                if right_h == -1 or abs(left_h - right_h) > 1:
+                    return -1
+                return 1 + min(left_h, right_h)
+
+            return check(root) != -1
+    good_code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def is_balanced(root: Optional[TreeNode]) -> bool:
+            def check(node: Optional[TreeNode]) -> int:
+                if not node:
+                    return 0
+                left_h = check(node.left)
+                if left_h == -1:
+                    return -1
+                right_h = check(node.right)
+                if right_h == -1 or abs(left_h - right_h) > 1:
+                    return -1
+                return 1 + max(left_h, right_h)
+
+            return check(root) != -1
+    bug: |
+      Returning `1 + min(left_h, right_h)` instead of `1 + max(left_h, right_h)` computes minimum depth instead of subtree height. On `1 -> (2 -> (3 -> 4), 5)`, node `3` returns `1 + min(1, 0) = 1` instead of `2`, masking the depth-2 imbalance at node `2`.
+    explanation: |
+      Height is the **longest** path to a leaf (`1 + max(left_h, right_h)`). Using `min` collapses any one-sided branch to height `1`, hiding deep chains.
+
+  - id: api-sentinel-return
+    type: api
+    symbol: "Sentinel int (-1) vs tuple[bool, int] in Post-Order DFS"
+    signature: "def check(node: Optional[TreeNode]) -> int  # >= 0 height, -1 invalid"
+    summary: Encoding a boolean validity flag alongside a non-negative metric (`height >= 0`) as a negative sentinel (`-1`) to eliminate tuple allocations and enable immediate early pruning.
+    when_to_use:
+      - "Post-order tree validations where the valid metric is strictly non-negative (e.g., Balanced Binary Tree #110)."
+      - Avoiding per-node tuple allocations while short-circuiting `right` subtree traversal as soon as `left` fails.
+    code_examples:
+      - lang: python
+        title: Early-Pruning Sentinel Pattern
+        code: |
+          def combine_heights(left_h: int, right_h: int) -> int:
+              if left_h == -1 or right_h == -1 or abs(left_h - right_h) > 1:
+                  return -1
+              return 1 + max(left_h, right_h)
+
+          print(combine_heights(1, 2), combine_heights(3, 1), combine_heights(-1, -1))
+    alternatives:
+      - name: "Return tuple[bool, int]"
+        difference: "Safer when valid metrics can be negative (e.g., Binary Tree Max Path Sum #124 with negative node values), since no negative sentinel is free."
+      - name: "Nonlocal boolean flag (self.balanced = False)"
+        difference: Works cleanly too, though returning `-1` keeps the helper pure without external mutable state.
+    bidirectional: true
+    extra: |
+      Never use `-1` as a sentinel when legitimate return values can be negative (such as sums in LeetCode #124); use `None` or a tuple instead.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Balanced Binary Tree (LeetCode #110).'
+    items:
+      - Top-Down Height Recomputation
+      - Bottom-Up Tuple DFS
+      - Bottom-Up -1 Sentinel DFS
+    criteria:
+      - aspect: Worst-Case Time
+        values:
+          - '$\Theta(n\sqrt{n})$ with early exit ($O(n \log n)$ balanced; $O(n^2)$ without early exit)'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(h)$ ($O(n)$ skewed)'
+          - '$O(h)$ ($O(n)$ skewed)'
+          - '$O(h)$ ($O(n)$ skewed)'
+      - aspect: Early Pruning on Imbalance
+        values:
+          - Partial (root first)
+          - "No (unless explicit guard added)"
+          - "Yes (skips right subtree when left == -1)"
+      - aspect: Per-Node Allocations
+        values:
+          - Stack frames only
+          - Stack frames + `(bool, int)` tuples
+          - Stack frames only
+      - aspect: When to Pick
+        values:
+          - Baseline to motivate post-order DFS
+          - Readability-first or negative metrics
+          - Optimal interview & production solution
+    explanation: |
+      **Bottom-Up `-1` Sentinel DFS** is optimal: it guarantees $O(n)$ worst-case time, allocates no tuples, and prunes the right subtree immediately upon finding an unbalanced left subtree.
+
+  - id: trap-top-down-complexity
+    type: mcq
+    prompt: |
+      Why is the **top-down** `is_balanced` solution (which calls `height(root.left)` and `height(root.right)` at every node) **super-linear** ($O(n \log n)$ balanced, $\Theta(n\sqrt{n})$ worst-case with root-first early exit, $O(n^2)$ without early exit) rather than $O(n)$?
+    options:
+      - text: 'Calling `height()` from scratch at every visited node recounts deeper descendants for each ancestor—giving $O(n \log n)$ on balanced trees, $\Theta(n\sqrt{n})$ worst-case with root-first early exit (comb-of-chains), and $\Theta(n^2)$ without early exit.'
+        correct: true
+        why: 'Every node is recounted by `height()` for each ancestor that passes the balance check: $\Theta(\log n)$ ancestors in balanced trees ($O(n \log n)$), up to $\Theta(\sqrt{n})$ with root-first early exit ($\Theta(n\sqrt{n})$), and up to $\Theta(n)$ without early exit ($\Theta(n^2)$).'
+      - text: 'Because `abs(left_h - right_h)` takes $O(n)$ time in Python.'
+        correct: false
+        why: '`abs()` on integers is $O(1)$; the super-linear cost comes from repeated subtree traversals.'
+      - text: 'Because binary trees have $O(n^2)$ edges.'
+        correct: false
+        why: 'Every tree on $n$ nodes has exactly $n - 1$ edges.'
+      - text: 'Because top-down recursion visits each node exactly twice ($2n = O(n \log n)$).'
+        correct: false
+        why: '$2n$ is $O(n)$, not super-linear; top-down recounts deep nodes once per checked ancestor (up to $\Theta(\sqrt{n})$ with early exit, or $\Theta(n)$ without), not twice.'
+    explanation: |
+      Recognizing repeated subtree recomputation is the key trigger to flip from **top-down pre-order** to **bottom-up post-order** in tree problems.
+
+  - id: trap-dfs-space-complexity
+    type: mcq
+    prompt: |
+      What is the **worst-case auxiliary space complexity** of bottom-up recursive `-1`-sentinel DFS for **Balanced Binary Tree** (LeetCode #110) on an arbitrary binary tree of $n$ nodes?
+    options:
+      - text: '$O(n)$, because recursion stack depth equals tree height $h$, and a skewed (degenerate) tree has $h = n$ (whereas a balanced tree uses $O(\log n)$).'
+        correct: true
+        why: 'Recursive DFS holds one stack frame per ancestor on the active root-to-leaf path, so worst-case space over all binary trees is $O(n)$.'
+      - text: '$O(1)$, because the function only allocates integer variables `left_h` and `right_h`.'
+        correct: false
+        why: 'Call-stack frames count toward auxiliary space; only Morris-style traversal achieves $O(1)$ space.'
+      - text: '$O(\log n)$ for every binary tree regardless of shape.'
+        correct: false
+        why: 'The input tree is NOT guaranteed to be balanced—testing whether it is balanced is the whole problem!'
+      - text: '$O(n^2)$, because each recursive call copies the entire subtree.'
+        correct: false
+        why: 'Python passes node references in $O(1)$, never copying subtrees.'
+    explanation: |
+      Always state tree DFS space as **$O(h)$** and immediately clarify **$O(\log n)$ balanced / $O(n)$ worst-case skewed**—especially in a problem whose input may be unbalanced!
+
+  - id: cue-bottom-up-height
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #110):** Verify that at **every** node in a binary tree ($n \le 5000$), left and right subtree heights differ by at most `1`, in $O(n)$ time. What is the optimal pattern and return value?
+    back: |
+      **Pattern:** **Bottom-Up Post-Order DFS with `-1` Sentinel**.
+
+      **Return Value & Complexity:** `check(node)` returns exact height (`>= 0`) if balanced or `-1` if unbalanced (propagated immediately via `if left_h == -1: return -1`) -> **$O(n)$ time, $O(h)$ space**.
+    hint: Global property depending on every node's subtree heights -> single-pass bottom-up post-order DFS with -1 sentinel.
+
+  - id: edge-cases-balanced
+    type: basic
+    front: |
+      What are the four most important **edge cases** to dry-run for **Balanced Binary Tree** (LeetCode #110)?
+    back: |
+      1. **Empty tree (`None`):** Base case returns `0 != -1` -> `True`.
+      2. **Single node (`[1]`) and two-node tree (`[1, 2]`):** Height difference is `0` and `1` -> both `True`.
+      3. **Symmetric-root trap (`[1, 2, 2, 3, null, null, 3, 4, null, null, 4]`):** Root has `left_h = 3, right_h = 3`, yet both children are unbalanced chains (`diff = 2`) -> catches both root-only checks AND missing `-1` propagation (`abs(-1 - (-1)) == 0`).
+      4. **Three-node skewed chain (`[1, 2, null, 3]`):** Minimum unbalanced tree (`left_h = 2, right_h = 0`, `diff = 2`) -> `False`.
+
+  - id: followup-iterative-and-avl
+    type: basic
+    front: |
+      How do you handle a **skewed tree of $n = 10^5$ nodes** in Python (exceeding the default recursion limit of `1000`), and how does LeetCode #110 relate to **AVL Trees**?
+    back: |
+      1. **Avoiding `RecursionError` (Iterative Post-Order DFS):** Use an explicit stack `[(root, False)]` (flagging whether children were already expanded) and a `heights: dict[Optional[TreeNode], int] = {None: 0}` map. On post-visit (`visited == True`), read `lh = heights[node.left]`, `rh = heights[node.right]`; if `abs(lh - rh) > 1`, return `False`; else set `heights[node] = 1 + max(lh, rh)` -> **$O(n)$ time, $O(n)$ heap space** with zero recursion depth limit.
+      2. **AVL Tree connection:** An AVL tree enforces LeetCode #110's exact invariant (`balance_factor = height(left) - height(right) in {-1, 0, +1}`) on every insertion and deletion using $O(1)$ tree rotations (LL, RR, LR, RL), guaranteeing $h = O(\log n)$.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Balanced Binary Tree** (LeetCode #110).
+    back: |
+      1. **Clarify:** *"Is an empty tree considered balanced, and does the balance condition apply to every node or only the root?"* (Empty is `True`; every node must have `abs(left_h - right_h) <= 1`.)
+      2. **Baseline:** *"Computing `height(left)` and `height(right)` top-down at every node works, but repeatedly recounts deeper nodes—taking $O(n \log n)$ on balanced trees and $\Theta(n\sqrt{n})$ worst-case even with root-first early exit ($O(n^2)$ without early exit)."*
+      3. **Optimize:** *"Flip to a single **bottom-up post-order DFS** `check(node)` returning the subtree height (`>= 0`) when balanced, or `-1` when unbalanced. If `left_h == -1`, return `-1` immediately; if `right_h == -1` or `abs(left_h - right_h) > 1`, return `-1`; else return `1 + max(left_h, right_h)`. Each node is visited at most once -> **$O(n)$ time, $O(h)$ space** ($O(\log n)$ balanced, $O(n)$ skewed)."*
+      4. **Verify:** *"I'll dry-run `None` (`True`) and the symmetric-root trap where both children are height-3 chains (verifying `-1` propagates immediately rather than letting `abs(-1 - (-1)) == 0` pass)."*

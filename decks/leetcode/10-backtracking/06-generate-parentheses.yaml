@@ -1,0 +1,612 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #22: Generate Parentheses (Backtracking #06).
+# Covers pruned backtracking (open < n, close < open), Catalan number C_n complexity, and closure-number DP.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0022
+  name: "06. Generate Parentheses"
+  summary: Generate all C_n valid n-pair parenthesis strings in O(n * C_n) = O(4^n / sqrt(n)) time using pruned backtracking with open < n and close < open invariants.
+  problem:
+    number: 22
+    title: Generate Parentheses
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/generate-parentheses/
+    statement: >-
+      Given n pairs of parentheses, write a function to generate all combinations of well-formed
+      parentheses.
+      Constraints: 1 <= n <= 8.
+    io_examples:
+      - input: "n = 3"
+        output: '["((()))", "(()())", "(())()", "()(())", "()()()"]'
+        explanation: The 3rd Catalan number C_3 = 5 yields 5 valid 3-pair strings.
+      - input: "n = 1"
+        output: '["()"]'
+        explanation: C_1 = 1 yields only "()".
+  tags:
+    - backtracking
+    - catalan-numbers
+    - dynamic-programming
+  sources:
+    - https://leetcode.com/problems/generate-parentheses/
+  related:
+    - lc.backtracking.overview
+    - lc.0020
+    - lc.0078
+    - lc.0046
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - backtracking
+      - catalan-numbers
+    hint: "Maintain `open_cnt` and `close_cnt`: append `'('` whenever `open_cnt < n`, and append `')'` whenever `close_cnt < open_cnt`—every generated prefix stays valid, visiting only Catalan-bounded states."
+    intuition: |
+      A string of $n$ `'('` and $n$ `')'` characters is well-formed **if and only if** every prefix has at least as many `'('` as `')'` (`close_cnt <= open_cnt`) and never exceeds $n$ opens (`open_cnt <= n`). Instead of generating all $2^{2n}$ strings and filtering, enforce those two inequalities **at every character choice**.
+
+      **Constraints:** $1 \le n \le 8$. The exact number of valid strings is the $n$-th **Catalan number** $C_n = \frac{1}{n + 1}\binom{2n}{n}$ ($C_8 = 1430$, $C_3 = 5$).
+
+      **Core invariant:** Maintain a mutable `path: list[str]` plus `(open_cnt, close_cnt)`. You may push `'('` iff `open_cnt < n`, and push `')'` iff `close_cnt < open_cnt`. When `len(path) == 2 * n`, `"".join(path)` is **guaranteed valid** without any post-validation pass.
+    approaches:
+      - name: Brute Force Generate All 2^(2n) Strings + Validate
+        time: O(n * 4^n)
+        space: O(n)
+        notes: Enumerates every length-2n string over {'(', ')'} and validates prefix balance at each leaf; wastes exponential work on invalid prefixes like ")...".
+        implementations:
+          - lang: python
+            title: Full Binary Enumeration + Validation
+            code: |
+              def generate_parenthesis(n: int) -> list[str]:
+                  res: list[str] = []
+                  path: list[str] = []
+
+                  def is_valid(chars: list[str]) -> bool:
+                      bal = 0
+                      for ch in chars:
+                          bal += 1 if ch == "(" else -1
+                          if bal < 0:
+                              return False
+                      return bal == 0
+
+                  def dfs() -> None:
+                      if len(path) == 2 * n:
+                          if is_valid(path):
+                              res.append("".join(path))
+                          return
+                      for ch in ("(", ")"):
+                          path.append(ch)
+                          dfs()
+                          path.pop()
+
+                  dfs()
+                  return res
+            notes: At n = 8, checks 2^16 = 65,536 strings even though only C_8 = 1,430 are valid (~46x wasted work).
+      - name: Bottom-Up Closure-Number Dynamic Programming
+        time: O(n * C_n)
+        space: O(n * C_n)
+        notes: Builds dp[i] from "(" + a + ")" + b for a in dp[left] and b in dp[i - 1 - left]; directly mirrors the Catalan recurrence, but stores all intermediate dp[0..n] tables.
+        implementations:
+          - lang: python
+            title: Catalan Closure DP
+            code: |
+              def generate_parenthesis(n: int) -> list[str]:
+                  dp: list[list[str]] = [[] for _ in range(n + 1)]
+                  dp[0] = [""]
+                  for pairs in range(1, n + 1):
+                      for left_pairs in range(pairs):
+                          for inside in dp[left_pairs]:
+                              for outside in dp[pairs - 1 - left_pairs]:
+                                  dp[pairs].append(f"({inside}){outside}")
+                  return dp[n]
+            notes: Demonstrates the bijection between valid n-pair strings and the Catalan recurrence C_n = sum(C_k * C_{n-1-k}).
+      - name: Pruned Backtracking (open < n, close < open) (Optimal)
+        time: O(4^n / sqrt(n))
+        space: O(n)
+        notes: Never explores an invalid prefix; generates all C_n strings in O(n * C_n) = O(4^n / sqrt(n)) time and O(n) auxiliary space (excluding O(n * C_n) output).
+        implementations:
+          - lang: python
+            title: Pruned Balance Backtracking
+            code: |
+              def generate_parenthesis(n: int) -> list[str]:
+                  res: list[str] = []
+                  path: list[str] = []
+
+                  def dfs(open_cnt: int, close_cnt: int) -> None:
+                      if len(path) == 2 * n:
+                          res.append("".join(path))
+                          return
+                      if open_cnt < n:
+                          path.append("(")
+                          dfs(open_cnt + 1, close_cnt)
+                          path.pop()
+                      if close_cnt < open_cnt:
+                          path.append(")")
+                          dfs(open_cnt, close_cnt + 1)
+                          path.pop()
+
+                  dfs(0, 0)
+                  return res
+            notes: Auxiliary space is O(n) for path (length 2n) and recursion stack (depth 2n).
+    edge_cases:
+      - n == 1 returns ["()"] (C_1 = 1).
+      - n == 2 returns ["(())", "()()"] (C_2 = 2).
+      - n == 8 (max constraint) returns C_8 = 1430 valid strings.
+    pitfalls:
+      - Writing `close_cnt <= open_cnt` instead of `close_cnt < open_cnt` permits `')'` when balance is 0, producing invalid strings like `")("`.
+      - Writing `close_cnt < n` instead of `close_cnt < open_cnt` generates all binom(2n, n) equal-count strings, including invalid ones.
+      - Forgetting `path.pop()` after recursive calls corrupts the shared `path` buffer across branches.
+      - Stating complexity as $O(2^{2n})$ instead of Catalan $O(n \cdot C_n) = O(4^n / \sqrt{n})$ misses the pruning analysis.
+    follow_ups:
+      - 'Count valid n-pair strings without listing them: compute $C_n = \frac{1}{n+1}\binom{2n}{n}$ in $O(n)$ time and $O(1)$ space.'
+      - "Different Ways to Add Parentheses (LeetCode #241) & Unique Binary Search Trees (LeetCode #96): governed by the exact same Catalan recurrence."
+      - "Multiple bracket types (`()`, `[]`, `{}`): push expected closing bracket onto a stack alongside `path` so only the matching closer can be emitted."
+    extra: |
+      **Catalan Growth Table:** $C_1 = 1, C_2 = 2, C_3 = 5, C_4 = 14, C_5 = 42, C_6 = 132, C_7 = 429, C_8 = 1430$. Asymptotically $C_n \sim \frac{4^n}{n^{3/2}\sqrt{\pi}}$, so $O(n \cdot C_n) = O\left(\frac{4^n}{\sqrt{n}}\right)$.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Generate Parentheses** (LeetCode #22), what does the tiny constraint `1 <= n <= 8` imply about output size and algorithm choice?
+    back: |
+      - **$n \le 8$ signals exponential/Catalan backtracking:** The output itself has $C_n$ strings of length $2n$ ($C_8 = 1430$, $1430 \times 16 = 22{,}880$ characters).
+      - **Why pruning matters:** Brute force checks $2^{16} = 65{,}536$ strings at $n = 8$ ($O(n \cdot 4^n)$), whereas pruned backtracking (`open_cnt < n`, `close_cnt < open_cnt`) visits only valid prefixes—saving a factor of $\Theta(n^{3/2})$ asymptotically and $\sim 46\times$ at $n = 8$.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does the **Brute Force** approach solve **Generate Parentheses** (LeetCode #22), and why does it waste most of its work?
+    back: |
+      **Approach:** Generate all $2^{2n}$ strings of length $2n$ from `{'(', ')'}`, then scan each completed string with a running `bal` counter (`+1` for `'('`, `-1` for `')'`), accepting only if `bal` never drops below `0` and ends at `0`.
+
+      **Wasted work:** Half of all strings start with `')'` and are already unrecoverable at character `0`, yet brute force still explores all $2^{2n - 1}$ completions under them before rejecting at the leaf!
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Brute-force enumeration for **Generate Parentheses** (LeetCode #22) generates {{c1::$2^{2n} = 4^n$}} strings and validates each in $O(n)$ time, taking {{c2::$O(n \cdot 4^n)$}} time and {{c3::$O(n)$}} auxiliary space (excluding output).
+    extra: |
+      Pruned backtracking cuts time by a factor of $\Theta(n^{3/2})$ in leaves (from $4^n$ to $C_n \sim \frac{4^n}{n^{3/2}\sqrt{\pi}}$).
+
+  - id: approach-dp-intuition
+    type: basic
+    front: |
+      How does **Closure-Number Dynamic Programming** decompose every valid $n$-pair parenthesis string in **Generate Parentheses** (LeetCode #22)?
+    back: |
+      Every non-empty valid parenthesis string starts with an opening `'('` that has a **unique matching `')'`** at some position. That splits the string uniquely into:
+      `"(" + inside + ")" + outside`
+      where `inside` is a valid string of `k` pairs ($0 \le k \le n - 1$) and `outside` is a valid string of `n - 1 - k` pairs!
+
+      Iterating `k` from `0` to `n - 1` and taking the Cartesian product of `dp[k]` and `dp[n - 1 - k]` generates every valid string **uniquely**—directly implementing the Catalan recurrence $C_n = \sum_{k=0}^{n-1} C_k C_{n - 1 - k}$.
+
+  - id: approach-dp-complexity
+    type: cloze
+    text: |
+      Closure-number DP for **Generate Parentheses** directly implements the Catalan recurrence {{c1::$C_n = \sum_{k=0}^{n-1} C_k C_{n - 1 - k}$}} in {{c2::$O(n \cdot C_n)$}} time and {{c3::$O(n \cdot C_n)$}} space (storing all `dp[0..n]` tables).
+    extra: |
+      Backtracking matches the $O(n \cdot C_n)$ time while reducing auxiliary space (excluding output) from $O(n \cdot C_n)$ to $O(n)$.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the two pruning guards (`open_cnt < n` and `close_cnt < open_cnt`) in the optimal **Generate Parentheses** (LeetCode #22) backtracking solution.
+    back: |
+      At any partial prefix of length $< 2n$:
+      1. **`if open_cnt < n:`** We have fewer than $n$ opening parentheses so far, so adding `'('` is always legal and keeps `open_cnt <= n`.
+      2. **`if close_cnt < open_cnt:`** There is at least one unmatched `'('` currently open (`open_cnt - close_cnt >= 1`), so adding `')'` never lets `close_cnt` exceed `open_cnt` (prefix balance stays $\ge 0$).
+
+      Because every prefix satisfies `0 <= close_cnt <= open_cnt <= n`, any prefix of length `2 * n` MUST have `open_cnt == close_cnt == n`—so every leaf is automatically valid with zero dead ends!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Derive the **Catalan number $C_n$** time complexity and **auxiliary vs. total space** of optimal pruned backtracking in **Generate Parentheses** (LeetCode #22).
+    back: |
+      1. **Exact output count:** Valid sequences correspond bijectively to Dyck paths from $(0, 0)$ to $(n, n)$ never crossing $y = x$, counted by the $n$-th Catalan number:
+         $$C_n = \frac{1}{n + 1}\binom{2n}{n} \sim \frac{4^n}{n^{3/2}\sqrt{\pi}}.$$
+      2. **Zero dead ends + leaf copy cost:** Every prefix satisfying `0 <= close_cnt <= open_cnt <= n` can be extended to at least one valid leaf (by adding remaining `'('`s then `')'`s). Each of the $C_n$ leaves joins a length-$2n$ string in $\Theta(n)$ time -> **$\Theta(n \cdot C_n) = O\left(\frac{4^n}{\sqrt{n}}\right)$ time**.
+      3. **Space:**
+         - **Auxiliary space:** **$O(n)$** (`path` list of max length $2n$ + recursion stack of depth $2n$).
+         - **Total space (with output):** **$O(n \cdot C_n) = O\left(\frac{4^n}{\sqrt{n}}\right)$**.
+
+  - id: invariant-balance-guards
+    type: cloze
+    text: |
+      In pruned backtracking for **Generate Parentheses** (LeetCode #22):
+      - Append `'('` iff {{c1::`open_cnt < n`}}.
+      - Append `')'` iff {{c2::`close_cnt < open_cnt`}} (strict `<`, never `<=`).
+      - Record `"".join(path)` at the base case {{c3::`len(path) == 2 * n`}}.
+    extra: |
+      Because both guards maintain `0 <= close_cnt <= open_cnt <= n`, no invalid prefix is ever constructed.
+
+  - id: formula-catalan
+    type: cloze
+    text: |
+      The number of valid $n$-pair parenthesis strings is the $n$-th **Catalan number** {{c1::$C_n = \frac{1}{n + 1}\binom{2n}{n}$}}, which grows asymptotically as {{c2::$\Theta\left(\frac{4^n}{n^{3/2} }\right)$}}. Including the $O(n)$ string join per output gives total time {{c3::$O(n \cdot C_n) = O\left(\frac{4^n}{\sqrt{n} }\right)$}}.
+    extra: |
+      Memorize the first few values: $C_1 = 1, C_2 = 2, C_3 = 5, C_4 = 14, C_5 = 42$.
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the optimal pruned backtracking for **Generate Parentheses**:
+
+      ```python
+      def generate_parenthesis(n: int) -> list[str]:
+          res: list[str] = []
+          path: list[str] = []
+
+          def dfs(open_cnt: int, close_cnt: int) -> None:
+              if {{c1::len(path) == 2 * n}}:
+                  res.append("".join(path))
+                  return
+              if {{c2::open_cnt < n}}:
+                  path.append("(")
+                  dfs(open_cnt + 1, close_cnt)
+                  path.pop()
+              if {{c3::close_cnt < open_cnt}}:
+                  path.append(")")
+                  dfs(open_cnt, close_cnt + 1)
+                  path.pop()
+
+          dfs(0, 0)
+          return res
+      ```
+    extra: |
+      Notice each `path.append(...)` is paired symmetrically with `path.pop()` right after `dfs(...)` returns.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Run optimal `generate_parenthesis(3)`. What exact list of 5 strings does it print?
+    code:
+      lang: python
+      code: |
+        def generate_parenthesis(n: int) -> list[str]:
+            res: list[str] = []
+            path: list[str] = []
+
+            def dfs(open_cnt: int, close_cnt: int) -> None:
+                if len(path) == 2 * n:
+                    res.append("".join(path))
+                    return
+                if open_cnt < n:
+                    path.append("(")
+                    dfs(open_cnt + 1, close_cnt)
+                    path.pop()
+                if close_cnt < open_cnt:
+                    path.append(")")
+                    dfs(open_cnt, close_cnt + 1)
+                    path.pop()
+
+            dfs(0, 0)
+            return res
+
+        print(generate_parenthesis(3))
+    output: "['((()))', '(()())', '(())()', '()(())', '()()()']"
+    explanation: |
+      - Exploring `'('` before `')'` produces the $C_3 = 5$ valid strings in exact lexicographic order (`'(' < ')'` in ASCII).
+      - Starts deepest (`"((()))"`), then backtracks to place `')'` earlier (`"(()())"`, `"(())()"`, `"()(())"`, `"()()()"`).
+    gotcha: |
+      Because `'('` (ASCII 40) < `')'` (ASCII 41), checking `open_cnt < n` before `close_cnt < open_cnt` automatically emits results in sorted lexicographic order.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Print `generate_parenthesis(1)`, `generate_parenthesis(2)`, and the count `len(generate_parenthesis(4))`. What does it print?
+    code:
+      lang: python
+      code: |
+        def generate_parenthesis(n: int) -> list[str]:
+            res: list[str] = []
+            path: list[str] = []
+
+            def dfs(open_cnt: int, close_cnt: int) -> None:
+                if len(path) == 2 * n:
+                    res.append("".join(path))
+                    return
+                if open_cnt < n:
+                    path.append("(")
+                    dfs(open_cnt + 1, close_cnt)
+                    path.pop()
+                if close_cnt < open_cnt:
+                    path.append(")")
+                    dfs(open_cnt, close_cnt + 1)
+                    path.pop()
+
+            dfs(0, 0)
+            return res
+
+        print(generate_parenthesis(1), generate_parenthesis(2), len(generate_parenthesis(4)))
+    output: "['()'] ['(())', '()()'] 14"
+    explanation: |
+      - $C_1 = 1$: `['()']`.
+      - $C_2 = 2$: `['(())', '()()']`.
+      - $C_4 = \frac{1}{5}\binom{8}{4} = \frac{70}{5} = 14$.
+    gotcha: |
+      Checking `len(generate_parenthesis(n))` against Catalan numbers $1, 2, 5, 14, 42$ is a fast sanity test during interviews.
+
+  - id: bug-close-le-open
+    type: bug-hunt
+    prompt: |
+      This `generate_parenthesis` uses `close_cnt <= open_cnt` instead of `close_cnt < open_cnt`, generating invalid `")("` alongside `"()"` on `n = 1`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def generate_parenthesis(n: int) -> list[str]:
+            res: list[str] = []
+            path: list[str] = []
+
+            def dfs(open_cnt: int, close_cnt: int) -> None:
+                if len(path) == 2 * n:
+                    res.append("".join(path))
+                    return
+                if open_cnt < n:
+                    path.append("(")
+                    dfs(open_cnt + 1, close_cnt)
+                    path.pop()
+                if close_cnt <= open_cnt:
+                    path.append(")")
+                    dfs(open_cnt, close_cnt + 1)
+                    path.pop()
+
+            dfs(0, 0)
+            return res
+    good_code:
+      lang: python
+      code: |
+        def generate_parenthesis(n: int) -> list[str]:
+            res: list[str] = []
+            path: list[str] = []
+
+            def dfs(open_cnt: int, close_cnt: int) -> None:
+                if len(path) == 2 * n:
+                    res.append("".join(path))
+                    return
+                if open_cnt < n:
+                    path.append("(")
+                    dfs(open_cnt + 1, close_cnt)
+                    path.pop()
+                if close_cnt < open_cnt:
+                    path.append(")")
+                    dfs(open_cnt, close_cnt + 1)
+                    path.pop()
+
+            dfs(0, 0)
+            return res
+    bug: |
+      When `close_cnt == open_cnt` (zero unmatched `'('`), `close_cnt <= open_cnt` is still `True` and permits pushing `')'`—generating invalid `")("` on `n = 1`!
+    explanation: |
+      A closing parenthesis requires at least one **strictly unmatched** opening parenthesis (`close_cnt < open_cnt`).
+
+  - id: bug-close-lt-n
+    type: bug-hunt
+    prompt: |
+      This `generate_parenthesis` guards closing parentheses with `close_cnt < n` instead of `close_cnt < open_cnt`, returning `['()', ')(']` instead of `['()']` on `n = 1`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def generate_parenthesis(n: int) -> list[str]:
+            res: list[str] = []
+            path: list[str] = []
+
+            def dfs(open_cnt: int, close_cnt: int) -> None:
+                if len(path) == 2 * n:
+                    res.append("".join(path))
+                    return
+                if open_cnt < n:
+                    path.append("(")
+                    dfs(open_cnt + 1, close_cnt)
+                    path.pop()
+                if close_cnt < n:
+                    path.append(")")
+                    dfs(open_cnt, close_cnt + 1)
+                    path.pop()
+
+            dfs(0, 0)
+            return res
+    good_code:
+      lang: python
+      code: |
+        def generate_parenthesis(n: int) -> list[str]:
+            res: list[str] = []
+            path: list[str] = []
+
+            def dfs(open_cnt: int, close_cnt: int) -> None:
+                if len(path) == 2 * n:
+                    res.append("".join(path))
+                    return
+                if open_cnt < n:
+                    path.append("(")
+                    dfs(open_cnt + 1, close_cnt)
+                    path.pop()
+                if close_cnt < open_cnt:
+                    path.append(")")
+                    dfs(open_cnt, close_cnt + 1)
+                    path.pop()
+
+            dfs(0, 0)
+            return res
+    bug: |
+      `close_cnt < n` enforces only that the final string has $n$ `'('` and $n$ `')'` (generating all $\binom{2n}{n}$ balanced-count strings), ignoring prefix validity so `")("` is emitted on `n = 1`.
+    explanation: |
+      Change `close_cnt < n` to `close_cnt < open_cnt` (which automatically implies `close_cnt < n` since `open_cnt <= n`).
+
+  - id: bug-missing-path-pop
+    type: bug-hunt
+    prompt: |
+      This `generate_parenthesis` omits `path.pop()` after the recursive calls and produces only `['(())']` instead of `['(())', '()()']` on `n = 2`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def generate_parenthesis(n: int) -> list[str]:
+            res: list[str] = []
+            path: list[str] = []
+
+            def dfs(open_cnt: int, close_cnt: int) -> None:
+                if len(path) == 2 * n:
+                    res.append("".join(path))
+                    return
+                if open_cnt < n:
+                    path.append("(")
+                    dfs(open_cnt + 1, close_cnt)
+                if close_cnt < open_cnt:
+                    path.append(")")
+                    dfs(open_cnt, close_cnt + 1)
+
+            dfs(0, 0)
+            return res
+    good_code:
+      lang: python
+      code: |
+        def generate_parenthesis(n: int) -> list[str]:
+            res: list[str] = []
+            path: list[str] = []
+
+            def dfs(open_cnt: int, close_cnt: int) -> None:
+                if len(path) == 2 * n:
+                    res.append("".join(path))
+                    return
+                if open_cnt < n:
+                    path.append("(")
+                    dfs(open_cnt + 1, close_cnt)
+                    path.pop()
+                if close_cnt < open_cnt:
+                    path.append(")")
+                    dfs(open_cnt, close_cnt + 1)
+                    path.pop()
+
+            dfs(0, 0)
+            return res
+    bug: |
+      Without `path.pop()`, `path` grows past `2 * n` when backtracking into the second `if` branch, so `len(path) == 2 * n` never triggers again and `"()()"` is missed!
+    explanation: |
+      Always pop from the shared mutable `path` list immediately after each recursive `dfs(...)` call returns (or pass an immutable `str` `cur + "("`, trading extra string copies for zero mutation).
+
+  - id: api-str-join-buffer
+    type: api
+    symbol: '"".join(path) with mutable list[str]'
+    signature: '"".join(iterable_of_str: Iterable[str]) -> str'
+    summary: Builds each completed length-$2n$ string in a single $O(n)$ allocation at the backtracking leaf instead of allocating $O(n)$ intermediate strings on every recursive step.
+    when_to_use:
+      - String-building backtracking (`#22` Generate Parentheses, `#17` Letter Combinations, `#131` Palindrome Partitioning).
+      - Avoiding repeated `cur + ch` allocations across deep recursion trees.
+    code_examples:
+      - lang: python
+        title: Mutable Character Buffer Backtracking
+        code: |
+          buf = ["(", "(", ")", ")"]
+          print("".join(buf))
+    alternatives:
+      - name: 'Immutable string concatenation (dfs(cur + "("))'
+        difference: Concise (no `pop()` needed), acceptable for tiny $n \le 8$, but allocates a new $O(k)$ string at every internal recursion node.
+    bidirectional: true
+    extra: |
+      `"".join(list_of_chars)` pre-computes the exact total length in one pass and copies all characters into a single contiguous string buffer.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Generate Parentheses (LeetCode #22).'
+    items:
+      - Brute Force ($2^{2n}$ + Validate)
+      - Closure-Number DP
+      - Pruned Backtracking (Optimal)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n \cdot 4^n)$'
+          - '$O(n \cdot C_n) = O(4^n / \sqrt{n})$'
+          - '$O(n \cdot C_n) = O(4^n / \sqrt{n})$'
+      - aspect: Auxiliary Space (Excl. Output)
+        values:
+          - '$O(n)$'
+          - '$O(n \cdot C_n)$ (`dp[0..n]`)'
+          - '$O(n)$'
+      - aspect: Visits Invalid Prefixes?
+        values:
+          - "Yes"
+          - "No"
+          - "No"
+      - aspect: When to Pick
+        values:
+          - Baseline only
+          - When demonstrating Catalan recurrence
+          - Optimal interview solution
+    explanation: |
+      **Pruned backtracking** achieves both optimal Catalan time $O(4^n / \sqrt{n})$ and minimal $O(n)$ auxiliary space, while being shorter and cleaner than DP.
+
+  - id: trap-catalan-complexity
+    type: mcq
+    prompt: |
+      What is the tight asymptotic **time complexity** of optimal pruned backtracking for **Generate Parentheses** (LeetCode #22)?
+    options:
+      - text: '$O(n \cdot C_n) = O\left(\frac{4^n}{\sqrt{n}}\right)$, where $C_n = \frac{1}{n + 1}\binom{2n}{n}$ is the $n$-th Catalan number.'
+        correct: true
+        why: 'There are $C_n \sim \frac{4^n}{n^{3/2}\sqrt{\pi}}$ valid strings and each takes $O(n)$ time to join into the output list, giving $\Theta(n \cdot C_n) = \Theta(4^n / \sqrt{n})$.'
+      - text: '$O(n \cdot 2^n)$ because each pair has 2 choices.'
+        correct: false
+        why: 'Each string has length $2n$, so the unpruned tree is $2^{2n} = 4^n$ (not $2^n$), and the pruned Catalan count $C_n$ grows like $4^n / n^{3/2} \gg 2^n$.'
+      - text: '$O(n!)$ because it generates permutations of $n$ pairs.'
+        correct: false
+        why: 'Identical `(` and `)` are indistinguishable; $C_8 = 1430$ is far smaller than $8! = 40{,}320$.'
+      - text: '$O(n^2)$ because `open_cnt` and `close_cnt` each range from $0$ to $n$.'
+        correct: false
+        why: 'The output itself contains $C_n$ exponential strings, so any enumeration algorithm requires at least $\Omega(n \cdot C_n)$ time.'
+    explanation: |
+      Distinguish **counting** $C_n$ ($O(n)$ math or $O(n^2)$ DP) from **enumerating** all $C_n$ strings ($O(n \cdot C_n) = O(4^n / \sqrt{n})$).
+
+  - id: trap-no-dead-ends
+    type: mcq
+    prompt: |
+      During optimal pruned backtracking (`open_cnt < n`, `close_cnt < open_cnt`), can the recursion ever reach an internal state `(open_cnt, close_cnt)` that is a **dead end** (produces zero valid completions)?
+    options:
+      - text: 'No—every prefix satisfying `0 <= close_cnt <= open_cnt <= n` can always be completed into a valid string (for instance, by appending `n - open_cnt` opens followed by `n - close_cnt` closes).'
+        correct: true
+        why: 'Because zero dead-end branches exist, the total number of recursion tree nodes is strictly $O(n \cdot C_n)$ with no wasted exploration.'
+      - text: 'Yes—prefixes like `"()()"` hit a dead end when `open_cnt == close_cnt < n`.'
+        correct: false
+        why: 'When `open_cnt == close_cnt < n`, the first guard `open_cnt < n` is True and validly appends `"("`.'
+      - text: 'Yes—prefixes with `open_cnt == n` hit a dead end.'
+        correct: false
+        why: 'When `open_cnt == n` and `close_cnt < n`, `close_cnt < open_cnt` is True and appends the remaining `")"` characters straight to a valid leaf.'
+      - text: 'Only when `n` is odd.'
+        correct: false
+        why: 'The completion invariant holds identically for every positive integer $n$.'
+    explanation: |
+      The absence of dead ends is why pruned backtracking matches the exact Catalan lower bound $\Theta(n \cdot C_n)$.
+
+  - id: cue-valid-parentheses-gen
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #22):** Generate all well-formed strings of $n \le 8$ pairs of parentheses. What is the optimal pattern, guards, and complexity?
+    back: |
+      **Pattern:** **Pruned Backtracking** tracking `(open_cnt, close_cnt)`.
+
+      **Guards:** Add `'('` if `open_cnt < n`; add `')'` if `close_cnt < open_cnt`. **Complexity:** $O(n \cdot C_n) = O(4^n / \sqrt{n})$ time, $O(n)$ auxiliary space.
+    hint: Generate valid n-pair parentheses -> backtrack with open < n and close < open (Catalan C_n).
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **Generate Parentheses** (LeetCode #22)?
+    back: |
+      **Edge Cases:**
+      - `n == 1` -> `["()"]` ($C_1 = 1$).
+      - `n == 2` -> `["(())", "()()"]` ($C_2 = 2$).
+      - `n == 8` -> $1430$ strings ($C_8$).
+
+      **Follow-Ups:**
+      1. **Count only (no enumeration):** Compute $C_n = \frac{1}{n + 1}\binom{2n}{n}$ in $O(n)$ time and $O(1)$ space.
+      2. **Multiple bracket types (`()`, `[]`, `{}`):** Maintain an open-bracket stack alongside `path` so a closing bracket can be emitted only if it matches `stack[-1]`.
+      3. **Sibling Catalan problems:** Unique Binary Search Trees (LC #96) and Different Ways to Add Parentheses (LC #241) obey the exact same Catalan structure.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Generate Parentheses** (LeetCode #22).
+    back: |
+      1. **Clarify:** *"Is `n >= 1` guaranteed, and does output order matter?"* (`1 <= n <= 8`, any order.)
+      2. **Baseline:** *"Generating all $2^{2n} = 4^n$ binary strings and validating each takes $O(n \cdot 4^n)$ time because it explores invalid prefixes like `")..."`."*
+      3. **Optimize:** *"Prune invalid prefixes on the fly with `(open_cnt, close_cnt)`: append `'('` iff `open_cnt < n`, append `')'` iff `close_cnt < open_cnt`, and join `path` at length `2n`. Every leaf is guaranteed valid with zero dead ends, giving Catalan time $O(n \cdot C_n) = O(4^n / \sqrt{n})$ and $O(n)$ auxiliary space."*
+      4. **Verify:** *"I'll dry-run `n = 2` (`['(())', '()()']`) and `n = 3` (confirming $C_3 = 5$ strings)."*

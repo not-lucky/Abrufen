@@ -1,0 +1,724 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #567: Permutation in String (Sliding Window #04).
+# Covers fixed-size sliding window, 26-letter frequency comparison, and O(1)-per-step matches counter.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0567
+  name: "04. Permutation in String"
+  summary: Determine whether s2 contains any permutation of s1 as a contiguous substring in O(n1 + n2) time using a fixed-size sliding window with an incremental matches counter.
+  problem:
+    number: 567
+    title: Permutation in String
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/permutation-in-string/
+    statement: >-
+      Given two strings s1 and s2, return true if s2 contains a permutation of s1, or false
+      otherwise. In other words, return true if one of s1's permutations is a substring of s2.
+      Constraints: 1 <= len(s1), len(s2) <= 10^4, s1 and s2 consist of lowercase English
+      letters ('a'-'z').
+    io_examples:
+      - input: 's1 = "ab", s2 = "eidbaooo"'
+        output: "True"
+        explanation: s2 contains one permutation of s1 ("ba").
+      - input: 's1 = "ab", s2 = "eidboaoo"'
+        output: "False"
+        explanation: No contiguous length-2 substring of s2 has one 'a' and one 'b'.
+      - input: 's1 = "adc", s2 = "dcda"'
+        output: "True"
+        explanation: The initial window "dcd" fails, then sliding right by 1 yields "cda", a permutation of "adc".
+  tags:
+    - sliding-window
+    - fixed-window
+    - frequency-counting
+  sources:
+    - https://leetcode.com/problems/permutation-in-string/
+  related:
+    - lc.sliding-window.overview
+    - lc.0242
+    - lc.0424
+    - lc.0076
+    - lc.0003
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - sliding-window
+      - frequency-counting
+    hint: A substring of `s2` is a permutation of `s1` iff it has length `len(s1)` and the exact same 26-letter frequency counts—track `matches` (0..26) in $O(1)$ per slide.
+    intuition: |
+      Two strings are permutations (anagrams) of each other if and only if they have the **exact same length** and **identical character frequency counts**. Thus the problem reduces to: *"Does `s2` contain any contiguous window of exact length $n_1 = \text{len}(s_1)$ whose frequency vector equals that of `s1`?"*
+
+      **Constraints:** $1 \le n_1, n_2 \le 10^4$, lowercase English letters ($|\Sigma| = 26$). Generating all $n_1!$ permutations is astronomical, and sorting every window costs $O(n_2 \cdot n_1 \log n_1)$—too slow for $10^4$.
+
+      **Core invariant:** Maintain a **fixed-size sliding window** of length $n_1$ across `s2` with two 26-element arrays `need` and `window`, plus `matches` = number of letters $c \in \{0..25\}$ where `window[c] == need[c]`. At each step, update only the entering character `s2[r]` and the leaving character `s2[r - n1]`, adjusting `matches` in $O(1)$ and returning `True` as soon as `matches == 26`.
+    approaches:
+      - name: Brute Force Sort Every Fixed-Length Substring
+        time: O(n2 * n1 log n1)
+        space: O(n1)
+        notes: Sorts s1 once, then slices and sorts every length-n1 substring of s2; avoids O(n1!) permutation explosion but still TLEs at n1, n2 = 10^4.
+        implementations:
+          - lang: python
+            title: Sorted Substring Comparison
+            code: |
+              def check_inclusion(s1: str, s2: str) -> bool:
+                  n1, n2 = len(s1), len(s2)
+                  if n1 > n2:
+                      return False
+                  target = sorted(s1)
+                  for i in range(n2 - n1 + 1):
+                      if sorted(s2[i : i + n1]) == target:
+                          return True
+                  return False
+            notes: Demonstrates the permutation-equals-sorted-string baseline before switching to frequency arrays.
+      - name: Fixed-Size Sliding Window with 26-Array Comparison
+        time: O(26 * n2)
+        space: O(1)
+        notes: Updates window[in] and window[out] in O(1), then compares window == need in O(26); O(|\Sigma| * n2) time and O(|\Sigma|) = O(1) auxiliary space.
+        implementations:
+          - lang: python
+            title: Array Equality Sliding Window
+            code: |
+              def check_inclusion(s1: str, s2: str) -> bool:
+                  n1, n2 = len(s1), len(s2)
+                  if n1 > n2:
+                      return False
+                  need = [0] * 26
+                  window = [0] * 26
+                  for i in range(n1):
+                      need[ord(s1[i]) - ord("a")] += 1
+                      window[ord(s2[i]) - ord("a")] += 1
+                  if window == need:
+                      return True
+                  for r in range(n1, n2):
+                      window[ord(s2[r]) - ord("a")] += 1
+                      window[ord(s2[r - n1]) - ord("a")] -= 1
+                      if window == need:
+                          return True
+                  return False
+            notes: Very clean and bug-resistant for 26 lowercase letters, but pays O(|\Sigma|) per slide step.
+      - name: Fixed-Size Sliding Window with Incremental matches Counter (Optimal)
+        time: O(n1 + n2)
+        space: O(1)
+        notes: Tracks matches in [0..26] so every slide step is O(1) independent of alphabet size; O(n1 + n2 + |\Sigma|) time and O(|\Sigma|) = O(1) auxiliary space.
+        implementations:
+          - lang: python
+            title: Incremental matches Counter
+            code: |
+              def check_inclusion(s1: str, s2: str) -> bool:
+                  n1, n2 = len(s1), len(s2)
+                  if n1 > n2:
+                      return False
+                  need = [0] * 26
+                  window = [0] * 26
+                  for i in range(n1):
+                      need[ord(s1[i]) - ord("a")] += 1
+                      window[ord(s2[i]) - ord("a")] += 1
+
+                  matches = sum(1 for i in range(26) if need[i] == window[i])
+                  for r in range(n1, n2):
+                      if matches == 26:
+                          return True
+
+                      in_idx = ord(s2[r]) - ord("a")
+                      window[in_idx] += 1
+                      if window[in_idx] == need[in_idx]:
+                          matches += 1
+                      elif window[in_idx] == need[in_idx] + 1:
+                          matches -= 1
+
+                      out_idx = ord(s2[r - n1]) - ord("a")
+                      window[out_idx] -= 1
+                      if window[out_idx] == need[out_idx]:
+                          matches += 1
+                      elif window[out_idx] == need[out_idx] - 1:
+                          matches -= 1
+
+                  return matches == 26
+            notes: Must check matches == 26 both inside the loop (handling window 0) and after the loop (handling the final window ending at n2 - 1).
+    edge_cases:
+      - len(s1) > len(s2) such as s1 = "abcd", s2 = "ab" must immediately return False (otherwise initialization raises IndexError).
+      - len(s1) == len(s2) reduces to Valid Anagram (loop does 0 iterations; final return matches == 26 handles it).
+      - Permutation sits at the very start of s2 (index 0) or the very end of s2 (ending at n2 - 1).
+      - Repeated characters in s1 such as s1 = "aab", s2 = "abaa" require exact multiplicity matching, not just set membership.
+      - Single-character strings such as s1 = "a", s2 = "a" -> True and s1 = "a", s2 = "b" -> False.
+    pitfalls:
+      - 'Forgetting `if len(s1) > len(s2): return False` causes `IndexError` during the initial `range(n1)` loop.'
+      - 'Decrementing `matches` on every mismatch (`else: matches -= 1`) instead of only when crossing *away* from equality (`need[idx] + 1` on add, `need[idx] - 1` on remove).'
+      - Checking `matches == 26` only at the top of the `for r in range(n1, n2)` loop and forgetting `return matches == 26` after the loop misses permutations at the very end of `s2`.
+      - "Using a `dict` or `defaultdict(int)` without deleting zero-count keys breaks `window == need` because `{'a': 1, 'b': 0} != {'a': 1}` (note: Python 3.10+ `Counter.__eq__` ignores zero counts, though lingering zero keys still bloat `len(window)` and comparison time)."
+    follow_ups:
+      - "Find All Anagrams in a String (LeetCode #438): collect every starting index `r - n1 + 1` where `matches == 26` instead of returning early."
+      - "Minimum Window Substring (LeetCode #76): variable-size window where extra characters are allowed—track `have == need_distinct` over only required characters."
+      - 'Arbitrary Unicode alphabet: replace `[0] * 26` with a `dict` frequency map that only tracks keys `c in need` (or deletes zero-count keys) and track `have == len(need)` (distinct required characters satisfied), keeping $O(n_1 + n_2)$ time and $O(\min(n_1, |\Sigma|))$ space.'
+    extra: |
+      **Constraints to remember:** $1 \le n_1, n_2 \le 10^4$, lowercase English letters `'a'`–`'z'`.
+
+      **Key distinction from LeetCode #76 (Minimum Window Substring):** Here the window size is **fixed** at `len(s1)`, so any character with `window[c] == need[c]` for all 26 letters (including `0 == 0` for absent letters) guarantees an exact permutation with zero extra characters.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Permutation in String** (LeetCode #567), what do the constraints ($1 \le n_1, n_2 \le 10^4$, lowercase English letters) imply about feasible vs. ruled-out algorithms?
+    back: |
+      - **$n_1 \le 10^4$ completely rules out permutation generation ($O(n_1!)$):** Even $15! \approx 1.3 \times 10^{12}$ is impossible. Never generate permutations—compare **character frequency counts** instead.
+      - **$n_1, n_2 \le 10^4$ rules out sorting every window ($O(n_2 \cdot n_1 \log n_1)$):** When $n_1 = 5000, n_2 = 10^4$, sorting 5000 windows of length 5000 exceeds $\sim 3 \times 10^8$ operations and TLEs.
+      - **Fixed target length $n_1$ + lowercase English ($|\Sigma| = 26$):** Signals a **fixed-size sliding window** of width $n_1$ with `[0] * 26` frequency arrays, achieving **$O(n_1 + n_2)$** time and **$O(1)$** auxiliary space.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      What is the **brute-force** substring-sorting approach for **Permutation in String** (LeetCode #567), and what redundant work motivates the sliding window?
+    back: |
+      **Approach:** If `len(s1) > len(s2)`, return `False`. Otherwise sort `s1` once (`target = sorted(s1)`), then for each starting index `i` in `0 .. n2 - n1`, slice `s2[i : i + n1]`, sort it, and test equality against `target`.
+
+      **Bottleneck:** Adjacent windows `s2[i : i + n1]` and `s2[i + 1 : i + n1 + 1]` share $n_1 - 1$ identical characters—only `s2[i]` leaves and `s2[i + n1]` enters. Re-slicing and re-sorting all $n_1$ characters wastes $O(n_1 \log n_1)$ work per step instead of updating two character counts in $O(1)$.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      In brute-force **Permutation in String** (LeetCode #567), sorting every length-$n_1$ substring of `s2` inspects {{c1::$n_2 - n_1 + 1$}} windows in {{c2::$O(n_2 \cdot n_1 \log n_1)$}} worst-case time and {{c3::$O(n_1)$}} auxiliary space (for the sorted copies).
+    extra: |
+      Generating all permutations of `s1` is even worse at $O(n_1! \cdot n_2)$ time, which blows up as soon as $n_1 > 12$.
+
+  - id: approach-array-compare-intuition
+    type: basic
+    front: |
+      How does the **fixed-size sliding window with 26-array comparison** solve **Permutation in String** (LeetCode #567), and why is it a strong intermediate step?
+    back: |
+      **Mechanism:**
+      1. Guard `if n1 > n2: return False`.
+      2. Populate `need = [0] * 26` from `s1` and `window = [0] * 26` from `s2[:n1]`. If `window == need`, return `True`.
+      3. For `r` from `n1` to `n2 - 1`: increment `window[s2[r]]`, decrement `window[s2[r - n1]]`, and check `if window == need: return True`.
+
+      **Trade-off:** Updating the two endpoints is $O(1)$, and `window == need` is a tiny $O(26)$ comparison in Python. It is very clean and low-risk for fixed 26-letter lowercase ASCII, though it scales as $O(|\Sigma| \cdot n_2)$ on larger alphabets.
+
+  - id: approach-array-compare-complexity
+    type: cloze
+    text: |
+      Comparing two 26-element frequency arrays on every slide of **Permutation in String** (LeetCode #567) runs in {{c1::$O(|\Sigma| \cdot n_2)$}} time (which is {{c2::$O(26 \cdot n_2) = O(n_2)$}} for lowercase English) and {{c3::$O(|\Sigma|) = O(1)$}} auxiliary space.
+    extra: |
+      Adding an incremental `matches` counter removes the $|\Sigma|$ factor from the main loop, dropping per-step cost from $O(|\Sigma|)$ to $O(1)$.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      How does the **incremental `matches` counter** eliminate the $O(26)$ array comparison per step in **Permutation in String** (LeetCode #567)?
+    back: |
+      Define `matches` as the number of alphabet indices $i \in \{0..25\}$ currently satisfying `window[i] == need[i]`.
+
+      - After initializing the first window `s2[:n1]`, compute `matches` once in $O(26)$ time.
+      - On each slide, only **two** buckets change: `in_idx` (incremented by 1) and `out_idx` (decremented by 1). All other 24 buckets are untouched!
+      - Updating `matches` for just those two buckets takes **$O(1)$** time. A permutation is found the instant `matches == 26`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why the **`matches` transition rules** in **Permutation in String** (LeetCode #567) maintain the exact invariant `matches == sum(window[i] == need[i] for i in range(26))`, and derive the total time complexity.
+    back: |
+      **Invariant Proof (Per-Bucket Transitions):**
+      Because each update changes `window[idx]` by exactly $\pm 1$, only two boundary crossings can alter the boolean `window[idx] == need[idx]`:
+      1. **After `window[in_idx] += 1`:**
+         - If `window[in_idx] == need[in_idx]`: it just entered equality (was `need - 1`) $\Rightarrow$ `matches += 1`.
+         - Else if `window[in_idx] == need[in_idx] + 1`: it just *left* equality (was `need`) $\Rightarrow$ `matches -= 1`.
+         - All other values stayed unequal $\Rightarrow$ `matches` unchanged.
+      2. **After `window[out_idx] -= 1`:**
+         - If `window[out_idx] == need[out_idx]`: it just entered equality (was `need + 1`) $\Rightarrow$ `matches += 1`.
+         - Else if `window[out_idx] == need[out_idx] - 1`: it just *left* equality (was `need`) $\Rightarrow$ `matches -= 1`.
+         - Even if `in_idx == out_idx`, applying the two updates sequentially cancels out cleanly (`+1` then `-1`, or `-1` then `+1`, or `0` then `0`).
+
+      **Time Complexity:** $O(n_1)$ initialization + $O(|\Sigma|)$ initial `matches` scan + $(n_2 - n_1) \times O(1)$ slide steps = **$O(n_1 + n_2 + |\Sigma|)$** ($O(n_2)$ since $n_1 \le n_2$ and $|\Sigma| = 26$).
+
+  - id: invariant-fixed-window
+    type: cloze
+    text: |
+      In fixed-size sliding window **Permutation in String** (LeetCode #567) with `n1 = len(s1)` and `n2 = len(s2)`:
+      - First guard: if {{c1::`n1 > n2`}}, return `False` immediately.
+      - When advancing `r` from `n1` to `n2 - 1`, the entering character is {{c2::`s2[r]`}} and the leaving character is {{c3::`s2[r - n1]`}}.
+      - You must check `matches == 26` both for window 0 and {{c4::after the loop exits (for the final window ending at `n2 - 1`)}}.
+    extra: |
+      At index `r`, the new window covers `[r - n1 + 1 .. r]`, so the element that just fell off the left edge is at `r - n1`.
+
+  - id: formula-matches-transition
+    type: cloze
+    text: |
+      In the optimal `matches`-counter solution for **Permutation in String** (LeetCode #567):
+      - After `window[in_idx] += 1`, increment `matches` if `window[in_idx] == need[in_idx]`, and decrement `matches` only if {{c1::`window[in_idx] == need[in_idx] + 1`}}.
+      - After `window[out_idx] -= 1`, increment `matches` if `window[out_idx] == need[out_idx]`, and decrement `matches` only if {{c2::`window[out_idx] == need[out_idx] - 1`}}.
+    extra: |
+      Decrementing only on the exact transition *away* from equality prevents double-decrementing when a character is already in surplus or deficit.
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the slide step of the optimal **Permutation in String** (LeetCode #567) solution:
+
+      ```python
+      for r in range(n1, n2):
+          if matches == 26:
+              return True
+          in_idx = ord(s2[r]) - ord("a")
+          window[in_idx] += 1
+          if window[in_idx] == need[in_idx]:
+              matches += 1
+          elif {{c1::window[in_idx] == need[in_idx] + 1}}:
+              matches -= 1
+
+          out_idx = ord(s2[{{c2::r - n1}}]) - ord("a")
+          window[out_idx] -= 1
+          if window[out_idx] == need[out_idx]:
+              matches += 1
+          elif {{c3::window[out_idx] == need[out_idx] - 1}}:
+              matches -= 1
+      return matches == 26
+      ```
+    extra: |
+      The final `return matches == 26` is essential when the only valid permutation sits at the very end of `s2`.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace the `matches`-counter algorithm on `s1 = "ab", s2 = "eidbaooo"`, logging each `(window_str, matches)` before returning. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_inclusion(s1: str, s2: str) -> bool:
+            n1, n2 = len(s1), len(s2)
+            if n1 > n2:
+                return False
+            need = [0] * 26
+            window = [0] * 26
+            for i in range(n1):
+                need[ord(s1[i]) - ord("a")] += 1
+                window[ord(s2[i]) - ord("a")] += 1
+            matches = sum(1 for i in range(26) if need[i] == window[i])
+            log: list[tuple[str, int]] = [(s2[:n1], matches)]
+            for r in range(n1, n2):
+                if matches == 26:
+                    print(log, "ANS:", True)
+                    return True
+                in_idx = ord(s2[r]) - ord("a")
+                window[in_idx] += 1
+                if window[in_idx] == need[in_idx]:
+                    matches += 1
+                elif window[in_idx] == need[in_idx] + 1:
+                    matches -= 1
+                out_idx = ord(s2[r - n1]) - ord("a")
+                window[out_idx] -= 1
+                if window[out_idx] == need[out_idx]:
+                    matches += 1
+                elif window[out_idx] == need[out_idx] - 1:
+                    matches -= 1
+                log.append((s2[r - n1 + 1 : r + 1], matches))
+            print(log, "ANS:", matches == 26)
+            return matches == 26
+
+        trace_inclusion("ab", "eidbaooo")
+    output: "[('ei', 22), ('id', 22), ('db', 24), ('ba', 26)] ANS: True"
+    explanation: |
+      - Initial `"ei"`: `'a','b'` are missing (0 vs 1) and `'e','i'` are extra (1 vs 0) -> 4 mismatches, so `matches = 22`.
+      - Slide to `"id"` (add `'d'`, drop `'e'`): `'d'` breaks `0==0` (`-1`), `'e'` restores `0==0` (`+1`) -> `matches = 22`.
+      - Slide to `"db"` (add `'b'`, drop `'i'`): `'b'` hits `1==1` (`+1`), `'i'` restores `0==0` (`+1`) -> `matches = 24`.
+      - Slide to `"ba"` (add `'a'`, drop `'d'`): `'a'` hits `1==1` (`+1`), `'d'` restores `0==0` (`+1`) -> `matches = 26`.
+      - Next iteration checks `if matches == 26` and returns `True` immediately.
+    gotcha: |
+      Notice `matches` counts *all 26 letters* including the 24 letters with `need[c] == 0 == window[c]`, so 4 mismatched letters yield `26 - 4 = 22`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run the optimal `check_inclusion` on four boundary cases: `("adc", "dcda")`, `("ab", "a")`, `("a", "a")`, and `("ab", "eidboaoo")`. What does it print?
+    code:
+      lang: python
+      code: |
+        def check_inclusion(s1: str, s2: str) -> bool:
+            n1, n2 = len(s1), len(s2)
+            if n1 > n2:
+                return False
+            need = [0] * 26
+            window = [0] * 26
+            for i in range(n1):
+                need[ord(s1[i]) - ord("a")] += 1
+                window[ord(s2[i]) - ord("a")] += 1
+            matches = sum(1 for i in range(26) if need[i] == window[i])
+            for r in range(n1, n2):
+                if matches == 26:
+                    return True
+                in_idx = ord(s2[r]) - ord("a")
+                window[in_idx] += 1
+                if window[in_idx] == need[in_idx]:
+                    matches += 1
+                elif window[in_idx] == need[in_idx] + 1:
+                    matches -= 1
+                out_idx = ord(s2[r - n1]) - ord("a")
+                window[out_idx] -= 1
+                if window[out_idx] == need[out_idx]:
+                    matches += 1
+                elif window[out_idx] == need[out_idx] - 1:
+                    matches -= 1
+            return matches == 26
+
+        print(
+            check_inclusion("adc", "dcda"),
+            check_inclusion("ab", "a"),
+            check_inclusion("a", "a"),
+            check_inclusion("ab", "eidboaoo"),
+        )
+    output: "True False True False"
+    explanation: |
+      1. `("adc", "dcda")`: initial `"dcd"` has `matches = 24` (`'a'` short by 1, `'d'` over by 1); sliding to `"cda"` fixes both -> `matches = 26` caught by the final `return matches == 26` -> `True`.
+      2. `("ab", "a")`: `n1 = 2 > n2 = 1` hits early guard -> `False`.
+      3. `("a", "a")`: `n1 == n2 == 1`, loop runs 0 times, final `return matches == 26` -> `True`.
+      4. `("ab", "eidboaoo")`: `'a'` and `'b'` are separated by `'o'`, so no length-2 window matches -> `False`.
+    gotcha: |
+      Both `("adc", "dcda")` and `("a", "a")` rely on the post-loop `return matches == 26` to return `True`.
+
+  - id: bug-missing-length-guard
+    type: bug-hunt
+    prompt: |
+      This sliding-window `check_inclusion` works whenever `len(s1) <= len(s2)`, but crashes with `IndexError` on `s1 = "abcd", s2 = "ab"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def check_inclusion(s1: str, s2: str) -> bool:
+            n1, n2 = len(s1), len(s2)
+            need = [0] * 26
+            window = [0] * 26
+            for i in range(n1):
+                need[ord(s1[i]) - ord("a")] += 1
+                window[ord(s2[i]) - ord("a")] += 1
+            if window == need:
+                return True
+            for r in range(n1, n2):
+                window[ord(s2[r]) - ord("a")] += 1
+                window[ord(s2[r - n1]) - ord("a")] -= 1
+                if window == need:
+                    return True
+            return False
+    good_code:
+      lang: python
+      code: |
+        def check_inclusion(s1: str, s2: str) -> bool:
+            n1, n2 = len(s1), len(s2)
+            if n1 > n2:
+                return False
+            need = [0] * 26
+            window = [0] * 26
+            for i in range(n1):
+                need[ord(s1[i]) - ord("a")] += 1
+                window[ord(s2[i]) - ord("a")] += 1
+            if window == need:
+                return True
+            for r in range(n1, n2):
+                window[ord(s2[r]) - ord("a")] += 1
+                window[ord(s2[r - n1]) - ord("a")] -= 1
+                if window == need:
+                    return True
+            return False
+    bug: |
+      Missing the early guard `if n1 > n2: return False` causes `s2[i]` to index out of bounds during the initial `range(n1)` loop whenever `s1` is longer than `s2`.
+    explanation: |
+      The constraints allow `1 <= len(s1), len(s2) <= 10^4` independently—`s1` is NOT guaranteed to be shorter than `s2`. Always guard `if n1 > n2: return False` before building the first window.
+
+  - id: bug-matches-decrement-every-mismatch
+    type: bug-hunt
+    prompt: |
+      This `matches`-counter implementation fails on `s1 = "ab", s2 = "aaab"`, wrongly returning `False` instead of `True`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def check_inclusion(s1: str, s2: str) -> bool:
+            n1, n2 = len(s1), len(s2)
+            if n1 > n2:
+                return False
+            need = [0] * 26
+            window = [0] * 26
+            for i in range(n1):
+                need[ord(s1[i]) - ord("a")] += 1
+                window[ord(s2[i]) - ord("a")] += 1
+            matches = sum(1 for i in range(26) if need[i] == window[i])
+            for r in range(n1, n2):
+                if matches == 26:
+                    return True
+                in_idx = ord(s2[r]) - ord("a")
+                window[in_idx] += 1
+                if window[in_idx] == need[in_idx]:
+                    matches += 1
+                else:
+                    matches -= 1
+                out_idx = ord(s2[r - n1]) - ord("a")
+                window[out_idx] -= 1
+                if window[out_idx] == need[out_idx]:
+                    matches += 1
+                else:
+                    matches -= 1
+            return matches == 26
+    good_code:
+      lang: python
+      code: |
+        def check_inclusion(s1: str, s2: str) -> bool:
+            n1, n2 = len(s1), len(s2)
+            if n1 > n2:
+                return False
+            need = [0] * 26
+            window = [0] * 26
+            for i in range(n1):
+                need[ord(s1[i]) - ord("a")] += 1
+                window[ord(s2[i]) - ord("a")] += 1
+            matches = sum(1 for i in range(26) if need[i] == window[i])
+            for r in range(n1, n2):
+                if matches == 26:
+                    return True
+                in_idx = ord(s2[r]) - ord("a")
+                window[in_idx] += 1
+                if window[in_idx] == need[in_idx]:
+                    matches += 1
+                elif window[in_idx] == need[in_idx] + 1:
+                    matches -= 1
+                out_idx = ord(s2[r - n1]) - ord("a")
+                window[out_idx] -= 1
+                if window[out_idx] == need[out_idx]:
+                    matches += 1
+                elif window[out_idx] == need[out_idx] - 1:
+                    matches -= 1
+            return matches == 26
+    bug: |
+      Using `else: matches -= 1` decrements `matches` on **every** non-matching update—even when that character was *already* mismatched before the update—corrupting `matches` downward.
+    explanation: |
+      On `s1 = "ab", s2 = "aaab"`, sliding from `"aa"` to `"aa"` increments `window['a']` from `2` to `3` (already unequal to `need['a'] == 1`) and decrements it back to `2` (still unequal), yet `else` subtracts `2` from `matches`! Only decrement on the exact transition *out of* equality (`need[idx] + 1` after `+1`, `need[idx] - 1` after `-1`).
+
+  - id: bug-missing-last-window-check
+    type: bug-hunt
+    prompt: |
+      This `matches`-counter solution passes `s1 = "ab", s2 = "eidbaooo"`, but wrongly returns `False` on `s1 = "ab", s2 = "eidba"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def check_inclusion(s1: str, s2: str) -> bool:
+            n1, n2 = len(s1), len(s2)
+            if n1 > n2:
+                return False
+            need = [0] * 26
+            window = [0] * 26
+            for i in range(n1):
+                need[ord(s1[i]) - ord("a")] += 1
+                window[ord(s2[i]) - ord("a")] += 1
+            matches = sum(1 for i in range(26) if need[i] == window[i])
+            for r in range(n1, n2):
+                if matches == 26:
+                    return True
+                in_idx = ord(s2[r]) - ord("a")
+                window[in_idx] += 1
+                if window[in_idx] == need[in_idx]:
+                    matches += 1
+                elif window[in_idx] == need[in_idx] + 1:
+                    matches -= 1
+                out_idx = ord(s2[r - n1]) - ord("a")
+                window[out_idx] -= 1
+                if window[out_idx] == need[out_idx]:
+                    matches += 1
+                elif window[out_idx] == need[out_idx] - 1:
+                    matches -= 1
+            return False
+    good_code:
+      lang: python
+      code: |
+        def check_inclusion(s1: str, s2: str) -> bool:
+            n1, n2 = len(s1), len(s2)
+            if n1 > n2:
+                return False
+            need = [0] * 26
+            window = [0] * 26
+            for i in range(n1):
+                need[ord(s1[i]) - ord("a")] += 1
+                window[ord(s2[i]) - ord("a")] += 1
+            matches = sum(1 for i in range(26) if need[i] == window[i])
+            for r in range(n1, n2):
+                if matches == 26:
+                    return True
+                in_idx = ord(s2[r]) - ord("a")
+                window[in_idx] += 1
+                if window[in_idx] == need[in_idx]:
+                    matches += 1
+                elif window[in_idx] == need[in_idx] + 1:
+                    matches -= 1
+                out_idx = ord(s2[r - n1]) - ord("a")
+                window[out_idx] -= 1
+                if window[out_idx] == need[out_idx]:
+                    matches += 1
+                elif window[out_idx] == need[out_idx] - 1:
+                    matches -= 1
+            return matches == 26
+    bug: |
+      Returning hardcoded `False` after the loop fails to check the **last window** (computed during the final iteration `r = n2 - 1`), and also fails whenever `len(s1) == len(s2)` (0 loop iterations).
+    explanation: |
+      Because `if matches == 26: return True` sits at the *top* of the loop, the window formed on the last iteration (`"ba"` in `"eidba"`) is never tested unless you end with `return matches == 26`.
+
+  - id: api-ord-lowercase-array
+    type: api
+    symbol: '[0] * 26 + ord(ch) - ord("a")'
+    signature: "ord(c: str) -> int; need = [0] * 26; idx = ord(ch) - ord('a')"
+    summary: Direct $O(1)$-space frequency vector for lowercase English letters `'a'`–`'z'`, enabling clean equality checks (`window == need`) and $O(1)$ `matches` updates.
+    when_to_use:
+      - Fixed-alphabet anagram/permutation problems (`s1`, `s2` guaranteed lowercase `'a'`–`'z'`).
+      - Avoiding zero-count key cleanup bugs in `dict` / `defaultdict(int)` (and zero-key bloat in `Counter`).
+    code_examples:
+      - lang: python
+        title: Lowercase Frequency Initialization
+        code: |
+          need = [0] * 26
+          for ch in "abac":
+              need[ord(ch) - ord("a")] += 1
+          print(need[:3])
+    alternatives:
+      - name: "collections.Counter"
+        difference: Handles arbitrary alphabets cleanly; Python 3.10+ `Counter.__eq__` treats missing keys as `0`, but deleting zero-count keys is still needed for plain `dict`/`defaultdict(int)` and to bound `len(window)`.
+      - name: "sorted(s)"
+        difference: Costs $O(n \log n)$ time and $O(n)$ space—strictly slower than $O(n)$ frequency counting.
+    bidirectional: true
+    extra: |
+      Unlike a `dict` / `defaultdict(int)`, a 26-element list always represents every absent character as `0`, so `window == need` never suffers from lingering zero-count keys (and avoids `Counter` hash overhead).
+
+  - id: api-counter-zero-cleanup
+    type: api
+    symbol: "dict / defaultdict(int) vs Counter (zero-count deletion)"
+    signature: "window[out_ch] -= 1; if window[out_ch] == 0: del window[out_ch]"
+    summary: Frequency map for arbitrary alphabets; when mutating counts in a `dict` or `defaultdict(int)` sliding window, zero-count entries MUST be deleted for `window == need` to work (and deleting them in `Counter` prevents `len(window)` bloat).
+    when_to_use:
+      - General-alphabet (Unicode or integer) permutation-in-window problems where `[0] * 26` is not applicable.
+      - Keeping sliding-window map size bounded by $O(\min(n_1, |\Sigma|))$ during `window == need` checks.
+    code_examples:
+      - lang: python
+        title: Safe Dict Sliding Window Zero-Count Cleanup
+        code: |
+          from collections import defaultdict
+
+          need = {"a": 1, "b": 1}
+          window = defaultdict(int, {"a": 1, "b": 1})
+          window["c"] += 1
+          window["c"] -= 1
+          print(window == need)
+          del window["c"]
+          print(window == need)
+    alternatives:
+      - name: "[0] * 26"
+        difference: Faster and immune to zero-key bugs when input is restricted to 26 ASCII letters.
+      - name: "dict + have/need counters"
+        difference: Avoids $O(|\Sigma|)$ dictionary equality checks entirely by tracking how many distinct required characters meet their target count.
+    bidirectional: true
+    extra: |
+      In Python, `{'a': 1, 'c': 0} == {'a': 1}` (and `defaultdict(int)`) evaluates to **`False`** because `dict.__eq__` compares exact key sets. Python 3.10+ overrode `Counter.__eq__` to ignore zero-count keys, but leaving zero keys in a `Counter` still bloats `len(window)` and `O(len(window))` comparison cost.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Permutation in String (LeetCode #567) with $n_1 = \text{len}(s_1)$, $n_2 = \text{len}(s_2)$, and alphabet size $|\Sigma|$.'
+    items:
+      - Brute Force Sort Windows
+      - Fixed Window (26-Array Compare)
+      - Fixed Window (matches Counter)
+    criteria:
+      - aspect: Time (Lowercase 26)
+        values:
+          - '$O(n_2 \cdot n_1 \log n_1)$'
+          - '$O(26 \cdot n_2) = O(n_2)$'
+          - '$O(n_1 + n_2) = O(n_2)$'
+      - aspect: 'Time (General $|\Sigma|$)'
+        values:
+          - '$O(n_2 \cdot n_1 \log n_1)$'
+          - '$O(|\Sigma| \cdot n_2)$'
+          - '$O(n_1 + n_2 + |\Sigma|)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n_1)$'
+          - '$O(|\Sigma|)$ ($O(1)$ for 26)'
+          - '$O(|\Sigma|)$ ($O(1)$ for 26)'
+      - aspect: Per-Slide Cost
+        values:
+          - '$O(n_1 \log n_1)$'
+          - '$O(|\Sigma|)$'
+          - '$O(1)$'
+      - aspect: When to Pick
+        values:
+          - Baseline derivation only
+          - Fast, clean interview code when $|\Sigma| = 26$
+          - Optimal $O(1)$-per-slide solution
+    explanation: |
+      The **26-array compare** is already $O(n_2)$ for lowercase English and very clean to write under pressure; upgrading to the **`matches` counter** eliminates the $26\times$ per-step comparison and scales cleanly to larger alphabets.
+
+  - id: trap-matches-transition
+    type: mcq
+    prompt: |
+      In the optimal `matches`-counter solution for **Permutation in String** (LeetCode #567), why must `matches` be decremented **only** when `window[in_idx] == need[in_idx] + 1` (after incrementing), rather than whenever `window[in_idx] != need[in_idx]`?
+    options:
+      - text: Because `matches` should decrease only when a character **transitions from matching to mismatching**; if it was already mismatched before the increment, `matches` already excluded it.
+        correct: true
+        why: Before incrementing `window[in_idx]`, the bucket matched iff its old value was `need[in_idx]`, which corresponds to a new value of `need[in_idx] + 1`.
+      - text: Because `window[in_idx]` can never exceed `need[in_idx] + 1` in a fixed-size sliding window.
+        correct: false
+        why: A window can easily have many extra copies of a character (e.g., `"aaaa"` when `need['a'] == 1`), so `window[in_idx]` can exceed `need[in_idx] + 1`.
+      - text: Because `matches` counts only characters that appear in `s1`, ignoring characters where `need[idx] == 0`.
+        correct: false
+        why: In the 26-letter `matches == 26` formulation, `matches` counts *all* 26 letters including those with `need[idx] == 0`.
+      - text: Because Python integers cannot go negative without raising an `OverflowError`.
+        correct: false
+        why: Python integers support negative values without error; the bug is logical corruption of `matches`, not an exception.
+    explanation: |
+      Every bucket contributes `1` (matched) or `0` (mismatched) to `matches`. Changing a bucket from mismatched to still-mismatched has delta `0`—only crossing the `== need[idx]` boundary changes `matches` by $\pm 1$.
+
+  - id: trap-counter-zero-key
+    type: mcq
+    prompt: |
+      Suppose you solve **Permutation in String** (LeetCode #567) using `defaultdict(int)` maps `need` and `window`, sliding with `window[in_ch] += 1` and `window[out_ch] -= 1`. Why does `window == need` still fail on `s1 = "ab", s2 = "cab"` unless you explicitly clean up zero counts?
+    options:
+      - text: "Because decrementing `window['c']` leaves `'c': 0` in `window`, and `{'a': 1, 'b': 1, 'c': 0} == {'a': 1, 'b': 1}` is `False` in Python."
+        correct: true
+        why: "Python's `dict.__eq__` (used by `dict` and `defaultdict`) checks exact key sets—so a key with count `0` is NOT equal to an absent key unless you `del window[out_ch]` (note: Python 3.10+ `Counter.__eq__` ignores zero values, though zero keys still bloat `len(window)`)."
+      - text: Because `defaultdict(int)` does not support zero or negative integer values and raises `KeyError`.
+        correct: false
+        why: '`defaultdict(int)` allows zero and negative counts without raising an error; the trap is silent inequality.'
+      - text: Because `dict` stores keys in insertion order and `==` requires identical key insertion order.
+        correct: false
+        why: "Dictionary equality in Python is order-independent; the mismatch comes from the extra `'c': 0` key."
+      - text: Because `defaultdict(int)` can only use integer keys, not single-character strings.
+        correct: false
+        why: Strings are hashable and `defaultdict(int)` works with string keys in Python.
+    explanation: |
+      Delete zero-count keys (`if window[out_ch] == 0: del window[out_ch]`), or use a fixed `[0] * 26` list where absent characters always have count `0`. (In Python 3.10+, `Counter.__eq__` treats missing keys as `0`, but explicit cleanup still keeps map size bounded.)
+
+  - id: cue-permutation-substring
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #567):** Given strings `s1` and `s2` ($n_1, n_2 \le 10^4$, lowercase English), determine whether **any permutation (anagram) of `s1`** appears as a **contiguous substring** of `s2`. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Fixed-Size Sliding Window** of length `len(s1)` with 26-letter frequency arrays and an incremental `matches` counter (`0..26`).
+
+      **Complexity:** $O(n_1 + n_2)$ time, $O(1)$ auxiliary space ($O(|\Sigma|)$ for general alphabets).
+    hint: Permutation of s1 inside s2 -> fixed-size window of len(s1) with frequency matching.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the critical **edge cases** and **interview follow-ups** for **Permutation in String** (LeetCode #567)?
+    back: |
+      **Edge Cases:**
+      - `len(s1) > len(s2)` -> must guard and return `False` immediately (prevents `IndexError`).
+      - `len(s1) == len(s2)` -> reduces to Valid Anagram (0 slide steps; caught by final `return matches == 26`).
+      - Permutation at index `0` vs. at the very last window ending at `len(s2) - 1`.
+      - Duplicate letters in `s1` (e.g., `s1 = "aab", s2 = "abaa"` -> `True`, `s1 = "aab", s2 = "abc"` -> `False`).
+
+      **Follow-Ups:**
+      1. **Find All Anagrams in a String (LeetCode #438):** Same fixed-size sliding window, but append every start index `r - n1 + 1` where `matches == 26` instead of returning `True` early.
+      2. **Minimum Window Substring (LeetCode #76):** Allow extra characters and variable length—switch from fixed window (`matches == 26`) to variable window (`have == len(need_dict)`), shrinking `left` while valid.
+      3. **Arbitrary Unicode / large alphabet:** Maintain `need = Counter(s1)`, `window = defaultdict(int)` (only tracking keys `c in need`, or deleting zero-count keys), and `have` counting how many distinct keys in `need` satisfy `window[c] == need[c]`; return `True` when `have == len(need)` (still $O(n_1 + n_2)$ time, $O(\min(n_1, |\Sigma|))$ space).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Permutation in String** (LeetCode #567).
+    back: |
+      1. **Clarify:** *"Are both strings lowercase English letters only? Can `s1` be longer than `s2`? Do we return a boolean or all starting indices?"*
+      2. **Baseline:** *"A substring is a permutation of `s1` iff it has length `n1` and the same character frequencies. Sorting every length-`n1` window takes $O(n_2 \cdot n_1 \log n_1)$ time because adjacent windows re-sort `n1 - 1` overlapping characters."*
+      3. **Optimize:** *"Slide a fixed-size window of length `n1` across `s2` with two 26-element arrays `need` and `window`, plus a `matches` counter tracking how many of the 26 letters currently match. Each slide updates only `s2[r]` and `s2[r - n1]` in $O(1)$, giving $O(n_1 + n_2)$ time and $O(1)$ auxiliary space."*
+      4. **Verify:** *"I'll dry-run `s1 = "adc", s2 = "dcda"` (permutation at the very end, checking the post-loop return) and `s1 = "ab", s2 = "a"` (`n1 > n2` early exit)."*

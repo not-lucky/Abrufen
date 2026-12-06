@@ -1,0 +1,669 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #200: Number of Islands (Graphs #01).
+# Covers 4-directional DFS flood-fill, BFS mark-on-enqueue queue, and Union-Find (DSU) grid connectivity.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0200
+  name: "01. Number of Islands"
+  summary: Count 4-directionally connected land components in an m x n grid in O(m * n) time using DFS/BFS flood-fill or Union-Find.
+  problem:
+    number: 200
+    title: Number of Islands
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/number-of-islands/
+    statement: >-
+      Given an m x n 2D binary grid which represents a map of '1's (land) and '0's (water), return
+      the number of islands. An island is surrounded by water and is formed by connecting adjacent
+      lands horizontally or vertically. You may assume all four edges of the grid are all surrounded
+      by water.
+      Constraints: m == len(grid), n == len(grid[0]), 1 <= m, n <= 300, and grid[i][j] is '0' or '1'.
+    io_examples:
+      - input: 'grid = [["1","1","1","1","0"],["1","1","0","1","0"],["1","1","0","0","0"],["0","0","0","0","0"]]'
+        output: "1"
+        explanation: "All '1' cells form a single 4-directionally connected component."
+      - input: 'grid = [["1","1","0","0","0"],["1","1","0","0","0"],["0","0","1","0","0"],["0","0","0","1","1"]]'
+        output: "3"
+        explanation: "Three separate islands: top-left 2x2, center single cell, and bottom-right 1x2."
+      - input: 'grid = [["0"]]'
+        output: "0"
+        explanation: "Single water cell contains 0 islands."
+  tags:
+    - graphs
+    - grid-dfs
+    - bfs
+    - union-find
+  sources:
+    - https://leetcode.com/problems/number-of-islands/
+  related:
+    - lc.graphs.overview
+    - lc.0695
+    - lc.0130
+    - lc.0417
+    - lc.0323
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - grid-dfs
+      - bfs
+      - union-find
+    hint: 'Scan every `(r, c)`; whenever `grid[r][c] == "1"` (string `"1"`, not int `1`), increment `islands` and flood-fill its entire 4-directional component to `"0"` (or mark in `visited`) so no cell is counted twice.'
+    intuition: |
+      The grid is an implicit undirected graph where each `'1'` cell is a vertex connected to its 4-directional `'1'` neighbors; counting islands is simply counting **connected components**.
+
+      **Constraints:** $1 \le m, n \le 300$ (up to $9 \times 10^4$ cells), `grid[r][c]` is the **string** `'0'` or `'1'`, 4-directional adjacency only.
+
+      **Core invariant:** Every time the outer scan encounters an unvisited `'1'`, we have discovered a brand-new island. Increment `islands += 1` and flood-fill (DFS or mark-on-enqueue BFS) to mark every reachable `'1'` in that component before continuing—ensuring each cell is visited at most once in **$O(m \cdot n)$ time**.
+    approaches:
+      - name: Disjoint Set Union (Union-Find)
+        time: O(m * n * alpha(m * n))
+        space: O(m * n)
+        notes: Initializes one component per '1' cell and unions with right/down '1' neighbors; avoids recursion and extends directly to streaming Number of Islands II (#305).
+        implementations:
+          - lang: python
+            title: Grid Union-Find (DSU)
+            code: |
+              def num_islands(grid: list[list[str]]) -> int:
+                  rows, cols = len(grid), len(grid[0])
+                  parent = list(range(rows * cols))
+                  rank = [0] * (rows * cols)
+                  count = 0
+
+                  for r in range(rows):
+                      for c in range(cols):
+                          if grid[r][c] == "1":
+                              count += 1
+
+                  def find(x: int) -> int:
+                      while parent[x] != x:
+                          parent[x] = parent[parent[x]]
+                          x = parent[x]
+                      return x
+
+                  def union(a: int, b: int) -> None:
+                      nonlocal count
+                      ra, rb = find(a), find(b)
+                      if ra == rb:
+                          return
+                      if rank[ra] < rank[rb]:
+                          ra, rb = rb, ra
+                      parent[rb] = ra
+                      if rank[ra] == rank[rb]:
+                          rank[ra] += 1
+                      count -= 1
+
+                  for r in range(rows):
+                      for c in range(cols):
+                          if grid[r][c] != "1":
+                              continue
+                          idx = r * cols + c
+                          if r + 1 < rows and grid[r + 1][c] == "1":
+                              union(idx, (r + 1) * cols + c)
+                          if c + 1 < cols and grid[r][c + 1] == "1":
+                              union(idx, r * cols + (c + 1))
+                  return count
+            notes: "Does not mutate grid and generalizes to dynamic land additions (LC #305)."
+      - name: Iterative BFS Flood-Fill (Mark on Enqueue)
+        time: O(m * n)
+        space: O(min(m, n)) (in-place sink)
+        notes: Uses a deque to flood-fill each island; strictly smaller worst-case auxiliary space than DFS on all-land grids and never hits recursion limits.
+        implementations:
+          - lang: python
+            title: Mark-on-Enqueue Grid BFS
+            code: |
+              from collections import deque
+
+
+              def num_islands(grid: list[list[str]]) -> int:
+                  rows, cols = len(grid), len(grid[0])
+                  islands = 0
+                  for r in range(rows):
+                      for c in range(cols):
+                          if grid[r][c] != "1":
+                              continue
+                          islands += 1
+                          grid[r][c] = "0"
+                          q = deque([(r, c)])
+                          while q:
+                              cr, cc = q.popleft()
+                              for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                                  nr, nc = cr + dr, cc + dc
+                                  if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == "1":
+                                      grid[nr][nc] = "0"
+                                      q.append((nr, nc))
+                  return islands
+            notes: Sinking grid[nr][nc] = '0' immediately before q.append() prevents duplicate queue entries.
+      - name: Recursive DFS Flood-Fill (Canonical Optimal)
+        time: O(m * n)
+        space: O(m * n) worst-case call stack
+        notes: Concise 4-directional flood-fill; ask interviewer whether mutating grid in place is allowed (otherwise use a visited set).
+        implementations:
+          - lang: python
+            title: In-Place DFS Flood-Fill
+            code: |
+              def num_islands(grid: list[list[str]]) -> int:
+                  rows, cols = len(grid), len(grid[0])
+
+                  def dfs(r: int, c: int) -> None:
+                      if r < 0 or r >= rows or c < 0 or c >= cols or grid[r][c] != "1":
+                          return
+                      grid[r][c] = "0"
+                      dfs(r + 1, c)
+                      dfs(r - 1, c)
+                      dfs(r, c + 1)
+                      dfs(r, c - 1)
+
+                  islands = 0
+                  for r in range(rows):
+                      for c in range(cols):
+                          if grid[r][c] == "1":
+                              islands += 1
+                              dfs(r, c)
+                  return islands
+            notes: Cleanest interview code; on a 300x300 all-land grid, iterative BFS/DFS avoids Python's 1000-frame recursion limit.
+    edge_cases:
+      - 'All water ([["0", "0"], ["0", "0"]]) -> 0.'
+      - 'All land (300 x 300 of "1"s) -> 1 (worst-case DFS recursion depth = 90,000!).'
+      - 'Diagonal land cells ([["1", "0"], ["0", "1"]]) are NOT connected -> 2 islands.'
+      - 'Single cell ([["1"]] -> 1, [["0"]] -> 0).'
+      - 'Single row or single column (1 x n or m x 1).'
+    pitfalls:
+      - 'Comparing grid[r][c] == 1 (int) instead of "1" (str) always evaluates False and returns 0.'
+      - 'Including diagonal offsets (±1, ±1) wrongly merges diagonally touching islands (returns 1 instead of 2 on [["1","0"],["0","1"]]).'
+      - 'Marking cells visited on BFS pop instead of on enqueue causes duplicate queue pushes and TLE/MLE on large all-land grids.'
+      - 'Forgetting to ask if mutating the input grid is permitted; if read-only, use a visited set.'
+    follow_ups:
+      - "Read-only input grid: keep a visited: set[tuple[int, int]] (or boolean 2D array) instead of overwriting '1' with '0'."
+      - "Number of Islands II (LeetCode #305 — dynamic land additions): use Union-Find (DSU) to maintain component count in O(k * alpha(m * n)) time."
+      - "Max Area of Island (LeetCode #695): same flood-fill, returning 1 + sum of 4 neighbors' areas and taking the global maximum."
+      - "Very large grid (m = n = 300 all '1's in Python): prefer iterative BFS (O(min(m, n)) space) to avoid RecursionError."
+    extra: |
+      **Space nuance (DFS vs. BFS on an $m \times n$ grid):**
+      - **DFS** call stack can snake through every cell -> **$O(m \cdot n)$** worst-case space.
+      - **BFS** frontier is a diagonal diamond across the grid -> at most **$O(\min(m, n))$** cells in the queue simultaneously (when sinking in place)!
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Number of Islands** (LeetCode #200), what do the constraints ($1 \le m, n \le 300$, string `'0'`/`'1'`) imply about time complexity, Python recursion limits, and cell types?
+    back: |
+      - **Grid size ($m \cdot n \le 9 \times 10^4$):** An $O(m \cdot n)$ flood-fill visits each cell at most once (well under $10^5$ ops).
+      - **Recursion limit warning:** On a $300 \times 300$ all-land grid, recursive DFS depth can reach $90{,}000$, exceeding Python's default recursion limit (`1000`)! Iterative BFS (`deque`) or iterative stack DFS avoids `RecursionError`.
+      - **String values:** Every cell is `'0'` or `'1'` (`str`), NOT integer `0` or `1` (unlike Max Area of Island `#695`).
+
+  - id: approach-dsu-intuition
+    type: basic
+    front: |
+      How does **Union-Find (DSU)** solve **Number of Islands** (LeetCode #200), and why does it only need to check **right** and **down** neighbors?
+    back: |
+      **Approach:**
+      1. Map cell `(r, c)` to flat index `r * cols + c` and count all initial `'1'` cells into `count`.
+      2. Scan row-by-row, left-to-right: for each `'1'` cell, union it with its **down** `(r + 1, c)` and **right** `(r, c + 1)` neighbors if they are also `'1'`.
+      3. Every successful union of two distinct roots decrements `count -= 1`.
+
+      **Why only right & down:** Every undirected horizontal or vertical edge between two adjacent `'1'` cells has a unique upper/left endpoint, so checking only `(r + 1, c)` and `(r, c + 1)` visits every grid edge **exactly once** without redundant unions.
+
+  - id: approach-dsu-complexity
+    type: cloze
+    text: |
+      The **Union-Find (DSU)** solution to **Number of Islands** runs in {{c1::$O(m \cdot n \cdot \alpha(m \cdot n))$}} amortized time and {{c2::$O(m \cdot n)$}} auxiliary space, does **not** mutate `grid`, and extends directly to dynamic land additions in {{c3::Number of Islands II (`#305`)}}.
+    extra: |
+      Because each cell has at most 2 forward edges (right and down), at most $2mn$ union operations occur.
+
+  - id: approach-bfs-intuition
+    type: basic
+    front: |
+      Explain how **Iterative BFS Flood-Fill** solves **Number of Islands** (LeetCode #200) and prove why its queue size is bounded by **$O(\min(m, n))$** (not $O(m \cdot n)$).
+    back: |
+      **Approach:** Whenever the outer loop hits `grid[r][c] == "1"`, increment `islands`, immediately sink `grid[r][c] = "0"`, and push `(r, c)` to a `deque`. Pop `(cr, cc)` and for each of 4 valid `'1'` neighbors, **sink to `'0'` before enqueuing**.
+
+      **Why queue space is $O(\min(m, n))$:** Starting from a corner on an all-land $m \times n$ grid, BFS expands in Manhattan-distance diamonds (`r + c == d`). The longest diagonal across an $m \times n$ rectangle contains at most $\min(m, n)$ cells, so at most $O(\min(m, n))$ cells ever occupy the queue simultaneously!
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      State the **flood-fill invariant** for **DFS** on **Number of Islands** (LeetCode #200) and explain why each cell is visited $O(1)$ times despite nested loops.
+    back: |
+      **Invariant:** Before advancing the outer scan past `(r, c)`, every `'1'` cell in the connected component containing `(r, c)` has already been flipped to `'0'` (or added to `visited`).
+
+      **Why total work is $O(m \cdot n)$:**
+      - The outer double loop inspects each of the $m \cdot n$ cells once.
+      - Each cell can be flipped from `'1'` to `'0'` **at most once**, triggering at most 4 neighbor checks.
+      - Total cell inspections across the outer loop and all DFS calls combined are $\le 5 m n = \Theta(m \cdot n)$.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Compare the **worst-case auxiliary space** of **In-Place DFS**, **In-Place BFS**, and **Non-Mutating DFS/BFS** on **Number of Islands** (LeetCode #200).
+    back: |
+      - **In-Place Recursive DFS:** **$O(m \cdot n)$** worst-case (an all-land grid snakes down to recursion depth $m \cdot n$).
+      - **In-Place Iterative BFS (`deque`):** **$O(\min(m, n))$** worst-case (maximum BFS frontier diagonal across an $m \times n$ grid).
+      - **Non-Mutating DFS or BFS (`visited` set):** **$O(m \cdot n)$** (the `visited` set itself stores up to $m \cdot n$ coordinates even if the BFS queue is only $O(\min(m, n))$).
+
+  - id: invariant-mark-on-enqueue
+    type: cloze
+    text: |
+      In BFS for **Number of Islands**, you must flip `grid[nr][nc] = "0"` (or add `(nr, nc)` to `visited`) {{c1::immediately before `q.append((nr, nc))`}}—never after `q.popleft()`. Also, land cells in LeetCode #200 are {{c2::strings (`"1"`, `"0"`)}} and adjacency is strictly {{c3::4-directional (horizontal & vertical, no diagonals)}}.
+    extra: |
+      Marking on pop allows the same cell to be enqueued twice from two neighbors on the same frontier, causing exponential duplicate pushes on large grids.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity summary for **Number of Islands** (LeetCode #200, $m \times n$ grid):
+      - **In-Place Recursive DFS:** {{c1::$O(m \cdot n)$ time, $O(m \cdot n)$ worst-case stack space}}
+      - **In-Place Iterative BFS:** {{c2::$O(m \cdot n)$ time, $O(\min(m, n))$ queue space}}
+      - **Union-Find (DSU):** {{c3::$O(m \cdot n \cdot \alpha(m \cdot n))$ time, $O(m \cdot n)$ space}}
+    extra: |
+      BFS strictly beats DFS on worst-case auxiliary space ($O(\min(m, n))$ vs. $O(m \cdot n)$) when in-place mutation is allowed.
+
+  - id: code-optimal-core
+    type: cloze
+    text: |
+      Complete the mark-on-enqueue BFS flood-fill for **Number of Islands**:
+
+      ```python
+      def num_islands(grid: list[list[str]]) -> int:
+          rows, cols = len(grid), len(grid[0])
+          islands = 0
+          for r in range(rows):
+              for c in range(cols):
+                  if grid[r][c] != {{c1::"1"}}:
+                      continue
+                  islands += 1
+                  {{c2::grid[r][c] = "0"}}
+                  q = deque([(r, c)])
+                  while q:
+                      cr, cc = q.popleft()
+                      for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                          nr, nc = cr + dr, cc + dc
+                          if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == "1":
+                              {{c3::grid[nr][nc] = "0"}}
+                              q.append((nr, nc))
+          return islands
+      ```
+    extra: |
+      Both the starting cell `(r, c)` and every valid neighbor `(nr, nc)` are sunk to `"0"` **before** entering `q`.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace `num_islands` on the 3-island grid below, logging the `(r, c)` seed coordinate of each newly discovered island. What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def trace_islands(grid: list[list[str]]) -> int:
+            rows, cols = len(grid), len(grid[0])
+            seeds: list[tuple[int, int]] = []
+            for r in range(rows):
+                for c in range(cols):
+                    if grid[r][c] != "1":
+                        continue
+                    seeds.append((r, c))
+                    grid[r][c] = "0"
+                    q = deque([(r, c)])
+                    while q:
+                        cr, cc = q.popleft()
+                        for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                            nr, nc = cr + dr, cc + dc
+                            if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == "1":
+                                grid[nr][nc] = "0"
+                                q.append((nr, nc))
+            print("SEEDS:", seeds, "COUNT:", len(seeds))
+            return len(seeds)
+
+
+        g = [
+            ["1", "1", "0", "0", "0"],
+            ["1", "1", "0", "0", "0"],
+            ["0", "0", "1", "0", "0"],
+            ["0", "0", "0", "1", "1"],
+        ]
+        trace_islands(g)
+    output: "SEEDS: [(0, 0), (2, 2), (3, 3)] COUNT: 3"
+    explanation: |
+      - `(0, 0)` triggers island 1 and sinks `(0, 0), (0, 1), (1, 0), (1, 1)`.
+      - `(2, 2)` triggers island 2 (isolated cell; diagonally touching `(1, 1)` and `(3, 3)` do NOT merge).
+      - `(3, 3)` triggers island 3 and sinks `(3, 3), (3, 4)`.
+    gotcha: |
+      Notice `(2, 2)` touches both island 1 and island 3 diagonally, yet stays a distinct island under 4-directional connectivity.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `num_islands` on three boundary grids: diagonal `[["1", "0"], ["0", "1"]]`, all-water `[["0", "0"]]`, and single-land `[["1"]]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def num_islands(grid: list[list[str]]) -> int:
+            rows, cols = len(grid), len(grid[0])
+
+            def dfs(r: int, c: int) -> None:
+                if r < 0 or r >= rows or c < 0 or c >= cols or grid[r][c] != "1":
+                    return
+                grid[r][c] = "0"
+                dfs(r + 1, c)
+                dfs(r - 1, c)
+                dfs(r, c + 1)
+                dfs(r, c - 1)
+
+            islands = 0
+            for r in range(rows):
+                for c in range(cols):
+                    if grid[r][c] == "1":
+                        islands += 1
+                        dfs(r, c)
+            return islands
+
+
+        print(
+            num_islands([["1", "0"], ["0", "1"]]),
+            num_islands([["0", "0"]]),
+            num_islands([["1"]]),
+        )
+    output: "2 0 1"
+    explanation: |
+      - `[["1", "0"], ["0", "1"]]`: `(0, 0)` and `(1, 1)` are diagonal, not 4-adjacent -> `2`.
+      - `[["0", "0"]]`: no `"1"` cells -> `0`.
+      - `[["1"]]`: single cell -> `1`.
+    gotcha: |
+      Diagonal land cells are the fastest manual test to verify you didn't accidentally allow 8-directional moves.
+
+  - id: bug-int-vs-str-land
+    type: bug-hunt
+    prompt: |
+      This DFS `num_islands` looks structurally identical to the optimal solution, yet returns `0` on every non-empty LeetCode #200 grid (e.g., `[["1", "1"], ["0", "1"]]`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def num_islands(grid: list[list[str]]) -> int:
+            rows, cols = len(grid), len(grid[0])
+
+            def dfs(r: int, c: int) -> None:
+                if r < 0 or r >= rows or c < 0 or c >= cols or grid[r][c] != 1:
+                    return
+                grid[r][c] = "0"
+                dfs(r + 1, c)
+                dfs(r - 1, c)
+                dfs(r, c + 1)
+                dfs(r, c - 1)
+
+            islands = 0
+            for r in range(rows):
+                for c in range(cols):
+                    if grid[r][c] == 1:
+                        islands += 1
+                        dfs(r, c)
+            return islands
+    good_code:
+      lang: python
+      code: |
+        def num_islands(grid: list[list[str]]) -> int:
+            rows, cols = len(grid), len(grid[0])
+
+            def dfs(r: int, c: int) -> None:
+                if r < 0 or r >= rows or c < 0 or c >= cols or grid[r][c] != "1":
+                    return
+                grid[r][c] = "0"
+                dfs(r + 1, c)
+                dfs(r - 1, c)
+                dfs(r, c + 1)
+                dfs(r, c - 1)
+
+            islands = 0
+            for r in range(rows):
+                for c in range(cols):
+                    if grid[r][c] == "1":
+                        islands += 1
+                        dfs(r, c)
+            return islands
+    bug: |
+      Comparing `grid[r][c] == 1` (integer `1`) against string cells `"1"` is always `False` in Python (`"1" == 1` is `False`), so the function always returns `0`.
+    explanation: |
+      LeetCode #200 uses `list[list[str]]` (`"1"` and `"0"`), whereas LeetCode #695 (Max Area of Island) uses `list[list[int]]` (`1` and `0`). Always verify the element type in the function signature.
+
+  - id: bug-8-directional
+    type: bug-hunt
+    prompt: |
+      This `num_islands` checks all 8 surrounding cells (including diagonals) and wrongly returns `1` instead of `2` on `[["1", "0"], ["0", "1"]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def num_islands(grid: list[list[str]]) -> int:
+            rows, cols = len(grid), len(grid[0])
+
+            def dfs(r: int, c: int) -> None:
+                if r < 0 or r >= rows or c < 0 or c >= cols or grid[r][c] != "1":
+                    return
+                grid[r][c] = "0"
+                for dr in (-1, 0, 1):
+                    for dc in (-1, 0, 1):
+                        if dr != 0 or dc != 0:
+                            dfs(r + dr, c + dc)
+
+            islands = 0
+            for r in range(rows):
+                for c in range(cols):
+                    if grid[r][c] == "1":
+                        islands += 1
+                        dfs(r, c)
+            return islands
+    good_code:
+      lang: python
+      code: |
+        def num_islands(grid: list[list[str]]) -> int:
+            rows, cols = len(grid), len(grid[0])
+
+            def dfs(r: int, c: int) -> None:
+                if r < 0 or r >= rows or c < 0 or c >= cols or grid[r][c] != "1":
+                    return
+                grid[r][c] = "0"
+                for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    dfs(r + dr, c + dc)
+
+            islands = 0
+            for r in range(rows):
+                for c in range(cols):
+                    if grid[r][c] == "1":
+                        islands += 1
+                        dfs(r, c)
+            return islands
+    bug: |
+      Iterating `dr, dc in (-1, 0, 1)` includes diagonal steps `(1, 1)`, `(-1, -1)`, `(1, -1)`, `(-1, 1)`, wrongly merging `(0, 0)` and `(1, 1)` into a single island.
+    explanation: |
+      LeetCode #200 defines islands strictly by **horizontal and vertical** (4-directional) adjacency: `((1, 0), (-1, 0), (0, 1), (0, -1))`.
+
+  - id: bug-missing-sink
+    type: bug-hunt
+    prompt: |
+      This DFS `num_islands` forgets to mark `grid[r][c] = "0"` before recursing and crashes with `RecursionError` on `[["1", "1"]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def num_islands(grid: list[list[str]]) -> int:
+            rows, cols = len(grid), len(grid[0])
+
+            def dfs(r: int, c: int) -> None:
+                if r < 0 or r >= rows or c < 0 or c >= cols or grid[r][c] != "1":
+                    return
+                dfs(r + 1, c)
+                dfs(r - 1, c)
+                dfs(r, c + 1)
+                dfs(r, c - 1)
+                grid[r][c] = "0"
+
+            islands = 0
+            for r in range(rows):
+                for c in range(cols):
+                    if grid[r][c] == "1":
+                        islands += 1
+                        dfs(r, c)
+            return islands
+    good_code:
+      lang: python
+      code: |
+        def num_islands(grid: list[list[str]]) -> int:
+            rows, cols = len(grid), len(grid[0])
+
+            def dfs(r: int, c: int) -> None:
+                if r < 0 or r >= rows or c < 0 or c >= cols or grid[r][c] != "1":
+                    return
+                grid[r][c] = "0"
+                dfs(r + 1, c)
+                dfs(r - 1, c)
+                dfs(r, c + 1)
+                dfs(r, c - 1)
+
+            islands = 0
+            for r in range(rows):
+                for c in range(cols):
+                    if grid[r][c] == "1":
+                        islands += 1
+                        dfs(r, c)
+            return islands
+    bug: |
+      Setting `grid[r][c] = "0"` **after** recursing (post-order) allows `(0, 0)` to call `(0, 1)` which immediately calls `(0, 0)` again, infinitely bouncing until `RecursionError`.
+    explanation: |
+      In undirected graphs (including grids), you must always mark a vertex visited **before** recursing to its neighbors.
+
+  - id: api-grid-4dir
+    type: api
+    symbol: "4-Directional Grid Offsets `((1, 0), (-1, 0), (0, 1), (0, -1))`"
+    signature: "for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)): nr, nc = r + dr, c + dc"
+    summary: Immutable tuple of 4 orthogonal direction vectors for clean, zero-allocation grid neighbor iteration with bounds check `0 <= nr < rows and 0 <= nc < cols`.
+    when_to_use:
+      - "All 4-directional grid DFS/BFS problems (#200, #695, #286, #994, #417, #130)."
+      - Eliminating repetitive copy-paste errors across 4 directional `if` blocks.
+    code_examples:
+      - lang: python
+        title: Orthogonal Neighbor Loop
+        code: |
+          rows, cols = 3, 3
+          r, c = 0, 1
+          nbrs = [
+              (r + dr, c + dc)
+              for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1))
+              if 0 <= r + dr < rows and 0 <= c + dc < cols
+          ]
+          print(nbrs)
+    alternatives:
+      - name: "Four explicit recursive calls `dfs(r+1, c); dfs(r-1, c); ...`"
+        difference: Slightly faster in Python (no tuple unpacking loop) for short recursive DFS, while the direction tuple is cleaner for BFS.
+    bidirectional: true
+    extra: |
+      Always check `0 <= nr < rows and 0 <= nc < cols` **before** indexing `grid[nr][nc]`—in Python, `nr = -1` silently wraps to the last row instead of raising `IndexError`!
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three main approaches for Number of Islands (LeetCode #200).'
+    items:
+      - Union-Find (DSU)
+      - Iterative BFS (In-Place)
+      - Recursive DFS (In-Place)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(m \cdot n \cdot \alpha(m \cdot n))$'
+          - '$O(m \cdot n)$'
+          - '$O(m \cdot n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(m \cdot n)$'
+          - '$O(\min(m, n))$'
+          - '$O(m \cdot n)$ (call stack)'
+      - aspect: Mutates Grid?
+        values:
+          - "No"
+          - "Yes (or $O(mn)$ `visited`)"
+          - "Yes (or $O(mn)$ `visited`)"
+      - aspect: Recursion Limit Safe?
+        values:
+          - "Yes"
+          - "Yes"
+          - "No (fails on 300x300 all-land)"
+      - aspect: When to Pick
+        values:
+          - Streaming / dynamic land additions (`#305`)
+          - Best worst-case space & recursion-safe
+          - Fastest to write in interviews
+    explanation: |
+      **Iterative BFS** achieves the tightest worst-case space ($O(\min(m, n))$) and never hits Python's recursion limit; **Recursive DFS** is the quickest to write; **Union-Find** shines when land cells arrive dynamically (`#305`).
+
+  - id: trap-bfs-vs-dfs-grid-space
+    type: mcq
+    prompt: |
+      On an all-land $m \times n$ grid (where in-place sinking is allowed), what is the **worst-case auxiliary space** of **Recursive DFS** vs. **Iterative BFS**?
+    options:
+      - text: 'Recursive DFS uses **$O(m \cdot n)$** stack space, whereas Iterative BFS uses only **$O(\min(m, n))$** queue space.'
+        correct: true
+        why: 'DFS can snake through every cell before unwinding (depth $m \cdot n$), whereas BFS expands in diagonal waves whose maximum width is at most $\min(m, n)$.'
+      - text: 'Both DFS and BFS use $O(1)$ space because cells are sunk in place.'
+        correct: false
+        why: 'The DFS call stack and BFS queue both count toward auxiliary space.'
+      - text: 'BFS uses $O(m \cdot n)$ space while DFS uses $O(\min(m, n))$ space.'
+        correct: false
+        why: 'On a 2D grid (unlike a balanced binary tree), BFS frontier width is $O(\min(m, n))$ while DFS recursion depth can reach $O(m \cdot n)$.'
+      - text: 'Both use $O(\log(m \cdot n))$ space.'
+        correct: false
+        why: 'Grids are not trees—neither DFS depth nor BFS width is logarithmic in $m \cdot n$.'
+    explanation: |
+      This is one of the best graph-space interview distinctions: on a **balanced binary tree**, DFS ($O(\log n)$) beats BFS ($O(n)$); on an **all-land 2D grid**, in-place BFS ($O(\min(m, n))$) beats DFS ($O(m \cdot n)$)!
+
+  - id: trap-negative-index-wrap
+    type: mcq
+    prompt: |
+      In Python grid DFS/BFS, what happens if you forget the `nr >= 0` check (testing only `nr < rows`) when moving up from row `0` (`nr = -1`)?
+    options:
+      - text: 'Python silently indexes `grid[-1][nc]` (the **bottom row**), falsely connecting the top and bottom edges of the grid as if it wrapped around!'
+        correct: true
+        why: 'Unlike C++/Java, Python negative indices do not throw an error—they index from the end of the list, silently corrupting island counts.'
+      - text: 'Python immediately raises `IndexError`.'
+        correct: false
+        why: '`grid[-1]` is valid in Python whenever `len(grid) >= 1`.'
+      - text: 'Python treats `grid[-1]` as `None`.'
+        correct: false
+        why: '`grid[-1]` returns the last row list, never `None`.'
+      - text: 'It only affects diagonal moves, not 4-directional moves.'
+        correct: false
+        why: 'Moving up `(-1, 0)` from row `0` produces `nr = -1` on standard 4-directional moves.'
+    explanation: |
+      Always write chained bounds `0 <= nr < rows and 0 <= nc < cols` in Python grids.
+
+  - id: cue-grid-components
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #200):** Count 4-directionally connected regions of `"1"` in an $m \times n$ grid ($m, n \le 300$). What is the optimal pattern and space comparison between DFS and BFS?
+    back: |
+      **Pattern:** **Grid Flood-Fill (DFS or Mark-on-Enqueue BFS)** (or **DSU** for streaming).
+
+      **Complexity:** **$O(m \cdot n)$ time**; **$O(\min(m, n))$** space for in-place BFS vs. **$O(m \cdot n)$** worst-case stack space for DFS.
+    hint: Count 4-directional components in a static 2D grid -> flood-fill DFS/BFS in O(m * n).
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **interview follow-ups** for **Number of Islands** (LeetCode #200)?
+    back: |
+      **Edge cases:**
+      - All water (`0` islands), all land (`1` island, tests recursion depth), `1x1` grid, diagonal `"1"`s (`[["1","0"],["0","1"]]` -> `2`).
+
+      **Follow-ups:**
+      1. **Input grid is read-only:** Keep a `visited` set (or `rows x cols` boolean array) instead of sinking to `"0"`.
+      2. **Dynamic land additions (`addLand(r, c)`, LeetCode #305):** Use **Union-Find (DSU)** to update the island count in $O(\alpha(m \cdot n))$ amortized per query.
+      3. **Distinct island shapes (LeetCode #694):** Record relative coordinates `(r - origin_r, c - origin_c)` as a canonical `tuple` in a `set` to count unique shapes.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Number of Islands** (LeetCode #200).
+    back: |
+      1. **Clarify:** *"Are islands 4-directionally connected (no diagonals)? Are cells strings `'1'`/`'0'`? May I mutate `grid` in place to mark visited cells, or should I keep a `visited` set?"*
+      2. **Baseline & insight:** *"The grid is an implicit undirected graph; counting islands is counting connected components. Every time our scan hits an unvisited `'1'`, we increment `islands` and flood-fill its entire component."*
+      3. **Optimize:** *"I'll use iterative **mark-on-enqueue BFS** with `deque` (sinking each `'1'` to `'0'` immediately before enqueuing). Each cell is visited at most once in **$O(m \cdot n)$ time**, and queue space is bounded by **$O(\min(m, n))$**—avoiding both DFS's $O(m \cdot n)$ stack and Python's recursion limit. (For dynamic updates, I'd switch to DSU.)"*
+      4. **Verify:** *"I'll dry-run diagonal `[["1","0"],["0","1"]]` (`2` islands) and `[["0"]]` (`0` islands), verifying `0 <= nr < rows and 0 <= nc < cols` prevents negative-index wraparound."*

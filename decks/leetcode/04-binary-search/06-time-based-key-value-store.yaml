@@ -1,0 +1,717 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #981: Time Based Key-Value Store (Binary Search #06).
+# Covers append-only hash map + upper-bound binary search, bisect_right idioms, and out-of-order trade-offs.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0981
+  name: "06. Time Based Key-Value Store"
+  summary: Implement a versioned key-value store with O(1) set and O(log m) get using a hash map of append-only timestamped lists plus upper-bound binary search.
+  problem:
+    number: 981
+    title: Time Based Key-Value Store
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/time-based-key-value-store/
+    statement: >-
+      Design a time-based key-value data structure that can store multiple values for the same key
+      at different time stamps and retrieve the key's value at a certain timestamp. Implement the
+      TimeMap class: TimeMap() initializes the object; void set(String key, String value, int
+      timestamp) stores key with value at the given timestamp; String get(String key, int timestamp)
+      returns a value such that set was called previously with timestamp_prev <= timestamp, and if
+      there are multiple such values, returns the value associated with the largest timestamp_prev,
+      or "" if there are no values.
+      Constraints: 1 <= key.length, value.length <= 100, key and value consist of lowercase English
+      letters and digits, 1 <= timestamp <= 10^7, all timestamps of set are strictly increasing,
+      and at most 2 * 10^5 calls will be made to set and get.
+    io_examples:
+      - input: 'TimeMap(); set("foo", "bar", 1); get("foo", 1); get("foo", 3); set("foo", "bar2", 4); get("foo", 4); get("foo", 5)'
+        output: '[null, null, "bar", "bar", null, "bar2", "bar2"]'
+        explanation: Exact match at t=1 returns "bar"; t=3 falls back to largest <= 3 ("bar"); after t=4, both t=4 and t=5 return "bar2".
+      - input: 'TimeMap(); set("love", "high", 10); set("love", "low", 20); get("love", 5); get("love", 10); get("love", 15)'
+        output: '[null, null, null, "", "high", "high"]'
+        explanation: t=5 is earlier than all stored timestamps for "love", so return ""; t=10 matches exactly; t=15 returns the predecessor at t=10.
+  tags:
+    - binary-search
+    - hash-map
+    - design
+  sources:
+    - https://leetcode.com/problems/time-based-key-value-store/
+  related:
+    - lc.binary-search.overview
+    - lc.0704
+    - lc.0033
+    - lc.0001
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - binary-search
+      - hash-map
+      - design
+    hint: Strictly increasing `set` timestamps mean appending `(timestamp, value)` keeps each key's history sorted for free—so `get` is just an upper-bound binary search for the largest `ts <= timestamp`.
+    intuition: |
+      Each `key` owns an independent version history, and `get(key, timestamp)` is a **predecessor query**: find the entry with the **largest `ts <= timestamp`**, or return `""` if none exists.
+
+      **Constraints:** `1 <= len(key), len(value) <= 100`, `1 <= timestamp <= 10^7`, **all `set` timestamps are strictly increasing**, and up to $2 \times 10^5$ total calls to `set` and `get`.
+
+      **Core invariant:** Because `set` timestamps arrive in strictly increasing order, appending `(timestamp, value)` to `store[key]` maintains each key's list in strictly ascending timestamp order in **$O(1)$ amortized time** (no sorting or balanced BST needed). Then `get(key, timestamp)` runs binary search over `store[key]`: whenever `pairs[mid][0] <= timestamp`, record `pairs[mid][1]` as the best candidate so far and search right (`left = mid + 1`); otherwise search left (`right = mid - 1`).
+    approaches:
+      - name: Brute Force Hash Map + Linear Reverse Scan
+        time: set O(1), get O(m)
+        space: O(N)
+        notes: Appends (timestamp, value) per key and scans backward on get; worst-case O(Q^2) across Q = 2 * 10^5 calls causes TLE.
+        implementations:
+          - lang: python
+            title: Hash Map with Reverse Linear Scan
+            code: |
+              class TimeMap:
+                  def __init__(self) -> None:
+                      self.store: dict[str, list[tuple[int, str]]] = {}
+
+                  def set(self, key: str, value: str, timestamp: int) -> None:
+                      if key not in self.store:
+                          self.store[key] = []
+                      self.store[key].append((timestamp, value))
+
+                  def get(self, key: str, timestamp: int) -> str:
+                      pairs = self.store.get(key)
+                      if not pairs:
+                          return ""
+                      for i in range(len(pairs) - 1, -1, -1):
+                          if pairs[i][0] <= timestamp:
+                              return pairs[i][1]
+                      return ""
+            notes: Fast when queries only ask for the latest timestamp, but O(m) when querying early timestamps.
+      - name: Hash Map + Nested Timestamp Dict (Backward Probe)
+        time: set O(1), get O(timestamp)
+        space: O(N)
+        notes: Stores store[key][timestamp] = value and decrements t down to 1 on get; O(1) on exact hits, but blows up to 10^7 iterations on sparse timestamps.
+        implementations:
+          - lang: python
+            title: Nested Dict with Backward Timestamp Probe
+            code: |
+              class TimeMap:
+                  def __init__(self) -> None:
+                      self.store: dict[str, dict[int, str]] = {}
+
+                  def set(self, key: str, value: str, timestamp: int) -> None:
+                      if key not in self.store:
+                          self.store[key] = {}
+                      self.store[key][timestamp] = value
+
+                  def get(self, key: str, timestamp: int) -> str:
+                      versions = self.store.get(key)
+                      if not versions:
+                          return ""
+                      for t in range(timestamp, 0, -1):
+                          if t in versions:
+                              return versions[t]
+                      return ""
+            notes: Fails on sparse timestamps like set("a", "v", 1) followed by get("a", 10^7).
+      - name: Hash Map + Sorted List + Upper-Bound Binary Search (Optimal)
+        time: set O(1), get O(log m)
+        space: O(N)
+        notes: Exploits strictly increasing timestamps for O(1) amortized append and O(log m) predecessor binary search per get, where m is the number of entries for that key.
+        implementations:
+          - lang: python
+            title: Manual Upper-Bound Binary Search
+            code: |
+              class TimeMap:
+                  def __init__(self) -> None:
+                      self.store: dict[str, list[tuple[int, str]]] = {}
+
+                  def set(self, key: str, value: str, timestamp: int) -> None:
+                      if key not in self.store:
+                          self.store[key] = []
+                      self.store[key].append((timestamp, value))
+
+                  def get(self, key: str, timestamp: int) -> str:
+                      pairs = self.store.get(key)
+                      if not pairs:
+                          return ""
+                      left, right = 0, len(pairs) - 1
+                      res = ""
+                      while left <= right:
+                          mid = left + (right - left) // 2
+                          if pairs[mid][0] <= timestamp:
+                              res = pairs[mid][1]
+                              left = mid + 1
+                          else:
+                              right = mid - 1
+                      return res
+            notes: Clean, zero-import implementation with O(1) auxiliary space per get.
+          - lang: python
+            title: Parallel Lists + bisect_right
+            code: |
+              from bisect import bisect_right
+
+
+              class TimeMap:
+                  def __init__(self) -> None:
+                      self.times: dict[str, list[int]] = {}
+                      self.vals: dict[str, list[str]] = {}
+
+                  def set(self, key: str, value: str, timestamp: int) -> None:
+                      if key not in self.times:
+                          self.times[key] = []
+                          self.vals[key] = []
+                      self.times[key].append(timestamp)
+                      self.vals[key].append(value)
+
+                  def get(self, key: str, timestamp: int) -> str:
+                      ts_list = self.times.get(key)
+                      if not ts_list:
+                          return ""
+                      idx = bisect_right(ts_list, timestamp)
+                      return "" if idx == 0 else self.vals[key][idx - 1]
+            notes: Separates timestamps from values so C-implemented bisect_right avoids tuple-comparison traps and key-function overhead.
+    edge_cases:
+      - Querying a key that was never inserted must return "" without mutating the internal dictionary.
+      - Querying a timestamp strictly smaller than the earliest stored timestamp for that key must return "".
+      - Querying an exact stored timestamp must return that timestamp's value (not the previous one).
+      - Querying a timestamp strictly larger than all stored timestamps must return the latest stored value.
+      - Multiple independent keys interleaved with globally increasing timestamps (each key's own list is strictly increasing).
+      - Single stored entry per key tested at timestamp - 1, timestamp, and timestamp + 1.
+    pitfalls:
+      - Using bisect_left(times, timestamp) - 1 instead of bisect_right(times, timestamp) - 1 misses exact timestamp matches.
+      - Calling bisect_right(pairs, (timestamp, "")) on (int, str) tuples fails on exact hits because "" < any non-empty value string, placing the insertion point before the match.
+      - Accessing self.store[key] inside get() when self.store is a defaultdict(list) silently inserts an empty list for every nonexistent queried key (memory leak).
+      - Using strict pairs[mid][0] < timestamp instead of <= skips exact timestamp matches.
+    follow_ups:
+      - "Out-of-order set timestamps: replace the append-only list with a balanced BST (Java TreeMap / Python sortedcontainers.SortedDict) for O(log m) set and O(log m) floorEntry/get."
+      - "Overwriting an existing (key, timestamp): with strictly non-decreasing timestamps, check if pairs[-1][0] == timestamp and overwrite in O(1); with arbitrary order, use a balanced BST."
+      - "Memory-bounded / TTL retention: use collections.deque to evict expired timestamps from the front in O(1) while keeping binary search via an offset or balanced BST."
+      - "Read-heavy duplicate queries: cache the most recent (key, timestamp) -> value or maintain a quick check if timestamp >= pairs[-1][0] to return pairs[-1][1] in O(1)."
+    extra: |
+      **Big-O subtlety with strings:** Because `1 <= len(key), len(value) <= 100`, hashing `key` and storing strings adds an $O(L)$ factor ($L \le 100$), so strictly speaking `set` is $O(L)$ amortized and `get` is $O(L + \log m)$, with total space $O(N \cdot L)$ across $N$ `set` calls.
+
+  - id: cue-time-map
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #981):** Design a key-value store where `set(key, value, timestamp)` receives **strictly increasing timestamps** ($Q \le 2 \times 10^5$, `timestamp <= 10^7`), and `get(key, timestamp)` returns the value at the **largest `ts <= timestamp`** (or `""`). What is the optimal data structure and complexity?
+    back: |
+      **Pattern:** **Hash Map of Append-Only Lists + Upper-Bound Binary Search** (`dict[str, list[tuple[int, str]]]` or parallel `times`/`vals` lists with `bisect_right`).
+
+      **Complexity:** `set` in **$O(1)$** amortized time (strictly increasing timestamps keep each list sorted for free), `get` in **$O(\log m)$** time and $O(1)$ auxiliary query space, total space **$O(N)$** entries ($O(N \cdot L)$ with string length $L$).
+    hint: Per-key strictly increasing timestamps + floor/predecessor query -> hash map of lists + upper-bound binary search.
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Time Based Key-Value Store** (LeetCode #981), what does each constraint ($Q \le 2 \times 10^5$, `timestamp <= 10^7`, strictly increasing `set` timestamps) rule out and unlock?
+    back: |
+      - **$Q \le 2 \times 10^5$ total calls:** Rules out $O(m)$ linear scan per `get`—$10^5$ `set`s followed by $10^5$ `get`s on the same key would execute $\sim 10^{10}$ operations (TLE). Targets $O(\log m)$ per `get`.
+      - **`1 <= timestamp <= 10^7`:** Rules out $O(\text{timestamp})$ backward probing in a nested timestamp dict (sparse timestamps like `t = 1` then `get(..., 10^7)` would scan $10^7$ integers per call) and rules out direct-indexed arrays of size $10^7$ per key.
+      - **Strictly increasing `set` timestamps:** Unlocks **$O(1)$ amortized `set`** by appending to a plain dynamic array (`list`), avoiding the $O(\log m)$ insertion overhead of a balanced BST (`TreeMap` / `SortedDict`).
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does the brute-force **Hash Map + Linear Reverse Scan** solve **Time Based Key-Value Store** (LeetCode #981), and what exact input pattern triggers TLE?
+    back: |
+      **Approach:** Store `self.store[key].append((timestamp, value))` in $O(1)$ time. On `get(key, timestamp)`, scan `self.store[key]` from the last index backward and return the first `value` with `ts <= timestamp`.
+
+      - **Why it is tempting:** Queries for recent timestamps finish in $O(1)$ near the end of the list.
+      - **Worst-case TLE workload:** Insert $m = 10^5$ versions for a single key `"k"` at timestamps `10, 20, ..., 10^6`, then issue $10^5$ calls to `get("k", 1)` (or `get("k", 10)`). Every `get` scans all $10^5$ entries -> $10^{10}$ checks!
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      For **Time Based Key-Value Store** with $Q$ total operations ($Q/2$ `set` calls on one key followed by $Q/2$ `get` calls for an early timestamp), linear reverse scan takes {{c1::$O(1)$ per `set`}} and {{c2::$O(m)$ per `get`}}, totaling {{c3::$\frac{Q}{2} \cdot \frac{Q}{2} = \Theta(Q^2)$}} operations (up to $10^{10}$ for $Q = 2 \times 10^5$).
+    extra: |
+      Replacing the reverse scan with binary search cuts the same workload from $10^{10}$ to $\approx 10^5 \times \log_2(10^5) \approx 1.7 \times 10^6$ operations.
+
+  - id: approach-nested-dict-intuition
+    type: basic
+    front: |
+      Why does storing a nested dictionary `store[key][timestamp] = value` with backward probing fail **Time Based Key-Value Store** (LeetCode #981)?
+    back: |
+      **Approach:** `set` writes `store[key][timestamp] = value` in $O(1)$. On `get(key, timestamp)`, probe `t = timestamp, timestamp - 1, ..., 1` until `t in store[key]`.
+
+      - **Bottleneck:** Hash maps support $O(1)$ **exact** lookup, not **order/predecessor** lookup (`largest ts <= timestamp`). When timestamps are sparse (e.g., `set("a", "v", 1)` followed by `get("a", 10**7)`), the loop probes $10^7$ missing timestamps per query—even though the key has only **1** stored entry!
+
+  - id: approach-nested-dict-complexity
+    type: cloze
+    text: |
+      In the nested-dict backward-probe approach for LeetCode #981, `set` runs in {{c1::$O(1)$ average time}}, `get` runs in {{c2::$O(\text{timestamp})$ worst-case time (up to $10^7$ probes even when $m = 1$)}}, and total space is {{c3::$O(N)$ stored entries}}.
+    extra: |
+      A hash map discards ordering between keys; predecessor queries always require either a sorted array + binary search or an ordered tree (`TreeMap`/`SortedDict`).
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the mental model and core invariant of the optimal **Hash Map + Upper-Bound Binary Search** solution for **Time Based Key-Value Store** (LeetCode #981).
+    back: |
+      **Mental model:** Partition the version log by `key` using a hash map (`dict`). Because global `set` timestamps are strictly increasing, every individual key's list `store[key]` is automatically **strictly sorted by timestamp**.
+
+      **Core invariant for `get(key, timestamp)`:** Maintain `res = ""` as the value of the largest valid timestamp `<= timestamp` seen so far, and closed search interval `[left, right]` containing any potentially *better* (larger, yet still `<= timestamp`) entry:
+      - If `pairs[mid][0] <= timestamp`: `mid` is a valid candidate -> update `res = pairs[mid][1]` and search **right** (`left = mid + 1`) for a closer timestamp.
+      - If `pairs[mid][0] > timestamp`: `mid` and everything right of `mid` are too late -> search **left** (`right = mid - 1`).
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove the correctness and amortized/worst-case complexity of the optimal **TimeMap** implementation.
+    back: |
+      1. **Monotonicity invariant:** Let $t_1 < t_2 < \dots < t_N$ be the sequence of `set` timestamps. Any subsequence appended to a specific key's list `store[k]` preserves strict order $t_{i_1} < t_{i_2} < \dots < t_{i_m}$.
+      2. **Predecessor optimality:** Whenever `pairs[mid][0] <= timestamp`, every index `< mid` has a strictly smaller timestamp and cannot beat `mid`, so advancing `left = mid + 1` after saving `res = pairs[mid][1]` never loses the optimum. Whenever `pairs[mid][0] > timestamp`, every index `>= mid` is invalid, so `right = mid - 1` never discards a valid candidate. If all timestamps exceed `timestamp`, `res` stays `""`.
+      3. **Complexity:** Dynamic array `append` is **$O(1)$ amortized** (geometric doubling -> $O(N)$ total across $N$ `set`s). Each `get` halves `[left, right]` -> **$O(\log m)$ worst-case time** and **$O(1)$ auxiliary query space**, where $m \le N$ is the entry count for `key`. Total space is **$O(N \cdot L)$** ($L \le 100$).
+
+  - id: invariant-upper-bound
+    type: cloze
+    text: |
+      In `TimeMap.get(key, timestamp)` using manual binary search over `pairs`:
+      - When {{c1::`pairs[mid][0] <= timestamp`}}, record `res = pairs[mid][1]` and move {{c2::`left = mid + 1`}} to look for a larger valid timestamp.
+      - When `pairs[mid][0] > timestamp`, discard the right half by setting {{c3::`right = mid - 1`}}.
+    extra: |
+      Because `res` is initialized to `""`, if every stored timestamp is strictly greater than `timestamp`, the `<=` branch never executes and `""` is returned automatically.
+
+  - id: formula-bisect-right-index
+    type: cloze
+    text: |
+      Using Python's `idx = bisect_right(ts_list, timestamp)` on a sorted list of timestamps:
+      - `idx` is the first position where {{c1::`ts_list[idx] > timestamp`}} (so every index `< idx` satisfies `ts <= timestamp`).
+      - If {{c2::`idx == 0`}}, no stored timestamp is `<= timestamp`, so return `""`.
+      - Otherwise, the largest timestamp `<= timestamp` sits at index {{c3::`idx - 1`}}.
+    extra: |
+      `bisect_right` handles exact matches cleanly because it places `idx` strictly **after** any equal timestamp, so `idx - 1` lands directly on the exact match!
+
+  - id: cloze-complexity-summary
+    type: cloze
+    text: |
+      Complexity of **Time Based Key-Value Store** (LeetCode #981) with $N$ `set` calls, $m$ versions for a queried key, and max string length $L \le 100$:
+      - **Optimal `set`:** {{c1::$O(1)$ amortized}} (or $O(L)$ accounting for key hashing/string storage)
+      - **Optimal `get`:** {{c2::$O(\log m)$ worst-case time, $O(1)$ auxiliary query space}}
+      - **Total space:** {{c3::$O(N)$ entries ($O(N \cdot L)$ bytes)}}
+    extra: |
+      If `set` timestamps were NOT strictly increasing, a balanced BST (`SortedDict`/`TreeMap`) would change `set` to $O(\log m)$ while keeping `get` at $O(\log m)$.
+
+  - id: code-optimal-get
+    type: cloze
+    text: |
+      Complete `TimeMap.get` using manual upper-bound binary search:
+
+      ```python
+      def get(self, key: str, timestamp: int) -> str:
+          pairs = self.store.get(key)
+          if not pairs:
+              return ""
+          left, right = 0, len(pairs) - 1
+          res = ""
+          while left <= right:
+              mid = left + (right - left) // 2
+              if {{c1::pairs[mid][0] <= timestamp}}:
+                  {{c2::res = pairs[mid][1]}}
+                  left = mid + 1
+              else:
+                  right = mid - 1
+          return res
+      ```
+    extra: |
+      Using `self.store.get(key)` instead of `self.store[key]` avoids KeyError on plain `dict` and avoids accidental empty-list allocation on `defaultdict(list)`.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace `TimeMap` on the canonical example sequence (`set` at `t=1, 4` and `get` at `t=1, 3, 4, 5`). What does it print?
+    code:
+      lang: python
+      code: |
+        class TimeMap:
+            def __init__(self) -> None:
+                self.store: dict[str, list[tuple[int, str]]] = {}
+
+            def set(self, key: str, value: str, timestamp: int) -> None:
+                self.store.setdefault(key, []).append((timestamp, value))
+
+            def get(self, key: str, timestamp: int) -> str:
+                pairs = self.store.get(key)
+                if not pairs:
+                    return ""
+                left, right = 0, len(pairs) - 1
+                res = ""
+                while left <= right:
+                    mid = left + (right - left) // 2
+                    if pairs[mid][0] <= timestamp:
+                        res = pairs[mid][1]
+                        left = mid + 1
+                    else:
+                        right = mid - 1
+                return res
+
+        tm = TimeMap()
+        tm.set("foo", "bar", 1)
+        out = [tm.get("foo", 1), tm.get("foo", 3)]
+        tm.set("foo", "bar2", 4)
+        out.extend([tm.get("foo", 4), tm.get("foo", 5)])
+        print(out)
+    output: "['bar', 'bar', 'bar2', 'bar2']"
+    explanation: |
+      - `set("foo", "bar", 1)` -> `store["foo"] = [(1, "bar")]`.
+      - `get("foo", 1)`: `mid=0`, `1 <= 1` -> `res="bar"`, `left=1 > right=0` -> `"bar"`.
+      - `get("foo", 3)`: `mid=0`, `1 <= 3` -> `res="bar"`, `left=1 > right=0` -> `"bar"`.
+      - `set("foo", "bar2", 4)` -> `store["foo"] = [(1, "bar"), (4, "bar2")]`.
+      - `get("foo", 4)`: `mid=0` (`1 <= 4` -> `res="bar"`, `left=1`); `mid=1` (`4 <= 4` -> `res="bar2"`, `left=2`) -> `"bar2"`.
+      - `get("foo", 5)`: `mid=0` (`1 <= 5` -> `res="bar"`, `left=1`); `mid=1` (`4 <= 5` -> `res="bar2"`, `left=2`) -> `"bar2"`.
+    gotcha: |
+      Notice that on `get("foo", 4)`, `res` is updated twice (`"bar"` then `"bar2"`) because we keep searching right after every `<=` match.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace `TimeMap` on edge queries: unknown key `"b"`, timestamp earlier than all entries (`5`), gap between entries (`15`), and exact latest entry (`20`). What does it print?
+    code:
+      lang: python
+      code: |
+        from bisect import bisect_right
+
+        class TimeMap:
+            def __init__(self) -> None:
+                self.times: dict[str, list[int]] = {}
+                self.vals: dict[str, list[str]] = {}
+
+            def set(self, key: str, value: str, timestamp: int) -> None:
+                self.times.setdefault(key, []).append(timestamp)
+                self.vals.setdefault(key, []).append(value)
+
+            def get(self, key: str, timestamp: int) -> str:
+                ts_list = self.times.get(key)
+                if not ts_list:
+                    return ""
+                idx = bisect_right(ts_list, timestamp)
+                return "" if idx == 0 else self.vals[key][idx - 1]
+
+        tm = TimeMap()
+        tm.set("a", "x", 10)
+        tm.set("a", "y", 20)
+        print([tm.get("b", 15), tm.get("a", 5), tm.get("a", 15), tm.get("a", 20)])
+    output: "['', '', 'x', 'y']"
+    explanation: |
+      - `get("b", 15)`: `"b"` not in `times` -> returns `""`.
+      - `get("a", 5)`: `bisect_right([10, 20], 5) == 0` -> `idx == 0` returns `""`.
+      - `get("a", 15)`: `bisect_right([10, 20], 15) == 1` -> `vals["a"][0] == "x"`.
+      - `get("a", 20)`: `bisect_right([10, 20], 20) == 2` -> `vals["a"][1] == "y"`.
+    gotcha: |
+      Never skip the `if idx == 0:` guard—in Python, `vals["a"][0 - 1]` evaluates to `vals["a"][-1]` (wrapping around to the LAST element `"y"` instead of returning `""`!).
+
+  - id: bug-bisect-left-instead-of-right
+    type: bug-hunt
+    prompt: |
+      This `TimeMap` uses `bisect_left` and returns `"bar"` for `get("foo", 3)`, but returns `""` instead of `"bar"` on an exact match `get("foo", 1)`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from bisect import bisect_left
+
+
+        class TimeMap:
+            def __init__(self) -> None:
+                self.times: dict[str, list[int]] = {}
+                self.vals: dict[str, list[str]] = {}
+
+            def set(self, key: str, value: str, timestamp: int) -> None:
+                self.times.setdefault(key, []).append(timestamp)
+                self.vals.setdefault(key, []).append(value)
+
+            def get(self, key: str, timestamp: int) -> str:
+                ts_list = self.times.get(key)
+                if not ts_list:
+                    return ""
+                idx = bisect_left(ts_list, timestamp)
+                return "" if idx == 0 else self.vals[key][idx - 1]
+    good_code:
+      lang: python
+      code: |
+        from bisect import bisect_right
+
+
+        class TimeMap:
+            def __init__(self) -> None:
+                self.times: dict[str, list[int]] = {}
+                self.vals: dict[str, list[str]] = {}
+
+            def set(self, key: str, value: str, timestamp: int) -> None:
+                self.times.setdefault(key, []).append(timestamp)
+                self.vals.setdefault(key, []).append(value)
+
+            def get(self, key: str, timestamp: int) -> str:
+                ts_list = self.times.get(key)
+                if not ts_list:
+                    return ""
+                idx = bisect_right(ts_list, timestamp)
+                return "" if idx == 0 else self.vals[key][idx - 1]
+    bug: |
+      `bisect_left([1], 1)` returns `0` (the index **before** the equal element), so `idx == 0` triggers and returns `""` instead of `"bar"`. On `[1, 4]` with `get("foo", 4)`, it would also return `"bar"` (index `0`) instead of `"bar2"` (index `1`).
+    explanation: |
+      A predecessor query `largest ts <= timestamp` needs the first index strictly **greater** than `timestamp` (`bisect_right`), then subtracts `1`. `bisect_left` finds the first index `>= timestamp`, which excludes exact matches when you take `idx - 1`.
+
+  - id: bug-tuple-comparison-bisect
+    type: bug-hunt
+    prompt: |
+      This `TimeMap` stores `(timestamp, value)` tuples and searches with `bisect_right(pairs, (timestamp, ""))`, yet fails on `set("foo", "bar", 1); get("foo", 1)` (returns `""` instead of `"bar"`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from bisect import bisect_right
+
+
+        class TimeMap:
+            def __init__(self) -> None:
+                self.store: dict[str, list[tuple[int, str]]] = {}
+
+            def set(self, key: str, value: str, timestamp: int) -> None:
+                self.store.setdefault(key, []).append((timestamp, value))
+
+            def get(self, key: str, timestamp: int) -> str:
+                pairs = self.store.get(key)
+                if not pairs:
+                    return ""
+                idx = bisect_right(pairs, (timestamp, ""))
+                return "" if idx == 0 else pairs[idx - 1][1]
+    good_code:
+      lang: python
+      code: |
+        from bisect import bisect_right
+
+
+        class TimeMap:
+            def __init__(self) -> None:
+                self.store: dict[str, list[tuple[int, str]]] = {}
+
+            def set(self, key: str, value: str, timestamp: int) -> None:
+                self.store.setdefault(key, []).append((timestamp, value))
+
+            def get(self, key: str, timestamp: int) -> str:
+                pairs = self.store.get(key)
+                if not pairs:
+                    return ""
+                idx = bisect_right(pairs, timestamp, key=lambda p: p[0])
+                return "" if idx == 0 else pairs[idx - 1][1]
+    bug: |
+      Python compares tuples lexicographically: since `"" < "bar"`, `(1, "") < (1, "bar")`. Thus `bisect_right([(1, "bar")], (1, ""))` returns `0` instead of `1`, missing every exact timestamp match!
+    explanation: |
+      When searching `(timestamp, value)` tuples with `bisect_right`, either pass `key=lambda p: p[0]` (Python 3.10+), use parallel `times`/`vals` lists, or write a manual binary search comparing only `pairs[mid][0]`.
+
+  - id: bug-strict-less-in-get
+    type: bug-hunt
+    prompt: |
+      This manual binary-search `TimeMap.get` works for `get("foo", 3)` after `set("foo", "bar", 1)`, but fails on exact timestamp matches like `get("foo", 1)` (returns `""`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        class TimeMap:
+            def __init__(self) -> None:
+                self.store: dict[str, list[tuple[int, str]]] = {}
+
+            def set(self, key: str, value: str, timestamp: int) -> None:
+                self.store.setdefault(key, []).append((timestamp, value))
+
+            def get(self, key: str, timestamp: int) -> str:
+                pairs = self.store.get(key)
+                if not pairs:
+                    return ""
+                left, right = 0, len(pairs) - 1
+                res = ""
+                while left <= right:
+                    mid = left + (right - left) // 2
+                    if pairs[mid][0] < timestamp:
+                        res = pairs[mid][1]
+                        left = mid + 1
+                    else:
+                        right = mid - 1
+                return res
+    good_code:
+      lang: python
+      code: |
+        class TimeMap:
+            def __init__(self) -> None:
+                self.store: dict[str, list[tuple[int, str]]] = {}
+
+            def set(self, key: str, value: str, timestamp: int) -> None:
+                self.store.setdefault(key, []).append((timestamp, value))
+
+            def get(self, key: str, timestamp: int) -> str:
+                pairs = self.store.get(key)
+                if not pairs:
+                    return ""
+                left, right = 0, len(pairs) - 1
+                res = ""
+                while left <= right:
+                    mid = left + (right - left) // 2
+                    if pairs[mid][0] <= timestamp:
+                        res = pairs[mid][1]
+                        left = mid + 1
+                    else:
+                        right = mid - 1
+                return res
+    bug: |
+      Using strict `pairs[mid][0] < timestamp` sends exact matches (`pairs[mid][0] == timestamp`) into the `else: right = mid - 1` branch without updating `res`, discarding the exact match!
+    explanation: |
+      The specification requires `timestamp_prev <= timestamp`. Changing `<` to `<=` ensures exact hits are recorded in `res` (and you can even early-return on `==` if desired, though `<=` handles both cleanly).
+
+  - id: api-bisect-right
+    type: api
+    symbol: "bisect.bisect_right(a, x, lo=0, hi=len(a), *, key=None)"
+    signature: "bisect.bisect_right(a: Sequence[T], x: U, lo: int = 0, hi: int = len(a), *, key: Callable[[T], U] | None = None) -> int"
+    summary: Returns the insertion index strictly **after** any existing entries `<= x` in sorted sequence `a` in $O(\log n)$ time, making `idx - 1` the largest element `<= x`.
+    when_to_use:
+      - 'Predecessor / floor queries ("largest `ts <= target`") such as `TimeMap.get` (LeetCode #981).'
+      - Counting how many elements in a sorted list are `<= x` (the return value `idx` is that exact count).
+    code_examples:
+      - lang: python
+        title: Predecessor Lookup with Guard
+        code: |
+          from bisect import bisect_right
+
+          times = [10, 20, 30]
+          for q in (5, 10, 25, 30):
+              idx = bisect_right(times, q)
+              print(q, "->", None if idx == 0 else times[idx - 1])
+    alternatives:
+      - name: "bisect.bisect_left"
+        difference: Returns the first index `>= x`; use for ceiling/lower-bound queries (`smallest ts >= target`), NOT predecessor queries.
+      - name: Manual binary search
+        difference: Slightly more verbose but avoids Python 3.10+ `key=` version assumptions and works cleanly on `(ts, val)` tuples without parallel lists.
+    bidirectional: true
+    extra: |
+      Always guard `if idx == 0:` before indexing `a[idx - 1]`—otherwise Python's negative indexing `a[-1]` silently returns the **largest** element instead of indicating "not found".
+
+  - id: api-defaultdict-get
+    type: api
+    symbol: "dict.get(key, default) vs defaultdict(list)"
+    signature: "d.get(key: K, default: V = None) -> V; collections.defaultdict(list)"
+    summary: Read-only lookup without mutating the dictionary (`dict.get`), contrasted with `defaultdict(list)` which auto-inserts an empty list on missing-key subscript `d[key]`.
+    when_to_use:
+      - 'Use `self.store.get(key)` (or `if key not in self.store: return ""`) inside read methods like `TimeMap.get`.'
+      - Use `defaultdict(list)` or `dict.setdefault(key, []).append(...)` only inside write methods like `TimeMap.set`.
+    code_examples:
+      - lang: python
+        title: Safe Read vs Write Pattern
+        code: |
+          from collections import defaultdict
+
+          store: defaultdict[str, list[tuple[int, str]]] = defaultdict(list)
+          store["foo"].append((1, "bar"))
+          # Safe read: does NOT insert "missing" into store
+          pairs = store.get("missing")
+          print(pairs, "missing" in store)
+    alternatives:
+      - name: "store[missing_key] on defaultdict(list)"
+        difference: 'Silently inserts `missing_key: []` into the dictionary on every miss, causing unbounded memory growth under adversarial reads.'
+    bidirectional: true
+    extra: |
+      Even when `self.store` is a `defaultdict(list)`, calling `self.store.get(key)` bypasses `__missing__` and returns `None` without mutating the map.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the four main designs for Time Based Key-Value Store (LeetCode #981).'
+    items:
+      - Hash Map + Linear Reverse Scan
+      - Hash Map + Nested Timestamp Dict
+      - Hash Map + Sorted List + Binary Search
+      - Hash Map + Balanced BST (SortedDict)
+    criteria:
+      - aspect: set() Time
+        values:
+          - '$O(1)$ amortized'
+          - '$O(1)$ average'
+          - '$O(1)$ amortized'
+          - '$O(\log m)$'
+      - aspect: get() Time
+        values:
+          - '$O(m)$'
+          - '$O(\text{timestamp})$ (up to $10^7$)'
+          - '$O(\log m)$'
+          - '$O(\log m)$'
+      - aspect: Extra Space
+        values:
+          - '$O(N)$'
+          - '$O(N)$'
+          - '$O(N)$'
+          - '$O(N)$'
+      - aspect: Handles Out-of-Order set()?
+        values:
+          - "No"
+          - "Yes"
+          - "No"
+          - "Yes"
+      - aspect: When to Pick
+        values:
+          - Baseline only (TLEs on early queries)
+          - Never for sparse timestamps
+          - 'Optimal for LC #981 (strictly increasing `set`)'
+          - Optimal follow-up if `set` arrives out of order
+    explanation: |
+      Because LC #981 guarantees strictly increasing `set` timestamps, **Hash Map + Append-Only List + Binary Search** strictly dominates a balanced BST on `set` ($O(1)$ vs $O(\log m)$) with better cache locality. If that constraint is lifted, switch to a **Balanced BST (`TreeMap` / `SortedDict`)**.
+
+  - id: trap-defaultdict-memory-leak
+    type: mcq
+    prompt: |
+      Suppose `TimeMap.__init__` defines `self.store = defaultdict(list)`, and `get(key, timestamp)` starts with `pairs = self.store[key]`. What subtle bug does this introduce?
+    options:
+      - text: Every `get` on a nonexistent key silently inserts a new empty list into `self.store`, leaking memory proportional to the number of distinct missing keys queried.
+        correct: true
+        why: Subscripting `self.store[key]` triggers `defaultdict.__missing__`, mutating `self.store` during a read operation. Use `self.store.get(key)` instead.
+      - text: It raises a `KeyError` whenever `key` has not been passed to `set` yet.
+        correct: false
+        why: '`defaultdict(list)` never raises `KeyError` on subscript; it creates and stores a new `[]` instead.'
+      - text: It causes `bisect_right` to return `-1` instead of `0` on empty lists.
+        correct: false
+        why: '`bisect_right([], timestamp)` returns `0`, not `-1`.'
+      - text: It degrades `set(key, value, timestamp)` from $O(1)$ to $O(m)$ time.
+        correct: false
+        why: '`list.append` remains $O(1)$ amortized regardless of empty lists stored under other keys.'
+    explanation: |
+      Read methods should never mutate state. Either use a plain `dict` with `self.store.get(key)` or, if using `defaultdict(list)`, still read via `self.store.get(key)` so `__missing__` is bypassed.
+
+  - id: trap-out-of-order-timestamps
+    type: mcq
+    prompt: |
+      Which constraint in **Time Based Key-Value Store** (LeetCode #981) allows `set` to run in $O(1)$ amortized time while keeping `get` at $O(\log m)$?
+    options:
+      - text: All `timestamp` arguments passed to `set` are strictly increasing, so appending to `store[key]` maintains sorted order automatically.
+        correct: true
+        why: Without strictly increasing timestamps, appending would leave `store[key]` unsorted, breaking binary search unless you switch to a balanced BST ($O(\log m)$ `set`) or `bisect.insort` ($O(m)$ `set`).
+      - text: '`1 <= timestamp <= 10^7`, which guarantees at most $10^7$ unique keys exist.'
+        correct: false
+        why: The timestamp upper bound does not guarantee sorted insertion order; timestamps could still arrive out of order within `[1, 10^7]`.
+      - text: '`key` and `value` consist only of lowercase English letters and digits.'
+        correct: false
+        why: Character set constraints affect hashing/validation, not the sorted order of timestamps.
+      - text: At most $2 \times 10^5$ calls are made to `set` and `get` combined.
+        correct: false
+        why: The call cap determines which complexities pass the time limit, not whether `store[key]` stays sorted on append.
+    explanation: |
+      Always call out the **strictly increasing timestamps** constraint in an interview—it is the exact reason an append-only array beats a `TreeMap`/`SortedDict` here.
+
+  - id: edge-cases-time-map
+    type: basic
+    front: |
+      List the 5 critical edge cases to verify for **Time Based Key-Value Store** (LeetCode #981).
+    back: |
+      1. **Missing key:** `get("unknown", 5)` -> `""` (and must not insert `"unknown"` into `store`).
+      2. **Timestamp before earliest version:** `set("a", "v1", 10)` then `get("a", 5)` -> `""` (catches missing `idx == 0` guard with Python negative indexing `vals[-1]`).
+      3. **Exact timestamp match:** `set("a", "v1", 10)` then `get("a", 10)` -> `"v1"` (catches `bisect_left` or strict `<` bugs).
+      4. **Timestamp after latest version:** `set("a", "v1", 10)`, `set("a", "v2", 20)` then `get("a", 999)` -> `"v2"`.
+      5. **Multiple keys interleaved:** `set("a", "1", 1)`, `set("b", "2", 2)`, `set("a", "3", 3)` — each key maintains its own independent sorted history.
+
+  - id: followup-out-of-order-and-ttl
+    type: basic
+    front: |
+      How would you adapt **Time Based Key-Value Store** (LeetCode #981) for three classic follow-ups: **out-of-order `set` timestamps**, **updating an existing `(key, timestamp)`**, and **TTL / memory eviction**?
+    back: |
+      1. **Out-of-order `set` timestamps:** Replace each key's list with a balanced BST (`TreeMap<Integer, String>` in Java, `sortedcontainers.SortedDict` in Python, `std::map` in C++). Both `set` and `get` (`floorEntry` / `bisect_right - 1`) run in **$O(\log m)$** time. (Avoid `bisect.insort` on a Python `list`—insertion shifts elements in $O(m)$!)
+      2. **Overwriting an existing `(key, timestamp)`:** If timestamps are non-decreasing (`>=`), check `if pairs and pairs[-1][0] == timestamp: pairs[-1] = (timestamp, value)` in $O(1)$. If arbitrary order, a balanced BST overwrites in $O(\log m)$.
+      3. **TTL / bounded memory:** Evict entries older than `now - ttl` from the front of a `collections.deque` (or balanced BST) lazily on `set`/`get` or via a background sweeper, bounding per-key memory to active versions.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Time Based Key-Value Store** (LeetCode #981).
+    back: |
+      1. **Clarify:** *"Are `set` timestamps guaranteed to be strictly increasing—globally or per key? Can the same `(key, timestamp)` be overwritten? What should `get` return for a missing key or a timestamp earlier than any stored version?"* (Strictly increasing, no overwrites, return `""`.)
+      2. **Baseline:** *"Appending `(timestamp, value)` to a per-key list gives $O(1)$ `set`, and scanning backward on `get` takes $O(m)$—up to $O(Q^2)$ across $2 \times 10^5$ calls, which will TLE."*
+      3. **Optimize:** *"Because `set` timestamps are strictly increasing, each key's append-only list is already sorted for free. I can keep `set` at $O(1)$ amortized and run upper-bound binary search on `get` for the largest `ts <= timestamp` in $O(\log m)$ time and $O(1)$ auxiliary query space, using $O(N)$ total stored entries."*
+      4. **Verify:** *"I'll dry-run an exact timestamp match (`t == 10`), a timestamp earlier than all entries (`t == 5 -> ""`), and a missing key (ensuring no accidental dictionary mutation)."*

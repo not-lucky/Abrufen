@@ -1,0 +1,560 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #309: Best Time to Buy and Sell Stock with Cooldown (2-D DP #03).
+# Covers top-down memoization (day, buying), 3-state machine DP (hold, sold, rest), and O(1) space optimization.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0309
+  name: "03. Best Time to Buy and Sell Stock with Cooldown"
+  summary: Maximize stock trading profit with a 1-day post-sale cooldown in O(n) time and O(1) space using a 3-state machine (hold, sold, rest).
+  problem:
+    number: 309
+    title: Best Time to Buy and Sell Stock with Cooldown
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/best-time-to-buy-and-sell-stock-with-cooldown/
+    statement: >-
+      You are given an array prices where prices[i] is the price of a given stock on the i-th day.
+      Find the maximum profit you can achieve. You may complete as many transactions as you like
+      (i.e., buy one and sell one share of the stock multiple times) with the following
+      restrictions: after you sell your stock, you cannot buy stock on the next day (i.e.,
+      cooldown one day), and you may not engage in multiple transactions simultaneously (you must
+      sell the stock before you buy again).
+      Constraints: 1 <= prices.length <= 5000, 0 <= prices[i] <= 1000.
+    io_examples:
+      - input: "prices = [1, 2, 3, 0, 2]"
+        output: "3"
+        explanation: "Buy day 0 (1), sell day 1 (2), cooldown day 2, buy day 3 (0), sell day 4 (2) -> profit (2-1) + (2-0) = 3."
+      - input: "prices = [1]"
+        output: "0"
+        explanation: Single day allows no completed transaction, so maximum profit is 0.
+      - input: "prices = [3, 2, 1]"
+        output: "0"
+        explanation: Strictly decreasing prices yield no profitable trade; best profit is 0.
+  tags:
+    - dynamic-programming
+    - state-machine-dp
+    - space-optimization
+  sources:
+    - https://leetcode.com/problems/best-time-to-buy-and-sell-stock-with-cooldown/
+  related:
+    - lc.2d-dp.overview
+    - lc.1d-dp.overview
+    - lc.0121
+    - lc.0198
+    - lc.0213
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - state-machine-dp
+      - dynamic-programming
+      - space-optimization
+    hint: Track 3 mutually exclusive end-of-day states—`hold` (holding a share), `sold` (just sold today, entering cooldown), and `rest` (not holding, free to buy tomorrow)—and update all 3 simultaneously in $O(1)$ space.
+    intuition: |
+      At the end of any day `i`, your portfolio must be in one of **three mutually exclusive states**:
+      - **`hold`:** Currently holding 1 share (either held from yesterday, or bought today from yesterday's `rest` state).
+      - **`sold`:** Just sold 1 share **today** (must have been in `hold` yesterday; forced into cooldown tomorrow).
+      - **`rest`:** Not holding a share and **not** selling today (either stayed in `rest`, or cooled down from yesterday's `sold`).
+
+      **Constraints:** $1 \le n \le 5000$, $0 \le \text{prices}[i] \le 1000$. Because $n$ can be `5000`, top-down recursion risks Python's ~1000 recursion limit unless converted to iterative bottom-up DP.
+
+      **Core invariant:** Every transition depends **only on day `i - 1`**, so rolling `(hold, sold, rest)` into 3 scalars via simultaneous tuple assignment achieves $O(n)$ time and $O(1)$ auxiliary space.
+    approaches:
+      - name: Top-Down Memoized DFS `(day, buying)`
+        time: O(n)
+        space: O(n)
+        notes: Caches 2n states (day, buying); selling jumps directly to day + 2 to enforce cooldown, but recursion depth hits 5000 on max n.
+        implementations:
+          - lang: python
+            title: Top-Down Memoization
+            code: |
+              from functools import lru_cache
+
+
+              def max_profit(prices: list[int]) -> int:
+                  n = len(prices)
+
+                  @lru_cache(maxsize=None)
+                  def dfs(day: int, buying: bool) -> int:
+                      if day >= n:
+                          return 0
+                      cooldown = dfs(day + 1, buying)
+                      if buying:
+                          buy = dfs(day + 1, False) - prices[day]
+                          return max(buy, cooldown)
+                      sell = dfs(day + 2, True) + prices[day]
+                      return max(sell, cooldown)
+
+                  return dfs(0, True)
+            notes: Natural recursive formulation; `day + 2` after selling encodes the 1-day cooldown directly.
+      - name: Bottom-Up 3-State DP Table
+        time: O(n)
+        space: O(n)
+        notes: Explicit hold[i], sold[i], rest[i] arrays make all state transitions transparent and recursion-safe.
+        implementations:
+          - lang: python
+            title: Explicit State-Machine Arrays
+            code: |
+              def max_profit(prices: list[int]) -> int:
+                  n = len(prices)
+                  hold = [0] * n
+                  sold = [0] * n
+                  rest = [0] * n
+                  hold[0] = -prices[0]
+                  sold[0] = -10**9
+                  rest[0] = 0
+                  for i in range(1, n):
+                      hold[i] = max(hold[i - 1], rest[i - 1] - prices[i])
+                      sold[i] = hold[i - 1] + prices[i]
+                      rest[i] = max(rest[i - 1], sold[i - 1])
+                  return max(sold[-1], rest[-1])
+            notes: Clear stepping stone before rolling each array into a single scalar.
+      - name: Space-Optimized 3-State Machine (Optimal)
+        time: O(n)
+        space: O(1)
+        notes: Collapses the 3 state arrays into 3 scalars updated simultaneously each day; O(n) time, O(1) auxiliary space.
+        implementations:
+          - lang: python
+            title: O(1)-Space State Machine
+            code: |
+              def max_profit(prices: list[int]) -> int:
+                  hold = -prices[0]
+                  sold = -10**9
+                  rest = 0
+                  for i in range(1, len(prices)):
+                      p = prices[i]
+                      hold, sold, rest = (
+                          max(hold, rest - p),
+                          hold + p,
+                          max(rest, sold),
+                      )
+                  return max(sold, rest)
+            notes: Simultaneous tuple assignment guarantees all right-hand expressions read day (i - 1) states before updating to day i.
+    edge_cases:
+      - Single-day array ([1]) -> loop skipped, max(-10**9, 0) returns 0.
+      - Strictly decreasing prices ([3, 2, 1]) -> never profitable to sell, rest stays 0 -> returns 0.
+      - Strictly increasing prices ([1, 2, 3, 4]) -> buy day 0, hold through day 3, sell day 3 -> returns 3.
+      - Zero prices ([0, 0, 0]) -> returns 0.
+      - Maximum length n = 5000 -> iterative O(1)-space state machine avoids Python RecursionError.
+    pitfalls:
+      - Updating `sold` and `rest` sequentially BEFORE `hold` lets `hold` buy using today's `sold` profit, completely bypassing the 1-day cooldown!
+      - Initializing `hold = 0` instead of `-prices[0]` grants a free share on day 0 without paying `prices[0]`.
+      - 'Jumping to `day + 1` instead of `day + 2` after selling in top-down DFS forgets the cooldown (solving Stock II #122 instead).'
+      - Returning `max(hold, sold, rest)` is harmless (since `hold` is never strictly greater than `max(sold, rest)` at optimal termination), but returning `sold` alone fails on decreasing arrays like `[3, 2, 1]`.
+    follow_ups:
+      - "Best Time to Buy and Sell Stock with Transaction Fee (LeetCode #714): drop the `sold` cooldown state into 2 states (`hold`, `free`) and subtract `fee` on sell."
+      - "Cooldown of k days instead of 1 day: keep a length-(k+1) rolling buffer of `rest`/`sold` values (buying on day `i` reads `free[i - k - 1]`)."
+      - "At most k transactions (LeetCode #188): add transaction count dimension `dp[t][hold/free]` in O(nk) time."
+    extra: |
+      **5-step DP summary:** State = `(hold, sold, rest)` at end of day `i`; Base = `(-prices[0], -inf, 0)`; Recurrence reads day `i - 1` only; Answer = `max(sold, rest)`.
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #309):** Unlimited buy/sell stock transactions (at most 1 share held at a time) with a **1-day mandatory cooldown** after every sale. What is the optimal DP pattern and complexity?
+    back: |
+      **Pattern:** **3-State Machine DP** tracking `(hold, sold, rest)` with simultaneous daily updates:
+      `hold, sold, rest = max(hold, rest - p), hold + p, max(rest, sold)`, initialized to `(-prices[0], -inf, 0)`, returning `max(sold, rest)`.
+
+      **Complexity:** $O(n)$ time and $O(1)$ auxiliary space.
+    hint: Stock trading with cooldown/fee/k-cap -> State-Machine DP over portfolio states.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Best Time to Buy and Sell Stock with Cooldown** (LeetCode #309), what do `1 <= n <= 5000` and `0 <= prices[i] <= 1000` imply about algorithm choice and recursion?
+    back: |
+      **Constraints:** $1 \le n \le 5000$, $0 \le \text{prices}[i] \le 1000$.
+
+      - **Why greedy fails:** Unlike Stock II (#122), taking every upward step can force a cooldown on the exact day a much bigger rally starts (e.g., `[1, 2, 4, 2, 5, 7, 2, 4, 9, 0]`).
+      - **Why iterative beats top-down in Python:** At $n = 5000$, recursive `dfs(day, buying)` hits depth `5000`, overflowing Python's default recursion limit (~1000). Bottom-up state-machine DP runs iteratively in **$O(n)$ time** and **$O(1)$ space**.
+      - **Safe `-inf` sentinel:** Max possible loss is `-1000` and max possible profit is `5000 * 1000 = 5 * 10^6`, so `-10**9` (or `float('-inf')`) is a clean unreachable sentinel for `sold[0]`.
+
+  - id: approach-memo-intuition
+    type: basic
+    front: |
+      How does **Top-Down Memoized DFS** `(day, buying)` model the 1-day cooldown in **Stock with Cooldown** (LeetCode #309)?
+    back: |
+      Define `dfs(day, buying)` = maximum profit achievable from `day..n-1` given whether we are currently allowed to buy (`buying = True`) or must hold/sell (`buying = False`):
+      - **Base case:** `day >= n -> 0`.
+      - **If `buying`:** either buy today (`dfs(day + 1, False) - prices[day]`) or skip (`dfs(day + 1, True)`).
+      - **If holding (`not buying`):** either sell today and **jump to `day + 2`** (`dfs(day + 2, True) + prices[day]`, skipping `day + 1`!) or hold (`dfs(day + 1, False)`).
+
+      There are only $2n$ distinct `(day, buying)` states, each doing $O(1)$ work -> $O(n)$ time and $O(n)$ space.
+
+  - id: approach-memo-complexity
+    type: cloze
+    text: |
+      In Top-Down Memoized DFS for **Stock with Cooldown** (#309), there are {{c1::$2n$}} distinct `(day, buying)` states, giving {{c2::$O(n)$}} time and {{c3::$O(n)$}} space, and selling enforces cooldown by transitioning to {{c4::`dfs(day + 2, True) + prices[day]`}}.
+    extra: |
+      Notice `day >= n` (not `day == n`) is required as the base case because `day + 2` can step from `n - 1` straight to `n + 1`!
+
+  - id: approach-table-intuition
+    type: basic
+    front: |
+      Explain the exact **state definitions and transitions** of the bottom-up 3-state machine (`hold`, `sold`, `rest`) for **Stock with Cooldown** (LeetCode #309).
+    back: |
+      At the end of day `i`:
+      1. **`hold[i]`** (max profit while holding 1 share):
+         `max(hold[i - 1], rest[i - 1] - prices[i])` — either kept yesterday's share or bought today from `rest` (never from `sold`!).
+      2. **`sold[i]`** (max profit having **just sold** today):
+         `hold[i - 1] + prices[i]` — must have held a share yesterday.
+      3. **`rest[i]`** (max profit not holding and not selling today):
+         `max(rest[i - 1], sold[i - 1])` — either stayed resting or just finished cooling down from yesterday's sale.
+
+      **Base cases (day 0):** `hold[0] = -prices[0]`, `sold[0] = -inf` (cannot sell on day 0), `rest[0] = 0`.
+      **Answer:** `max(sold[n - 1], rest[n - 1])`.
+
+  - id: approach-table-complexity
+    type: cloze
+    text: |
+      The bottom-up 3-state DP table (`hold[n]`, `sold[n]`, `rest[n]`) runs in {{c1::$O(n)$}} time and {{c2::$O(n)$}} space. Because day `i` depends only on {{c3::day `i - 1`}}, rolling the 3 arrays into 3 scalars drops auxiliary space to {{c4::$O(1)$}}.
+    extra: |
+      Always update all 3 scalars **simultaneously** (via Python tuple unpacking or temporary variables) so no state reads a day-`i` value instead of day-`i - 1`.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Why does the 3-state machine (`hold`, `sold`, `rest`) prevent violating the 1-day cooldown without needing a `day - 2` lookback?
+    back: |
+      Splitting "not holding a stock" into **two** distinct states (`sold` vs. `rest`) encodes the cooldown directly inside the state graph:
+      - Selling moves you into **`sold`**, which has **no outgoing edge to `hold`**—its only outgoing edge goes to **`rest`** on the next day!
+      - Only **`rest`** has a buying edge (`rest - p`) into **`hold`**.
+      - Therefore, any path from `sold` back to `hold` must pass through `rest` for at least 1 full day, guaranteeing the 1-day cooldown using only 1-step Markov transitions!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove **correctness** (base cases, mutual exclusion, final answer) and **$O(n)$ / $O(1)$ complexity** for the 3-state machine in **Stock with Cooldown** (LeetCode #309).
+    back: |
+      **Induction on day `i`:**
+      - **Base case (`i = 0`):** End of day 0: holding means we bought today (`-prices[0]`); selling today is impossible (`-inf`); resting gives `0`. All 3 are exact.
+      - **Inductive step:** Every valid action sequence through day `i` ends in `hold`, `sold`, or `rest`, and every valid predecessor state on day `i - 1` is enumerated in the `max(...)` transitions (`hold <- {hold, rest}`, `sold <- {hold}`, `rest <- {rest, sold}`). Since simultaneous assignment reads strictly day-`(i - 1)` values, each state holds the exact maximum profit for day `i`.
+      - **Final answer:** Ending while holding a share (`hold`) can never strictly beat having not bought that last share (`rest`), so `max(sold, rest)` is the global optimum.
+      - **Complexity:** Single pass of $n - 1$ iterations, 3 scalar variables -> **$O(n)$ time**, **$O(1)$ auxiliary space**.
+
+  - id: invariant-state-transitions
+    type: cloze
+    text: |
+      In the $O(1)$-space state machine for **Stock with Cooldown** (#309):
+      - Base initialization (day 0): `hold = {{c1::-prices[0]}}`, `sold = -10**9`, `rest = {{c2::0}}`.
+      - Daily simultaneous transition for price `p`:
+        `hold, sold, rest = {{c3::max(hold, rest - p)}}, {{c4::hold + p}}, max(rest, sold)`
+    extra: |
+      Notice `hold` can ONLY transition from `hold` or `rest`—never directly from `sold`!
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      For **Best Time to Buy and Sell Stock with Cooldown** (#309):
+      - **Top-Down Memoized DFS `(day, buying)`:** {{c1::$O(n)$ time, $O(n)$ space}}
+      - **Bottom-Up 3-State Arrays:** {{c2::$O(n)$ time, $O(n)$ space}}
+      - **Rolled 3-State Machine (Optimal):** {{c3::$O(n)$ time, $O(1)$ auxiliary space}}
+    extra: |
+      The rolled 3-state machine is both $O(1)$ space and completely immune to Python's recursion limit at $n = 5000$.
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the optimal $O(1)$-space **Stock with Cooldown** solution:
+
+      ```python
+      def max_profit(prices: list[int]) -> int:
+          hold, sold, rest = {{c1::-prices[0], -10**9, 0}}
+          for i in range(1, len(prices)):
+              p = prices[i]
+              hold, sold, rest = (
+                  {{c2::max(hold, rest - p)}},
+                  {{c3::hold + p}},
+                  max(rest, sold),
+              )
+          return {{c4::max(sold, rest)}}
+      ```
+    extra: |
+      Works cleanly even for `len(prices) == 1` because `range(1, len(prices))` is empty and `max(-10**9, 0)` returns `0`.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace the 3-state machine on `prices = [1, 2, 3, 0, 2]`, logging `(day, price, hold, sold, rest)` after each day and the final profit. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_cooldown(prices: list[int]) -> int:
+            hold, sold, rest = -prices[0], -10**9, 0
+            log: list[tuple[int, int, int, int, int]] = [(0, prices[0], hold, sold, rest)]
+            for i in range(1, len(prices)):
+                p = prices[i]
+                hold, sold, rest = max(hold, rest - p), hold + p, max(rest, sold)
+                log.append((i, p, hold, sold, rest))
+            ans = max(sold, rest)
+            print("LOG:", log, "ANS:", ans)
+            return ans
+
+
+        trace_cooldown([1, 2, 3, 0, 2])
+    output: "LOG: [(0, 1, -1, -1000000000, 0), (1, 2, -1, 1, 0), (2, 3, -1, 2, 1), (3, 0, 1, -1, 2), (4, 2, 1, 3, 2)] ANS: 3"
+    explanation: |
+      - Day 0 (`p=1`): `hold=-1, sold=-1e9, rest=0`.
+      - Day 1 (`p=2`): `hold=-1, sold=1, rest=0` (selling day 1 gives profit 1).
+      - Day 2 (`p=3`): `hold=-1, sold=2, rest=1` (cooldown after day-1 sale lands in `rest=1`).
+      - Day 3 (`p=0`): `hold=max(-1, 1 - 0)=1` (buys at 0 using `rest=1`!), `sold=-1, rest=2`.
+      - Day 4 (`p=2`): `hold=1, sold=1 + 2 = 3, rest=2` -> `max(3, 2) = 3`.
+    gotcha: |
+      Look at Day 3: `hold` becomes `+1` (bought at `0` while already holding `+1` profit from the day-1 sale!), then Day 4 sells at `2` for `1 + 2 = 3`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run optimal `max_profit` on four boundary inputs: `[1]`, `[3, 2, 1]`, `[1, 2, 3, 4]`, and `[1, 2, 4]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def max_profit(prices: list[int]) -> int:
+            hold, sold, rest = -prices[0], -10**9, 0
+            for i in range(1, len(prices)):
+                p = prices[i]
+                hold, sold, rest = max(hold, rest - p), hold + p, max(rest, sold)
+            return max(sold, rest)
+
+
+        print(max_profit([1]), max_profit([3, 2, 1]), max_profit([1, 2, 3, 4]), max_profit([1, 2, 4]))
+    output: "0 0 3 3"
+    explanation: |
+      - `[1]`: 0 loop iterations -> `max(-1e9, 0) = 0`.
+      - `[3, 2, 1]`: `sold` stays negative, `rest` stays `0` -> `0`.
+      - `[1, 2, 3, 4]`: buy at `1`, hold through `4`, sell at `4` -> `3`.
+      - `[1, 2, 4]`: better to hold through `2` and sell at `4` (`3`) than sell at `2` (`1`) and be forced to cool down on `4`!
+    gotcha: |
+      `[1, 2, 4]` shows why greedily taking the first gain (`2 - 1 = 1`) fails under cooldown!
+
+  - id: bug-sequential-state-overwrite
+    type: bug-hunt
+    prompt: |
+      This $O(1)$-space state machine updates `sold`, `rest`, and `hold` sequentially instead of simultaneously, returning `4` instead of `3` on `[1, 2, 3, 0, 2]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def max_profit(prices: list[int]) -> int:
+            hold, sold, rest = -prices[0], -10**9, 0
+            for i in range(1, len(prices)):
+                p = prices[i]
+                sold = hold + p
+                rest = max(rest, sold)
+                hold = max(hold, rest - p)
+            return max(sold, rest)
+    good_code:
+      lang: python
+      code: |
+        def max_profit(prices: list[int]) -> int:
+            hold, sold, rest = -prices[0], -10**9, 0
+            for i in range(1, len(prices)):
+                p = prices[i]
+                hold, sold, rest = max(hold, rest - p), hold + p, max(rest, sold)
+            return max(sold, rest)
+    bug: |
+      Updating `sold` -> `rest` -> `hold` in sequence lets `rest` absorb **today's** `sold` and lets `hold` buy back on the **same day** (`rest - p`), completely bypassing the 1-day cooldown and returning `4` instead of `3` on `[1, 2, 3, 0, 2]`.
+    explanation: |
+      All three transitions on day `i` must read strictly from day `i - 1`. Python simultaneous tuple unpacking evaluates the entire right-hand side before assigning any left-hand variable.
+
+  - id: bug-missing-cooldown-jump
+    type: bug-hunt
+    prompt: |
+      This top-down memoized `max_profit` transitions to `dfs(day + 1, True)` instead of `dfs(day + 2, True)` after selling, returning `4` instead of `3` on `[1, 2, 3, 0, 2]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from functools import lru_cache
+
+
+        def max_profit(prices: list[int]) -> int:
+            n = len(prices)
+
+            @lru_cache(maxsize=None)
+            def dfs(day: int, buying: bool) -> int:
+                if day >= n:
+                    return 0
+                cooldown = dfs(day + 1, buying)
+                if buying:
+                    return max(dfs(day + 1, False) - prices[day], cooldown)
+                return max(dfs(day + 1, True) + prices[day], cooldown)
+
+            return dfs(0, True)
+    good_code:
+      lang: python
+      code: |
+        from functools import lru_cache
+
+
+        def max_profit(prices: list[int]) -> int:
+            n = len(prices)
+
+            @lru_cache(maxsize=None)
+            def dfs(day: int, buying: bool) -> int:
+                if day >= n:
+                    return 0
+                cooldown = dfs(day + 1, buying)
+                if buying:
+                    return max(dfs(day + 1, False) - prices[day], cooldown)
+                return max(dfs(day + 2, True) + prices[day], cooldown)
+
+            return dfs(0, True)
+    bug: |
+      Calling `dfs(day + 1, True)` after selling lets you buy on the very next day (solving Stock II #122 with zero cooldown), returning `4` (`(3-1) + (2-0)`) instead of `3` on `[1, 2, 3, 0, 2]`.
+    explanation: |
+      After selling on `day`, `day + 1` is a forced cooldown day, so the earliest next buying decision is `day + 2`.
+
+  - id: bug-init-hold-zero
+    type: bug-hunt
+    prompt: |
+      This $O(1)$-space state machine initializes `hold = 0` instead of `hold = -prices[0]`, returning `2` instead of `0` on `[3, 2, 1]` (and `4` instead of `3` on `[1, 2, 3, 0, 2]`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def max_profit(prices: list[int]) -> int:
+            hold, sold, rest = 0, -10**9, 0
+            for i in range(1, len(prices)):
+                p = prices[i]
+                hold, sold, rest = max(hold, rest - p), hold + p, max(rest, sold)
+            return max(sold, rest)
+    good_code:
+      lang: python
+      code: |
+        def max_profit(prices: list[int]) -> int:
+            hold, sold, rest = -prices[0], -10**9, 0
+            for i in range(1, len(prices)):
+                p = prices[i]
+                hold, sold, rest = max(hold, rest - p), hold + p, max(rest, sold)
+            return max(sold, rest)
+    bug: |
+      Initializing `hold = 0` gives you a free stock on day 0 without subtracting `prices[0]`, so selling on day 1 of `[3, 2, 1]` yields `0 + 2 = 2` instead of `0`.
+    explanation: |
+      Holding a share at the end of day 0 requires having paid `prices[0]`, so `hold` must start at `-prices[0]`.
+
+  - id: api-tuple-simultaneous-dp
+    type: api
+    symbol: "Simultaneous Tuple Assignment for Rolling DP"
+    signature: "a, b, c = f(a, b, c), g(a, b, c), h(a, b, c)"
+    summary: Evaluates all right-hand expressions using previous-step values before binding any target—ideal for rolling $O(1)$-space state-machine DP without temporary variables.
+    when_to_use:
+      - 'Rolling state-machine DP (Stock with Cooldown #309, House Robber #198, Climbing Stairs #70).'
+      - Preventing accidental same-step state contamination when multiple states depend on each other's previous values.
+    code_examples:
+      - lang: python
+        title: Simultaneous 3-State Roll
+        code: |
+          prices = [1, 2, 3, 0, 2]
+          hold, sold, rest = -prices[0], -10**9, 0
+          for i in range(1, len(prices)):
+              p = prices[i]
+              hold, sold, rest = max(hold, rest - p), hold + p, max(rest, sold)
+          print(max(sold, rest))
+    alternatives:
+      - name: "Explicit prev_hold, prev_sold, prev_rest copies"
+        difference: Identical semantics and $O(1)$ space; helpful in languages without simultaneous tuple unpacking (C++/Java).
+    bidirectional: true
+    extra: |
+      In Python, the right-hand side is completely evaluated into a tuple *before* any left-hand variable is rebound.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Best Time to Buy and Sell Stock with Cooldown (LeetCode #309).'
+    items:
+      - Top-Down Memoized DFS `(day, buying)`
+      - Bottom-Up 3-State Arrays
+      - Rolled 3-State Machine (Optimal)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n)$ (memo + call stack)'
+          - '$O(n)$ (3 arrays)'
+          - '$O(1)$ (3 scalars)'
+      - aspect: Safe for $n = 5000$ in Python?
+        values:
+          - "No (`RecursionError`)"
+          - "Yes"
+          - "Yes"
+      - aspect: When to Pick
+        values:
+          - Quick initial derivation
+          - Clarifying transitions before rolling
+          - Default optimal interview solution
+    explanation: |
+      The **Rolled 3-State Machine** achieves $O(n)$ time, $O(1)$ auxiliary space, and zero recursion-depth risk at $n = 5000$.
+
+  - id: trap-why-greedy-fails
+    type: mcq
+    prompt: |
+      Why does the greedy Stock II strategy (capturing every positive daily rise `prices[i] - prices[i - 1]`) fail on **Stock with Cooldown** (LeetCode #309)?
+    options:
+      - text: 'Because selling to capture a small gain forces a 1-day cooldown that can block buying at a trough or force holding through a missed peak (e.g., on `[1, 2, 3, 0, 2]`, selling at `3` blocks buying at `0`).'
+        correct: true
+        why: 'On `[1, 2, 3, 0, 2]`, selling at `2` (profit `1`), cooling on `3`, and buying at `0` (profit `2`) yields `3`, whereas holding to sell at `3` yields only `2` because you must cool down on `0`.'
+      - text: 'Because Stock with Cooldown allows only 1 transaction total.'
+        correct: false
+        why: 'Unlimited transactions are allowed—only a 1-day cooldown after each sale restricts them.'
+      - text: 'Because prices can be negative.'
+        correct: false
+        why: 'Constraints guarantee `0 <= prices[i] <= 1000`.'
+      - text: 'Because greedy runs in $O(n^2)$ time.'
+        correct: false
+        why: 'Greedy runs in $O(n)$ time—its failure is **optimality**, not runtime.'
+    explanation: |
+      When local decisions have delayed future constraints (cooldown, transaction cap), state-machine DP replaces greedy.
+
+  - id: trap-why-three-states
+    type: mcq
+    prompt: |
+      Why do we split "not holding a share" into **two** separate states (`sold` vs. `rest`) in the bottom-up state machine for **Stock with Cooldown** (#309)?
+    options:
+      - text: 'Because only `rest` is allowed to buy a share today (`rest - p`), whereas `sold` just sold today and must spend tomorrow transitioning into `rest` before buying again.'
+        correct: true
+        why: 'Merging `sold` and `rest` into a single `free` state would lose track of whether you sold yesterday (cooldown active) or earlier (free to buy).'
+      - text: 'Because `sold` tracks the number of shares sold rather than profit.'
+        correct: false
+        why: 'All three states store maximum **profit** achievable ending in that state.'
+      - text: 'Because Python tuple unpacking requires at least 3 variables.'
+        correct: false
+        why: 'Tuple unpacking works with any number of variables; 3 states are required by the problem''s 1-day cooldown memory.'
+      - text: 'Because `hold` cannot transition to itself across consecutive days.'
+        correct: false
+        why: '`hold` transitions to `hold` whenever you keep holding your share.'
+    explanation: |
+      In general, a $k$-day cooldown adds $k$ distinct cooldown states between selling and being free to buy again.
+
+  - id: edge-cases-cooldown
+    type: basic
+    front: |
+      List the **5 key edge cases** for **Stock with Cooldown** (LeetCode #309) and their expected outputs.
+    back: |
+      1. **Single day (`[1]`):** Cannot complete a trade -> `0`.
+      2. **Strictly decreasing (`[3, 2, 1]`):** `rest` remains `0` -> `0`.
+      3. **Strictly increasing (`[1, 2, 3, 4]`):** Buy day 0, sell day 3 -> `3`.
+      4. **Tradeoff between selling early vs. holding (`[1, 2, 3, 0, 2]`):** Selling early at `2` to catch the `0 -> 2` rally beats selling at `3` (`3` vs `2`).
+      5. **Max length $n = 5000$:** Tests that bottom-up DP avoids Python `RecursionError`.
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How does the **Stock with Cooldown (#309)** state machine generalize to **Transaction Fee (#714)**, **$k$-day cooldown**, and **At Most $k$ Transactions (#188)**?
+    back: |
+      1. **With Transaction Fee (LeetCode #714):** No cooldown -> collapse to 2 states (`hold, free = -prices[0], 0`); update `hold, free = max(hold, free - p), max(free, hold + p - fee)` in $O(n)$ time, $O(1)$ space.
+      2. **$k$-day cooldown:** Keep `free` array of length $n$ (or ring buffer of size $k + 2$); buying on day `i` reads `free[i - k - 1] - prices[i]`.
+      3. **At Most $k$ Transactions (LeetCode #188):** Maintain `hold[t], free[t]` for `t = 1..k`: `hold[t] = max(hold[t], free[t - 1] - p)`, `free[t] = max(free[t], hold[t] + p)` in $O(nk)$ time and $O(k)$ space.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Stock with Cooldown** (LeetCode #309): clarify -> baseline -> optimize -> verify.
+    back: |
+      1. **Clarify:** *"Can I hold at most one share at a time? Is `prices` non-empty and non-negative? Does selling on day `i` forbid buying on day `i + 1` only?"* (Yes to all; $1 \le n \le 5000$.)
+      2. **Baseline:** *"Top-down memoized DFS on `(day, buying)` jumps to `day + 2` after selling in $O(n)$ time and $O(n)$ space, but risks recursion overflow at $n = 5000$."*
+      3. **Optimize:** *"Model 3 end-of-day states: `hold`, `sold` (just sold today), and `rest` (free to buy). Initialize `hold = -prices[0], sold = -inf, rest = 0`, and update simultaneously each day: `hold, sold, rest = max(hold, rest - p), hold + p, max(rest, sold)`. Return `max(sold, rest)`. That runs in $O(n)$ time and $O(1)$ auxiliary space."*
+      4. **Verify:** *"I'll dry-run `[1, 2, 3, 0, 2]` (confirming day-1 sell -> day-2 rest -> day-3 buy at `0` -> day-4 sell at `2` gives `3`) and `[3, 2, 1]` (`0`)."*

@@ -1,0 +1,778 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #355: Design Twitter (Heap / Priority Queue #06).
+# Covers global log scan, collect-and-sort, and optimal k-way max-heap merge for getNewsFeed in O(k + 10 log k) time.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0355
+  name: "06. Design Twitter"
+  summary: Implement Twitter with O(1) post/follow/unfollow and O(k + 10 log k) getNewsFeed using per-user tweet lists and a k-way max-heap merge.
+  problem:
+    number: 355
+    title: Design Twitter
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/design-twitter/
+    statement: >-
+      Design a simplified version of Twitter where users can post tweets, follow/unfollow another
+      user, and see the 10 most recent tweets in the user's news feed. Implement Twitter():
+      postTweet(userId, tweetId), getNewsFeed(userId) returning up to 10 most recent tweet IDs
+      posted by the user or users they follow ordered most-recent to least-recent, follow(followerId,
+      followeeId), and unfollow(followerId, followeeId).
+      Constraints: 1 <= userId, followerId, followeeId <= 500, 0 <= tweetId <= 10^4, all tweet IDs
+      are unique, at most 3 * 10^4 calls total, and a user cannot follow himself.
+    io_examples:
+      - input: "postTweet(1, 5), getNewsFeed(1), follow(1, 2), postTweet(2, 6), getNewsFeed(1), unfollow(1, 2), getNewsFeed(1)"
+        output: "[5], [6, 5], [5]"
+        explanation: Feed includes user 1's own tweets plus followed user 2's tweets in reverse chronological order.
+      - input: "unfollow(1, 99), postTweet(1, 10), getNewsFeed(1)"
+        output: "[10]"
+        explanation: Unfollowing a user not currently followed must be a safe no-op (use set.discard, not set.remove).
+  tags:
+    - heap
+    - max-heap
+    - k-way-merge
+    - hash-map
+    - design
+  sources:
+    - https://leetcode.com/problems/design-twitter/
+  related:
+    - lc.heap-priority-queue.overview
+    - lc.0023
+    - lc.0215
+    - lc.0146
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - k-way-merge
+      - max-heap
+      - hash-map
+      - design
+    hint: Store each user's `(neg_time, tweetId)` chronologically in a list and `followees[u]` in a `set`; in `getNewsFeed(u)`, run a **k-way max-heap merge** seeded with the latest tweet of `u` and each followee, popping at most 10 times.
+    intuition: |
+      Each user's own tweets are naturally appended in chronological order—so `getNewsFeed(userId)` is literally **Merge $k$ Sorted Lists (`#23`)** in reverse chronological order, stopping after the first **10** tweets!
+
+      **Constraints:** $1 \le \text{userId} \le 500$, unique `tweetId`, at most $3 \times 10^4$ operations total.
+
+      **Core invariant:**
+      - `self.time` decrements on every `postTweet` (`-1, -2, -3, ...`) so smaller numbers mean **more recent**, turning Python's min-heap into a most-recent-first max-heap directly.
+      - `self.tweets[u]` stores `(neg_time, tweetId)` in chronological order (latest at index `-1`).
+      - `self.followees[u]` stores the `set` of users `u` follows (always merging with `{userId}` on read so self-unfollow can never hide a user's own tweets).
+      - `getNewsFeed(u)` seeds a heap with only the **latest** tweet `(neg_time, tweetId, owner, idx)` of each active author in `followees[u] | {u}`, `heapify`s in $O(k)$, and pops up to 10 times, pushing `idx - 1` from the popped author's list.
+    approaches:
+      - name: Global Tweet Log Reverse Scan (Baseline)
+        time: O(1) post/follow/unfollow; O(T) getNewsFeed
+        space: O(T + E)
+        notes: Appends every tweet to one global list and scans backward in getNewsFeed until 10 matching tweets are found; slow when global tweets T is huge.
+        implementations:
+          - lang: python
+            title: Global Log Reverse Scan
+            code: |
+              from collections import defaultdict
+
+
+              class Twitter:
+                  def __init__(self) -> None:
+                      self.tweets: list[tuple[int, int]] = []
+                      self.followees: dict[int, set[int]] = defaultdict(set)
+
+                  def postTweet(self, userId: int, tweetId: int) -> None:
+                      self.tweets.append((userId, tweetId))
+
+                  def getNewsFeed(self, userId: int) -> list[int]:
+                      allowed = self.followees[userId] | {userId}
+                      feed: list[int] = []
+                      for uid, tid in reversed(self.tweets):
+                          if uid in allowed:
+                              feed.append(tid)
+                              if len(feed) == 10:
+                                  break
+                      return feed
+
+                  def follow(self, followerId: int, followeeId: int) -> None:
+                      if followerId != followeeId:
+                          self.followees[followerId].add(followeeId)
+
+                  def unfollow(self, followerId: int, followeeId: int) -> None:
+                      self.followees[followerId].discard(followeeId)
+            notes: Degrades to O(T) scanning unrelated users' tweets when a user follows few active authors.
+      - name: Collect Last-10 Followee Tweets + Full Sort
+        time: O(1) post/follow/unfollow; O(k log k) getNewsFeed
+        space: O(T + E)
+        notes: Gathers up to the last 10 tweets from each of the k authors in followees[userId] | {userId} (at most 10k items, O(k log k) sort; without [-10:] slicing, sorting all M followee tweets would cost O(M log M)).
+        implementations:
+          - lang: python
+            title: Collect and Sort
+            code: |
+              from collections import defaultdict
+
+
+              class Twitter:
+                  def __init__(self) -> None:
+                      self.time = 0
+                      self.tweets: dict[int, list[tuple[int, int]]] = defaultdict(list)
+                      self.followees: dict[int, set[int]] = defaultdict(set)
+
+                  def postTweet(self, userId: int, tweetId: int) -> None:
+                      self.time -= 1
+                      self.tweets[userId].append((self.time, tweetId))
+
+                  def getNewsFeed(self, userId: int) -> list[int]:
+                      pool: list[tuple[int, int]] = []
+                      for uid in self.followees[userId] | {userId}:
+                          pool.extend(self.tweets[uid][-10:])
+                      pool.sort()
+                      return [tid for _, tid in pool[:10]]
+
+                  def follow(self, followerId: int, followeeId: int) -> None:
+                      if followerId != followeeId:
+                          self.followees[followerId].add(followeeId)
+
+                  def unfollow(self, followerId: int, followeeId: int) -> None:
+                      self.followees[followerId].discard(followeeId)
+            notes: Slicing [-10:] per followee bounds pool size to 10k, giving O(10k log(10k)); still slower than k-way heap merge.
+      - name: Per-User Lists + k-Way Max-Heap Merge (Optimal)
+        time: O(1) post/follow/unfollow; O(k + 10 log k) getNewsFeed
+        space: O(T + E)
+        notes: Seeds a heap with only the latest tweet of each of the k authors, heapifies in O(k), and extracts up to 10 tweets in O(10 log k).
+        implementations:
+          - lang: python
+            title: k-Way Max-Heap Merge
+            code: |
+              from collections import defaultdict
+              import heapq
+
+
+              class Twitter:
+                  def __init__(self) -> None:
+                      self.time = 0
+                      self.tweets: dict[int, list[tuple[int, int]]] = defaultdict(list)
+                      self.followees: dict[int, set[int]] = defaultdict(set)
+
+                  def postTweet(self, userId: int, tweetId: int) -> None:
+                      self.time -= 1
+                      self.tweets[userId].append((self.time, tweetId))
+
+                  def getNewsFeed(self, userId: int) -> list[int]:
+                      heap: list[tuple[int, int, int, int]] = []
+                      for uid in self.followees[userId] | {userId}:
+                          user_tweets = self.tweets[uid]
+                          if user_tweets:
+                              idx = len(user_tweets) - 1
+                              neg_time, tid = user_tweets[idx]
+                              heap.append((neg_time, tid, uid, idx - 1))
+                      heapq.heapify(heap)
+                      feed: list[int] = []
+                      while heap and len(feed) < 10:
+                          _, tid, uid, prev_idx = heapq.heappop(heap)
+                          feed.append(tid)
+                          if prev_idx >= 0:
+                              neg_time, prev_tid = self.tweets[uid][prev_idx]
+                              heapq.heappush(heap, (neg_time, prev_tid, uid, prev_idx - 1))
+                      return feed
+
+                  def follow(self, followerId: int, followeeId: int) -> None:
+                      if followerId != followeeId:
+                          self.followees[followerId].add(followeeId)
+
+                  def unfollow(self, followerId: int, followeeId: int) -> None:
+                      self.followees[followerId].discard(followeeId)
+            notes: Optimal pull-model design; touches at most k + 10 tweets regardless of total tweet history T.
+    edge_cases:
+      - Unfollowing a user who is not currently followed must NOT raise KeyError (use set.discard).
+      - Calling follow(u, u) or unfollow(u, u) must NEVER duplicate or hide u's own tweets.
+      - Requesting getNewsFeed(u) for a user with 0 tweets and 0 followees returns [].
+      - A followee with 0 tweets must be skipped cleanly before indexing user_tweets[-1].
+      - Total tweets across followees > 10 must stop strictly at 10 most recent tweet IDs.
+    pitfalls:
+      - Using `set.remove(followeeId)` instead of `set.discard(followeeId)` crashes with KeyError on unfollowing a non-followed user.
+      - Using an incrementing positive timestamp (`self.time += 1`) in Python's min-heap pops the OLDEST 10 tweets instead of the NEWEST 10.
+      - Adding `userId` into `self.followees[userId]` and then allowing `unfollow(userId, userId)` to remove it hides the user's own tweets.
+      - Forgetting `if user_tweets:` before indexing `user_tweets[-1]` raises IndexError when a followee has posted no tweets.
+    follow_ups:
+      - "Scale to millions of followers (celebrity problem): use a hybrid fan-out—fan-out-on-write (push to follower caches) for regular users, fan-out-on-read (k-way merge) for celebrities."
+      - "Support deleteTweet(tweetId): store a `deleted: set[int]` tombstone set and skip deleted IDs during k-way merge (or use a doubly linked list per user)."
+      - "Memory-bounded per-user storage: since only the 10 most recent tweets per user can ever appear in any top-10 feed, cap each `self.tweets[u]` to `deque(maxlen=10)`!"
+    extra: |
+      **Pro tip:** Even if a user posts 10,000 tweets, at most their **10 most recent tweets** can ever enter *anyone's* top-10 news feed—so `deque(maxlen=10)` per user bounds tweet storage to $O(U)$!
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #355):** Design a social feed with `postTweet`, `follow`, `unfollow`, and `getNewsFeed` returning the **10 most recent** tweets across a user and their $k$ followees. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Per-User Chronological Lists + `set` Follow Graph + $k$-Way Max-Heap Merge** (decrementing `self.time -= 1` so Python's min-heap acts as a most-recent-first max-heap, seeded with only the latest tweet of each of the $k$ authors).
+
+      **Complexity:** $O(1)$ `postTweet`/`follow`/`unfollow`; **$O(k + 10 \log k)$** `getNewsFeed`.
+    hint: 'Top-10 most recent across k sorted streams -> k-way max-heap merge (Merge K Sorted Lists #23).'
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Design Twitter** (LeetCode #355), what do the constraints (`userId <= 500`, `<= 3 * 10^4` calls, top `10` feed) tell us about data-structure design?
+    back: |
+      **Constraints:** $1 \le \text{userId} \le 500$, unique `tweetId`, $\le 3 \times 10^4$ calls total, feed cap $= 10$.
+
+      - **Read vs. Write balance:** Keeping `postTweet`, `follow`, and `unfollow` all **$O(1)$** via `defaultdict(list)` and `defaultdict(set)` avoids expensive write-time fan-out.
+      - **Fixed feed cap `10`:** In `getNewsFeed`, we only ever pop **10** tweets from a $k$-way heap of size $k \le 500$, taking **$O(k + 10 \log k)$** regardless of whether total tweets $T = 30{,}000$!
+      - **Monotonic logical clock:** `tweetId` values are **not** ordered by time—you must maintain your own `self.time` counter to track recency.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does the **Global Tweet Log Reverse Scan** baseline work for **Design Twitter** (#355), and when does it perform poorly?
+    back: |
+      **Approach:** Append `(userId, tweetId)` to one global list on every `postTweet`. On `getNewsFeed(userId)`, iterate backward over the global list, collecting the first 10 tweets whose author is in `followees[userId] | {userId}`.
+
+      - **Bottleneck:** If user `1` follows nobody and posted 1 tweet long ago, while 499 other users posted 29,999 tweets since, `getNewsFeed(1)` scans all **30,000** unrelated tweets ($O(T)$) just to find 1 tweet!
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      The **Global Tweet Log Reverse Scan** for **Design Twitter** (#355) runs `postTweet`, `follow`, and `unfollow` in {{c1::$O(1)$::write time}} time, but `getNewsFeed` degrades to {{c2::$O(T)$::read time}} where $T$ is the total number of tweets across **all** users in the system.
+    extra: |
+      Partitioning tweets by `userId` (`self.tweets[userId]`) immediately eliminates scanning unrelated users.
+
+  - id: approach-collect-sort-intuition
+    type: basic
+    front: |
+      How does **Collect Followee Tweets + Sort** improve on a global log for **Design Twitter** (#355), and how does slicing `[-10:]` help?
+    back: |
+      **Approach:** Store tweets per user (`self.tweets[uid]`). On `getNewsFeed(userId)`, collect tweets from `uid in followees[userId] | {userId}`, sort by recency, and return the top 10.
+      - Without slicing: sorting all $M$ tweets of followed users costs $O(M \log M)$.
+      - With `self.tweets[uid][-10:]`: at most 10 tweets from any single author can appear in a top-10 feed, capping the pool at $10k$ tweets -> $O(k \log k)$ time, though still copying and sorting up to $10k$ tuples instead of $k$-way merging only $k + 10$ entries.
+
+  - id: approach-collect-sort-complexity
+    type: cloze
+    text: |
+      Collecting the last 10 tweets per followee and sorting them in **Design Twitter** (#355) takes {{c1::$O(k \log k)$::time}} time and {{c2::$O(k)$::extra space}} temporary space (for $k$ followed authors), whereas a $k$-way heap merge with `heapify` drops this to {{c3::$O(k + 10 \log k)$::heap merge time}}.
+    extra: |
+      When $k$ is large, `heapify` ($O(k)$) + 10 pops ($O(10 \log k)$) avoids sorting all $10k$ tweets!
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain how **Design Twitter (#355)** reduces `getNewsFeed` to **Merge $k$ Sorted Lists (#23)** using a max-heap.
+    back: |
+      Every user's tweet list `self.tweets[uid]` is already sorted chronologically (newest at `len - 1`, oldest at `0`).
+      1. Form the author set `authors = self.followees[userId] | {userId}`.
+      2. For each author with at least one tweet, add a 4-tuple `(neg_time, tweetId, uid, idx - 1)` for their **newest** tweet to `heap`.
+      3. Call `heapq.heapify(heap)` in **$O(k)$** time.
+      4. Repeat up to **10 times** (while `heap`): pop the most recent tweet, append `tweetId` to `feed`, and if `prev_idx >= 0`, push the next older tweet from the same author `uid`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Derive the exact time complexity of all four methods in the optimal **$k$-Way Max-Heap** solution to **Design Twitter** (#355).
+    back: |
+      Let $k = |\text{followees}[\text{userId}]| + 1$ be the number of authors in the feed:
+      - **`postTweet(userId, tweetId)`:** Decrement `self.time`, append to `self.tweets[userId]` -> **$O(1)$ amortized**.
+      - **`follow(followerId, followeeId)`:** `set.add` -> **$O(1)$ average**.
+      - **`unfollow(followerId, followeeId)`:** `set.discard` -> **$O(1)$ average**.
+      - **`getNewsFeed(userId)`:**
+        - Building the initial list of $\le k$ latest tweets + Floyd's `heapq.heapify(heap)`: **$O(k)$**.
+        - At most 10 iterations of `heappop` + `heappush` on a heap of size $\le k$: **$O(10 \log k) = O(\log k)$**.
+        - Total: **$O(k + 10 \log k) = O(k)$**!
+
+  - id: invariant-kway-feed-merge
+    type: cloze
+    text: |
+      Key invariants in **Design Twitter** (#355):
+      - Use a **decrementing** logical clock {{c1::`self.time -= 1`::clock update}} so more recent tweets have smaller timestamps and pop first from Python's min-heap.
+      - Always build the author set as {{c2::`self.followees[userId] | {userId}`::author union}} so a user's own tweets are always included and immune to self-unfollow.
+      - In `unfollow`, always use {{c3::`set.discard(followeeId)`::safe removal}} instead of `set.remove` to avoid `KeyError`.
+    extra: |
+      Because `self.time` is strictly unique on every `postTweet`, Python never even needs to compare `tweetId` or `uid` to break heap ties!
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      In the optimal $k$-way heap **Design Twitter** (#355) with $k$ followed authors, $T$ total tweets, and $E$ follow edges:
+      - **`postTweet`, `follow`, `unfollow`:** {{c1::$O(1)$ average time}}
+      - **`getNewsFeed`:** {{c2::$O(k + 10 \log k)$ time, $O(k)$ temporary heap space}}
+      - **Total stored space:** {{c3::$O(T + E)$}} (or $O(U + E)$ if capping each user's history with `deque(maxlen=10)`).
+    extra: |
+      Mentioning the `deque(maxlen=10)` memory cap in interviews is a great bonus insight since older tweets beyond the last 10 per user can never appear in a top-10 feed.
+
+  - id: cloze-code-getnewsfeed
+    type: cloze
+    text: |
+      Complete the $k$-way max-heap merge inside `getNewsFeed`:
+
+      ```python
+      heap: list[tuple[int, int, int, int]] = []
+      for uid in {{c1::self.followees[userId] | {userId} }}:
+          if self.tweets[uid]:
+              idx = len(self.tweets[uid]) - 1
+              neg_time, tid = self.tweets[uid][idx]
+              heap.append((neg_time, tid, uid, idx - 1))
+      {{c2::heapq.heapify(heap)}}
+      feed: list[int] = []
+      while heap and len(feed) < 10:
+          _, tid, uid, prev_idx = heapq.heappop(heap)
+          feed.append(tid)
+          if {{c3::prev_idx >= 0}}:
+              neg_time, prev_tid = self.tweets[uid][prev_idx]
+              heapq.heappush(heap, (neg_time, prev_tid, uid, prev_idx - 1))
+      return feed
+      ```
+    extra: |
+      Storing `prev_idx = idx - 1` in the tuple walks each user's list backward from newest to oldest without mutating `self.tweets[uid]`.
+
+  - id: cloze-code-follow-unfollow
+    type: cloze
+    text: |
+      Complete `follow` and `unfollow` safely in **Design Twitter**:
+
+      ```python
+      def follow(self, followerId: int, followeeId: int) -> None:
+          if {{c1::followerId != followeeId}}:
+              self.followees[followerId].add(followeeId)
+
+      def unfollow(self, followerId: int, followeeId: int) -> None:
+          self.followees[followerId].{{c2::discard(followeeId)}}
+      ```
+    extra: |
+      Guarding `followerId != followeeId` plus using `discard` makes both methods completely idempotent and exception-free.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Execute the standard **Design Twitter** example sequence (`post(1,5)`, `feed(1)`, `follow(1,2)`, `post(2,6)`, `feed(1)`, `unfollow(1,2)`, `feed(1)`). What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import defaultdict
+        import heapq
+
+        class Twitter:
+            def __init__(self) -> None:
+                self.time = 0
+                self.tweets: dict[int, list[tuple[int, int]]] = defaultdict(list)
+                self.followees: dict[int, set[int]] = defaultdict(set)
+
+            def postTweet(self, userId: int, tweetId: int) -> None:
+                self.time -= 1
+                self.tweets[userId].append((self.time, tweetId))
+
+            def getNewsFeed(self, userId: int) -> list[int]:
+                heap = []
+                for uid in self.followees[userId] | {userId}:
+                    if self.tweets[uid]:
+                        idx = len(self.tweets[uid]) - 1
+                        nt, tid = self.tweets[uid][idx]
+                        heap.append((nt, tid, uid, idx - 1))
+                heapq.heapify(heap)
+                feed = []
+                while heap and len(feed) < 10:
+                    _, tid, uid, prev_idx = heapq.heappop(heap)
+                    feed.append(tid)
+                    if prev_idx >= 0:
+                        nt, ptid = self.tweets[uid][prev_idx]
+                        heapq.heappush(heap, (nt, ptid, uid, prev_idx - 1))
+                return feed
+
+            def follow(self, followerId: int, followeeId: int) -> None:
+                if followerId != followeeId:
+                    self.followees[followerId].add(followeeId)
+
+            def unfollow(self, followerId: int, followeeId: int) -> None:
+                self.followees[followerId].discard(followeeId)
+
+        tw = Twitter()
+        tw.postTweet(1, 5)
+        f1 = tw.getNewsFeed(1)
+        tw.follow(1, 2)
+        tw.postTweet(2, 6)
+        f2 = tw.getNewsFeed(1)
+        tw.unfollow(1, 2)
+        f3 = tw.getNewsFeed(1)
+        print(f1, f2, f3)
+    output: "[5] [6, 5] [5]"
+    explanation: |
+      - `postTweet(1, 5)` stores `(-1, 5)` -> `getNewsFeed(1)` returns `[5]`.
+      - `follow(1, 2)` + `postTweet(2, 6)` stores `(-2, 6)` -> heap pops `(-2, 6)` before `(-1, 5)` -> `[6, 5]`.
+      - `unfollow(1, 2)` removes `2` from `followees[1]` -> `getNewsFeed(1)` returns `[5]`.
+    gotcha: |
+      Tweet recency is determined by `self.time` (`-2 < -1`), never by comparing `tweetId` (`6` vs `5`)!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Test three edge cases on `Twitter`: unfollowing a stranger, posting 12 tweets by user 1 (checking the 10-tweet cap), and querying a user with 0 tweets. What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import defaultdict
+        import heapq
+
+        class Twitter:
+            def __init__(self) -> None:
+                self.time = 0
+                self.tweets: dict[int, list[tuple[int, int]]] = defaultdict(list)
+                self.followees: dict[int, set[int]] = defaultdict(set)
+
+            def postTweet(self, userId: int, tweetId: int) -> None:
+                self.time -= 1
+                self.tweets[userId].append((self.time, tweetId))
+
+            def getNewsFeed(self, userId: int) -> list[int]:
+                heap = []
+                for uid in self.followees[userId] | {userId}:
+                    if self.tweets[uid]:
+                        idx = len(self.tweets[uid]) - 1
+                        nt, tid = self.tweets[uid][idx]
+                        heap.append((nt, tid, uid, idx - 1))
+                heapq.heapify(heap)
+                feed = []
+                while heap and len(feed) < 10:
+                    _, tid, uid, prev_idx = heapq.heappop(heap)
+                    feed.append(tid)
+                    if prev_idx >= 0:
+                        nt, ptid = self.tweets[uid][prev_idx]
+                        heapq.heappush(heap, (nt, ptid, uid, prev_idx - 1))
+                return feed
+
+            def follow(self, followerId: int, followeeId: int) -> None:
+                if followerId != followeeId:
+                    self.followees[followerId].add(followeeId)
+
+            def unfollow(self, followerId: int, followeeId: int) -> None:
+                self.followees[followerId].discard(followeeId)
+
+        tw = Twitter()
+        tw.unfollow(1, 99)
+        for tid in range(1, 13):
+            tw.postTweet(1, tid)
+        print(len(tw.getNewsFeed(1)), tw.getNewsFeed(1)[:3], tw.getNewsFeed(2))
+    output: "10 [12, 11, 10] []"
+    explanation: |
+      - `unfollow(1, 99)` is a safe no-op via `discard`.
+      - User 1 posts 12 tweets (`1..12`); `getNewsFeed(1)` caps at `10` tweets starting with `[12, 11, 10, ...]`.
+      - User 2 has no tweets and no followees -> `[]`.
+    gotcha: |
+      Because `self.tweets[uid]` is accessed on `defaultdict(list)`, checking `if self.tweets[uid]:` avoids indexing an empty list.
+
+  - id: bug-remove-raises-keyerror
+    type: bug-hunt
+    prompt: |
+      This `Twitter.unfollow` calls `set.remove` instead of `set.discard`, crashing with `KeyError` on `unfollow(1, 99)`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import defaultdict
+
+        class Twitter:
+            def __init__(self) -> None:
+                self.followees: dict[int, set[int]] = defaultdict(set)
+
+            def follow(self, followerId: int, followeeId: int) -> None:
+                if followerId != followeeId:
+                    self.followees[followerId].add(followeeId)
+
+            def unfollow(self, followerId: int, followeeId: int) -> None:
+                self.followees[followerId].remove(followeeId)
+    good_code:
+      lang: python
+      code: |
+        from collections import defaultdict
+
+        class Twitter:
+            def __init__(self) -> None:
+                self.followees: dict[int, set[int]] = defaultdict(set)
+
+            def follow(self, followerId: int, followeeId: int) -> None:
+                if followerId != followeeId:
+                    self.followees[followerId].add(followeeId)
+
+            def unfollow(self, followerId: int, followeeId: int) -> None:
+                self.followees[followerId].discard(followeeId)
+    bug: |
+      `set.remove(x)` raises `KeyError` when `x` is not present in the set—crashing on `unfollow(1, 99)` when user 1 does not follow user 99.
+    explanation: |
+      `set.discard(x)` removes `x` if present and silently does nothing if absent, in the exact same $O(1)$ average time.
+
+  - id: bug-positive-time-returns-oldest
+    type: bug-hunt
+    prompt: |
+      This `Twitter` increments `self.time += 1` (positive) and pushes `(time, tid, ...)` into Python's min-heap, returning oldest-first `[1, 2]` instead of `[2, 1]` after user 1 posts `1`, follows user 2, and user 2 posts `2`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import defaultdict
+        import heapq
+
+        class Twitter:
+            def __init__(self) -> None:
+                self.time = 0
+                self.tweets: dict[int, list[tuple[int, int]]] = defaultdict(list)
+                self.followees: dict[int, set[int]] = defaultdict(set)
+
+            def postTweet(self, userId: int, tweetId: int) -> None:
+                self.time += 1
+                self.tweets[userId].append((self.time, tweetId))
+
+            def getNewsFeed(self, userId: int) -> list[int]:
+                heap = []
+                for uid in self.followees[userId] | {userId}:
+                    if self.tweets[uid]:
+                        idx = len(self.tweets[uid]) - 1
+                        t, tid = self.tweets[uid][idx]
+                        heap.append((t, tid, uid, idx - 1))
+                heapq.heapify(heap)
+                feed = []
+                while heap and len(feed) < 10:
+                    _, tid, uid, prev_idx = heapq.heappop(heap)
+                    feed.append(tid)
+                    if prev_idx >= 0:
+                        t, ptid = self.tweets[uid][prev_idx]
+                        heapq.heappush(heap, (t, ptid, uid, prev_idx - 1))
+                return feed
+
+            def follow(self, followerId: int, followeeId: int) -> None:
+                if followerId != followeeId:
+                    self.followees[followerId].add(followeeId)
+
+            def unfollow(self, followerId: int, followeeId: int) -> None:
+                self.followees[followerId].discard(followeeId)
+    good_code:
+      lang: python
+      code: |
+        from collections import defaultdict
+        import heapq
+
+        class Twitter:
+            def __init__(self) -> None:
+                self.time = 0
+                self.tweets: dict[int, list[tuple[int, int]]] = defaultdict(list)
+                self.followees: dict[int, set[int]] = defaultdict(set)
+
+            def postTweet(self, userId: int, tweetId: int) -> None:
+                self.time -= 1
+                self.tweets[userId].append((self.time, tweetId))
+
+            def getNewsFeed(self, userId: int) -> list[int]:
+                heap = []
+                for uid in self.followees[userId] | {userId}:
+                    if self.tweets[uid]:
+                        idx = len(self.tweets[uid]) - 1
+                        t, tid = self.tweets[uid][idx]
+                        heap.append((t, tid, uid, idx - 1))
+                heapq.heapify(heap)
+                feed = []
+                while heap and len(feed) < 10:
+                    _, tid, uid, prev_idx = heapq.heappop(heap)
+                    feed.append(tid)
+                    if prev_idx >= 0:
+                        t, ptid = self.tweets[uid][prev_idx]
+                        heapq.heappush(heap, (t, ptid, uid, prev_idx - 1))
+                return feed
+
+            def follow(self, followerId: int, followeeId: int) -> None:
+                if followerId != followeeId:
+                    self.followees[followerId].add(followeeId)
+
+            def unfollow(self, followerId: int, followeeId: int) -> None:
+                self.followees[followerId].discard(followeeId)
+    bug: |
+      With positive `self.time += 1`, when user 1 posts `1` (`t=1`) and user 2 posts `2` (`t=2`), Python's min-heap pops the **smaller** timestamp `t=1` before `t=2`, returning oldest-first `[1, 2]` instead of newest-first `[2, 1]`.
+    explanation: |
+      Decrementing `self.time -= 1` (or negating `-time` in the heap key) ensures larger/newer timestamps have smaller heap keys and pop first.
+
+  - id: bug-missing-self-in-feed
+    type: bug-hunt
+    prompt: |
+      This `Twitter.getNewsFeed` iterates only over `self.followees[userId]` without unioning `{userId}`, returning `[]` instead of `[5]` after `postTweet(1, 5)`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import defaultdict
+        import heapq
+
+        class Twitter:
+            def __init__(self) -> None:
+                self.time = 0
+                self.tweets: dict[int, list[tuple[int, int]]] = defaultdict(list)
+                self.followees: dict[int, set[int]] = defaultdict(set)
+
+            def postTweet(self, userId: int, tweetId: int) -> None:
+                self.time -= 1
+                self.tweets[userId].append((self.time, tweetId))
+
+            def getNewsFeed(self, userId: int) -> list[int]:
+                heap = []
+                for uid in self.followees[userId]:
+                    if self.tweets[uid]:
+                        idx = len(self.tweets[uid]) - 1
+                        nt, tid = self.tweets[uid][idx]
+                        heap.append((nt, tid, uid, idx - 1))
+                heapq.heapify(heap)
+                feed = []
+                while heap and len(feed) < 10:
+                    _, tid, uid, prev_idx = heapq.heappop(heap)
+                    feed.append(tid)
+                    if prev_idx >= 0:
+                        nt, ptid = self.tweets[uid][prev_idx]
+                        heapq.heappush(heap, (nt, ptid, uid, prev_idx - 1))
+                return feed
+    good_code:
+      lang: python
+      code: |
+        from collections import defaultdict
+        import heapq
+
+        class Twitter:
+            def __init__(self) -> None:
+                self.time = 0
+                self.tweets: dict[int, list[tuple[int, int]]] = defaultdict(list)
+                self.followees: dict[int, set[int]] = defaultdict(set)
+
+            def postTweet(self, userId: int, tweetId: int) -> None:
+                self.time -= 1
+                self.tweets[userId].append((self.time, tweetId))
+
+            def getNewsFeed(self, userId: int) -> list[int]:
+                heap = []
+                for uid in self.followees[userId] | {userId}:
+                    if self.tweets[uid]:
+                        idx = len(self.tweets[uid]) - 1
+                        nt, tid = self.tweets[uid][idx]
+                        heap.append((nt, tid, uid, idx - 1))
+                heapq.heapify(heap)
+                feed = []
+                while heap and len(feed) < 10:
+                    _, tid, uid, prev_idx = heapq.heappop(heap)
+                    feed.append(tid)
+                    if prev_idx >= 0:
+                        nt, ptid = self.tweets[uid][prev_idx]
+                        heapq.heappush(heap, (nt, ptid, uid, prev_idx - 1))
+                return feed
+    bug: |
+      Iterating only over `self.followees[userId]` omits `userId`'s own tweets, returning `[]` instead of `[5]` on `postTweet(1, 5); getNewsFeed(1)`.
+    explanation: |
+      Using `self.followees[userId] | {userId}` includes the user's own tweets cleanly without mutating `self.followees[userId]` (and stays immune to `unfollow(userId, userId)`).
+
+  - id: api-set-discard-and-defaultdict
+    type: api
+    symbol: "set.discard() vs set.remove() & defaultdict(set)"
+    signature: "s.discard(elem) -> None; s.remove(elem) -> None (raises KeyError)"
+    summary: '`set.discard` safely deletes an element in $O(1)$ average time without raising `KeyError` if absent—ideal for idempotent `unfollow` operations in graph/design problems.'
+    when_to_use:
+      - Removing edges from an adjacency set when the edge might not exist (`unfollow` in `#355`).
+      - Combining with `defaultdict(set)` so `follow` and `unfollow` need zero `if user not in map:` checks.
+    code_examples:
+      - lang: python
+        title: Safe Idempotent Unfollow
+        code: |
+          from collections import defaultdict
+
+          followees: dict[int, set[int]] = defaultdict(set)
+          followees[1].add(2)
+          followees[1].discard(2)
+          followees[1].discard(99)
+          print(followees[1])
+    alternatives:
+      - name: set.remove(elem)
+        difference: Raises `KeyError` if `elem` is absent; only use when absence indicates a bug you want to catch loudly.
+    bidirectional: true
+    extra: |
+      Remember that `self.followees[userId] | {userId}` creates a new temporary set of size $k$ without mutating `self.followees[userId]`.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches to Design Twitter (LeetCode #355), where $T$ = global tweets and $k$ = followees.'
+    items:
+      - Global Log Reverse Scan
+      - Collect Last-10 & Sort
+      - k-Way Max-Heap Merge
+    criteria:
+      - aspect: '`postTweet` / `follow` / `unfollow`'
+        values:
+          - '$O(1)$'
+          - '$O(1)$'
+          - '$O(1)$'
+      - aspect: '`getNewsFeed` Time'
+        values:
+          - '$O(T)$'
+          - '$O(k \log k)$ (10k items)'
+          - '$O(k + 10 \log k)$'
+      - aspect: Scales with Total Tweets $T$?
+        values:
+          - "No (scans unrelated tweets)"
+          - "Yes (independent of $T$)"
+          - "Yes (independent of $T$)"
+      - aspect: When to Pick
+        values:
+          - Baseline only
+          - Quick alternative when $k$ is tiny
+          - Optimal interview solution
+    explanation: |
+      The **$k$-Way Max-Heap Merge** achieves $O(1)$ writes and $O(k + 10 \log k)$ reads by touching only the newest tweets across the user's follow graph.
+
+  - id: trap-why-kway-beats-push-all
+    type: mcq
+    prompt: |
+      In `Twitter.getNewsFeed(userId)`, why is seeding the heap with only the **latest** tweet of each of the $k$ authors ($O(k + 10 \log k)$) strictly better than pushing **all** $M$ tweets from those $k$ authors?
+    options:
+      - text: 'Because each author''s tweets are already sorted chronologically, so at most 10 older tweets ever need to be pushed—avoiding $O(M \log M)$ work when followed authors have thousands of tweets.'
+        correct: true
+        why: 'The heap never exceeds size $k$, and we inspect at most $k + 10$ tweets total instead of all $M$ tweets.'
+      - text: 'Because Python''s `heapq` cannot store more than $k$ tuples at once.'
+        correct: false
+        why: '`heapq` can hold any number of elements; limiting heap size to $k$ is an algorithmic optimization.'
+      - text: 'Because pushing all $M$ tweets produces the wrong chronological order.'
+        correct: false
+        why: 'Pushing all $M$ tweets gives the right answer—it is just asymptotically slower ($O(M \log M)$ vs $O(k + 10 \log k)$).'
+      - text: 'Because `heapify` only works when each user has at most 10 tweets.'
+        correct: false
+        why: '`heapify` works on any list; each author contributes at most 1 initial entry to the heap.'
+    explanation: |
+      This is the exact same insight behind **Merge K Sorted Lists (`#23`)**: only the frontier (head/tail) of each sorted stream needs to live in the heap at any moment.
+
+  - id: trap-fanout-read-vs-write
+    type: mcq
+    prompt: |
+      In a real-world system-design follow-up to **Design Twitter (`#355`)**, how do production feeds handle a celebrity with **50 million followers**?
+    options:
+      - text: 'Hybrid fan-out: push tweets to follower caches on write (**fan-out-on-write**) for regular users, and merge celebrity tweets dynamically on read (**fan-out-on-read**, like LC #355) so one celebrity post does not trigger 50M writes.'
+        correct: true
+        why: 'Fan-out-on-write gives $O(1)$ reads for normal users, while fan-out-on-read avoids write-amplification storms when celebrities post.'
+      - text: 'Always push every tweet to all 50M followers synchronously inside `postTweet`.'
+        correct: false
+        why: 'Synchronous fan-out of 50M writes causes massive latency spikes and write amplification.'
+      - text: 'Scan the global tweet table linearly on every user refresh.'
+        correct: false
+        why: 'Scanning billions of global tweets on every read is infeasible.'
+      - text: 'Disable `follow` for users with more than 10 tweets.'
+        correct: false
+        why: 'Tweet count does not determine fan-out cost—follower count does.'
+    explanation: |
+      Connecting LC #355's $k$-way merge (fan-out-on-read) to hybrid fan-out is a classic Staff/Senior system-design bridge.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **Design Twitter** (LeetCode #355)?
+    back: |
+      **Edge cases:**
+      - `unfollow(a, b)` when `a` doesn't follow `b` -> safe no-op (`discard`).
+      - `follow(a, a)` or `unfollow(a, a)` -> never duplicates or hides `a`'s own tweets (`followees[u] | {u}`).
+      - Followee has posted `0` tweets -> check `if self.tweets[uid]:` before indexing `-1`.
+      - User has `> 10` tweets -> strictly cap `len(feed) < 10`.
+
+      **Follow-ups:**
+      1. **Cap tweet memory:** Use `deque(maxlen=10)` per user so tweet memory is $O(U)$ instead of $O(T)$.
+      2. **Support `deleteTweet(tweetId)`:** Track a `deleted: set[int]` tombstone set and skip deleted IDs in `getNewsFeed`.
+      3. **Pagination (`getNewsFeed(userId, page)`):** Continue popping from the $k$-way heap (or pass a cursor timestamp).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Design Twitter** (LeetCode #355): clarify -> baseline -> optimize -> verify.
+    back: |
+      1. **Clarify:** *"Are `tweetId`s ordered by time, or do I need my own timestamp? Can a user unfollow someone they don't follow, or follow themselves? Always top 10?"* (Need own counter, unfollow non-followed safe, own tweets always visible, top 10.)
+      2. **Baseline:** *"A global tweet list scanned backward takes $O(T)$ per read, scanning unrelated users' tweets."*
+      3. **Optimize:** *"Store per-user `(neg_time, tweetId)` lists and `followees[u]` sets so `postTweet`, `follow`, and `unfollow` are $O(1)$. In `getNewsFeed(u)`, recognize each author's list is sorted—run a **$k$-way max-heap merge** (`heapify` on the latest tweet of each author in `followees[u] | {u}`, then pop up to 10 times pushing `prev_idx`) in $O(k + 10 \log k)$ time."*
+      4. **Verify:** *"Dry-run post -> feed -> follow -> post -> feed -> unfollow -> feed, plus `unfollow(1, 99)` and a user with 12 tweets (capped at 10)."*

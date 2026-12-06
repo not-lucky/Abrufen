@@ -1,0 +1,485 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #371: Sum of Two Integers (Bit Manipulation #06).
+# Covers 32-bit full-adder simulation, parallel XOR+carry loop, and Python 32-bit MASK/sign conversion.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0371
+  name: "06. Sum of Two Integers"
+  summary: Compute a + b without '+' or '-' in O(1) time and O(1) space by iterating carry-free XOR sums and shifted AND carries within a 32-bit two's-complement mask.
+  problem:
+    number: 371
+    title: Sum of Two Integers
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/sum-of-two-integers/
+    statement: >-
+      Given two integers a and b, return the sum of the two integers without using the operators
+      + and -.
+      Constraints: -1000 <= a, b <= 1000.
+    io_examples:
+      - input: "a = 1, b = 2"
+        output: "3"
+        explanation: "1 ^ 2 = 3 with carry (1 & 2) << 1 = 0, terminating in 1 step."
+      - input: "a = 2, b = 3"
+        output: "5"
+        explanation: "Step 1: sum=1, carry=4; Step 2: sum=5, carry=0."
+      - input: "a = -1, b = 1"
+        output: "0"
+        explanation: "Two's-complement 32-bit carry propagates out of bit 31 and is masked off by 0xFFFFFFFF."
+  tags:
+    - bit-manipulation
+    - twos-complement
+    - bitwise-adder
+  sources:
+    - https://leetcode.com/problems/sum-of-two-integers/
+  related:
+    - lc.bit-manipulation.overview
+    - lc.0191
+    - lc.0190
+    - lc.0007
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - bit-manipulation
+      - twos-complement
+    hint: Repeat `carry = ((a & b) << 1) & MASK`, `a = (a ^ b) & MASK`, `b = carry` while `b != 0` (`MASK = 0xFFFFFFFF`), then decode signed 32-bit result via `a if a <= 0x7FFFFFFF else ~(a ^ MASK)`.
+    intuition: |
+      **Problem reframing:** Binary addition decomposes into two pure bitwise operations:
+      - **Sum without carry:** `a ^ b` (`1 + 1 = 0`, `1 + 0 = 1`, `0 + 0 = 0`).
+      - **Carry positions:** `(a & b) << 1` (a carry is generated only where both bits are `1`, shifted one bit left).
+      Repeating `(a, b) = (a ^ b, (a & b) << 1)` until `b == 0` propagates all carries in at most 32 iterations!
+
+      **Constraints:** $-1000 \le a, b \le 1000$ (signed negative inputs!), **no `+` or `-` operators**.
+
+      **Python 32-bit trap & invariant:** Python integers have **arbitrary precision** (infinite leading `1`s for negative numbers), so `(-1) + 1` would shift carries left **forever** without a 32-bit mask! Masking both `a` and `b` with `MASK = 0xFFFFFFFF` emulates 32-bit unsigned two's complement, and `a if a <= 0x7FFFFFFF else ~(a ^ MASK)` converts negative 32-bit results back to Python signed ints without using `-`.
+    approaches:
+      - name: 32-Bit Full-Adder Bit-by-Bit Simulation
+        time: O(1)
+        space: O(1)
+        notes: Simulates a hardware 32-bit ripple-carry full adder one bit at a time using XOR and AND/OR; avoids carry-loop masking subtleties while still converting bit 31 sign at the end.
+        implementations:
+          - lang: python
+            title: 32-Bit Ripple-Carry Full Adder
+            code: |
+              def get_sum(a: int, b: int) -> int:
+                  mask = 0xFFFFFFFF
+                  max_int = 0x7FFFFFFF
+                  a &= mask
+                  b &= mask
+                  res = 0
+                  carry = 0
+                  for i in range(32):
+                      ba = (a >> i) & 1
+                      bb = (b >> i) & 1
+                      bit = ba ^ bb ^ carry
+                      carry = (ba & bb) | (carry & (ba ^ bb))
+                      res |= bit << i
+                  return res if res <= max_int else ~(res ^ mask)
+            notes: Always runs 32 iterations; mirrors hardware ripple-carry addition directly.
+      - name: Parallel XOR + Shifted-AND Carry Loop (Optimal)
+        time: O(1)
+        space: O(1)
+        notes: Propagates carries across all 32 bits in parallel using a ^ b and ((a & b) << 1) & 0xFFFFFFFF until carry b == 0 (at most 32 iterations).
+        implementations:
+          - lang: python
+            title: 32-Bit Masked XOR + Carry Loop
+            code: |
+              def get_sum(a: int, b: int) -> int:
+                  mask = 0xFFFFFFFF
+                  max_int = 0x7FFFFFFF
+                  a &= mask
+                  b &= mask
+                  while b != 0:
+                      carry = ((a & b) << 1) & mask
+                      a = (a ^ b) & mask
+                      b = carry
+                  return a if a <= max_int else ~(a ^ mask)
+            notes: Uses zero '+' or '-' operators (even in the final signed conversion ~(a ^ mask)!).
+    edge_cases:
+      - Opposite signs summing to 0 such as a = -1, b = 1 (carry overflows bit 31 and gets masked off to 0).
+      - Both negative such as a = -2, b = -3 -> -5 (tests ~(a ^ mask) sign restoration).
+      - One operand zero such as a = 0, b = -7 -> -7 (loop runs 0 or 1 times).
+      - Maximum range bounds a = 1000, b = 1000 -> 2000 and a = -1000, b = -1000 -> -2000.
+    pitfalls:
+      - Omitting `& 0xFFFFFFFF` in Python causes an **infinite loop** on negative sums like `(-1, 1)` because Python negative ints have infinite leading `1` bits!
+      - Returning `a` directly without `if a <= 0x7FFFFFFF else ~(a ^ mask)` returns a huge unsigned integer (`4294967293`) instead of `-3` for negative results.
+      - Overwriting `a = (a ^ b) & mask` *before* computing `carry = ((a & b) << 1) & mask` corrupts `carry` using the new `a`.
+      - Forgetting `<< 1` on `carry = (a & b) & mask` leaves carries at the same bit position instead of advancing them left.
+    follow_ups:
+      - "Subtract a - b without '+' or '-': compute `get_sum(a, get_sum(~b, 1))` using two's-complement negation `-b == ~b + 1`."
+      - "Multiply a * b without '*': Russian peasant (shift-and-add) multiplication using `get_sum`."
+    extra: |
+      **Why `~(a ^ 0xFFFFFFFF)` equals `a - 2^32` without using `-`:** In Python, `~x == -(x + 1)`. XORing a 32-bit value `a` with `0xFFFFFFFF` flips the lower 32 bits (`2^32 - 1 - a`), so `~(a ^ 0xFFFFFFFF) = -((2^32 - 1 - a) + 1) = a - 2^32`!
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Sum of Two Integers** (LeetCode #371), why is the Python implementation trickier than C++/Java despite tiny bounds `-1000 <= a, b <= 1000`?
+    back: |
+      - **C++/Java fixed 32-bit `int`:** Carries past bit 31 naturally overflow and disappear in 32-bit arithmetic, so `while (b != 0)` terminates in $\le 32$ steps automatically.
+      - **Python arbitrary-precision `int`:** Negative numbers conceptually have **infinitely many leading `1`s** (`...11111111` for `-1`). Without `& 0xFFFFFFFF`, adding `-1 + 1` shifts a carry bit left forever (`1 << 32`, `1 << 33`, ... -> **infinite loop**!).
+      - **Complexity:** Fixed 32-bit width makes both approaches **$O(1)$ time ($\le 32$ iterations) and $O(1)$ space**.
+
+  - id: approach-full-adder-intuition
+    type: basic
+    front: |
+      How does the **32-Bit Ripple-Carry Full Adder** solve **Sum of Two Integers** (`#371`)?
+    back: |
+      Mask `a` and `b` to 32 bits (`& 0xFFFFFFFF`), then iterate bit positions `i = 0..31`:
+      - Extract `ba = (a >> i) & 1`, `bb = (b >> i) & 1`.
+      - **Sum bit:** `bit = ba ^ bb ^ carry` (odd parity of the 3 bits).
+      - **Next carry:** `carry = (ba & bb) | (carry & (ba ^ bb))` (`1` iff at least 2 of the 3 bits are `1`).
+      - Set `res |= bit << i`. Finally decode sign via `res if res <= 0x7FFFFFFF else ~(res ^ 0xFFFFFFFF)`.
+
+  - id: approach-full-adder-complexity
+    type: cloze
+    text: |
+      Simulating a 32-bit ripple-carry full adder for **Sum of Two Integers** (`#371`) computes `bit = {{c1::ba ^ bb ^ carry::sum bit}}` and `carry = {{c2::(ba & bb) | (carry & (ba ^ bb))::carry out}}` across 32 fixed bits in $O(1)$ time and $O(1)$ space.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the **parallel XOR + shifted-AND carry loop** for **Sum of Two Integers** (LeetCode #371).
+    back: |
+      In every iteration while `b != 0`:
+      1. `carry = ((a & b) << 1) & 0xFFFFFFFF`: finds all bit positions where **both** `a` and `b` have a `1` (generating a carry into the next higher bit).
+      2. `a = (a ^ b) & 0xFFFFFFFF`: adds `a` and `b` **without carries**.
+      3. `b = carry`: sets `b` to the new carries to add in the next round.
+
+      When `b == 0`, no carries remain, so `a` holds the exact 32-bit two's-complement sum!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why the parallel XOR + carry loop is **guaranteed to terminate in at most 32 iterations** (when masked to 32 bits) and produces the exact sum (**LeetCode #371**).
+    back: |
+      1. **Loop invariant (sum preservation):** For any two bits $x, y \in \{0, 1\}$, $x + y = (x \oplus y) + 2(x \land y)$. Summing across all 32 bit positions modulo $2^{32}$ gives $(a + b) \equiv (a \oplus b) + ((a \land b) \ll 1) \pmod{2^{32}}$. Thus `a + b (mod 2^32)` is invariant on every iteration!
+      2. **Termination ($\le 32$ steps):** Every iteration shifts `b` left by at least `1` bit (`<< 1`), so the number of trailing zeros of `b` strictly increases by at least `1` each step. Within at most `32` shifts, all bits of `b` exit bit 31 and `b & 0xFFFFFFFF == 0`.
+      3. **Correctness at exit:** When `b == 0`, `a` equals `(a_0 + b_0) mod 2^32`, and `~(a ^ 0xFFFFFFFF)` recovers the exact signed 32-bit integer when bit 31 is set (`a > 0x7FFFFFFF`).
+
+  - id: invariant-xor-and-carry
+    type: cloze
+    text: |
+      In **Sum of Two Integers** (`#371`), binary addition splits into:
+      - Carry-free sum: `{{c1::a ^ b::XOR sum}}`
+      - Carry bits: `{{c2::(a & b) << 1::shifted AND}}`
+      Because each iteration shifts `b` left by at least 1 bit under `MASK = 0xFFFFFFFF`, the loop terminates in at most {{c3::32::max iterations}} iterations.
+
+  - id: formula-python-32bit-sign
+    type: cloze
+    text: |
+      In Python for **Sum of Two Integers** (`#371`), `MASK = {{c1::0xFFFFFFFF::32-bit mask}}` and `MAX_INT = {{c2::0x7FFFFFFF::max signed 32-bit}}`. After the carry loop ends, convert unsigned 32-bit `a` back to a signed Python `int` without `-` via:
+      `a if a <= MAX_INT else {{c3::~(a ^ MASK)::negative decode}}`.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Both the 32-bit full-adder simulation and the parallel XOR+carry loop for **Sum of Two Integers** (`#371`) run in {{c1::$O(1)$ ($\le 32$ iterations)::time}} time and {{c2::$O(1)$::space}} space.
+
+  - id: cloze-code
+    type: cloze
+    text: |
+      Complete the optimal Python **Sum of Two Integers** (`#371`) solution:
+
+      ```python
+      def get_sum(a: int, b: int) -> int:
+          mask = 0xFFFFFFFF
+          max_int = 0x7FFFFFFF
+          a &= mask
+          b &= mask
+          while b != 0:
+              carry = {{c1::((a & b) << 1) & mask}}
+              a = {{c2::(a ^ b) & mask}}
+              b = carry
+          return a if a <= max_int else {{c3::~(a ^ mask)}}
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace the parallel XOR+carry loop on `a = 5, b = 3`, printing `(a, b)` after each iteration and the final sum. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_sum(a: int, b: int) -> int:
+            mask = 0xFFFFFFFF
+            max_int = 0x7FFFFFFF
+            a &= mask
+            b &= mask
+            steps: list[tuple[int, int]] = []
+            while b != 0:
+                carry = ((a & b) << 1) & mask
+                a = (a ^ b) & mask
+                b = carry
+                steps.append((a, b))
+            ans = a if a <= max_int else ~(a ^ mask)
+            print(steps, "ANS:", ans)
+            return ans
+
+
+        trace_sum(5, 3)
+    output: "[(6, 2), (4, 4), (0, 8), (8, 0)] ANS: 8"
+    explanation: |
+      `5 = 0101_2`, `3 = 0011_2`:
+      - Step 1: `5 ^ 3 = 6 (0110)`, `(5 & 3) << 1 = 2 (0010)`.
+      - Step 2: `6 ^ 2 = 4 (0100)`, `(6 & 2) << 1 = 4 (0100)`.
+      - Step 3: `4 ^ 4 = 0 (0000)`, `(4 & 4) << 1 = 8 (1000)`.
+      - Step 4: `0 ^ 8 = 8 (1000)`, `(0 & 8) << 1 = 0` -> returns `8`.
+    gotcha: |
+      Notice `a + b == 8` stays strictly invariant at every single step: `6 + 2 = 4 + 4 = 0 + 8 = 8 + 0 = 8`!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `get_sum` on negative and zero boundary pairs: `(-1, 1)`, `(-2, -3)`, `(0, -7)`, and `(-1000, 1000)`. What does it print?
+    code:
+      lang: python
+      code: |
+        def get_sum(a: int, b: int) -> int:
+            mask = 0xFFFFFFFF
+            max_int = 0x7FFFFFFF
+            a &= mask
+            b &= mask
+            while b != 0:
+                carry = ((a & b) << 1) & mask
+                a = (a ^ b) & mask
+                b = carry
+            return a if a <= max_int else ~(a ^ mask)
+
+
+        print(get_sum(-1, 1), get_sum(-2, -3), get_sum(0, -7), get_sum(-1000, 1000))
+    output: "0 -5 -7 0"
+    explanation: |
+      1. `(-1, 1)`: `0xFFFFFFFF + 1` ripples carry out of bit 31 and masks to `0`.
+      2. `(-2, -3)`: ends at `0xFFFFFFFB > 0x7FFFFFFF` -> `~(0xFFFFFFFB ^ 0xFFFFFFFF) = ~4 = -5`.
+      3. `(0, -7)`: ends at `0xFFFFFFF9` -> `-7`.
+      4. `(-1000, 1000)` -> `0`.
+    gotcha: |
+      Two's complement handles positive + negative and negative + negative with the exact same unsigned addition hardware!
+
+  - id: bug-missing-sign-decode
+    type: bug-hunt
+    prompt: |
+      This Python `get_sum` returns `a` directly without decoding negative 32-bit two's-complement values. It returns `4294967293` instead of `-3` on `(-1, -2)`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def get_sum(a: int, b: int) -> int:
+            mask = 0xFFFFFFFF
+            a &= mask
+            b &= mask
+            while b != 0:
+                carry = ((a & b) << 1) & mask
+                a = (a ^ b) & mask
+                b = carry
+            return a
+    good_code:
+      lang: python
+      code: |
+        def get_sum(a: int, b: int) -> int:
+            mask = 0xFFFFFFFF
+            max_int = 0x7FFFFFFF
+            a &= mask
+            b &= mask
+            while b != 0:
+                carry = ((a & b) << 1) & mask
+                a = (a ^ b) & mask
+                b = carry
+            return a if a <= max_int else ~(a ^ mask)
+    bug: |
+      After masking with `0xFFFFFFFF`, `a` is an **unsigned** 32-bit integer in `[0, 2^32 - 1]`, so `-3` sits at `0xFFFFFFFD == 4294967293`!
+    explanation: |
+      Any result `> 0x7FFFFFFF` has sign bit 31 set and must be sign-extended back to a negative Python int via `~(a ^ mask)`.
+
+  - id: bug-overwrite-a-before-carry
+    type: bug-hunt
+    prompt: |
+      This `get_sum` updates `a = (a ^ b) & mask` *before* computing `carry = ((a & b) << 1) & mask`. It returns `2` instead of `8` on `(5, 3)`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def get_sum(a: int, b: int) -> int:
+            mask = 0xFFFFFFFF
+            max_int = 0x7FFFFFFF
+            a &= mask
+            b &= mask
+            while b != 0:
+                a = (a ^ b) & mask
+                carry = ((a & b) << 1) & mask
+                b = carry
+            return a if a <= max_int else ~(a ^ mask)
+    good_code:
+      lang: python
+      code: |
+        def get_sum(a: int, b: int) -> int:
+            mask = 0xFFFFFFFF
+            max_int = 0x7FFFFFFF
+            a &= mask
+            b &= mask
+            while b != 0:
+                carry = ((a & b) << 1) & mask
+                a = (a ^ b) & mask
+                b = carry
+            return a if a <= max_int else ~(a ^ mask)
+    bug: |
+      Mutating `a` first makes `a & b` compute `(a_old ^ b) & b` instead of `a_old & b`, corrupting the carry bits and returning `2` instead of `8` on `(5, 3)`.
+    explanation: |
+      Always compute `carry` from the **old** `a` and `b` before updating `a` (or use tuple assignment `a, b = (a ^ b) & mask, ((a & b) << 1) & mask`).
+
+  - id: bug-missing-shift-carry
+    type: bug-hunt
+    prompt: |
+      This `get_sum` forgets `<< 1` when computing `carry = (a & b) & mask`. It returns `1` instead of `2` on `(1, 1)`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def get_sum(a: int, b: int) -> int:
+            mask = 0xFFFFFFFF
+            max_int = 0x7FFFFFFF
+            a &= mask
+            b &= mask
+            while b != 0:
+                carry = (a & b) & mask
+                a = (a ^ b) & mask
+                b = carry
+            return a if a <= max_int else ~(a ^ mask)
+    good_code:
+      lang: python
+      code: |
+        def get_sum(a: int, b: int) -> int:
+            mask = 0xFFFFFFFF
+            max_int = 0x7FFFFFFF
+            a &= mask
+            b &= mask
+            while b != 0:
+                carry = ((a & b) << 1) & mask
+                a = (a ^ b) & mask
+                b = carry
+            return a if a <= max_int else ~(a ^ mask)
+    bug: |
+      Without `<< 1`, `carry` stays at bit `0` instead of moving to bit `1`: on `(1, 1)`, step 1 gives `a = 0, b = 1`, step 2 gives `a = 1, b = 0`, wrongly returning `1` instead of `2`!
+    explanation: |
+      A carry generated at bit `i` always adds into bit `i + 1`, requiring `(a & b) << 1`.
+
+  - id: api-twos-complement-mask
+    type: api
+    symbol: '0xFFFFFFFF & ~(a ^ 0xFFFFFFFF)'
+    signature: 'x & 0xFFFFFFFF -> uint32; ~(x ^ 0xFFFFFFFF) -> int32 (when x > 0x7FFFFFFF)'
+    summary: Standard Python idiom for emulating 32-bit signed two's-complement wraparound and decoding negative 32-bit integers without `+` or `-`.
+    when_to_use:
+      - 'Bitwise arithmetic in Python (`#371` Sum of Two Integers) where arbitrary-precision negative ints would otherwise cause infinite carry propagation.'
+      - 'Emulating C/Java `int32_t` bit patterns in Python.'
+    code_examples:
+      - lang: python
+        title: 32-Bit Two's Complement Encode & Decode
+        code: |
+          mask = 0xFFFFFFFF
+          u = -5 & mask
+          print(hex(u), ~(u ^ mask))
+    alternatives:
+      - name: 'u - 0x100000000'
+        difference: 'Same numeric result, but uses the `-` operator (forbidden in LC #371).'
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the two bitwise approaches for Sum of Two Integers (LeetCode #371).'
+    items:
+      - 32-Bit Ripple-Carry Full Adder
+      - Parallel XOR + Shifted-AND Loop (Optimal)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(1)$ (always 32 steps)'
+          - '$O(1)$ ($\le 32$ steps; often 1–4)'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(1)$'
+          - '$O(1)$'
+      - aspect: Early Exit When Carry Is 0
+        values:
+          - "No"
+          - "Yes"
+      - aspect: When to Pick
+        values:
+          - When explicitly modeling hardware full adders
+          - Optimal concise interview solution
+    explanation: |
+      The **parallel XOR + carry loop** is shorter, exits as soon as carries vanish, and is the canonical interview answer for LC #371.
+
+  - id: trap-python-infinite-loop-negatives
+    type: mcq
+    prompt: |
+      Why does the C++/Java loop `while b != 0: a, b = a ^ b, (a & b) << 1` **hang forever** in Python on `a = -1, b = 1`?
+    options:
+      - text: 'Because Python integers have **arbitrary precision** (infinite leading `1` bits for negative numbers), so `(-1) + 1` keeps shifting a carry bit left indefinitely instead of overflowing out of bit 31.'
+        correct: true
+        why: 'At step `k`, `a = -2^k` and `b = 2^k`, so `(a & b) << 1 = 2^(k+1)` never reaches `0` unless masked with `& 0xFFFFFFFF`.'
+      - text: 'Because Python does not support bitwise `&` on negative numbers.'
+        correct: false
+        why: 'Python supports `&`, `|`, `^`, `~`, `<<`, `>>` on all signed integers using infinite two''s-complement semantics.'
+      - text: 'Because `-1 ^ 1 == 0` in Python.'
+        correct: false
+        why: '`-1 ^ 1 == -2`, not `0`.'
+      - text: 'Because `<< 1` raises `OverflowError` in Python.'
+        correct: false
+        why: 'Python ints never overflow—they grow arbitrarily large until memory runs out.'
+    explanation: |
+      Always mask with `0xFFFFFFFF` in Python whenever emulating fixed-width 32-bit two's-complement bit arithmetic.
+
+  - id: trap-why-tilde-xor-mask
+    type: mcq
+    prompt: |
+      In Python, if `a = 0xFFFFFFFB` (unsigned 32-bit representation of `-5`) and `mask = 0xFFFFFFFF`, why does `~(a ^ mask)` return `-5` without using the `-` operator?
+    options:
+      - text: 'Because `a ^ mask` flips the lower 32 bits to `4` (`2^32 - 1 - a`), and Python bitwise NOT `~4` equals `-(4 + 1) = -5` (`a - 2^32`).'
+        correct: true
+        why: 'Flipping the lower 32 bits with `^ mask` and then flipping ALL infinite bits with `~` leaves the lower 32 bits unchanged while turning all upper infinite bits from `0` to `1` (sign extension!).'
+      - text: 'Because `~` is Python''s unary negation operator (`~x == -x`).'
+        correct: false
+        why: 'In two''s complement, `~x == -(x + 1)`, not `-x`.'
+      - text: 'Because `a ^ mask` is always `-5`.'
+        correct: false
+        why: '`0xFFFFFFFB ^ 0xFFFFFFFF == 4` (positive `4`).'
+      - text: 'Because Python treats any integer `> 0x7FFFFFFF` as negative automatically.'
+        correct: false
+        why: 'Python ints are arbitrary-precision signed; `0xFFFFFFFB` is positive `4294967291` until explicitly decoded.'
+    explanation: |
+      Think of `~(a ^ mask)` visually: `^ mask` flips bits `0..31`, then `~` flips bits `0..infinity`—net effect: bits `0..31` stay identical and bits `32..infinity` become `1` (exact 32-bit sign extension!).
+
+  - id: cue-bitwise-adder
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #371):** Add two signed integers without `+` or `-` in Python. What is the optimal bitwise pattern?
+    back: |
+      **Pattern:** **32-Bit Masked Parallel XOR + Shifted-AND Carry Loop** (`MASK = 0xFFFFFFFF`, `MAX_INT = 0x7FFFFFFF`).
+
+      **Loop:** `a, b = (a ^ b) & MASK, ((a & b) << 1) & MASK` while `b != 0`; decode negative via `~(a ^ MASK)` in $O(1)$ time and $O(1)$ space.
+    hint: Add without +/- -> XOR sum + shifted AND carry under 0xFFFFFFFF mask + ~(a ^ mask) sign decode.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **Sum of Two Integers** (LeetCode #371)?
+    back: |
+      **Edge Cases:**
+      - `(-1, 1) -> 0` (infinite-loop trap in Python without `0xFFFFFFFF` mask).
+      - `(-2, -3) -> -5` (unsigned-return trap without `~(a ^ mask)`).
+      - `(0, -7) -> -7` and `(0, 0) -> 0`.
+
+      **Follow-Ups:**
+      1. **Subtraction `a - b` without `-`:** Compute `get_sum(a, get_sum(~b, 1))` (two's-complement negation).
+      2. **Multiplication without `*`:** Shift-and-add (Russian peasant) calling `get_sum`.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Sum of Two Integers** (LeetCode #371).
+    back: |
+      1. **Clarify:** *"Can `a` and `b` be negative, and are both `+` and `-` completely disallowed even for sign conversion?"* (Yes; `-1000 <= a, b <= 1000`.)
+      2. **Core idea:** *"Binary addition splits into carry-free sum `a ^ b` and carry `(a & b) << 1`. Repeating until carry `b == 0` terminates in at most 32 steps ($O(1)$ time, $O(1)$ space)."*
+      3. **Python 32-bit nuance:** *"Because Python has arbitrary-precision negative ints, I mask `a` and `b` with `0xFFFFFFFF` to prevent infinite carry shifts on inputs like `(-1, 1)`, and sign-extend negative results (`a > 0x7FFFFFFF`) with `~(a ^ 0xFFFFFFFF)` without using `-`."*
+      4. **Verify:** *"I'll dry-run `(5, 3)` (`8`), `(-1, 1)` (`0`), and `(-2, -3)` (`-5`)."*

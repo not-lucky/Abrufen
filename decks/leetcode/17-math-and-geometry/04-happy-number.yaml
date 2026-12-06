@@ -1,0 +1,559 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #202: Happy Number (Math & Geometry #04).
+# Covers hash-set cycle detection, Floyd's tortoise-and-hare O(1)-space cycle detection, and bounded-sequence proof.
+schema_version: 1
+defaults:
+  difficulty: easy
+topic:
+  id: lc.0202
+  name: "04. Happy Number"
+  summary: Determine whether repeatedly summing squared digits reaches 1 in O(log n) time and O(1) space using Floyd's cycle detection.
+  problem:
+    number: 202
+    title: Happy Number
+    difficulty: easy
+    platform: leetcode
+    url: https://leetcode.com/problems/happy-number/
+    statement: >-
+      Write an algorithm to determine if a number n is happy. A happy number is a number defined by
+      the following process: starting with any positive integer, replace the number by the sum of
+      the squares of its digits. Repeat the process until the number equals 1 (where it will stay),
+      or it loops endlessly in a cycle which does not include 1. Those numbers for which this
+      process ends in 1 are happy. Return true if n is a happy number, and false if not.
+      Constraints: 1 <= n <= 2^31 - 1.
+    io_examples:
+      - input: "n = 19"
+        output: "True"
+        explanation: "1^2 + 9^2 = 82 -> 68 -> 100 -> 1 (reaches 1, so happy)."
+      - input: "n = 2"
+        output: "False"
+        explanation: "2 -> 4 -> 16 -> 37 -> 58 -> 89 -> 145 -> 42 -> 20 -> 4 (loops without reaching 1)."
+      - input: "n = 1"
+        output: "True"
+        explanation: "Already 1 -> happy immediately."
+  tags:
+    - math-and-geometry
+    - cycle-detection
+    - fast-slow-pointers
+    - hash-set
+  sources:
+    - https://leetcode.com/problems/happy-number/
+  related:
+    - lc.math-and-geometry.overview
+    - lc.0141
+    - lc.0287
+    - lc.0066
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - fast-slow-pointers
+      - hash-set
+      - digit-math
+    hint: 'The transition `n -> sum_sq_digits(n)` defines an implicit functional linked list that **cannot diverge to $\infty$**. Detect whether the sequence reaches `1` or enters a cycle using a `seen` set or **Floyd''s Tortoise & Hare** in $O(1)$ space.'
+    intuition: |
+      Repeatedly applying `next_num(n)` = sum of squared digits creates an implicit linked list (`n -> f(n) -> f(f(n)) -> ...`). Because `next_num` shrinks every number with $\ge 4$ digits strictly below `1000`, the sequence **cannot grow to infinity**—it must either hit `1` or enter a finite cycle.
+
+      **Constraints:** $1 \le n \le 2^{31} - 1$ ($\le 10$ digits, so after 1 step `next_num(n) <= 10 * 81 = 810`).
+
+      **Core invariant:** Treat `next_num` as `.next` in Linked List Cycle (`#141`). Advance `slow = next_num(slow)` by 1 step and `fast = next_num(next_num(fast))` by 2 steps until `fast == 1` (happy) or `slow == fast` (cycle detected -> return `fast == 1`) in **$O(\log n)$ time and $O(1)$ space**.
+    approaches:
+      - name: Hash Set Cycle Detection
+        time: O(log n)
+        space: O(log n) (O(1) bounded for 32-bit int)
+        notes: Tracks visited values in a set until n == 1 or n repeats; clearest first implementation.
+        implementations:
+          - lang: python
+            title: Hash Set Cycle Detection
+            code: |
+              def is_happy(n: int) -> bool:
+                  def next_num(x: int) -> int:
+                      total = 0
+                      while x > 0:
+                          x, d = divmod(x, 10)
+                          total += d * d
+                      return total
+
+                  seen: set[int] = set()
+                  while n != 1 and n not in seen:
+                      seen.add(n)
+                      n = next_num(n)
+                  return n == 1
+            notes: Clean and easy to verify; uses O(1) space in practice for 32-bit ints (at most ~243 states after step 1), O(log n) asymptotically.
+      - name: Hardcoded Unhappy Cycle Check
+        time: O(log n)
+        space: O(1)
+        notes: Every unhappy base-10 integer eventually enters the single universal cycle containing 4 (4 -> 16 -> 37 -> 58 -> 89 -> 145 -> 42 -> 20 -> 4).
+        implementations:
+          - lang: python
+            title: Universal Cycle-4 Check
+            code: |
+              def is_happy(n: int) -> bool:
+                  def next_num(x: int) -> int:
+                      total = 0
+                      while x > 0:
+                          x, d = divmod(x, 10)
+                          total += d * d
+                      return total
+
+                  while n != 1 and n != 4:
+                      n = next_num(n)
+                  return n == 1
+            notes: Fun mathematical property specific to base-10 digit squares; Floyd's algorithm is preferred in interviews because it requires no magic constant.
+      - name: Floyd's Tortoise & Hare Cycle Detection (Optimal General O(1) Space)
+        time: O(log n)
+        space: O(1)
+        notes: Detects any cycle in strict O(1) auxiliary space without relying on base-10 magic constants.
+        implementations:
+          - lang: python
+            title: Floyd's Fast & Slow Pointers
+            code: |
+              def is_happy(n: int) -> bool:
+                  def next_num(x: int) -> int:
+                      total = 0
+                      while x > 0:
+                          x, d = divmod(x, 10)
+                          total += d * d
+                      return total
+
+                  slow = n
+                  fast = next_num(n)
+                  while fast != 1 and slow != fast:
+                      slow = next_num(slow)
+                      fast = next_num(next_num(fast))
+                  return fast == 1
+            notes: Initializing fast = next_num(n) (not n) lets while fast != 1 and slow != fast enter cleanly on n > 1 and return True immediately on n == 1.
+    edge_cases:
+      - "n = 1: fast = next_num(1) = 1 -> loop skips, returns True."
+      - "n = 7 (single-digit happy number besides 1): 7 -> 49 -> 97 -> 130 -> 10 -> 1 -> True."
+      - "n = 2 or n = 4 (unhappy cycle): enters 4 -> 16 -> 37 -> 58 -> 89 -> 145 -> 42 -> 20 -> 4 -> False."
+      - "n = 2^31 - 1 = 2147483647: first step drops to 260, then terminates in a handful of steps."
+      - "Numbers containing zero digits (e.g., 10, 100): 0^2 = 0 contributes 0 cleanly via divmod(x, 10)."
+    pitfalls:
+      - "Initializing slow = fast = n with `while slow != fast:` skips the loop completely and wrongly returns False on n = 19!"
+      - "Omitting cycle detection (`while n != 1: n = next_num(n)`) hangs in an infinite loop on any unhappy number like n = 2."
+      - "Using floating-point division `x /= 10` instead of integer `x //= 10` (or `divmod(x, 10)`) never reaches 0 cleanly and corrupts digit extraction."
+    follow_ups:
+      - "Linked List Cycle (LeetCode #141) & Find the Duplicate Number (LeetCode #287): exact same Floyd's Tortoise & Hare cycle-detection pattern."
+      - "Different number bases (e.g., base b instead of base 10): hardcoded `n != 4` breaks (different bases have different cycles), whereas Floyd's algorithm works unchanged!"
+    extra: |
+      **Why sequences NEVER diverge to $\infty$:** A $d$-digit number is at least $10^{d-1}$, while its sum of squared digits is at most $81d$. For every $d \ge 4$, $81d < 10^{d-1}$ (e.g., $d = 4$: $324 < 1000$), so every number $\ge 1000$ strictly shrinks until it falls into `[1, 243]`!
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Happy Number** (LeetCode #202), what does $1 \le n \le 2^{31} - 1$ imply about the maximum value after 1 step and the overall time complexity?
+    back: |
+      - **Step 1 collapse:** $n \le 2{,}147{,}483{,}647$ has at most 10 digits, so `next_num(n) <= 9^2 * 10 = 810` (and for `n = 1,999,999,999`, `1 + 9 * 81 = 730`).
+      - **Step 2 collapse:** Any 3-digit number $\le 999$ maps to at most `3 * 81 = 243`.
+      - **Time complexity ($O(\log n)$):** Extracting digits of `n` on step 1 costs **$O(\log_{10} n)$** time; all subsequent steps operate on values $\le 243$ (at most 243 distinct states -> **$O(1)$** steps!). Thus total time is **$O(\log n)$** (dominated by step 1!).
+
+  - id: approach-hashset-intuition
+    type: basic
+    front: |
+      How does **Hash Set Cycle Detection** solve **Happy Number** (LeetCode #202), and how does it compare to Floyd's algorithm?
+    back: |
+      **Approach:** Store each visited value in `seen: set[int]`. Loop `while n != 1 and n not in seen: seen.add(n); n = next_num(n)`, then return `n == 1`.
+
+      - **Pros:** Immediately obvious to write and verify; visits each state at most once (fewer `next_num` calls than Floyd's 3x-per-iteration work).
+      - **Cons:** Stores visited states in a hash set ($O(\log n)$ asymptotic space / $O(243)$ bounded for 32-bit ints), whereas **Floyd's Tortoise & Hare** achieves strict **$O(1)$ auxiliary space**.
+
+  - id: approach-hashset-complexity
+    type: cloze
+    text: |
+      Hash-set cycle detection for **Happy Number** runs in {{c1::$O(\log n)$}} time (dominated by extracting $\lfloor \log_{10} n \rfloor + 1$ digits on step 1) and {{c2::$O(\log n)$}} asymptotic space (bounded by $\le 243$ states for 32-bit `n`). Switching to **Floyd's Tortoise & Hare** reduces auxiliary space to strict {{c3::$O(1)$}}.
+    extra: |
+      For arbitrarily large $n$ (e.g., $d$ digits in Python), step 1 maps $n$ to $\le 81d$, step 2 to $\le 81 \log_{10}(81d)$, etc., so $\log n + \log \log n + \dots = O(\log n)$!
+
+  - id: approach-hardcoded-cycle-intuition
+    type: basic
+    front: |
+      Why does `while n != 1 and n != 4: n = next_num(n)` work in base 10, and why is **Floyd's Tortoise & Hare** still preferred in interviews?
+    back: |
+      - **Base-10 mathematical fact:** Every unhappy positive integer in base 10 eventually drops into `[1, 243]` and enters the **single** unhappy cycle `4 -> 16 -> 37 -> 58 -> 89 -> 145 -> 42 -> 20 -> 4`.
+      - **Why Floyd's is preferred:** Hardcoding `4` relies on an unproved magic number that breaks if the interviewer changes the base (e.g., base 16 or base 5) or replaces `d^2` with `d^3` (cubes have multiple distinct cycles!). Floyd's algorithm works for **any** finite deterministic transition function.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain how **Floyd's Tortoise & Hare** solves **Happy Number** (LeetCode #202) and why `fast` is initialized to `next_num(n)` rather than `n`.
+    back: |
+      Treat `x -> next_num(x)` as a linked list where `1` is a self-loop (`next_num(1) == 1`):
+      - Initialize `slow = n`, `fast = next_num(n)`.
+      - Loop `while fast != 1 and slow != fast:`:
+        - `slow = next_num(slow)` (1 step)
+        - `fast = next_num(next_num(fast))` (2 steps)
+      - Return `fast == 1`.
+
+      **Why `fast = next_num(n)`:** Starting `slow` and `fast` one step apart lets `while slow != fast` enter immediately without a `do-while` workaround, AND cleanly handles `n = 1` (`fast = 1`, loop skips, returns `True`).
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why the digit-square-sum sequence in **Happy Number** (LeetCode #202) can **never diverge to infinity** and must always terminate at `1` or enter a finite cycle.
+    back: |
+      Let $n$ have $d$ base-10 digits ($n \ge 10^{d - 1}$). Since every digit is $\le 9$:
+      $$\text{next}(n) \le 9^2 \cdot d = 81d$$
+      - For every $d \ge 4$: $81d < 10^{d - 1} \le n$ (check $d = 4$: $324 < 1000$; for $d \ge 4$, $10^{d-1}$ grows by $10\times$ while $81d$ grows linearly).
+      - Therefore every integer $\ge 1000$ **strictly decreases** on every step until it drops below `1000`.
+      - Once $n < 1000$ ($d \le 3$), $\text{next}(n) \le 3 \times 81 = 243$, trapping the sequence inside the finite set `{1, 2, ..., 243}`. By the **Pigeonhole Principle**, within at most 244 steps a value must repeat (either `1 -> 1` or an unhappy cycle).
+
+  - id: invariant-floyd-happy
+    type: cloze
+    text: |
+      In **Floyd's Cycle Detection** for **Happy Number**, initialize `slow = n` and `fast =` {{c1::`next_num(n)`}}, loop `while` {{c2::`fast != 1 and slow != fast`}}, advance `slow = next_num(slow)` and `fast =` {{c3::`next_num(next_num(fast))`}}, and return {{c4::`fast == 1`}}.
+    extra: |
+      If `n` is happy, `fast` reaches `1` first (or `slow` and `fast` both meet at `1`, where `fast == 1` is still `True`).
+
+  - id: formula-digit-square-sum
+    type: cloze
+    text: |
+      To compute `next_num(x)` in $O(\log_{10} x)$ time and $O(1)$ space without converting `x` to a string, loop `while x > 0:` with {{c1::`x, d = divmod(x, 10)`}} and accumulate {{c2::`total += d * d`}}. For any $d$-digit number ($d \ge 4$), `next_num(x)` is strictly bounded above by {{c3::`81 * d < 10^(d - 1)`}}, proving no sequence can diverge to $\infty$.
+    extra: |
+      `divmod(x, 10)` extracts both the quotient `x // 10` and last digit `x % 10` in one C call with zero string allocation.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Happy Number** (LeetCode #202):
+      - **Hash Set (`seen`):** {{c1::$O(\log n)$ time, $O(\log n)$ asymptotic space ($O(1)$ bounded for 32-bit `n`)}}
+      - **Floyd's Tortoise & Hare:** {{c2::$O(\log n)$ time, $O(1)$ auxiliary space}}
+    extra: |
+      Every digit extraction takes $O(\log n)$ on step 1, and all subsequent numbers are $\le 810$, making the remaining cycle detection $O(1)$ for 32-bit inputs!
+
+  - id: code-optimal-core
+    type: cloze
+    text: |
+      Complete the $O(1)$-space Floyd's **Happy Number** solution:
+
+      ```python
+      def is_happy(n: int) -> bool:
+          def next_num(x: int) -> int:
+              total = 0
+              while x > 0:
+                  x, d = {{c1::divmod(x, 10)}}
+                  total += d * d
+              return total
+
+          slow, fast = n, {{c2::next_num(n)}}
+          while {{c3::fast != 1 and slow != fast}}:
+              slow = next_num(slow)
+              fast = next_num(next_num(fast))
+          return {{c4::fast == 1}}
+      ```
+    extra: |
+      Note that `1` is a fixed point (`next_num(1) == 1`), so even if `slow` catches up to `fast` at `1`, `fast == 1` returns `True`.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace Floyd's `(slow, fast)` pairs on `n = 19` until termination. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_happy(n: int) -> bool:
+            def next_num(x: int) -> int:
+                total = 0
+                while x > 0:
+                    x, d = divmod(x, 10)
+                    total += d * d
+                return total
+
+            slow, fast = n, next_num(n)
+            steps = [(slow, fast)]
+            while fast != 1 and slow != fast:
+                slow = next_num(slow)
+                fast = next_num(next_num(fast))
+                steps.append((slow, fast))
+            print("STEPS:", steps, "HAPPY:", fast == 1)
+            return fast == 1
+
+
+        trace_happy(19)
+    output: "STEPS: [(19, 82), (82, 100), (68, 1)] HAPPY: True"
+    explanation: |
+      Sequence for `19`: `19 -> 82 -> 68 -> 100 -> 1`:
+      - Start: `slow = 19, fast = 82`.
+      - Step 1: `slow = 82, fast = 100` (`82 -> 68 -> 100`).
+      - Step 2: `slow = 68, fast = 1` (`100 -> 1 -> 1`).
+      - `fast == 1` exits and returns `True`.
+    gotcha: |
+      Because `next_num(1) == 1`, `fast` stays pinned at `1` if it hits `1` on the first of its two hops!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Evaluate `is_happy` on `n = 1`, `n = 7`, `n = 2`, and `n = 2147483647`. What does it print?
+    code:
+      lang: python
+      code: |
+        def is_happy(n: int) -> bool:
+            def next_num(x: int) -> int:
+                total = 0
+                while x > 0:
+                    x, d = divmod(x, 10)
+                    total += d * d
+                return total
+
+            slow, fast = n, next_num(n)
+            while fast != 1 and slow != fast:
+                slow = next_num(slow)
+                fast = next_num(next_num(fast))
+            return fast == 1
+
+
+        print(is_happy(1), is_happy(7), is_happy(2), is_happy(2147483647))
+    output: "True True False False"
+    explanation: |
+      - `1`: `fast = 1` immediately -> `True`.
+      - `7`: `7 -> 49 -> 97 -> 130 -> 10 -> 1` -> `True`.
+      - `2`: enters cycle `4 -> 16 -> 37 -> 58 -> 89 -> 145 -> 42 -> 20 -> 4` -> `False`.
+      - `2147483647`: drops to `260 -> 40 -> 16` (in the unhappy cycle) -> `False`.
+    gotcha: |
+      `7` is the only single-digit happy number besides `1` (`1` and `7` are happy; `2, 3, 4, 5, 6, 8, 9` are unhappy).
+
+  - id: bug-floyd-init-same
+    type: bug-hunt
+    prompt: |
+      This Floyd's `is_happy` initializes `slow = fast = n` before `while fast != 1 and slow != fast:`. It passes `n = 1` and `n = 2`, but wrongly returns `False` on `n = 19`! Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def is_happy(n: int) -> bool:
+            def next_num(x: int) -> int:
+                total = 0
+                while x > 0:
+                    x, d = divmod(x, 10)
+                    total += d * d
+                return total
+
+            slow = fast = n
+            while fast != 1 and slow != fast:
+                slow = next_num(slow)
+                fast = next_num(next_num(fast))
+            return fast == 1
+    good_code:
+      lang: python
+      code: |
+        def is_happy(n: int) -> bool:
+            def next_num(x: int) -> int:
+                total = 0
+                while x > 0:
+                    x, d = divmod(x, 10)
+                    total += d * d
+                return total
+
+            slow = n
+            fast = next_num(n)
+            while fast != 1 and slow != fast:
+                slow = next_num(slow)
+                fast = next_num(next_num(fast))
+            return fast == 1
+    bug: |
+      With `slow = fast = n`, `slow != fast` is immediately `False` on entry, so the `while` loop **never executes** and the function simply returns `n == 1` (`False` on `n = 19`)!
+    explanation: |
+      Initialize `fast = next_num(n)` so `slow` and `fast` start one step apart (or use `while True:` with a post-step break).
+
+  - id: bug-no-cycle-detection
+    type: bug-hunt
+    prompt: |
+      This `is_happy` passes on `n = 19` and `n = 1`, but hangs in an infinite loop on `n = 2`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def is_happy(n: int) -> bool:
+            def next_num(x: int) -> int:
+                total = 0
+                while x > 0:
+                    x, d = divmod(x, 10)
+                    total += d * d
+                return total
+
+            while n != 1:
+                n = next_num(n)
+            return True
+    good_code:
+      lang: python
+      code: |
+        def is_happy(n: int) -> bool:
+            def next_num(x: int) -> int:
+                total = 0
+                while x > 0:
+                    x, d = divmod(x, 10)
+                    total += d * d
+                return total
+
+            seen: set[int] = set()
+            while n != 1 and n not in seen:
+                seen.add(n)
+                n = next_num(n)
+            return n == 1
+    bug: |
+      Without tracking visited numbers (or using Floyd's fast/slow pointers), unhappy numbers like `n = 2` loop endlessly through `4 -> 16 -> 37 -> 58 -> 89 -> 145 -> 42 -> 20 -> 4`.
+    explanation: |
+      Every unhappy number enters a finite cycle that never reaches `1`; cycle detection is mandatory for termination.
+
+  - id: bug-float-div-digits
+    type: bug-hunt
+    prompt: |
+      This `next_num` helper uses `/` instead of `//` (`x /= 10`) in Python 3, causing wrong digit squares and wrongly returning `True` on `n = 2`! Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def is_happy(n: int) -> bool:
+            def next_num(x: int) -> int:
+                total = 0
+                while x > 0:
+                    d = x % 10
+                    total += d * d
+                    x = x / 10
+                return int(total)
+
+            seen: set[int] = set()
+            while n != 1 and n not in seen:
+                seen.add(n)
+                n = next_num(n)
+            return n == 1
+    good_code:
+      lang: python
+      code: |
+        def is_happy(n: int) -> bool:
+            def next_num(x: int) -> int:
+                total = 0
+                while x > 0:
+                    x, d = divmod(x, 10)
+                    total += d * d
+                return total
+
+            seen: set[int] = set()
+            while n != 1 and n not in seen:
+                seen.add(n)
+                n = next_num(n)
+            return n == 1
+    bug: |
+      In Python 3, `x = x / 10` performs floating-point division (`2 -> 0.2 -> 0.02 -> ...`), looping ~324 times until float underflow and summing fractional remainders—corrupting every transition and wrongly returning `True` on `n = 2` (expected `False`)!
+    explanation: |
+      Always extract digits with exact integer `divmod(x, 10)` (or `x % 10` and `x //= 10`).
+
+  - id: api-divmod-digits
+    type: api
+    symbol: "divmod(x, 10) (Digit Extraction)"
+    signature: "x, digit = divmod(x, 10) -> tuple[int, int]"
+    summary: Extracts the least-significant base-10 digit and truncates `x` in one integer operation without string conversion overhead.
+    when_to_use:
+      - "Digit-manipulation problems (Happy Number #202, Reverse Integer #7, Palindrome Number #9)."
+      - Avoiding `str(x)` / `int(c)` allocations when $O(1)$ space is required.
+    code_examples:
+      - lang: python
+        title: Sum of Squared Digits via divmod
+        code: |
+          x, total = 19, 0
+          while x > 0:
+              x, d = divmod(x, 10)
+              total += d * d
+          print(total)
+    alternatives:
+      - name: "`sum(int(c) ** 2 for c in str(x))`"
+        difference: Concise one-liner, but allocates an $O(\log n)$ string on every step.
+    bidirectional: true
+    extra: |
+      `divmod` works cleanly for positive integers; watch out for negative numbers in Python where `%` returns a non-negative remainder (different from C/Java truncation toward 0).
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Happy Number (LeetCode #202).'
+    items:
+      - Hash Set (seen)
+      - Hardcoded Cycle-4 Check
+      - Floyd's Tortoise & Hare
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(\log n)$'
+          - '$O(\log n)$'
+          - '$O(\log n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(\log n)$ ($O(1)$ for 32-bit)'
+          - '$O(1)$'
+          - '$O(1)$'
+      - aspect: Generalizes to Any Base / Function?
+        values:
+          - "Yes"
+          - "No (base-10 magic constant)"
+          - "Yes"
+      - aspect: When to Pick
+        values:
+          - Quick baseline / fewest `next_num` calls
+          - Math trivia only
+          - Optimal general $O(1)$-space interview answer
+    explanation: |
+      **Floyd's Tortoise & Hare** is the gold-standard interview answer: strict **$O(1)$ space**, **$O(\log n)$ time**, and completely general across bases and digit functions.
+
+  - id: trap-why-no-divergence
+    type: mcq
+    prompt: |
+      Why is it mathematically **impossible** for the Happy Number sequence (`n -> sum of squared digits`) to grow forever toward $\infty$?
+    options:
+      - text: 'A $d$-digit number is $\ge 10^{d - 1}$, while its sum of squared digits is at most $81d$; for all $d \ge 4$, $81d < 10^{d - 1}$, forcing every number $\ge 1000$ to shrink strictly until trapped in `[1, 243]`.'
+        correct: true
+        why: 'Once inside the finite set `[1, 243]`, the Pigeonhole Principle guarantees repetition (either `1` or a finite cycle) within at most 244 steps.'
+      - text: 'Because `next_num(n)` is always strictly smaller than `n` for every `n >= 2`.'
+        correct: false
+        why: 'Small numbers can grow temporarily (e.g., `19 -> 82`, `99 -> 162`); strict shrinking is guaranteed for all $n \ge 1000$ ($d \ge 4$).'
+      - text: 'Because `n` is capped at `2^31 - 1` by LeetCode constraints.'
+        correct: false
+        why: 'Even for a 10,000-digit integer, $81 \times 10{,}000 = 810{,}000 \ll 10^{9999}$—divergence is impossible for *any* positive integer!'
+      - text: 'Because all squares of digits are even numbers.'
+        correct: false
+        why: 'Odd digits have odd squares (`1, 9, 25, 49, 81`).'
+    explanation: |
+      Explaining the $81d < 10^{d - 1}$ ($d \ge 4$) bound in 10 seconds proves you understand *why* termination is guaranteed!
+
+  - id: trap-time-complexity-log-n
+    type: mcq
+    prompt: |
+      What is the tight **time complexity** of Floyd's algorithm on **Happy Number** (LeetCode #202) as a function of the input value $n$?
+    options:
+      - text: '$O(\log n)$, because extracting the digits of $n$ on the first step takes $O(\log_{10} n)$ time, and subsequent steps shrink logarithmically ($\log n + \log \log n + \dots = O(\log n)$).'
+        correct: true
+        why: 'A number $n$ has $\lfloor \log_{10} n \rfloor + 1$ digits; once it drops to at most 243, at most $O(1)$ cycle-detection steps remain.'
+      - text: '$O(n)$, because the sequence visits every integer from `n` down to `1`.'
+        correct: false
+        why: 'One step drops a 10-digit number like $2 \times 10^9$ straight down to $\le 810$!'
+      - text: '$O(1)$ independent of the number of digits in $n$.'
+        correct: false
+        why: 'Even reading/extracting the digits of $n$ takes $\Theta(\log n)$ operations.'
+      - text: '$O(n^2)$, because each digit is squared.'
+        correct: false
+        why: 'Squaring a single digit `0..9` is $O(1)$, not $O(n^2)$.'
+    explanation: |
+      Always remember: the number of digits of integer $n$ is $\Theta(\log n)$, which drives the $O(\log n)$ runtime!
+
+  - id: cue-implicit-cycle-detection
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #202):** Repeatedly apply a deterministic function `x = f(x)` on a finite/bounded state space and detect whether it hits a target (`1`) or loops forever, in **$O(1)$ space**. What is the optimal pattern?
+    back: |
+      **Pattern:** **Floyd's Tortoise & Hare Cycle Detection** (`slow = n`, `fast = f(n)`, advancing `slow = f(slow)` and `fast = f(f(fast))` while `fast != 1 and slow != fast`).
+
+      **Complexity:** **$O(\log n)$ time, $O(1)$ auxiliary space**.
+    hint: Detect cycle in an implicit functional sequence in O(1) space -> Floyd's fast & slow pointers.
+
+  - id: followup-other-bases-and-141
+    type: basic
+    front: |
+      How does **Happy Number** (LeetCode #202) connect to **Linked List Cycle (`#141`)**, **Find the Duplicate Number (`#287`)**, and **general base-$b$ happy numbers**?
+    back: |
+      1. **Unified Floyd's pattern (`#141`, `#287`, `#202`):** All three detect cycles in a functional graph `x -> f(x)` in $O(1)$ space—in `#141` `f(x) = x.next`, in `#287` `f(x) = nums[x]`, and in `#202` `f(x) = sum_sq_digits(x)`.
+      2. **General base $b$ (or $k$-th powers):** Replace `divmod(x, 10)` with `divmod(x, b)` and `d * d` with `d ** k`. Floyd's algorithm still works verbatim in $O(1)$ space (whereas hardcoding `n != 4` fails!).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Happy Number** (LeetCode #202).
+    back: |
+      1. **Clarify:** *"Is `n` guaranteed positive (`n >= 1`), and should `n = 1` immediately return `True`?"* (Yes, `1 <= n <= 2^31 - 1`.)
+      2. **Key insight & baseline:** *"For any $d \ge 4$ digits, `next_num(n) <= 81d < 10^(d-1)`, so the sequence can never diverge to $\infty$—it must either hit `1` or cycle. A `seen` hash set detects cycles cleanly in $O(\log n)$ time."*
+      3. **Optimize:** *"To achieve strict **$O(1)$ space**, treat `next_num` as an implicit linked list and run **Floyd's Tortoise & Hare**: start `slow = n, fast = next_num(n)`, loop `while fast != 1 and slow != fast:` advancing `slow` by 1 and `fast` by 2, and return `fast == 1`. Total time is **$O(\log n)$** and space is **$O(1)$**."*
+      4. **Verify:** *"I'll dry-run `n = 19` (`(19, 82) -> (82, 100) -> (68, 1)` -> `True`), `n = 1` (`fast = 1` -> `True`), and `n = 2` (hits cycle -> `False`)."*

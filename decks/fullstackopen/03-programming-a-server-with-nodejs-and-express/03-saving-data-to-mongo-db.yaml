@@ -1,0 +1,1355 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Full Stack Open — Part 3c: Saving data to MongoDB.
+# Covers Node debugging tools, MongoDB Atlas, Mongoose schemas and models, CRUD operations, toJSON transforms, dotenv secrets, Express error-handling middleware, and middleware loading order.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: fso.03.saving-data-to-mongo-db
+  name: "3c. Saving data to MongoDB"
+  summary: Node.js debugging workflows, MongoDB Atlas and Mongoose ODM fundamentals, CRUD operations and toJSON transforms, modularizing database configuration with dotenv and production secrets, Express error-handling middleware, and strict middleware ordering from Full Stack Open Part 3c.
+  tags:
+    - subpart::3c
+    - mongodb
+    - mongoose
+    - dotenv
+    - error-handling
+  sources:
+    - https://fullstackopen.com/en/part3
+    - https://fullstackopen.com/en/part3/saving_data_to_mongo_db
+  related:
+    - fso.03.deploying-app-to-internet
+cards:
+  # ---------------------------------------------------------------------------
+  # Node Debugging & Full Stack Mindset (7 cards)
+  # ---------------------------------------------------------------------------
+  - id: node-debugging-tools-comparison
+    type: comparison
+    tags:
+      - topic::debugging
+    prompt: Compare the three Node.js debugging approaches covered in Full Stack Open Part 3c.
+    items:
+      - '`console.log` ("puts debugging")'
+      - VS Code Debugger
+      - Chrome DevTools (`node --inspect`)
+    criteria:
+      - aspect: How to Start
+        values:
+          - Add `console.log(...)` statements directly in code
+          - Launch via VS Code Run/Debug (`launch.json` or debug terminal)
+          - Run `node --inspect index.js` and click the green Node icon in DevTools
+      - aspect: Interactive Breakpoints
+        values:
+          - "No"
+          - "Yes"
+          - "Yes"
+      - aspect: Key Gotcha or Limitation
+        values:
+          - Requires editing code and re-running; no live variable stepping
+          - Fails with `EADDRINUSE` if another server already occupies the port
+          - Requires opening Chrome DevTools and connecting to the inspector session
+    explanation: |
+      Even experienced developers rely heavily on `console.log` for quick checks, while VS Code Debugger and `node --inspect` with Chrome DevTools let you pause execution at breakpoints and inspect live scope variables.
+
+  - id: chrome-devtools-node-inspect-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::debugging
+    text: |
+      To debug a Node backend in Chrome DevTools, start the server with `node {{c1::--inspect::inspector flag}} index.js`, click the green Node icon in DevTools, set breakpoints in the {{c2::Sources::code-stepping tab}} tab, and view logs or evaluate live expressions in the {{c3::Console::REPL/logs tab}} tab.
+
+  - id: vscode-debugger-port-conflict-mcq
+    type: mcq
+    difficulty: easy
+    tags:
+      - topic::debugging
+    prompt: |
+      You launch your Express backend through the VS Code Debugger while `npm run dev` is still running in another terminal. What happens?
+    options:
+      - text: Startup fails with a port-in-use error (`EADDRINUSE`) because the existing server already holds the port.
+        correct: true
+        why: Only one process can bind to a given TCP port at a time, so you must stop any running backend instance before launching the debugger.
+      - text: VS Code automatically attaches to the running `npm run dev` process without restarting it.
+        correct: false
+        why: Launching a new debug session spawns a separate Node process that tries to bind the same port unless configured specifically for attach mode.
+      - text: Express silently picks the next available port (`3002`) and continues normally.
+        correct: false
+        why: Express binds only to the port passed to `app.listen(PORT)` and emits an `EADDRINUSE` error if it is busy.
+      - text: The debugger disables all breakpoints until the other terminal is closed.
+        correct: false
+        why: The process crashes during `app.listen` before any routes or breakpoints can execute.
+
+  - id: jidoka-stop-and-fix-principle
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::debugging
+      - topic::workflow
+    front: |
+      What is Toyota's **Jidoka** ("stop and fix") principle as applied in Full Stack Open Part 3c?
+    back: |
+      Never keep writing new code when your application is broken—stop immediately, isolate and fix the root cause, and only continue building once everything works again.
+
+  - id: question-everything-systematic-debugging
+    type: basic
+    tags:
+      - topic::debugging
+    front: |
+      Why does Part 3c advise **"Question everything"** once your stack includes a React frontend, an Express backend, and MongoDB?
+    back: |
+      With three moving parts, a bug can hide in the browser, network request, Express route, Mongoose query, or database state. Eliminating possibilities systematically one by one—verifying each layer rather than assuming it works—prevents wasted hours chasing the wrong layer.
+
+  - id: full-stack-developers-oath-db-addition
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::workflow
+      - topic::mongodb
+    text: |
+      Part 3c adds a new promise to the **Full Stack Developer's Oath**: *"I will keep an eye on the {{c1::database::persistence layer}}; whether the data is saved in the {{c2::expected state::verified document shape}}."*
+
+  - id: verify-backend-before-frontend-mcq
+    type: mcq
+    tags:
+      - topic::workflow
+      - topic::debugging
+    prompt: |
+      After migrating your backend routes from an in-memory array to MongoDB, what is the recommended way to verify integration?
+    options:
+      - text: Test each backend endpoint directly with the browser, Postman, or REST Client and inspect the database state before testing through the React frontend, integrating one feature at a time.
+        correct: true
+        why: Verifying backend routes and MongoDB documents in isolation guarantees any remaining bug during frontend testing is in the frontend integration layer.
+      - text: Migrate all CRUD routes and frontend components simultaneously, then run a single end-to-end test in the browser.
+        correct: false
+        why: Changing every layer at once makes it much harder to pinpoint whether a failure comes from React, Express, or MongoDB.
+      - text: Rely solely on `console.log` in the React frontend to confirm MongoDB writes succeeded.
+        correct: false
+        why: Frontend logs cannot confirm the actual document structure persisted inside MongoDB Atlas.
+      - text: Skip testing `GET` and `POST` endpoints directly because Vite's proxy already validates them.
+        correct: false
+        why: Vite's proxy only forwards HTTP traffic; it performs no correctness or database verification.
+
+  # ---------------------------------------------------------------------------
+  # MongoDB, Atlas & Mongoose Fundamentals (10 cards)
+  # ---------------------------------------------------------------------------
+  - id: mongodb-vs-relational-db-comparison
+    type: comparison
+    difficulty: easy
+    tags:
+      - topic::mongodb
+    prompt: Compare MongoDB (NoSQL document database) vs. relational SQL databases as introduced in Part 3c.
+    items:
+      - MongoDB (Document DB / NoSQL)
+      - Relational Database (SQL)
+    criteria:
+      - aspect: Data Hierarchy
+        values:
+          - Databases -> Collections -> Documents
+          - Databases -> Tables -> Rows & Columns
+      - aspect: Database-Level Schema
+        values:
+          - Schemaless (documents in one collection can have different fields)
+          - Fixed schema enforced by the database engine
+      - aspect: Where Covered in Full Stack Open
+        values:
+          - Part 3 (and Parts 4–7)
+          - Part 13
+    explanation: |
+      MongoDB is chosen in Part 3 because storing JSON-like JavaScript documents requires minimal setup compared to relational table schemas and migrations.
+
+  - id: schemaless-db-vs-application-schema
+    type: basic
+    tags:
+      - topic::mongodb
+      - topic::mongoose
+    front: |
+      MongoDB is described as **schemaless**, yet Part 3c defines a `noteSchema` with Mongoose. How do those two facts fit together?
+    back: |
+      MongoDB itself does not enforce document structure at the **database level**—a collection can store documents with completely different fields. Mongoose enforces a schema at the **application level** in Node.js so your backend reads and writes predictable document shapes.
+
+  - id: mongodb-atlas-setup-cloze
+    type: cloze
+    tags:
+      - topic::mongodb
+    text: |
+      Setting up **MongoDB Atlas** requires: (1) creating dedicated {{c1::database user credentials::separate from Atlas login}}, (2) adding `{{c2::0.0.0.0/0::allow all IPs}}` to Network Access so any host can connect, and (3) inserting a database name like `noteApp` into the `mongodb+srv://` URI, which Atlas {{c3::auto-creates on first write::DB creation timing}}.
+
+  - id: atlas-password-url-encoding-mcq
+    type: mcq
+    tags:
+      - topic::mongodb
+    prompt: |
+      Your Mongoose connection to MongoDB Atlas fails with an authentication error even though you typed your password into the `mongodb+srv://` URI. Which two mistakes does Part 3c warn about?
+    options:
+      - text: Using your Atlas website account password instead of the database user password, or failing to URL-encode special characters in the password.
+        correct: true
+        why: Atlas database users have their own credentials separate from your Atlas login, and special characters like `@`, `:`, or `#` break URI parsing unless percent-encoded.
+      - text: Forgetting to manually create the `noteApp` database in the Atlas web UI before connecting.
+        correct: false
+        why: MongoDB Atlas automatically creates the database named in the connection URI when the first document is saved.
+      - text: Using `mongodb+srv://` instead of `http://` as the connection protocol.
+        correct: false
+        why: Atlas connection strings always use the `mongodb+srv://` protocol, never `http://`.
+      - text: Putting `retryWrites=true&w=majority` in the query string.
+        correct: false
+        why: Those standard Atlas query parameters are valid and included by default in the driver connection string.
+
+  - id: mongoose-odm-definition
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::mongoose
+    front: |
+      What does **ODM** stand for in the context of Mongoose, and what is Mongoose's role?
+    back: |
+      **Object Document Mapper** — a higher-level library over the official MongoDB Node.js driver that maps JavaScript objects to MongoDB documents and provides schemas, models, queries, and validation.
+
+  - id: api-mongoose-connect
+    type: api
+    tags:
+      - topic::mongoose
+    symbol: mongoose.connect
+    signature: 'mongoose.connect(uri, options) -> Promise<Mongoose>'
+    summary: |
+      Opens the default Mongoose connection to a MongoDB Atlas cluster using the connection URI and options such as `{ family: 4 }` for IPv4.
+    when_to_use:
+      - Initializing the backend's MongoDB connection once inside `models/note.js` or a standalone CLI script like `mongo.js`.
+      - Handling connection success and failure asynchronously via `.then(...)` and `.catch(...)`.
+    code_examples:
+      - lang: javascript
+        title: Connecting to MongoDB Atlas with IPv4 and strictQuery
+        code: |
+          const mongoose = require('mongoose')
+
+          mongoose.set('strictQuery', false)
+
+          const url = process.env.MONGODB_URI
+          mongoose.connect(url, { family: 4 })
+            .then(() => {
+              console.log('connected to MongoDB')
+            })
+            .catch(error => {
+              console.log('error connecting to MongoDB:', error.message)
+            })
+    alternatives:
+      - name: MongoClient.connect (official MongoDB Node driver)
+        difference: Lower-level driver without Mongoose's application-level schemas, models, or built-in validation.
+    bidirectional: true
+    extra: |
+      Always configure `mongoose.set('strictQuery', false)` before connecting, and pass `{ family: 4 }` for MongoDB Atlas.
+
+  - id: why-family-4-option-mongodb-atlas
+    type: basic
+    tags:
+      - topic::mongoose
+      - topic::mongodb
+    front: |
+      Why does Full Stack Open Part 3c pass `{ family: 4 }` to `mongoose.connect(url, { family: 4 })`?
+    back: |
+      MongoDB Atlas only supports **IPv4** addresses. Forcing `{ family: 4 }` prevents DNS/socket connection errors on networks or machines that prefer IPv6 by default.
+
+  - id: api-mongoose-model
+    type: api
+    tags:
+      - topic::mongoose
+    symbol: mongoose.model
+    signature: 'mongoose.model(name, schema) -> Model'
+    summary: |
+      Compiles a `mongoose.Schema` into a **Model constructor function** used both to instantiate new documents (`new Note(...)`) and to run collection queries (`Note.find`, `Note.findById`, `Note.findByIdAndDelete`).
+    when_to_use:
+      - Defining a domain model (such as `Note` or `Person`) at the bottom of a `models/*.js` module and exporting it via `module.exports`.
+    code_examples:
+      - lang: javascript
+        title: Defining a schema and compiling a Note model
+        code: |
+          const noteSchema = new mongoose.Schema({
+            content: String,
+            important: Boolean,
+          })
+
+          const Note = mongoose.model('Note', noteSchema)
+    alternatives:
+      - name: new mongoose.Schema(definition)
+        difference: Only describes document structure and options; it cannot query or save documents until compiled into a Model via `mongoose.model`.
+    bidirectional: true
+    extra: |
+      The first argument is the singular capitalized model name (`'Note'`, `'Person'`); Mongoose automatically lowercases and pluralizes it for the MongoDB collection name.
+
+  - id: mongoose-collection-pluralization-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::mongoose
+      - topic::mongodb
+    text: |
+      Mongoose automatically lowercases and pluralizes the singular model name to choose the MongoDB collection: `mongoose.model('Note', noteSchema)` stores documents in the `{{c1::notes::plural of Note}}` collection, and `mongoose.model('Person', personSchema)` stores documents in the `{{c2::people::irregular plural of Person}}` collection.
+
+  - id: mongoose-promises-over-callbacks-mcq
+    type: mcq
+    difficulty: easy
+    tags:
+      - topic::mongoose
+    prompt: |
+      Why does Full Stack Open Part 3c caution against mixing callbacks and promises when reading older Mongoose examples online?
+    options:
+      - text: Sticking consistently to promises (`.then`/`.catch`) keeps async control flow uniform and matches modern Mongoose v8, which no longer supports callbacks on queries and `save()`.
+        correct: true
+        why: Modern Mongoose uses promises everywhere; mixing legacy callback patterns from old docs leads to inconsistent error handling and runtime errors.
+      - text: Callbacks execute synchronously in Node.js while promises execute asynchronously.
+        correct: false
+        why: Both callbacks and promises represent asynchronous completion in Node.js.
+      - text: Promises automatically close `mongoose.connection` after every query.
+        correct: false
+        why: Mongoose keeps its connection pool open until you explicitly call `mongoose.connection.close()`.
+      - text: Express route handlers reject any function that contains a `.then()` call.
+        correct: false
+        why: Express route handlers work seamlessly with promises and `.then()`/`.catch()`.
+
+  # ---------------------------------------------------------------------------
+  # Mongoose CRUD & toJSON Transformation (10 cards)
+  # ---------------------------------------------------------------------------
+  - id: api-document-save
+    type: api
+    difficulty: easy
+    tags:
+      - topic::mongoose
+      - topic::crud
+    symbol: document.save
+    signature: 'document.save() -> Promise<Document>'
+    summary: |
+      Persists a Mongoose model instance (`new Note({ content, important })` or a modified document fetched via `findById`) to MongoDB and resolves to the saved document.
+    when_to_use:
+      - Inserting a new document in `POST /api/notes` or `mongo.js`.
+      - Saving modifications to an existing document fetched with `findById` in `PUT /api/notes/:id` so full Mongoose validations run.
+    code_examples:
+      - lang: javascript
+        title: Creating and saving a new note
+        code: |
+          const note = new Note({
+            content: 'HTML is easy',
+            important: true,
+          })
+
+          note.save().then(savedNote => {
+            console.log('note saved!', savedNote)
+          })
+    alternatives:
+      - name: Model.findByIdAndUpdate
+        difference: Updates in a single DB round-trip, but does not run full Mongoose validations by default.
+    bidirectional: true
+    extra: |
+      In standalone scripts like `mongo.js`, call `mongoose.connection.close()` inside `.then(...)`, never outside it.
+
+  - id: bug-closing-mongoose-connection-too-early
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::mongoose
+      - topic::crud
+    prompt: |
+      This standalone `mongo.js` script exits without printing `'note saved!'` and fails to save the note reliably. Identify the bug and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const note = new Note({
+          content: 'HTML is easy',
+          important: true,
+        })
+
+        note.save().then(result => {
+          console.log('note saved!')
+        })
+
+        mongoose.connection.close()
+    good_code:
+      lang: javascript
+      code: |
+        const note = new Note({
+          content: 'HTML is easy',
+          important: true,
+        })
+
+        note.save().then(result => {
+          console.log('note saved!')
+          mongoose.connection.close()
+        })
+    bug: |
+      `note.save()` is asynchronous, so calling `mongoose.connection.close()` immediately after it closes the database connection *before* the write completes.
+    explanation: |
+      Closing the connection inside the `.then()` callback guarantees `mongoose.connection.close()` runs only after MongoDB confirms the operation finished.
+
+  - id: api-model-find
+    type: api
+    difficulty: easy
+    tags:
+      - topic::mongoose
+      - topic::crud
+    symbol: Model.find
+    signature: 'Model.find(filter) -> Promise<Document[]>'
+    summary: |
+      Queries a MongoDB collection for all documents matching the `filter` object; passing an empty object `{}` returns every document in the collection.
+    when_to_use:
+      - Fetching all notes in `GET /api/notes` with `Note.find({})`.
+      - 'Filtering documents by field values, such as `Note.find({ important: true })`.'
+    code_examples:
+      - lang: javascript
+        title: Fetching all notes vs. only important notes
+        code: |
+          Note.find({}).then(notes => {
+            response.json(notes)
+          })
+
+          Note.find({ important: true }).then(importantNotes => {
+            console.log(importantNotes)
+          })
+    alternatives:
+      - name: Model.findById
+        difference: Fetches a single document by its `_id` (returning a document or `null`) instead of an array.
+    bidirectional: true
+    extra: |
+      Because `{}` imposes no search conditions, `Note.find({})` matches every document in the `notes` collection.
+
+  - id: trace-process-argv-mongo-cli
+    type: code-output
+    tags:
+      - topic::cli
+      - topic::mongodb
+    prompt: |
+      Suppose you run `node mongo.js mysecret "Arto Vihavainen" 045-1232456` (Exercise 3.12). What does this snippet print?
+    code:
+      lang: javascript
+      code: |
+        const argv = ['node', '/app/mongo.js', 'mysecret', 'Arto Vihavainen', '045-1232456']
+        console.log('length:', argv.length)
+        console.log('password:', argv[2])
+        console.log('name:', argv[3])
+        console.log('number:', argv[4])
+    output: |
+      length: 5
+      password: mysecret
+      name: Arto Vihavainen
+      number: 045-1232456
+    explanation: |
+      `process.argv[0]` is the Node executable path and `process.argv[1]` is the script file path. User-supplied CLI arguments always start at index `2` (`password`), followed by index `3` (`name`) and index `4` (`number`).
+    gotcha: |
+      Checking `process.argv.length === 3` detects the password-only "list all" mode, whereas `length === 5` detects the "add entry" mode.
+
+  - id: cli-quotes-for-spaces-process-argv
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::cli
+    front: |
+      In Exercise 3.12 (`node mongo.js yourpassword "Arto Vihavainen" 045-1232456`), why must `"Arto Vihavainen"` be enclosed in quotes?
+    back: |
+      The shell splits command-line arguments on whitespace. Without quotes, `"Arto"` becomes `process.argv[3]`, `"Vihavainen"` becomes `process.argv[4]`, and the phone number shifts to `process.argv[5]`. Quotes keep the full name as a single argument in `process.argv[3]`.
+
+  - id: mongodb-id-objectid-and-version-field
+    type: basic
+    tags:
+      - topic::mongodb
+      - topic::mongoose
+    front: |
+      What are `_id` and `__v` on a raw Mongoose/MongoDB document, and what is the subtle type trap with `_id`?
+    back: |
+      - **`_id`**: MongoDB's auto-generated unique identifier—it is an **`ObjectId` object**, **not a string** (even though it looks like one when printed).
+      - **`__v`**: Mongoose's internal document versioning field.
+      Converting `_id` with `_id.toString()` avoids subtle equality bugs (especially in automated tests).
+
+  - id: tojson-transform-cloze
+    type: cloze
+    tags:
+      - topic::mongoose
+      - topic::serialization
+    text: |
+      To expose a string `id` and hide MongoDB's internal fields whenever `response.json()` serializes a `Note`, configure `noteSchema.set('{{c1::toJSON::serialization hook}}', { transform: (document, returnedObject) => { returnedObject.id = {{c2::returnedObject._id.toString()::convert ObjectId to string}}; delete {{c3::returnedObject._id::remove raw id}}; delete {{c4::returnedObject.__v::remove version key}} } })`.
+
+  - id: trace-tojson-transform-output
+    type: code-output
+    tags:
+      - topic::mongoose
+      - topic::serialization
+    prompt: |
+      Assuming a Mongoose document has the Part 3c `toJSON` transform applied, what does `JSON.stringify(doc)` (used internally by `response.json`) produce?
+    code:
+      lang: javascript
+      code: |
+        const doc = {
+          _id: { toString: () => '65f1a2b3c4d5e6f7a8b9c0d1' },
+          content: 'MongoDB is flexible',
+          important: true,
+          __v: 0,
+          toJSON() {
+            const returnedObject = { ...this }
+            returnedObject.id = returnedObject._id.toString()
+            delete returnedObject._id
+            delete returnedObject.__v
+            return returnedObject
+          }
+        }
+        console.log(JSON.stringify(doc))
+    output: |
+      {"content":"MongoDB is flexible","important":true,"id":"65f1a2b3c4d5e6f7a8b9c0d1"}
+    explanation: |
+      `JSON.stringify` automatically invokes an object's `toJSON()` method if present. The transform adds a plain string `id` and strips both `_id` and `__v` from the serialized JSON sent to the frontend.
+    gotcha: |
+      The database document itself still keeps `_id` and `__v`; `toJSON` only shapes the serialized JSON output.
+
+  - id: api-model-find-by-id-and-delete
+    type: api
+    tags:
+      - topic::mongoose
+      - topic::crud
+    symbol: Model.findByIdAndDelete
+    signature: 'Model.findByIdAndDelete(id) -> Promise<Document | null>'
+    summary: |
+      Finds a MongoDB document by its `_id` and removes it from the collection in one operation, resolving to the deleted document (or `null` if no matching document existed).
+    when_to_use:
+      - Implementing `DELETE /api/notes/:id` or `DELETE /api/persons/:id` and responding with `204 No Content`.
+    code_examples:
+      - lang: javascript
+        title: Deleting a note by ID in an Express route
+        code: |
+          app.delete('/api/notes/:id', (request, response, next) => {
+            Note.findByIdAndDelete(request.params.id)
+              .then(() => {
+                response.status(204).end()
+              })
+              .catch(error => next(error))
+          })
+    alternatives:
+      - name: Model.findById
+        difference: Reads the document without modifying or deleting it.
+    bidirectional: true
+    extra: |
+      Forward rejections to `next(error)` so a malformatted ObjectId triggers `CastError` -> `400 Bad Request`.
+
+  - id: findbyid-save-vs-findbyidandupdate-comparison
+    type: comparison
+    difficulty: hard
+    tags:
+      - topic::mongoose
+      - topic::crud
+    prompt: Compare updating a document via `findById` + `save()` (Part 3c course pattern) vs. `findByIdAndUpdate`.
+    items:
+      - '`findById` + mutate + `save()`'
+      - '`findByIdAndUpdate`'
+    criteria:
+      - aspect: Mongoose Validation Support
+        values:
+          - Runs full schema validations automatically
+          - Does not fully support validations by default (requires extra options)
+      - aspect: Missing Document Handling
+        values:
+          - Explicit `if (!note) return response.status(404).end()` before saving
+          - Resolves to `null` if ID not found (must still check for 404)
+      - aspect: Promise Structure (without async/await)
+        values:
+          - Requires returning nested `note.save().then(...)` inside `findById().then(...)`
+          - Single flat promise chain
+    explanation: |
+      Part 3c (updated for Mongoose v8) intentionally chooses `findById` followed by `note.save()` because Mongoose's own documentation recommends `save()` for complete validation support.
+
+  # ---------------------------------------------------------------------------
+  # Modules, dotenv & Production Secrets (8 cards)
+  # ---------------------------------------------------------------------------
+  - id: models-note-commonjs-encapsulation
+    type: basic
+    tags:
+      - topic::modules
+      - topic::mongoose
+    front: |
+      When database setup is extracted into `models/note.js` with `module.exports = mongoose.model('Note', noteSchema)`, what is visible to `index.js` vs. private to `models/note.js`?
+    back: |
+      Only the exported `Note` model constructor is exposed to `index.js` (imported via `const Note = require('./models/note')`). Internal variables like `mongoose`, `url`, and `noteSchema` remain **private** inside `models/note.js`.
+
+  - id: inline-env-var-cli-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::dotenv
+      - topic::cli
+    text: |
+      To pass `MONGODB_URI` inline on Linux/macOS without a `.env` file, run `{{c1::MONGODB_URI="mongodb+srv://..."::inline env assignment}} npm run dev`, and read the value inside Node.js via `{{c2::process.env.MONGODB_URI::Node env lookup}}`.
+
+  - id: dotenv-setup-and-gitignore-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::dotenv
+      - topic::security
+    text: |
+      With the `dotenv` library, store `MONGODB_URI` and `PORT` in a root `{{c1::.env::local env file}}` file, immediately add that file to `{{c2::.gitignore::prevent Git tracking}}`, and load it at the very top of `index.js` with `{{c3::require('dotenv').config()::load env vars}}`.
+
+  - id: bug-dotenv-imported-after-model
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::dotenv
+      - topic::modules
+    prompt: |
+      Running `npm run dev` prints `connecting to undefined` and fails to connect to MongoDB even though `.env` defines `MONGODB_URI`. Find the bug and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const express = require('express')
+        const Note = require('./models/note')
+        require('dotenv').config()
+    good_code:
+      lang: javascript
+      code: |
+        require('dotenv').config()
+        const express = require('express')
+        const Note = require('./models/note')
+    bug: |
+      `require('./models/note')` executes immediately when imported, calling `mongoose.connect(process.env.MONGODB_URI)` *before* `dotenv.config()` has loaded `.env` into `process.env`.
+    explanation: |
+      Always place `require('dotenv').config()` on the **very first line** of `index.js` so environment variables are populated before any module reads them.
+
+  - id: production-secrets-comparison
+    type: comparison
+    tags:
+      - topic::dotenv
+      - topic::deployment
+    prompt: Compare how `MONGODB_URI` is configured across local development, Fly.io, and Render in Part 3c.
+    items:
+      - Local Development
+      - Fly.io Production
+      - Render Production
+    criteria:
+      - aspect: Where Secret Is Defined
+        values:
+          - Local `.env` file loaded by `dotenv`
+          - CLI command `fly secrets set MONGODB_URI="..."`
+          - Render Web Service Dashboard -> Environment Variables
+      - aspect: Must Ignore `.env` File In
+        values:
+          - '`.gitignore`'
+          - '`.gitignore` AND `.dockerignore`'
+          - '`.gitignore`'
+      - aspect: Read Inside Node Code Via
+        values:
+          - '`process.env.MONGODB_URI`'
+          - '`process.env.MONGODB_URI`'
+          - '`process.env.MONGODB_URI`'
+    explanation: |
+      Application code always reads `process.env.MONGODB_URI` identically; only the mechanism that injects the environment variable changes between local dev and production hosts.
+
+  - id: flyio-dockerignore-dotenv-gotcha-mcq
+    type: mcq
+    tags:
+      - topic::dotenv
+      - topic::deployment
+    prompt: |
+      Why does Part 3c instruct you to add `.env` to `.dockerignore` when deploying to Fly.io, even if `.env` is already listed in `.gitignore`?
+    options:
+      - text: Fly.io builds its container image directly from your local working directory, so without `.dockerignore` your local `.env` file gets copied into the production image.
+        correct: true
+        why: Unlike Render (which clones from GitHub and never sees gitignored files), `fly deploy` uploads local files unless excluded by `.dockerignore`.
+      - text: Fly.io refuses to run `fly secrets set` if `.dockerignore` is missing.
+        correct: false
+        why: '`fly secrets set` stores secrets on Fly.io servers regardless of `.dockerignore`.'
+      - text: Docker automatically parses `.env` and deletes `MONGODB_URI` unless ignored.
+        correct: false
+        why: Docker does not delete secrets; the risk is leaking or overriding production env vars with local `.env` values.
+      - text: Adding `.env` to `.dockerignore` automatically installs the `dotenv` npm package.
+        correct: false
+        why: '`.dockerignore` only controls which files are excluded from the Docker build context.'
+
+  - id: never-commit-secrets-or-hardcoded-passwords
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::security
+      - topic::dotenv
+    front: |
+      Why must you never hardcode `MONGODB_URI` in source files or commit `.env` to GitHub?
+    back: |
+      Automated bots continuously scan public GitHub repositories for database URIs and credentials—leaking your password allows anyone to read, alter, or wipe your MongoDB Atlas cluster. Always keep secrets in `.env` (gitignored) locally and in host secret stores in production.
+
+  - id: phonebook-db-migration-exercises-cloze
+    type: cloze
+    tags:
+      - topic::mongoose
+      - topic::crud
+    text: |
+      In Phonebook Exercises 3.13–3.18*, `GET /api/persons` uses `{{c1::Person.find({})::fetch all}}`, `POST` saves via `{{c2::person.save()::persist new doc}}`, `DELETE` removes via `{{c3::Person.findByIdAndDelete(id)::delete by id}}`, `GET /api/persons/:id` fetches via `{{c4::Person.findById(id)::fetch single}}`, and `GET /info` can count entries with `{{c5::Person.countDocuments({})::count collection}}`.
+
+  # ---------------------------------------------------------------------------
+  # Error Handling & Middleware Order (15 cards)
+  # ---------------------------------------------------------------------------
+  - id: findbyid-null-vs-casterror-comparison
+    type: comparison
+    tags:
+      - topic::error-handling
+      - topic::mongoose
+    prompt: Compare the two failure modes of `Note.findById(request.params.id)` in Express + Mongoose.
+    items:
+      - Valid ObjectId Format, Not in DB
+      - Malformatted ID String (e.g., `'123abc'`)
+    criteria:
+      - aspect: Promise Outcome
+        values:
+          - Resolves with `null` (enters `.then()`)
+          - Rejects with `CastError` (enters `.catch()`)
+      - aspect: Correct HTTP Status Code
+        values:
+          - '`404 Not Found`'
+          - '`400 Bad Request`'
+      - aspect: Response Body Pattern
+        values:
+          - '`response.status(404).end()`'
+          - '`response.status(400).send({ error: ''malformatted id'' })`'
+    explanation: |
+      Distinguishing a missing-but-valid ID (`null` -> `404`) from a syntactically invalid ObjectId (`CastError` -> `400`) gives clients accurate HTTP semantics instead of generic `500` errors.
+
+  - id: bug-missing-null-check-findbyid
+    type: bug-hunt
+    tags:
+      - topic::error-handling
+      - topic::mongoose
+    prompt: |
+      Requesting a valid 24-character hex ObjectId that does not exist in MongoDB returns `200 OK` with body `null` instead of `404 Not Found`. Fix the route handler.
+    bad_code:
+      lang: javascript
+      code: |
+        app.get('/api/notes/:id', (request, response, next) => {
+          Note.findById(request.params.id)
+            .then(note => {
+              response.json(note)
+            })
+            .catch(error => next(error))
+        })
+    good_code:
+      lang: javascript
+      code: |
+        app.get('/api/notes/:id', (request, response, next) => {
+          Note.findById(request.params.id)
+            .then(note => {
+              if (note) {
+                response.json(note)
+              } else {
+                response.status(404).end()
+              }
+            })
+            .catch(error => next(error))
+        })
+    bug: |
+      `Note.findById` resolves to `null` (not a rejection) when no document matches a valid ObjectId, so `response.json(null)` sends HTTP `200 OK`.
+    explanation: |
+      Check `if (note)` inside `.then()` and explicitly return `response.status(404).end()` when `note` is `null`.
+
+  - id: casterror-400-vs-500-mcq
+    type: mcq
+    tags:
+      - topic::error-handling
+    prompt: |
+      When a client calls `GET /api/notes/not-a-valid-id` and Mongoose throws a `CastError`, why should the server respond with `400 Bad Request` instead of `500 Internal Server Error`?
+    options:
+      - text: Because the failure is caused by invalid client-supplied input (a malformatted ID), not an unexpected server bug.
+        correct: true
+        why: HTTP `4xx` codes indicate client errors, whereas `500` is reserved for unexpected server-side failures.
+      - text: Because Express crashes the Node process whenever a route sends status `500`.
+        correct: false
+        why: Sending `500` is a normal HTTP response and does not crash Node.
+      - text: Because `400` instructs the browser to automatically retry the request.
+        correct: false
+        why: Browsers do not automatically retry `400 Bad Request` responses.
+      - text: Because Mongoose's `CastError` object has a `status` property hardcoded to `400`.
+        correct: false
+        why: Your own `errorHandler` middleware checks `error.name === 'CastError'` and sets `response.status(400)`.
+
+  - id: next-without-arg-vs-next-error-comparison
+    type: comparison
+    tags:
+      - topic::error-handling
+      - topic::middleware
+    prompt: Compare calling `next()` with no arguments vs. `next(error)` with an argument in Express.
+    items:
+      - '`next()` (no arguments)'
+      - '`next(error)` (with argument)'
+    criteria:
+      - aspect: Control Flow Target
+        values:
+          - Next regular route handler or middleware in registration order
+          - Skips all remaining regular routes/middleware and jumps to error-handling middleware
+      - aspect: Typical Use Case
+        values:
+          - Passing control forward from logging or parsing middleware (e.g., `requestLogger`)
+          - Forwarding rejected Mongoose promises from `.catch(error => next(error))`
+      - aspect: Fallback If None Match
+        values:
+          - Reaches `unknownEndpoint` (404) or Express's default 404 handler
+          - Reaches Express's built-in default error handler
+    explanation: |
+      Passing any argument to `next(...)` signals Express that an error occurred and switches immediately to the error-handling middleware pipeline.
+
+  - id: express-error-handler-four-params-cloze
+    type: cloze
+    tags:
+      - topic::error-handling
+      - topic::middleware
+    text: |
+      Express error-handling middleware **must** declare {{c1::4::exact parameter count}} parameters `(error, request, response, next)`. Inside it, handle invalid ObjectIds by checking `if (error.name === '{{c2::CastError::Mongoose invalid-id error}}') { return response.status(400).send({ error: 'malformatted id' }) }` and forward all other errors with `{{c3::next(error)::delegate to Express default}}`.
+
+  - id: bug-three-param-error-handler
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::error-handling
+      - topic::middleware
+    prompt: |
+      Routes call `.catch(error => next(error))`, yet this `errorHandler` never runs and Express falls back to its default HTML error page. Find the bug and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const errorHandler = (error, request, response) => {
+          console.error(error.message)
+
+          if (error.name === 'CastError') {
+            return response.status(400).send({ error: 'malformatted id' })
+          }
+        }
+
+        app.use(errorHandler)
+    good_code:
+      lang: javascript
+      code: |
+        const errorHandler = (error, request, response, next) => {
+          console.error(error.message)
+
+          if (error.name === 'CastError') {
+            return response.status(400).send({ error: 'malformatted id' })
+          }
+
+          next(error)
+        }
+
+        app.use(errorHandler)
+    bug: |
+      Express inspects `fn.length` (parameter count) and only treats a middleware function as an error handler if it accepts **4 parameters**: `(error, request, response, next)`. With 3 parameters, Express treats it as normal middleware and skips it on `next(error)`.
+    explanation: |
+      Always include all 4 parameters `(error, request, response, next)` and call `next(error)` for any error types not handled explicitly.
+
+  - id: forwarding-unhandled-errors-to-express-default
+    type: basic
+    tags:
+      - topic::error-handling
+      - topic::middleware
+    front: |
+      In `errorHandler`, why should you call `next(error)` at the end for errors that do not match `CastError`?
+    back: |
+      Calling `next(error)` passes any unhandled error on to **Express's built-in default error handler**, ensuring the request does not hang indefinitely and still logs/returns an error response.
+
+  - id: centralized-error-handling-sentry-benefit
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::error-handling
+    front: |
+      Beyond removing duplicated `.catch` blocks across routes, what architectural benefit of centralized Express error-handling middleware does Part 3c highlight?
+    back: |
+      Having a single place where all backend errors pass through makes it easy to report errors to an external monitoring/tracking service such as **Sentry**.
+
+  - id: exact-middleware-loading-order-cloze
+    type: cloze
+    difficulty: hard
+    tags:
+      - topic::middleware
+      - topic::error-handling
+    text: |
+      The exact registration order in Part 3c `index.js` is: (1) `{{c1::express.static('dist')::serve frontend files}}`, (2) `{{c2::express.json()::parse JSON body}}`, (3) `{{c3::requestLogger::log method/path/body}}`, (4) all route handlers, (5) `{{c4::unknownEndpoint::catch unmatched routes}}`, and (6) `{{c5::errorHandler::must be very last}}`.
+
+  - id: bug-express-json-after-request-logger
+    type: bug-hunt
+    tags:
+      - topic::middleware
+    prompt: |
+      `requestLogger` always prints `Body: undefined` on `POST /api/notes` requests even though the route handler receives `request.body`. Fix the middleware order.
+    bad_code:
+      lang: javascript
+      code: |
+        app.use(express.static('dist'))
+        app.use(requestLogger)
+        app.use(express.json())
+    good_code:
+      lang: javascript
+      code: |
+        app.use(express.static('dist'))
+        app.use(express.json())
+        app.use(requestLogger)
+    bug: |
+      Middleware runs in exact registration order, so `requestLogger` executes *before* `express.json()` parses the JSON payload into `request.body`.
+    explanation: |
+      Register `app.use(express.json())` before any middleware or route handler that reads `request.body`.
+
+  - id: bug-unknown-endpoint-before-routes
+    type: bug-hunt
+    tags:
+      - topic::middleware
+    prompt: |
+      Every API request—including `GET /api/notes`—returns `404 { "error": "unknown endpoint" }`. Find the bug and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        app.use(express.json())
+        app.use(unknownEndpoint)
+
+        app.get('/api/notes', (request, response) => {
+          Note.find({}).then(notes => response.json(notes))
+        })
+    good_code:
+      lang: javascript
+      code: |
+        app.use(express.json())
+
+        app.get('/api/notes', (request, response) => {
+          Note.find({}).then(notes => response.json(notes))
+        })
+
+        app.use(unknownEndpoint)
+    bug: |
+      `unknownEndpoint` matches all paths and ends the response with `404` without calling `next()`. Placing it before routes intercepts every request before any route can run.
+    explanation: |
+      Register `unknownEndpoint` **after** all route handlers (and immediately before `errorHandler`).
+
+  - id: bug-error-handler-before-routes
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::middleware
+      - topic::error-handling
+    prompt: |
+      Malformatted IDs on `GET /api/notes/:id` return Express's default `500` page instead of `400 { "error": "malformatted id" }`, even though `errorHandler` has 4 parameters. Fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        app.use(express.json())
+        app.use(errorHandler)
+
+        app.get('/api/notes/:id', (request, response, next) => {
+          Note.findById(request.params.id)
+            .then(note => (note ? response.json(note) : response.status(404).end()))
+            .catch(error => next(error))
+        })
+
+        app.use(unknownEndpoint)
+    good_code:
+      lang: javascript
+      code: |
+        app.use(express.json())
+
+        app.get('/api/notes/:id', (request, response, next) => {
+          Note.findById(request.params.id)
+            .then(note => (note ? response.json(note) : response.status(404).end()))
+            .catch(error => next(error))
+        })
+
+        app.use(unknownEndpoint)
+        app.use(errorHandler)
+    bug: |
+      Express only dispatches `next(error)` to error-handling middleware registered **after** the route or middleware that threw/forwarded the error.
+    explanation: |
+      `app.use(errorHandler)` must be the **very last** loaded middleware—after all routes and after `unknownEndpoint`.
+
+  - id: put-route-findbyid-and-save-cloze
+    type: cloze
+    difficulty: hard
+    tags:
+      - topic::mongoose
+      - topic::crud
+    text: |
+      In Part 3c's `PUT /api/notes/:id` handler, fetch with `Note.findById(request.params.id)`, return `404` if `{{c1::!note::missing document guard}}`, update `note.content` and `note.important`, and chain `{{c2::return note.save()::propagate promise}}.then(updatedNote => response.json(updatedNote))` with `.catch(error => {{c3::next(error)::forward to errorHandler}})`.
+
+  - id: bug-forgetting-return-on-nested-save-promise
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::mongoose
+      - topic::error-handling
+    prompt: |
+      In this `PUT /api/notes/:id` handler, if `note.save()` rejects, the rejection becomes an unhandled promise rejection instead of reaching `errorHandler`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        app.put('/api/notes/:id', (request, response, next) => {
+          const { content, important } = request.body
+
+          Note.findById(request.params.id)
+            .then(note => {
+              if (!note) {
+                return response.status(404).end()
+              }
+
+              note.content = content
+              note.important = important
+
+              note.save().then(updatedNote => {
+                response.json(updatedNote)
+              })
+            })
+            .catch(error => next(error))
+        })
+    good_code:
+      lang: javascript
+      code: |
+        app.put('/api/notes/:id', (request, response, next) => {
+          const { content, important } = request.body
+
+          Note.findById(request.params.id)
+            .then(note => {
+              if (!note) {
+                return response.status(404).end()
+              }
+
+              note.content = content
+              note.important = important
+
+              return note.save().then(updatedNote => {
+                response.json(updatedNote)
+              })
+            })
+            .catch(error => next(error))
+        })
+    bug: |
+      Without `return` before `note.save().then(...)`, the inner promise is detached from the outer `Note.findById(...)` chain, so `.catch(error => next(error))` never catches errors thrown by `note.save()`.
+    explanation: |
+      Returning the inner promise links its settlement to the outer chain so any `save()` error flows cleanly into `.catch(error => next(error))`.
+
+  - id: http-status-codes-part3c-mcq
+    type: mcq
+    difficulty: easy
+    tags:
+      - topic::error-handling
+      - topic::crud
+    prompt: |
+      Which HTTP status code pairing correctly matches Part 3c's MongoDB route outcomes?
+    options:
+      - text: '`204` for `DELETE` (`findByIdAndDelete`), `404` when `findById` returns `null`, and `400` when `findById` rejects with `CastError`.'
+        correct: true
+        why: Deletion returns `204 No Content`, missing valid IDs return `404 Not Found`, and malformatted ObjectIds return `400 Bad Request`.
+      - text: '`200` for `DELETE`, `400` when `findById` returns `null`, and `404` when `findById` rejects with `CastError`.'
+        correct: false
+        why: '`null` from `findById` is `404 Not Found`, while `CastError` is `400 Bad Request`, and `DELETE` uses `204 No Content`.'
+      - text: '`204` for `DELETE`, `500` when `findById` returns `null`, and `404` for `CastError`.'
+        correct: false
+        why: Neither a missing ID nor a malformatted ID is a `500 Internal Server Error`.'
+      - text: '`404` for `DELETE` when the document exists, `200` for `null`, and `500` for `CastError`.'
+        correct: false
+        why: Successful deletion returns `204`, missing documents return `404`, and `CastError` returns `400`.'
+  - id: api-model-find-by-id
+    type: api
+    difficulty: easy
+    tags:
+      - topic::mongoose
+      - topic::crud
+    symbol: Model.findById(id)
+    signature: Model.findById(id) -> Promise<Document | null>
+    summary: Fetches a single MongoDB document by its `_id` field, resolving to the matching Mongoose document or `null` if no document has that ID.
+    when_to_use:
+      - Implementing `GET /api/notes/:id` or `GET /api/persons/:id`
+      - Loading a document before mutating and calling `document.save()` in `PUT` routes
+    code_examples:
+      - lang: javascript
+        code: |
+          Note.findById(request.params.id)
+            .then(note => {
+              if (note) {
+                response.json(note)
+              } else {
+                response.status(404).end()
+              }
+            })
+            .catch(error => next(error))
+    alternatives:
+      - '`Model.findOne({ _id: id })` (equivalent query; `findById` is the idiomatic shorthand)'
+
+  - id: mongoose-strict-query-false-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::mongoose
+    text: |
+      Before calling `mongoose.connect(url)`, Part 3c calls `mongoose.{{c1::set::configuration method}}('{{c2::strictQuery::query filter option}}', {{c3::false::allow non-schema query fields}})` so Mongoose does not strip query filter fields that are not explicitly defined in the schema.
+
+  - id: mongoose-schema-field-types-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::mongoose
+    text: |
+      A Mongoose schema defines document fields using JavaScript constructor types, e.g. `new mongoose.{{c1::Schema::schema constructor}}({ content: {{c2::String::text type}}, important: {{c3::Boolean::boolean type}} })`.
+
+  - id: process-exit-nonzero-cli-args
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::cli
+      - topic::mongodb
+    front: |
+      In `mongo.js`, why do we call `process.exit(1)` when `process.argv.length < 3` instead of just logging a message?
+    back: |
+      `process.exit(1)` immediately terminates the Node process with a **non-zero exit code** (signaling an error/missing password) so execution stops before attempting `mongoose.connect(url)` with `undefined` as the password.
+
+  - id: mongodb-atlas-uri-anatomy-cloze
+    type: cloze
+    tags:
+      - topic::mongodb
+      - topic::mongoose
+    text: |
+      In a MongoDB Atlas connection string `mongodb+srv://user:pass@cluster0.xyz.mongodb.net/{{c1::noteApp::database name}}?{{c2::retryWrites=true&w=majority::write concern query params}}`, the path segment between `.net/` and `?` selects the target database (defaulting to `{{c3::test::fallback database}}` if omitted).
+
+  - id: bug-atlas-uri-missing-db-name
+    type: bug-hunt
+    tags:
+      - topic::mongodb
+      - topic::debugging
+    prompt: |
+      Documents saved via `mongo.js` succeed without errors, yet the `noteApp` database in MongoDB Atlas remains empty. Find and fix the connection URI bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const url = `mongodb+srv://fullstack:${password}@cluster0.a1b2c.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`
+        mongoose.connect(url)
+    good_code:
+      lang: javascript
+      code: |
+        const url = `mongodb+srv://fullstack:${password}@cluster0.a1b2c.mongodb.net/noteApp?retryWrites=true&w=majority&appName=Cluster0`
+        mongoose.connect(url)
+    bug: |
+      The database name (`noteApp`) is missing between `.mongodb.net/` and `?retryWrites=true`, so MongoDB silently writes all documents into the default `test` database instead.
+    explanation: |
+      Atlas's copy-pasted driver URI omits the database name by default. Always insert your database name (e.g., `noteApp` or `phonebookApp`) immediately before the `?` query string.
+
+  - id: phonebook-cli-dual-branch-cloze
+    type: cloze
+    tags:
+      - topic::cli
+      - topic::mongoose
+      - topic::crud
+    text: |
+      In Phonebook Exercise 3.12 (`mongo.js`), when `process.argv.length === {{c1::3::password only}}` the script lists all entries with `Person.{{c2::find({})::fetch all documents}}`; when `process.argv.length === {{c3::5::password, name, number}}` it saves a new `Person` using `process.argv[3]` and `process.argv[4]`—and **both** branches must call `{{c4::mongoose.connection.close()::close DB connection}}` inside `.then(...)`.
+
+  - id: bug-phonebook-cli-unclosed-branch
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::cli
+      - topic::mongoose
+      - topic::debugging
+    prompt: |
+      Running `node mongo.js mypass` prints all phonebook entries, but the terminal hangs forever instead of returning to the shell prompt. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        if (process.argv.length === 3) {
+          Person.find({}).then(result => {
+            console.log('phonebook:')
+            result.forEach(p => console.log(`${p.name} ${p.number}`))
+          })
+        } else if (process.argv.length === 5) {
+          const person = new Person({
+            name: process.argv[3],
+            number: process.argv[4],
+          })
+          person.save().then(() => {
+            console.log(`added ${person.name} number ${person.number} to phonebook`)
+            mongoose.connection.close()
+          })
+        }
+    good_code:
+      lang: javascript
+      code: |
+        if (process.argv.length === 3) {
+          Person.find({}).then(result => {
+            console.log('phonebook:')
+            result.forEach(p => console.log(`${p.name} ${p.number}`))
+            mongoose.connection.close()
+          })
+        } else if (process.argv.length === 5) {
+          const person = new Person({
+            name: process.argv[3],
+            number: process.argv[4],
+          })
+          person.save().then(() => {
+            console.log(`added ${person.name} number ${person.number} to phonebook`)
+            mongoose.connection.close()
+          })
+        }
+    bug: |
+      `mongoose.connection.close()` is only called in the `person.save()` branch, leaving the MongoDB connection open in the `Person.find({})` branch so Node's event loop never exits.
+    explanation: |
+      In CLI scripts, every asynchronous branch that finishes database work must close `mongoose.connection` inside its `.then(...)` (or `.finally(...)`) handler.
+
+  - id: phonebook-ex-3-17-put-update-cloze
+    type: cloze
+    tags:
+      - topic::mongoose
+      - topic::crud
+    text: |
+      In Phonebook Exercise 3.17*, updating an existing contact's number uses `app.{{c1::put::HTTP update method}}('/api/persons/:id', ...)` to fetch the document with `Person.{{c2::findById::lookup by ObjectId}}(request.params.id)`, return `404` if missing, update `person.{{c3::number::updated field}}`, and persist via `person.{{c4::save()::persist document}}` (or `findByIdAndUpdate`).
+
+  - id: phonebook-ex-3-18-info-db-count-comparison
+    type: comparison
+    tags:
+      - topic::mongoose
+      - topic::crud
+    prompt: Compare **`Person.countDocuments({})`** vs. **`Person.find({}).then(p => p.length)`** for implementing `GET /info` in Exercise 3.18*.
+    items:
+      - '`Person.countDocuments({})`'
+      - '`Person.find({}).then(p => p.length)`'
+    criteria:
+      - aspect: Data Transferred from MongoDB
+        values:
+          - Single integer count only
+          - Every document in the entire collection
+      - aspect: Memory & Network Efficiency
+        values:
+          - High — scales well as the collection grows
+          - Poor for large collections (loads all documents into Node memory)
+      - aspect: Return Value
+        values:
+          - Promise resolving directly to a number (`count`)
+          - Promise resolving to an array of Mongoose documents (must read `.length`)
+    explanation: |
+      Both work on tiny exercise datasets, but `Person.countDocuments({})` lets MongoDB compute the count server-side without transferring or hydrating every document.
+
+  - id: bug-route-handler-missing-next-param
+    type: bug-hunt
+    tags:
+      - topic::error-handling
+      - topic::middleware
+      - topic::debugging
+    prompt: |
+      When an invalid MongoDB ID is requested on `GET /api/notes/:id`, Express crashes with `ReferenceError: next is not defined` instead of invoking `errorHandler`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        app.get('/api/notes/:id', (request, response) => {
+          Note.findById(request.params.id)
+            .then(note => {
+              if (note) {
+                response.json(note)
+              } else {
+                response.status(404).end()
+              }
+            })
+            .catch(error => next(error))
+        })
+    good_code:
+      lang: javascript
+      code: |
+        app.get('/api/notes/:id', (request, response, next) => {
+          Note.findById(request.params.id)
+            .then(note => {
+              if (note) {
+                response.json(note)
+              } else {
+                response.status(404).end()
+              }
+            })
+            .catch(error => next(error))
+        })
+    bug: |
+      The route handler only declares `(request, response)` and omits the third `next` parameter, so calling `next(error)` inside `.catch(...)` throws `ReferenceError: next is not defined`.
+    explanation: |
+      Any route handler that forwards errors to Express's error-handling middleware must accept `(request, response, next)` as its three parameters.
+
+  - id: bug-missing-catch-next-on-delete-or-get
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::error-handling
+      - topic::mongoose
+      - topic::debugging
+    prompt: |
+      Sending `DELETE /api/notes/invalid-id` causes an unhandled promise rejection in Node and leaves the client request hanging instead of returning `400 Bad Request`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        app.delete('/api/notes/:id', (request, response, next) => {
+          Note.findByIdAndDelete(request.params.id)
+            .then(() => {
+              response.status(204).end()
+            })
+        })
+    good_code:
+      lang: javascript
+      code: |
+        app.delete('/api/notes/:id', (request, response, next) => {
+          Note.findByIdAndDelete(request.params.id)
+            .then(() => {
+              response.status(204).end()
+            })
+            .catch(error => next(error))
+        })
+    bug: |
+      The Mongoose promise chain has no `.catch(error => next(error))`, so a `CastError` rejection is never passed to Express's `errorHandler` and no HTTP response is ever sent.
+    explanation: |
+      Attach `.catch(error => next(error))` to every Mongoose promise chain in `GET /:id`, `POST`, `PUT`, and `DELETE` routes so rejections flow cleanly to `errorHandler`.
+
+  - id: why-put-nests-save-inside-findbyid
+    type: basic
+    tags:
+      - topic::mongoose
+      - topic::crud
+    front: |
+      In Part 3c's `PUT /api/notes/:id`, why is `note.save()` nested inside `Note.findById(id).then(note => ...)` instead of chained as a top-level `.then()`?
+    back: |
+      Nesting `return note.save().then(...)` inside `findById`'s callback lets the handler **short-circuit with `return response.status(404).end()`** when `note` is `null`, ensuring `note.save()` only runs when the document actually exists. (Part 4 replaces this nested `.then()` structure with cleaner `async/await` syntax.)
+
+  - id: node-watch-with-cli-args-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::cli
+      - topic::debugging
+    text: |
+      When passing command-line arguments to a Node script alongside `--watch`, Node flags must come **before** the filename and script arguments **after**: `node {{c1::--watch::Node runtime flag}} {{c2::index.js::entry script}} {{c3::yourpassword::process.argv[2]}}`.
+
+  - id: vscode-debug-terminal-vs-launch-json-comparison
+    type: comparison
+    tags:
+      - topic::debugging
+    prompt: Compare debugging a Node backend in VS Code using the **JavaScript Debug Terminal** vs. a **`.vscode/launch.json`** configuration.
+    items:
+      - JavaScript Debug Terminal
+      - '`.vscode/launch.json` Configuration'
+    criteria:
+      - aspect: Setup Effort
+        values:
+          - Zero config — open a JavaScript Debug Terminal and run `npm start` or `npm run dev`
+          - Requires creating/configuring `.vscode/launch.json` in the workspace
+      - aspect: How the Debugger Attaches
+        values:
+          - Automatically attaches to any Node process started inside that terminal
+          - Launches the target script directly from VS Code's Run and Debug panel (`F5`)
+      - aspect: Best For
+        values:
+          - Quick ad-hoc debugging with existing npm scripts and breakpoints
+          - Repeatable launch presets with custom environment variables or CLI arguments
+    explanation: |
+      Part 3c highlights VS Code's built-in **JavaScript Debug Terminal** (or "Run `npm start` in a debug terminal") as a fast, zero-config way to hit breakpoints alongside `launch.json`.
+
+  - id: mongoose-findbyid-vs-find-empty-result-mcq
+    type: mcq
+    difficulty: easy
+    tags:
+      - topic::mongoose
+      - topic::error-handling
+    prompt: |
+      What do `Note.find({ important: true })` (no matches), `Note.findById(validMissingId)`, and `Note.findById('not-an-objectid')` each produce?
+    options:
+      - text: '`find` resolves to `[]`, `findById` with a valid missing ID resolves to `null`, and `findById` with a malformatted ID rejects with `CastError`.'
+        correct: true
+        why: '`find` always resolves to an array (empty if no match), `findById` resolves to `null` when a valid ObjectId is absent, and an invalid ObjectId string triggers a `CastError` rejection.'
+      - text: All three reject with `CastError`.
+        correct: false
+        why: Only a malformatted ObjectId string rejects with `CastError`; missing documents resolve normally to `[]` or `null`.
+      - text: '`find` resolves to `null`, and both `findById` calls reject with `NotFoundError`.'
+        correct: false
+        why: '`find` returns an array (`[]`), and Mongoose does not throw a `NotFoundError` when a valid ID is missing.'
+      - text: '`find` resolves to `[]`, and both `findById` calls resolve to `null`.'
+        correct: false
+        why: A malformatted ObjectId cannot be cast to a MongoDB `ObjectId`, so `findById` rejects with `CastError` rather than resolving to `null`.'

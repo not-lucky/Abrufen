@@ -1,0 +1,680 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #36: Valid Sudoku (Arrays & Hashing #08).
+# Covers O(1) fixed-board validation, validity vs solvability, 3x3 box indexing, and hash sets vs bitmasks.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0036
+  name: "08. Valid Sudoku"
+  summary: Validate a partially filled 9x9 Sudoku board in a single O(1) pass using per-row, per-column, and per-box duplicate trackers.
+  problem:
+    number: 36
+    title: Valid Sudoku
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/valid-sudoku/
+    statement: >-
+      Determine if a 9 x 9 Sudoku board is valid. Only the filled cells need to be validated
+      according to the following rules: (1) each row must contain the digits 1-9 without
+      repetition, (2) each column must contain the digits 1-9 without repetition, and (3) each of
+      the nine 3 x 3 sub-boxes of the grid must contain the digits 1-9 without repetition. Note: A
+      Sudoku board (partially filled) could be valid but is not necessarily solvable. Only the
+      filled cells need to be validated. Constraints: board.length == 9, board[i].length == 9,
+      board[i][j] is a digit '1'-'9' or '.'.
+    io_examples:
+      - input: "9x9 board with no duplicate digits in any row, column, or 3x3 sub-box"
+        output: "true"
+        explanation: "All filled digits '1'-'9' satisfy row, column, and sub-box uniqueness; empty '.' cells are skipped."
+      - input: "9x9 board where top-left 3x3 box has two '8' digits at (0, 0) and (1, 1)"
+        output: "false"
+        explanation: "Duplicate '8' in box 0 invalidates the board even if rows and columns have no duplicates."
+      - input: "9x9 board filled entirely with '.' (empty board)"
+        output: "true"
+        explanation: "Zero filled cells means zero rule violations, so an empty board is valid."
+  tags:
+    - hash-set
+    - matrix
+    - bitmask
+  sources:
+    - https://leetcode.com/problems/valid-sudoku/
+  related:
+    - lc.arrays-hashing.overview
+    - lc.0217
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - hash-set
+      - matrix-indexing
+      - bitmask
+    hint: |
+      You do **not** need to solve the board—only check duplicates among already-filled cells. Track seen digits per row, per column, and per $3 \times 3$ sub-box using `(r // 3) * 3 + (c // 3)`.
+    intuition: |
+      **Critical distinction — validity vs. solvability:** You do **NOT** solve the Sudoku (no backtracking!). You only verify that the already-filled digits `'1'`–`'9'` have no duplicates in any row, column, or $3 \times 3$ sub-box, skipping `'.'`.
+
+      **Constraints & complexity:** The board is strictly fixed at $9 \times 9 = 81$ cells, so scanning once with 9 row sets, 9 column sets, and 9 box sets runs in **$O(1)$ time and $O(1)$ space** (or $O(N^2)$ time and space if generalized to an $N \times N$ Sudoku).
+
+      **3x3 box index formula:** Integer-dividing row and column by 3 maps every cell `(r, c)` to its sub-box:
+      $$\text{box\_idx} = \lfloor r / 3 \rfloor \times 3 + \lfloor c / 3 \rfloor \in \{0, \dots, 8\}$$
+    approaches:
+      - name: Three Separate Scans (Rows, Columns, Boxes)
+        time: O(1)
+        space: O(1)
+        notes: Validates all 9 rows, then all 9 columns, then all 9 sub-boxes in three separate loops; touches each cell 3 times (243 reads) and uses one reusable set of size <= 9.
+        implementations:
+          - lang: python
+            title: Three-Pass Separate Validation
+            code: |
+              def is_valid_sudoku(board: list[list[str]]) -> bool:
+                  for r in range(9):
+                      seen: set[str] = set()
+                      for c in range(9):
+                          val = board[r][c]
+                          if val != ".":
+                              if val in seen:
+                                  return False
+                              seen.add(val)
+
+                  for c in range(9):
+                      seen = set()
+                      for r in range(9):
+                          val = board[r][c]
+                          if val != ".":
+                              if val in seen:
+                                  return False
+                              seen.add(val)
+
+                  for br in range(0, 9, 3):
+                      for bc in range(0, 9, 3):
+                          seen = set()
+                          for r in range(br, br + 3):
+                              for c in range(bc, bc + 3):
+                                  val = board[r][c]
+                                  if val != ".":
+                                      if val in seen:
+                                          return False
+                                      seen.add(val)
+                  return True
+            notes: Easy to brute-force mentally, but repetitive and scans the board 3 times instead of 1.
+      - name: Single Unified Tuple Set
+        time: O(1)
+        space: O(1)
+        notes: Encodes row, column, and box constraints as tagged tuples in a single hash set; shortest code, slightly higher memory overhead (up to 243 tuples).
+        implementations:
+          - lang: python
+            title: Unified Tagged-Tuple Set
+            code: |
+              def is_valid_sudoku(board: list[list[str]]) -> bool:
+                  seen: set[tuple] = set()
+                  for r in range(9):
+                      for c in range(9):
+                          val = board[r][c]
+                          if val == ".":
+                              continue
+                          keys = (
+                              ("r", r, val),
+                              ("c", c, val),
+                              ("b", r // 3, c // 3, val),
+                          )
+                          for key in keys:
+                              if key in seen:
+                                  return False
+                              seen.add(key)
+                  return True
+            notes: Avoids computing a flat box index by storing (r // 3, c // 3) directly in the tuple.
+      - name: Per-Row, Per-Column, and Per-Box Hash Sets (Optimal & Readable)
+        time: O(1)
+        space: O(1)
+        notes: Single pass over all 81 cells using 27 hash sets (O(N^2) time and space for generalized N x N boards); clean, idiomatic, and exits immediately on first duplicate.
+        implementations:
+          - lang: python
+            title: 27 Hash Sets Single Pass
+            code: |
+              def is_valid_sudoku(board: list[list[str]]) -> bool:
+                  rows = [set() for _ in range(9)]
+                  cols = [set() for _ in range(9)]
+                  boxes = [set() for _ in range(9)]
+
+                  for r in range(9):
+                      for c in range(9):
+                          val = board[r][c]
+                          if val == ".":
+                              continue
+                          box_idx = (r // 3) * 3 + (c // 3)
+                          if val in rows[r] or val in cols[c] or val in boxes[box_idx]:
+                              return False
+                          rows[r].add(val)
+                          cols[c].add(val)
+                          boxes[box_idx].add(val)
+                  return True
+            notes: Uses (r // 3) * 3 + (c // 3) to index boxes 0..8 without needing tuple keys.
+      - name: Bitmask Arrays (Lowest Memory Footprint)
+        time: O(1)
+        space: O(1)
+        notes: Replaces 27 hash sets with three 9-integer arrays where bit (digit - 1) tracks presence; O(N^2) time and O(N^2 / w) words of space (O(N) words when N <= w) for generalized N x N boards.
+        implementations:
+          - lang: python
+            title: 9-Bit Integer Bitmasks
+            code: |
+              def is_valid_sudoku(board: list[list[str]]) -> bool:
+                  rows = [0] * 9
+                  cols = [0] * 9
+                  boxes = [0] * 9
+
+                  for r in range(9):
+                      for c in range(9):
+                          val = board[r][c]
+                          if val == ".":
+                              continue
+                          bit = 1 << (ord(val) - ord("1"))
+                          box_idx = (r // 3) * 3 + (c // 3)
+                          if (rows[r] & bit) or (cols[c] & bit) or (boxes[box_idx] & bit):
+                              return False
+                          rows[r] |= bit
+                          cols[c] |= bit
+                          boxes[box_idx] |= bit
+                  return True
+            notes: Eliminates hashing overhead completely by encoding digits 1..9 in bits 0..8.
+    edge_cases:
+      - Completely empty board (all 81 cells are '.') is valid and returns True.
+      - Valid partial board that has no valid Sudoku completion (unsolvable) must still return True.
+      - Duplicate exists only inside a 3x3 box across different rows and columns (e.g., (0,0) and (1,1)) must return False.
+      - Duplicate exists in the very last cell (8, 8) requires full 81-cell traversal.
+      - Digits are single-character strings "1".."9" (not integers 1..9).
+    pitfalls:
+      - Attempting backtracking to check solvability wastes time and fails valid-but-unsolvable test boards.
+      - Forgetting to skip empty "." cells immediately flags the second "." as a duplicate and returns False.
+      - Computing box index as (r // 3) + (c // 3) collides boxes (e.g., box (0,1) and box (1,0) both map to 1); must multiply row-block by 3.
+      - Initializing rows = [set()] * 9 aliases all 9 rows to the same set object.
+      - Stating O(n^2) complexity without clarifying that a standard Sudoku is fixed 9x9 (so O(1) time/space, O(N^2) only if generalized).
+    follow_ups:
+      - "Sudoku Solver (LeetCode 37): uses the exact same rows/cols/boxes trackers (especially bitmasks) plus backtracking with MRV (minimum remaining values) heuristic."
+      - "Generalized N x N Sudoku (where N = k^2): time is O(N^2); hash sets use O(N^2) space, while bitsets use O(N^2 / word_size) words."
+      - "Single-set encoding trick: store tuples ('r', r, val), ('c', c, val), ('b', r // 3, c // 3, val) in one unified set for concise code."
+    extra: |
+      **Constraints to remember:** Fixed $9 \times 9$ board $\implies$ **$O(1)$ time and space** (mention $O(N^2)$ only for generalized $N \times N$). Only **filled** cells `'1'`–`'9'` are checked; the board does **not** need to be solvable.
+
+      **Box mapping sanity check:** Top-middle box has $r \in \{0,1,2\}, c \in \{3,4,5\} \implies (0)\times 3 + 1 = 1$. Middle-left box has $r \in \{3,4,5\}, c \in \{0,1,2\} \implies (1)\times 3 + 0 = 3$.
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (#36):** Validate whether already-filled cells (`'1'`–`'9'`) on a fixed $9 \times 9$ grid obey row, column, and $3 \times 3$ sub-box uniqueness (ignoring `'.'` and solvability).
+    back: |
+      **Pattern:** **Single-Pass Multi-Constraint Hashing / 9-Bit Bitmasks**
+      - Maintain 9 row, 9 column, and 9 box trackers; map cell `(r, c)` to `box_idx = (r // 3) * 3 + (c // 3)`.
+      - **Complexity:** $O(1)$ time and $O(1)$ space for fixed $9 \times 9$ ($O(N^2)$ time and space for generalized $N \times N$).
+
+  - id: constraints-and-signals
+    type: basic
+    front: |
+      What are the exact constraints of **Valid Sudoku (LeetCode #36)**, and what two traps do they immediately clarify?
+    back: |
+      **Constraints:**
+      - `board.length == 9` and `board[i].length == 9` (strictly fixed **81 cells**).
+      - Every cell `board[r][c]` is either a single-character string `'1'`–`'9'` or `'.'`.
+      - Only **filled** cells need to satisfy row, column, and $3 \times 3$ sub-box uniqueness.
+
+      **Two key signals / traps avoided:**
+      1. **Fixed $9 \times 9 \implies O(1)$ time & space:** Because $N = 9$ is a constant, any single-pass hash-set or bitmask validator is $O(1)$ (mention $O(N^2)$ only for a generalized $N \times N$ board).
+      2. **Validity $\neq$ solvability:** The prompt explicitly states a valid board need **not** be solvable—never use backtracking/DFS here.
+
+  - id: brute-force
+    type: basic
+    front: |
+      How does the **brute-force three-pass** approach validate a Sudoku board (#36), and why is a single-pass design preferred?
+    back: |
+      **Intuition:** Run three completely separate validation loops with a fresh `seen = set()` per group:
+      1. Scan all 9 rows (`r = 0..8`, `c = 0..8`).
+      2. Scan all 9 columns (`c = 0..8`, `r = 0..8`).
+      3. Scan all 9 sub-boxes via 4 nested loops (`br in (0,3,6)`, `bc in (0,3,6)`, `r in br..br+2`, `c in bc..bc+2`).
+
+      **Complexity:**
+      - **Time:** $O(1)$ fixed ($3 \times 81 = 243$ cell visits; $O(N^2)$ generalized).
+      - **Space:** $O(1)$ fixed (one reusable set of size $\le 9$; $O(N)$ generalized!).
+
+      **Why single-pass is preferred:** Three separate loops duplicate logic, touch every cell 3 times, and delay detecting column/box conflicts until after all 9 rows finish. (Note: for huge generalized $N \times N$ boards, the 3-pass version actually uses $O(N)$ space vs. $O(N^2)$ for 27 sets!)
+
+  - id: intermediate-approach
+    type: basic
+    front: |
+      How do the **9-bit integer bitmask** and **single unified tuple-set** alternatives work for Valid Sudoku (#36), and when should you choose each?
+    back: |
+      **1. 9-Bit Integer Bitmasks (`rows = [0]*9`, `cols = [0]*9`, `boxes = [0]*9`):**
+      - Encode digit `val` as `bit = 1 << (ord(val) - ord("1"))` (bits `0..8`).
+      - Check conflict via `(rows[r] & bit) or (cols[c] & bit) or (boxes[box_idx] & bit)`; record via `|= bit`.
+      - **Trade-off:** $O(1)$ time/space (generalized: $O(N^2)$ time, $O(N)$ machine words for $N \le 64$). Zero hashing overhead and ideal foundation for **Sudoku Solver (#37)**.
+
+      **2. Single Unified Tuple Set (`seen = set()`):**
+      - For each filled cell, insert `("r", r, val)`, `("c", c, val)`, and `("b", r // 3, c // 3, val)` into one set, returning `False` if any tuple already exists.
+      - **Trade-off:** Shortest code and avoids flattening `(r // 3, c // 3)` into `0..8`, at the cost of allocating up to 243 tuples and hashing 3 tuples per cell.
+
+  - id: optimal-intuition
+    type: basic
+    front: |
+      Explain the **single-pass 27-hash-sets** mental model and how `(r // 3) * 3 + (c // 3)` uniquely maps every cell to its $3 \times 3$ sub-box.
+    back: |
+      **Mental model:** Every filled cell `(r, c)` belongs to exactly three constraint groups simultaneously: row `r`, column `c`, and sub-box `box_idx`. Maintain three lists of 9 sets (`rows`, `cols`, `boxes`) and validate + insert into all three in a single top-to-bottom, left-to-right scan.
+
+      **Why `box_idx = (r // 3) * 3 + (c // 3)` is a bijection onto `{0..8}`:**
+      - `r // 3` collapses rows `{0,1,2} -> 0`, `{3,4,5} -> 1`, `{6,7,8} -> 2` (box-row).
+      - `c // 3` collapses cols `{0,1,2} -> 0`, `{3,4,5} -> 1`, `{6,7,8} -> 2` (box-col).
+      - Flattening a $3 \times 3$ grid of boxes in row-major order gives `box_row * 3 + box_col`:
+        - Row 0 of boxes: `0, 1, 2`
+        - Row 1 of boxes: `3, 4, 5`
+        - Row 2 of boxes: `6, 7, 8`
+
+      **Complexity:** Fixed $9 \times 9 \implies O(1)$ time (at most 81 iterations) and $O(1)$ space (at most $3 \times 81 = 243$ set entries). Generalized $N \times N \implies O(N^2)$ time and $O(N^2)$ space.
+
+  - id: time-complexity-proof
+    type: basic
+    front: |
+      Derive the exact **time complexity** of Valid Sudoku (#36) for both a **fixed $9 \times 9$ board** and a **generalized $N \times N$ board** across all approaches.
+    back: |
+      **1. Fixed $9 \times 9$ Board ($N = 9$, constant 81 cells):**
+      - **Single-pass 27 hash sets or 9-bit bitmasks:** Visits at most $9 \times 9 = 81$ cells, performing 3 $O(1)$ checks + 3 $O(1)$ updates per filled cell ($\le 486$ primitive ops total) $\implies$ strictly **$O(1)$ time**.
+      - **Three separate scans:** Reads all 81 cells 3 times ($243$ cell reads) $\implies$ still **$O(1)$ time**, with a $3\times$ scan constant factor.
+
+      **2. Generalized $N \times N$ Board ($N = k^2$, sub-boxes $k \times k$):**
+      - Every cell must be inspected at least once in the worst case (when valid, or when the only duplicate sits at `(N - 1, N - 1)`), giving a lower bound of $\Omega(N^2)$.
+      - Single-pass hash sets and bitmasks perform $O(1)$ work per cell (average for hash sets; worst-case for bitmasks when $N \le w$), giving **$\Theta(N^2)$ time**.
+
+  - id: space-complexity-analysis
+    type: basic
+    front: |
+      Compare the exact **space complexity and memory footprint** of 27 hash sets, 9-bit bitmasks, unified tuple set, and three separate scans for Valid Sudoku (#36).
+    back: |
+      **Fixed $9 \times 9$ board:** All four approaches are **$O(1)$ space** because $N = 9$ is constant, but their concrete footprints and generalized $N \times N$ scaling differ sharply:
+
+      1. **27 Hash Sets (Single Pass):**
+         - Fixed $9 \times 9$: 27 `set` objects holding at most $3 \times 81 = 243$ single-char strings.
+         - Generalized $N \times N$: $3N$ sets of size $\le N$ $\implies$ **$O(N^2)$ space**.
+      2. **9-Bit Integer Bitmasks (Single Pass):**
+         - Fixed $9 \times 9$: 3 lists of 9 integers ($27$ ints total, zero hash-table overhead).
+         - Generalized $N \times N$: $3N$ bitsets of $N$ bits $\implies$ **$O(N^2 / w)$ machine words** ($O(N)$ words whenever $N \le w$).
+      3. **Single Unified Tuple Set:**
+         - Fixed $9 \times 9$: 1 `set` with up to $243$ tagged tuples (highest allocation churn).
+         - Generalized $N \times N$: up to $3N^2$ tuples $\implies$ **$O(N^2)$ space**.
+      4. **Three Separate Scans:**
+         - Fixed $9 \times 9$: 1 reusable `set` of size $\le 9$.
+         - Generalized $N \times N$: reuses one set of size $\le N$ across all groups $\implies$ **$O(N)$ space** (asymptotically smallest for huge $N$).
+
+  - id: cloze-invariant
+    type: cloze
+    text: |
+      In Valid Sudoku (#36), cell `(r, c)` maps to 0-indexed $3 \times 3$ sub-box {{c1::`(r // 3) * 3 + (c // 3)`::row-major box formula}}, and digit `val` (`'1'`–`'9'`) maps to bitmask {{c2::`1 << (ord(val) - ord("1"))`::bit position 0..8}}. For a fixed $9 \times 9$ board, time and space complexity are both {{c3::$O(1)$::tightest asymptotic bound}}.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity breakdown for Valid Sudoku (#36):
+      - Fixed $9 \times 9$ board (all valid approaches): {{c1::$O(1)$::time}} time and {{c2::$O(1)$::space}} space.
+      - Generalized $N \times N$ board: {{c3::$O(N^2)$::time}} time; single-pass hash sets use $O(N^2)$ space, whereas three separate scans reduce auxiliary space to {{c4::$O(N)$::reusable single set}}.
+
+  - id: cloze-code
+    type: cloze
+    text: |
+      Complete the critical lines of the single-pass Valid Sudoku (#36) checker:
+      ```python
+      rows = [{{c1::set() for _ in range(9)}}]
+      cols = [set() for _ in range(9)]
+      boxes = [set() for _ in range(9)]
+      for r in range(9):
+          for c in range(9):
+              val = board[r][c]
+              if {{c2::val == "."}}:
+                  continue
+              box_idx = {{c3::(r // 3) * 3 + (c // 3)}}
+              if val in rows[r] or val in cols[c] or val in boxes[box_idx]:
+                  return False
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace the single-pass 27-hash-sets validator over four filled cells (stopping on the first conflict). What does this snippet print?
+    code:
+      lang: python
+      code: |
+        entries = [(0, 0, "5"), (0, 1, "3"), (4, 8, "7"), (7, 0, "5")]
+        rows = [set() for _ in range(9)]
+        cols = [set() for _ in range(9)]
+        boxes = [set() for _ in range(9)]
+        log = []
+        for r, c, val in entries:
+            box_idx = (r // 3) * 3 + (c // 3)
+            conflict = val in rows[r] or val in cols[c] or val in boxes[box_idx]
+            log.append((r, c, val, box_idx, not conflict))
+            if conflict:
+                break
+            rows[r].add(val)
+            cols[c].add(val)
+            boxes[box_idx].add(val)
+        print(log)
+    output: |
+      [(0, 0, '5', 0, True), (0, 1, '3', 0, True), (4, 8, '7', 5, True), (7, 0, '5', 6, False)]
+    explanation: |
+      - `(0, 0, '5')`: `box_idx = 0`, added to `rows[0]`, `cols[0]`, `boxes[0]` $\implies$ `True`.
+      - `(0, 1, '3')`: `box_idx = 0`, no conflict in row 0, col 1, or box 0 $\implies$ `True`.
+      - `(4, 8, '7')`: `box_idx = (4 // 3) * 3 + (8 // 3) = 1 * 3 + 2 = 5`, no conflict $\implies$ `True`.
+      - `(7, 0, '5')`: `box_idx = (7 // 3) * 3 + (0 // 3) = 2 * 3 + 0 = 6`; `'5'` is already in `cols[0]` $\implies$ `False` (early exit).
+    gotcha: |
+      Even though `(0, 0)` and `(7, 0)` sit in different rows (`0` vs `7`) and different boxes (`0` vs `6`), checking all three trackers in one pass catches the `cols[0]` collision immediately on cell `(7, 0)`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace the `(r, c) -> box_idx` mapping and 9-bit bitmask updates for three cells in a Sudoku board. What does this snippet print?
+    code:
+      lang: python
+      code: |
+        cells = [(0, 4, "5"), (3, 1, "5"), (5, 2, "5")]
+        boxes = [0] * 9
+        out = []
+        for r, c, val in cells:
+            box_idx = (r // 3) * 3 + (c // 3)
+            bit = 1 << (ord(val) - ord("1"))
+            conflict = bool(boxes[box_idx] & bit)
+            boxes[box_idx] |= bit
+            out.append((box_idx, bin(bit), conflict))
+        print(out)
+    output: |
+      [(1, '0b10000', False), (3, '0b10000', False), (3, '0b10000', True)]
+    explanation: |
+      - Digit `"5"` shifts `1 << (ord("5") - ord("1")) = 1 << 4 = 16` (`'0b10000'`).
+      - `(0, 4)`: `box_idx = 0 * 3 + 1 = 1`; bit 4 not set in `boxes[1]` $\implies$ `False`, then `boxes[1] |= 16`.
+      - `(3, 1)`: `box_idx = 1 * 3 + 0 = 3`; bit 4 not set in `boxes[3]` $\implies$ `False`, then `boxes[3] |= 16`.
+      - `(5, 2)`: `box_idx = 1 * 3 + 0 = 3`; `boxes[3] & 16` is `16` (truthy) $\implies$ `True` (duplicate `'5'` detected in box 3 despite being in different rows and columns!).
+    gotcha: |
+      Notice `(0, 4)` and `(3, 1)` have different boxes (`1` vs. `3`), whereas the buggy formula `(r // 3) + (c // 3)` would have mapped both to `1` and falsely flagged a conflict!
+
+  - id: bug-hunt-1
+    type: bug-hunt
+    prompt: |
+      This `is_valid_sudoku` implementation falsely rejects valid boards when the same digit appears in the top-middle box and the middle-left box. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def is_valid_sudoku(board: list[list[str]]) -> bool:
+            rows = [set() for _ in range(9)]
+            cols = [set() for _ in range(9)]
+            boxes = [set() for _ in range(9)]
+            for r in range(9):
+                for c in range(9):
+                    val = board[r][c]
+                    if val == ".":
+                        continue
+                    box_idx = (r // 3) + (c // 3)
+                    if val in rows[r] or val in cols[c] or val in boxes[box_idx]:
+                        return False
+                    rows[r].add(val)
+                    cols[c].add(val)
+                    boxes[box_idx].add(val)
+            return True
+    good_code:
+      lang: python
+      code: |
+        def is_valid_sudoku(board: list[list[str]]) -> bool:
+            rows = [set() for _ in range(9)]
+            cols = [set() for _ in range(9)]
+            boxes = [set() for _ in range(9)]
+            for r in range(9):
+                for c in range(9):
+                    val = board[r][c]
+                    if val == ".":
+                        continue
+                    box_idx = (r // 3) * 3 + (c // 3)
+                    if val in rows[r] or val in cols[c] or val in boxes[box_idx]:
+                        return False
+                    rows[r].add(val)
+                    cols[c].add(val)
+                    boxes[box_idx].add(val)
+            return True
+    bug: |
+      `box_idx = (r // 3) + (c // 3)` only produces values `0..4` and collides distinct $3 \times 3$ sub-boxes along diagonals (e.g., `(r=0, c=3)` and `(r=3, c=0)` both map to `1`).
+    explanation: |
+      Flattening a $3 \times 3$ grid of sub-boxes into `0..8` requires row-major indexing: `(r // 3) * 3 + (c // 3)` (or tuple key `(r // 3, c // 3)` in a `defaultdict(set)`).
+
+  - id: bug-hunt-2
+    type: bug-hunt
+    prompt: |
+      This `is_valid_sudoku` implementation falsely returns `False` on almost every valid board whenever the same digit appears in two different rows. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def is_valid_sudoku(board: list[list[str]]) -> bool:
+            rows = [set()] * 9
+            cols = [set()] * 9
+            boxes = [set()] * 9
+            for r in range(9):
+                for c in range(9):
+                    val = board[r][c]
+                    if val == ".":
+                        continue
+                    box_idx = (r // 3) * 3 + (c // 3)
+                    if val in rows[r] or val in cols[c] or val in boxes[box_idx]:
+                        return False
+                    rows[r].add(val)
+                    cols[c].add(val)
+                    boxes[box_idx].add(val)
+            return True
+    good_code:
+      lang: python
+      code: |
+        def is_valid_sudoku(board: list[list[str]]) -> bool:
+            rows = [set() for _ in range(9)]
+            cols = [set() for _ in range(9)]
+            boxes = [set() for _ in range(9)]
+            for r in range(9):
+                for c in range(9):
+                    val = board[r][c]
+                    if val == ".":
+                        continue
+                    box_idx = (r // 3) * 3 + (c // 3)
+                    if val in rows[r] or val in cols[c] or val in boxes[box_idx]:
+                        return False
+                    rows[r].add(val)
+                    cols[c].add(val)
+                    boxes[box_idx].add(val)
+            return True
+    bug: |
+      `[set()] * 9` creates 9 references to the **exact same** `set` object (shallow list-multiplication aliasing), so adding a digit to `rows[0]` also adds it to `rows[1..8]`.
+    explanation: |
+      In Python, list multiplication `[obj] * n` copies object references, not the mutable container itself. Always use a list comprehension `[set() for _ in range(9)]` for mutable containers (note: `[0] * 9` is safe for bitmasks only because `int` is immutable).
+
+  - id: bug-hunt-3
+    type: bug-hunt
+    prompt: |
+      This `is_valid_sudoku` implementation works on a completely full valid Sudoku board, but returns `False` on an empty board (all `'.'`) and on almost every valid partial board. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def is_valid_sudoku(board: list[list[str]]) -> bool:
+            rows = [set() for _ in range(9)]
+            cols = [set() for _ in range(9)]
+            boxes = [set() for _ in range(9)]
+            for r in range(9):
+                for c in range(9):
+                    val = board[r][c]
+                    box_idx = (r // 3) * 3 + (c // 3)
+                    if val in rows[r] or val in cols[c] or val in boxes[box_idx]:
+                        return False
+                    rows[r].add(val)
+                    cols[c].add(val)
+                    boxes[box_idx].add(val)
+            return True
+    good_code:
+      lang: python
+      code: |
+        def is_valid_sudoku(board: list[list[str]]) -> bool:
+            rows = [set() for _ in range(9)]
+            cols = [set() for _ in range(9)]
+            boxes = [set() for _ in range(9)]
+            for r in range(9):
+                for c in range(9):
+                    val = board[r][c]
+                    if val == ".":
+                        continue
+                    box_idx = (r // 3) * 3 + (c // 3)
+                    if val in rows[r] or val in cols[c] or val in boxes[box_idx]:
+                        return False
+                    rows[r].add(val)
+                    cols[c].add(val)
+                    boxes[box_idx].add(val)
+            return True
+    bug: |
+      The loop forgets to skip empty cells (`if val == ".": continue`), so `'.'` gets inserted into `rows[r]`, `cols[c]`, and `boxes[box_idx]`, causing the very next `'.'` in the same row, column, or box to trigger a false duplicate.
+    explanation: |
+      Only filled digits `'1'`–`'9'` are subject to uniqueness rules. Always guard with `if val == ".": continue` before checking or updating any tracker.
+
+  - id: stdlib-api
+    type: api
+    symbol: 1 << (ord(val) - ord("1"))
+    signature: 'bit = 1 << (ord(val) - ord("1")); if mask & bit: ...; mask |= bit'
+    summary: Encodes a Sudoku digit `'1'`–`'9'` as a single bit in positions `0..8` of an integer bitmask, enabling $O(1)$ zero-hashing membership test (`&`) and insertion (`|=`).
+    when_to_use:
+      - Tracking small fixed-alphabet presence sets (digits `'1'`–`'9'`, lowercase letters `'a'`–`'z'`) with minimal memory and zero hashing overhead.
+      - Extending Valid Sudoku (#36) to Sudoku Solver (#37), where `(~(rows[r] | cols[c] | boxes[b])) & 0x1FF` computes all legal candidates in one bitwise expression.
+    code_examples:
+      - lang: python
+        title: 9-Bit Conflict Test and Set Update
+        code: |
+          mask = 0
+          for val in ("1", "5", "9"):
+              bit = 1 << (ord(val) - ord("1"))
+              assert not (mask & bit)
+              mask |= bit
+          assert bool(mask & (1 << (ord("5") - ord("1"))))
+          assert mask == 0b100010001
+    alternatives:
+      - name: set[str]
+        difference: More readable in a first interview pass and works for arbitrary hashable labels, at the cost of hash-table allocation per row/col/box.
+      - name: 1 << (int(val) - 1)
+        difference: Functionally identical for `'1'`–`'9'`, while `ord(val) - ord("1")` avoids integer parsing overhead and mirrors C++/Java char arithmetic.
+    bidirectional: true
+    extra: |
+      Clearing a bit during backtracking (e.g., Sudoku Solver #37) uses `mask ^= bit` (when bit is known set) or `mask &= ~bit`.
+
+  - id: tradeoff
+    type: comparison
+    prompt: 'Compare the main tracking representations for Valid Sudoku (LeetCode #36).'
+    items:
+      - Three Separate Scans
+      - 27 Hash Sets (Single Pass)
+      - 9-Bit Bitmasks
+      - Single Unified Set
+    criteria:
+      - aspect: Fixed 9x9 Time & Space
+        values:
+          - '$O(1)$ / $O(1)$'
+          - '$O(1)$ / $O(1)$'
+          - '$O(1)$ / $O(1)$'
+          - '$O(1)$ / $O(1)$'
+      - aspect: Generalized N x N Space
+        values:
+          - '$O(N)$'
+          - '$O(N^2)$'
+          - '$O(N^2 / w)$ words'
+          - '$O(N^2)$'
+      - aspect: Constant Factor & Memory
+        values:
+          - 3x cell reads, 1 tiny set
+          - Low (27 small sets)
+          - Lowest (27 ints, zero hashing)
+          - Moderate (up to 243 tuples)
+      - aspect: Interview Readability
+        values:
+          - Repetitive boilerplate
+          - Very clear and standard
+          - Slightly denser bit ops
+          - Very concise (fewest lines)
+    explanation: |
+      **27 hash sets** is the cleanest primary interview solution; mention **9-bit bitmasks** as a zero-hashing optimization (especially useful for Sudoku Solver #37) and note that **3 separate scans** lowers generalized $N \times N$ space to $O(N)$.
+
+  - id: complexity-trap
+    type: mcq
+    prompt: |
+      What is the tightest accurate time and space complexity for Valid Sudoku (LeetCode #36), and does the board need to be solvable?
+    options:
+      - text: '$O(1)$ time and $O(1)$ space (since the board is fixed at $9 \times 9$), and the board does **not** need to be solvable.'
+        correct: true
+        why: At most 81 cells and 27 sets of size $\le 9$ are ever touched, which is strictly constant; only filled digits are checked for rule violations.
+      - text: '$O(9^{81})$ time and $O(81)$ space, because backtracking must confirm at least one valid solution exists.'
+        correct: false
+        why: Valid Sudoku explicitly states a valid partial board is not necessarily solvable—never run backtracking.
+      - text: '$O(n \log n)$ time and $O(n)$ space, because each row, column, and box must be sorted.'
+        correct: false
+        why: Hash sets or bitmasks check duplicates in a single pass with no sorting, and $N = 9$ is fixed.
+      - text: '$O(1)$ time and $O(1)$ space, and the board **must** have a unique valid solution.'
+        correct: false
+        why: An all-empty board of 81 `'.'` cells has trillions of solutions and is still valid; an unsolvable board with no immediate duplicate is also valid.
+    explanation: |
+      Always state **$O(1)$ time and $O(1)$ space** for the fixed $9 \times 9$ board, and optionally add *"or $O(N^2)$ for a generalized $N \times N$ board"* to show depth.
+
+  - id: edge-cases-drill
+    type: mcq
+    prompt: |
+      Suppose a $9 \times 9$ Sudoku board has `'1'`–`'8'` in row 0 columns `0..7`, `'9'` in column 8 row 1, and `'.'` everywhere else (making cell `(0, 8)` impossible to fill with any digit `1..9`). What must `is_valid_sudoku(board)` return?
+    options:
+      - text: '`True`, because no filled row, column, or $3 \times 3$ sub-box contains a duplicate digit—solvability is not checked.'
+        correct: true
+        why: Row 0 has `1..8`, col 8 has `9`, and no $3 \times 3$ box repeats a digit; Valid Sudoku only checks current conflicts among filled cells.
+      - text: '`False`, because cell `(0, 8)` has zero legal candidates so the board cannot be completed.'
+        correct: false
+        why: 'Unsolvable boards are still **valid** under LeetCode #36''s definition as long as no existing filled cell violates the 3 uniqueness rules.'
+      - text: '`False`, because an incomplete board with `''.''` cells is never valid.'
+        correct: false
+        why: Partially filled and even completely empty (all `'.'`) boards are valid.
+      - text: It depends on whether `'.'` is skipped before or after inserting into `rows`.
+        correct: false
+        why: Empty `'.'` cells must always be skipped before checking or inserting; otherwise the second `'.'` would falsely trigger a duplicate.
+    explanation: |
+      Two classic edge cases in #36 are an **all-empty board** (`True`) and a **locally valid but globally unsolvable board** (`True`). Always skip `'.'` before checking sets/bitmasks.
+
+  - id: follow-up-deep-dive
+    type: mcq
+    prompt: |
+      When extending Valid Sudoku (#36) to **Sudoku Solver (LeetCode #37)** with 9-bit integer bitmasks (`rows`, `cols`, `boxes`), how do you compute the bitmask of all legal candidate digits for empty cell `(r, c)` in $O(1)$ and undo a tried `bit` on backtrack?
+    options:
+      - text: 'Compute `avail = (~(rows[r] | cols[c] | boxes[b])) & 0x1FF`, place with `|= bit`, and undo with `^= bit`.'
+        correct: true
+        why: '`rows[r] | cols[c] | boxes[b]` unions all forbidden digits; inverting and masking with `0x1FF` (`0b111111111`) isolates the exact available bits `0..8`, and `^= bit` cleanly clears the placed bit on backtrack.'
+      - text: 'Compute `avail = rows[r] & cols[c] & boxes[b]`, place with `|= bit`, and undo with `&= bit`.'
+        correct: false
+        why: '`&` finds digits already used in all three groups (the opposite of available), and `&= bit` wipes out every other bit in the mask.'
+      - text: 'Compute `avail = ~(rows[r] | cols[c] | boxes[b])` without masking, and iterate `while avail:` using `avail & -avail`.'
+        correct: false
+        why: In Python, `~x` on an arbitrary-precision integer is negative (infinite leading 1-bits), so without `& 0x1FF` the loop produces bits beyond `0..8` forever.
+      - text: 'Compute `avail = (rows[r] ^ cols[c] ^ boxes[b]) & 0x1FF`, place with `+= bit`, and undo with `-= bit`.'
+        correct: false
+        why: XOR (`^`) turns a bit back to `0` if a digit appears in two groups (row and col), falsely marking an already-forbidden digit as available.
+    explanation: |
+      The `0x1FF` (`(1 << 9) - 1`) mask is essential in Python because bitwise NOT (`~`) produces a negative two's-complement integer with infinitely many leading `1`s. Pairing `avail` with `avail.bit_count()` lets you pick the **MRV** cell in $O(1)$.
+
+  - id: follow-ups-drill
+    type: basic
+    front: |
+      How does Valid Sudoku (#36) extend to (1) **Sudoku Solver (LeetCode #37)** and (2) a **generalized $N \times N$ Sudoku** (where $N = k^2$)?
+    back: |
+      **1. Sudoku Solver (LeetCode #37):**
+      - Reuses the exact same `rows`, `cols`, and `boxes` trackers (ideally **9-bit bitmasks**) to get all legal candidates for cell `(r, c)` in $O(1)$: `used = rows[r] | cols[c] | boxes[box_idx]`, `avail = (~used) & 0x1FF`.
+      - Backtracks over empty cells, placing a bit (`|= bit`), recursing, and undoing (`^= bit`) on failure.
+      - **Speedup:** Pick the empty cell with the **Minimum Remaining Values (MRV)** (fewest set bits in `avail`) to prune the search tree dramatically.
+
+      **2. Generalized $N \times N$ Sudoku ($N = k^2$, sub-boxes are $k \times k$):**
+      - Box index generalizes to `(r // k) * k + (c // k)` where $k = \sqrt{N}$.
+      - **Time:** $O(N^2)$ to inspect all $N^2$ cells.
+      - **Space:** $O(N^2)$ for $3N$ hash sets (each up to size $N$), $O(N^2 / w)$ machine words for bitsets, or **$O(N)$** if using 3 separate passes with one reusable set of size $N$.
+
+  - id: interview-progression
+    type: basic
+    front: |
+      Give the concise **60-second interview narration script** for Valid Sudoku (LeetCode #36) from clarification to edge-case walkthrough.
+    back: |
+      1. **Clarify (10s):** Confirm the board is fixed $9 \times 9$ with chars `'1'`–`'9'` and `'.'`, and explicitly state that we only check **current validity**, not **solvability** (no backtracking).
+      2. **Baseline & bottleneck (10s):** We could do 3 separate scans (rows, cols, boxes), which works in $O(1)$ (and $O(N)$ space if generalized), but touches every cell 3 times and duplicates code.
+      3. **Optimal single pass (15s):** Maintain `rows`, `cols`, and `boxes` as `[set() for _ in range(9)]` (never `[set()] * 9`), skip `'.'`, map each cell to `box_idx = (r // 3) * 3 + (c // 3)`, and return `False` on any membership hit.
+      4. **Bitmask upgrade (5s):** Mention replacing the 27 sets with three 9-int bitmask arrays (`1 << (ord(val) - ord("1"))`) for zero hashing and seamless extension to Sudoku Solver (#37).
+      5. **Complexity (10s):** Strictly **$O(1)$ time and $O(1)$ space** for fixed $9 \times 9$; **$O(N^2)$ time and $O(N^2)$ space** if generalized to $N \times N$.
+      6. **Edge cases (10s):** All-`'.'` empty board (`True`), valid-but-unsolvable board (`True`), and box-only duplicate like `(0, 0)` and `(1, 1)` (`False`).

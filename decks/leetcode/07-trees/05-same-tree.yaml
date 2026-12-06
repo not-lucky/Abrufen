@@ -1,0 +1,697 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #100: Same Tree (Trees #05).
+# Covers lockstep pre-order DFS, paired-node BFS with deque, null-marked serialization, and O(min(n, m)) complexity.
+schema_version: 1
+defaults:
+  difficulty: easy
+topic:
+  id: lc.0100
+  name: "05. Same Tree"
+  summary: Check whether two binary trees are structurally and value-wise identical in O(min(n, m)) time and O(min(h_p, h_q)) space via lockstep DFS.
+  problem:
+    number: 100
+    title: Same Tree
+    difficulty: easy
+    platform: leetcode
+    url: https://leetcode.com/problems/same-tree/
+    statement: >-
+      Given the roots of two binary trees p and q, write a function to check if they are the same
+      or not. Two binary trees are considered the same if they are structurally identical, and the
+      nodes have the same value.
+      Constraints: The number of nodes in both trees is in the range [0, 100], and
+      -10^4 <= Node.val <= 10^4.
+    io_examples:
+      - input: "p = [1, 2, 3], q = [1, 2, 3]"
+        output: "True"
+        explanation: "Both trees have identical structure and identical node values at every position."
+      - input: "p = [1, 2], q = [1, null, 2]"
+        output: "False"
+        explanation: "Node 2 is a left child in p but a right child in q, so structures differ."
+      - input: "p = [1, 2, 1], q = [1, 1, 2]"
+        output: "False"
+        explanation: "Same shape, but left and right child values are swapped."
+  tags:
+    - trees
+    - dfs
+    - bfs
+    - structural-equality
+  sources:
+    - https://leetcode.com/problems/same-tree/
+  related:
+    - lc.trees.overview
+    - lc.0572
+    - lc.0226
+    - lc.0110
+    - lc.0297
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - pre-order-dfs
+      - bfs
+    hint: 'Handle the two `None` base cases first (`if not p and not q: return True`; `if not p or not q or p.val != q.val: return False`), then recurse on both `(p.left, q.left)` AND `(p.right, q.right)`.'
+    intuition: |
+      Two binary trees `p` and `q` are identical iff both roots are empty, OR both roots exist with equal values **and** their left subtrees are identical **and** their right subtrees are identical.
+
+      **Constraints:** $0 \le n, m \le 100$, $-10^4 \le \text{Node.val} \le 10^4$; both trees can be empty (`None`).
+
+      **Core invariant:** Traverse `p` and `q` in **lockstep** (recursively via pre-order DFS or iteratively via a paired queue/stack). Checking `None` presence before `val` equality verifies structure and values simultaneously, short-circuiting on the very first mismatch in **$O(\min(n, m))$ time**.
+    approaches:
+      - name: Pre-Order Serialization with Null Sentinels
+        time: O(n + m)
+        space: O(n + m)
+        notes: Serializes both trees completely including None markers, then compares the token lists; cannot short-circuit early and uses O(n + m) memory.
+        implementations:
+          - lang: python
+            title: Null-Marked Pre-Order Serialization
+            code: |
+              from typing import Optional
+
+
+              class TreeNode:
+                  def __init__(
+                      self,
+                      val: int = 0,
+                      left: Optional["TreeNode"] = None,
+                      right: Optional["TreeNode"] = None,
+                  ) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              def is_same_tree(p: Optional[TreeNode], q: Optional[TreeNode]) -> bool:
+                  def serialize(node: Optional[TreeNode], out: list[Optional[int]]) -> None:
+                      if not node:
+                          out.append(None)
+                          return
+                      out.append(node.val)
+                      serialize(node.left, out)
+                      serialize(node.right, out)
+
+                  seq_p: list[Optional[int]] = []
+                  seq_q: list[Optional[int]] = []
+                  serialize(p, seq_p)
+                  serialize(q, seq_q)
+                  return seq_p == seq_q
+            notes: Including None is mandatory; omitting None conflates [1, 2] with [1, null, 2].
+      - name: Iterative Paired-Node BFS
+        time: O(min(n, m))
+        space: O(min(w_p, w_q)) (O(min(n, m)) worst-case)
+        notes: Enqueues (p, q) pairs in a deque and compares level by level; avoids recursion stack limits and exits early on shallow mismatches.
+        implementations:
+          - lang: python
+            title: Paired Deque BFS
+            code: |
+              from collections import deque
+              from typing import Optional
+
+
+              class TreeNode:
+                  def __init__(
+                      self,
+                      val: int = 0,
+                      left: Optional["TreeNode"] = None,
+                      right: Optional["TreeNode"] = None,
+                  ) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              def is_same_tree(p: Optional[TreeNode], q: Optional[TreeNode]) -> bool:
+                  queue: deque[tuple[Optional[TreeNode], Optional[TreeNode]]] = deque([(p, q)])
+                  while queue:
+                      a, b = queue.popleft()
+                      if not a and not b:
+                          continue
+                      if not a or not b or a.val != b.val:
+                          return False
+                      queue.append((a.left, b.left))
+                      queue.append((a.right, b.right))
+                  return True
+            notes: Ideal when trees may be deeply skewed (no RecursionError) or mismatches appear near the root.
+      - name: Recursive Lockstep Pre-Order DFS (Optimal)
+        time: O(min(n, m))
+        space: O(min(h_p, h_q)) (O(log n) balanced, O(min(n, m)) skewed)
+        notes: Cleanest 5-line structural recursion with immediate short-circuiting and O(h) call-stack space.
+        implementations:
+          - lang: python
+            title: Lockstep Pre-Order DFS
+            code: |
+              from typing import Optional
+
+
+              class TreeNode:
+                  def __init__(
+                      self,
+                      val: int = 0,
+                      left: Optional["TreeNode"] = None,
+                      right: Optional["TreeNode"] = None,
+                  ) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              def is_same_tree(p: Optional[TreeNode], q: Optional[TreeNode]) -> bool:
+                  if not p and not q:
+                      return True
+                  if not p or not q or p.val != q.val:
+                      return False
+                  return is_same_tree(p.left, q.left) and is_same_tree(p.right, q.right)
+            notes: "Canonical helper reused directly inside Subtree of Another Tree (LeetCode #572)."
+    edge_cases:
+      - "Both trees empty (p = None, q = None) -> True."
+      - "Exactly one tree empty (p = [1], q = None) -> False."
+      - "Same values in different positions (p = [1, 2], q = [1, null, 2]) -> False."
+      - "Same structure with swapped values (p = [1, 2, 1], q = [1, 1, 2]) -> False."
+      - "Negative and zero node values (p = [0, -5], q = [0, -5]) -> True (never test truthiness of node.val, only node is None)."
+    pitfalls:
+      - "Accessing p.val != q.val before checking if not p or not q raises AttributeError when one node is None."
+      - "Combining recursive calls with `or` instead of `and` returns True whenever only one side matches."
+      - "Comparing pre-order or in-order traversals without null sentinels falsely treats [1, 2] and [1, null, 2] as equal."
+      - "Checking `if p.val == q.val: return True` at an internal node exits prematurely without verifying its children!"
+    follow_ups:
+      - "Symmetric Tree (LeetCode #101): identical lockstep DFS helper, but compare mirrored pairs (a.left, b.right) and (a.right, b.left)."
+      - "Subtree of Another Tree (LeetCode #572): call is_same_tree(node, subRoot) at each candidate node of root (or use null-marked serialization + KMP)."
+      - "Flip Equivalent Binary Trees (LeetCode #951): allow swapping left/right children at any node by checking (same(l,l) and same(r,r)) or (same(l,r) and same(r,l))."
+    extra: |
+      **Why `if not p and not q: return True` comes first:** Once that guard passes, `if not p or not q` is logically equivalent to XOR (exactly one is `None`), guaranteeing both `p` and `q` are non-`None` before reading `p.val` and `q.val`.
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Same Tree** (LeetCode #100), what are the constraints ($0 \le n, m \le 100$) and why is the tight time bound **$O(\min(n, m))$** rather than $O(n + m)$?
+    back: |
+      **Constraints:** $0 \le n, m \le 100$ nodes per tree, $-10^4 \le \text{Node.val} \le 10^4$.
+
+      - **Tight time bound ($O(\min(n, m))$):** Lockstep DFS/BFS visits paired nodes `(a, b)` simultaneously and returns `False` on the very first structural or value mismatch. It can never visit more nodes than the smaller tree has (plus $O(1)$ mismatched boundary checks).
+      - **Contrast with serialization:** Full pre-order serialization always traverses both trees completely ($O(n + m)$ time and space) even if the two roots differ immediately!
+
+  - id: approach-serialization-intuition
+    type: basic
+    front: |
+      How does **Pre-Order Serialization** solve **Same Tree** (LeetCode #100), and why are **null sentinels** strictly required?
+    back: |
+      **Approach:** Record `node.val` on visit and `None` at every missing child in pre-order for both `p` and `q`, then return `seq_p == seq_q`.
+
+      - **Why null sentinels are mandatory:** Without `None`, both `p = [1, 2]` (2 is left child) and `q = [1, null, 2]` (2 is right child) produce the exact same pre-order list `[1, 2]`. With `None`:
+        - `p` -> `[1, 2, None, None, None]`
+        - `q` -> `[1, None, 2, None, None]`
+      - **Drawback vs. lockstep DFS:** Always allocates $O(n + m)$ memory and cannot short-circuit early.
+
+  - id: approach-serialization-complexity
+    type: cloze
+    text: |
+      Null-marked pre-order serialization for **Same Tree** runs in {{c1::$O(n + m)$}} time (even if the roots immediately differ) and {{c2::$O(n + m)$}} auxiliary space, because each tree of size $k$ emits exactly $k$ values plus {{c3::$k + 1$}} `None` sentinels ($2k + 1$ tokens total).
+    extra: |
+      Every binary tree with $k$ nodes has exactly $k + 1$ null child pointers—a useful identity across tree serialization problems (LeetCode #297, #572).
+
+  - id: approach-bfs-intuition
+    type: basic
+    front: |
+      How does **Iterative Paired-Node BFS** solve **Same Tree** (LeetCode #100), and when is it preferable to recursive DFS?
+    back: |
+      **Approach:** Initialize `queue = deque([(p, q)])`. Pop `(a, b)`:
+      - If both are `None`, `continue`.
+      - If only one is `None` or `a.val != b.val`, return `False`.
+      - Enqueue `(a.left, b.left)` and `(a.right, b.right)`.
+      - Return `True` if the queue empties without mismatch.
+
+      **When BFS wins over recursive DFS:**
+      - On very deep/skewed trees ($h > 1000$ in Python), BFS uses heap memory instead of the call stack (no `RecursionError`), and uses only **$O(1)$ space** on a single-branch skewed chain (width $w = 1$)!
+      - Detects shallow mismatches near the root without diving deep down a tall left branch first.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the **recursive decomposition** and exact **guard ordering** of lockstep pre-order DFS for **Same Tree** (LeetCode #100).
+    back: |
+      **Recursive definition:** `same(p, q)` holds iff:
+      1. **Both empty:** `if not p and not q: return True`.
+      2. **Structure or value mismatch:** `if not p or not q or p.val != q.val: return False`.
+      3. **Both subtrees match:** `return is_same_tree(p.left, q.left) and is_same_tree(p.right, q.right)`.
+
+      **Why guard order matters:** Guard 1 eliminates the `(None, None)` case; therefore in Guard 2, `not p or not q` fires iff *exactly one* pointer is `None`, safely short-circuiting before `p.val != q.val` is evaluated.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove the exact **time and auxiliary space complexity** of lockstep recursive DFS for **Same Tree** (LeetCode #100).
+    back: |
+      - **Time ($O(\min(n, m))$):** Every recursive call processes a pair `(a, b)` where at least one node is visited in lockstep. Whenever one tree terminates (`None`) while the other continues, Guard 2 returns `False` in $O(1)$ without descending further into the larger tree. Hence at most $2 \cdot \min(n, m) + 1$ calls execute -> **$O(\min(n, m))$ worst-case** ($O(1)$ best-case when roots differ).
+      - **Auxiliary space ($O(\min(h_p, h_q))$):** Recursion depth cannot exceed the shorter tree's height plus 1 (it stops as soon as the shallower branch hits `None`):
+        - **Balanced trees:** $O(\log(\min(n, m)))$.
+        - **Skewed trees:** $O(\min(n, m))$.
+
+  - id: invariant-null-base-cases
+    type: cloze
+    text: |
+      In lockstep DFS for **Same Tree**, the two base-case guards must run in strict order: first {{c1::`if not p and not q: return True`}}, then {{c2::`if not p or not q or p.val != q.val: return False`}}, and finally combine children with {{c3::`and`}} (`is_same_tree(p.left, q.left) and is_same_tree(p.right, q.right)`).
+    extra: |
+      Python's short-circuit `and` also skips the entire right subtree as soon as `is_same_tree(p.left, q.left)` returns `False`.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Same Tree** (LeetCode #100):
+      - **Null-Marked Serialization:** {{c1::$O(n + m)$ time, $O(n + m)$ space}}
+      - **Iterative Paired BFS:** {{c2::$O(\min(n, m))$ time, $O(\min(w_p, w_q))$ space ($O(\min(n, m))$ worst-case on balanced trees, $O(1)$ on skewed chains)}}
+      - **Recursive Lockstep DFS:** {{c3::$O(\min(n, m))$ time, $O(\min(h_p, h_q))$ space ($O(\log n)$ balanced, $O(\min(n, m))$ skewed)}}
+    extra: |
+      Notice the classic DFS vs. BFS space duality: DFS is $O(\log n)$ on balanced trees and $O(n)$ on skewed trees, whereas BFS is $O(n)$ on balanced trees (last level width $\approx n/2$) and $O(1)$ on skewed chains!
+
+  - id: code-optimal-core
+    type: cloze
+    text: |
+      Complete the optimal lockstep recursive **Same Tree** function:
+
+      ```python
+      def is_same_tree(p: Optional[TreeNode], q: Optional[TreeNode]) -> bool:
+          if {{c1::not p and not q}}:
+              return True
+          if {{c2::not p or not q or p.val != q.val}}:
+              return False
+          return {{c3::is_same_tree(p.left, q.left) and is_same_tree(p.right, q.right)}}
+      ```
+    extra: |
+      Never write `if p.val == q.val: return True`—matching root values only lets you *continue* to children, not return `True` early!
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace lockstep DFS `is_same_tree` on `p = [1, 2, 3], q = [1, 2, 3]`, logging `(p.val if p else None, q.val if q else None)` on every call. What does it print?
+    code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def trace_same(p: Optional[TreeNode], q: Optional[TreeNode]) -> bool:
+            visited: list[tuple[Optional[int], Optional[int]]] = []
+
+            def dfs(a: Optional[TreeNode], b: Optional[TreeNode]) -> bool:
+                visited.append((a.val if a else None, b.val if b else None))
+                if not a and not b:
+                    return True
+                if not a or not b or a.val != b.val:
+                    return False
+                return dfs(a.left, b.left) and dfs(a.right, b.right)
+
+            ans = dfs(p, q)
+            print("VISITED:", visited, "ANS:", ans)
+            return ans
+
+
+        p = TreeNode(1, TreeNode(2), TreeNode(3))
+        q = TreeNode(1, TreeNode(2), TreeNode(3))
+        trace_same(p, q)
+    output: "VISITED: [(1, 1), (2, 2), (None, None), (None, None), (3, 3), (None, None), (None, None)] ANS: True"
+    explanation: |
+      Pre-order lockstep traversal visits root `(1, 1)`, left child `(2, 2)` + its two `(None, None)` leaf children, then right child `(3, 3)` + its two `(None, None)` leaf children—total $2n + 1 = 7$ calls.
+    gotcha: |
+      The $n + 1 = 4$ `(None, None)` leaf-child checks confirm structural equality at every leaf boundary.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Evaluate `is_same_tree` on three boundary pairs: `(None, None)`, `([1, 2], [1, None, 2])`, and `([1, 2, 1], [1, 1, 2])`. What does it print?
+    code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def is_same_tree(p: Optional[TreeNode], q: Optional[TreeNode]) -> bool:
+            if not p and not q:
+                return True
+            if not p or not q or p.val != q.val:
+                return False
+            return is_same_tree(p.left, q.left) and is_same_tree(p.right, q.right)
+
+
+        print(
+            is_same_tree(None, None),
+            is_same_tree(TreeNode(1, TreeNode(2)), TreeNode(1, None, TreeNode(2))),
+            is_same_tree(TreeNode(1, TreeNode(2), TreeNode(1)), TreeNode(1, TreeNode(1), TreeNode(2))),
+        )
+    output: "True False False"
+    explanation: |
+      1. `(None, None)`: hits `not p and not q` -> `True`.
+      2. `([1, 2], [1, None, 2])`: root `1 == 1`, recurses left `(TreeNode(2), None)` -> hits `not p or not q` -> `False` (short-circuits before checking right).
+      3. `([1, 2, 1], [1, 1, 2])`: root `1 == 1`, recurses left `(2, 1)` -> `2 != 1` -> `False`.
+    gotcha: |
+      Case 2 proves why left-vs-right position matters even when both trees have the exact same pre-order node values `[1, 2]`.
+
+  - id: bug-serialization-no-nulls
+    type: bug-hunt
+    prompt: |
+      This serialization-based `is_same_tree` passes `[1, 2, 3]` vs `[1, 2, 3]` and `[1, 2, 1]` vs `[1, 1, 2]`, but wrongly returns `True` on `p = [1, 2], q = [1, None, 2]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def is_same_tree(p: Optional[TreeNode], q: Optional[TreeNode]) -> bool:
+            def preorder(node: Optional[TreeNode], out: list[int]) -> None:
+                if not node:
+                    return
+                out.append(node.val)
+                preorder(node.left, out)
+                preorder(node.right, out)
+
+            a: list[int] = []
+            b: list[int] = []
+            preorder(p, a)
+            preorder(q, b)
+            return a == b
+    good_code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def is_same_tree(p: Optional[TreeNode], q: Optional[TreeNode]) -> bool:
+            def preorder(node: Optional[TreeNode], out: list[Optional[int]]) -> None:
+                if not node:
+                    out.append(None)
+                    return
+                out.append(node.val)
+                preorder(node.left, out)
+                preorder(node.right, out)
+
+            a: list[Optional[int]] = []
+            b: list[Optional[int]] = []
+            preorder(p, a)
+            preorder(q, b)
+            return a == b
+    bug: |
+      Omitting `None` markers loses structural information: both `[1, 2]` (left child) and `[1, None, 2]` (right child) serialize to `[1, 2]` and wrongly compare equal.
+    explanation: |
+      A single traversal order without null sentinels does not uniquely determine a binary tree. Recording `None` at every missing child restores a 1-to-1 bijection between trees and pre-order sequences.
+
+  - id: bug-missing-none-guard
+    type: bug-hunt
+    prompt: |
+      This lockstep `is_same_tree` passes on identical trees, but crashes with `AttributeError` on `p = [1, 2], q = [1, None, 2]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def is_same_tree(p: Optional[TreeNode], q: Optional[TreeNode]) -> bool:
+            if not p and not q:
+                return True
+            if p.val != q.val or not p or not q:
+                return False
+            return is_same_tree(p.left, q.left) and is_same_tree(p.right, q.right)
+    good_code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def is_same_tree(p: Optional[TreeNode], q: Optional[TreeNode]) -> bool:
+            if not p and not q:
+                return True
+            if not p or not q or p.val != q.val:
+                return False
+            return is_same_tree(p.left, q.left) and is_same_tree(p.right, q.right)
+    bug: |
+      Evaluating `p.val != q.val` **before** `not p or not q` dereferences `None` whenever one child is missing (`p.left = TreeNode(2), q.left = None`), raising `AttributeError: 'NoneType' object has no attribute 'val'`.
+    explanation: |
+      Because Python evaluates `or` left-to-right, null guards (`not p or not q`) must always precede attribute accesses (`p.val`, `q.val`).
+
+  - id: bug-or-instead-of-and
+    type: bug-hunt
+    prompt: |
+      This lockstep `is_same_tree` passes `[1, 2, 3]` vs `[1, 2, 3]`, but wrongly returns `True` on `p = [1, 2, 3], q = [1, 2, 4]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def is_same_tree(p: Optional[TreeNode], q: Optional[TreeNode]) -> bool:
+            if not p and not q:
+                return True
+            if not p or not q or p.val != q.val:
+                return False
+            return is_same_tree(p.left, q.left) or is_same_tree(p.right, q.right)
+    good_code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def is_same_tree(p: Optional[TreeNode], q: Optional[TreeNode]) -> bool:
+            if not p and not q:
+                return True
+            if not p or not q or p.val != q.val:
+                return False
+            return is_same_tree(p.left, q.left) and is_same_tree(p.right, q.right)
+    bug: |
+      Using `or` instead of `and` returns `True` as soon as **either** the left subtree OR the right subtree matches. On `[1, 2, 3]` vs `[1, 2, 4]`, left `(2, 2)` returns `True` and short-circuits, never checking `(3, 4)`.
+    explanation: |
+      Tree equality requires **both** left and right subtrees to match (`and`). Contrast with `Subtree of Another Tree` (#572), where searching for a match uses `or` across candidate starting nodes while `is_same_tree` itself uses `and`.
+
+  - id: api-deque-paired-bfs
+    type: api
+    symbol: "collections.deque (paired-node BFS)"
+    signature: "deque([(p, q)]); popleft() -> tuple[Optional[TreeNode], Optional[TreeNode]]"
+    summary: $O(1)$ FIFO queue holding paired `(a, b)` nodes for iterative level-order structural tree comparisons without recursion depth limits.
+    when_to_use:
+      - Iterative Same Tree (#100) or Symmetric Tree (#101) when trees can be deeply skewed (avoiding Python's 1000-frame recursion limit).
+      - Short-circuiting shallow mismatches near the root before exploring deep branches.
+    code_examples:
+      - lang: python
+        title: Paired Deque Pop & Enqueue
+        code: |
+          from collections import deque
+
+          q: deque[tuple[int | None, int | None]] = deque([(1, 1)])
+          a, b = q.popleft()
+          print(a == b, len(q))
+    alternatives:
+      - name: "list.pop(0)"
+        difference: Shifts all remaining elements in $O(w)$ time, degrading BFS to $O(n^2)$ on wide trees; always use `deque.popleft()`.
+      - name: "Iterative stack (list.pop())"
+        difference: Gives iterative DFS with $O(h)$ space instead of BFS's $O(w)$ space—preferable on wide balanced trees when recursion is disallowed.
+    bidirectional: true
+    extra: |
+      Unlike standard BFS, you do **not** need a `visited` set on trees because trees are acyclic and every node has a unique parent.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Same Tree (LeetCode #100).'
+    items:
+      - Null-Marked Serialization
+      - Iterative Paired BFS
+      - Recursive Lockstep DFS
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n + m)$ (no early exit)'
+          - '$O(\min(n, m))$'
+          - '$O(\min(n, m))$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n + m)$'
+          - '$O(\min(w_p, w_q))$ ($O(1)$ skewed, $O(n)$ balanced)'
+          - '$O(\min(h_p, h_q))$ ($O(\log n)$ balanced, $O(n)$ skewed)'
+      - aspect: Early Exit on Mismatch
+        values:
+          - "No"
+          - "Yes (level by level)"
+          - "Yes (depth first)"
+      - aspect: Recursion Limit Safe
+        values:
+          - "No (if recursive)"
+          - "Yes"
+          - "No (if $h > 1000$ in Python)"
+      - aspect: When to Pick
+        values:
+          - "When serialized strings are needed (e.g., LC #572 / #297)"
+          - Skewed trees or shallow mismatches
+          - Standard interview & helper solution (Optimal)
+    explanation: |
+      **Recursive Lockstep DFS** is the cleanest canonical solution and serves directly as the helper for Subtree of Another Tree (#572). Use **Iterative Paired BFS** (or stack DFS) when avoiding recursion stack limits.
+
+  - id: trap-inorder-ambiguity
+    type: mcq
+    prompt: |
+      Why does comparing the standard **pre-order** (or **in-order**) value lists of two binary trees *without* null sentinels fail to solve **Same Tree** (LeetCode #100)?
+    options:
+      - text: 'Distinct tree shapes can share the exact same value traversal—for example, `[1, 2]` (left child) and `[1, null, 2]` (right child) both have pre-order `[1, 2]`.'
+        correct: true
+        why: 'Without null sentinels, a single traversal records only visitation order, not whether each child is attached on the left or right.'
+      - text: 'Pre-order traversal cannot visit negative node values.'
+        correct: false
+        why: 'Pre-order traversal visits all nodes regardless of value sign.'
+      - text: 'Comparing two Python lists with `==` takes $O(n^2)$ time.'
+        correct: false
+        why: 'List equality `a == b` runs in $O(\min(|a|, |b|))$ time.'
+      - text: 'Even *with* null sentinels, pre-order traversal cannot uniquely identify a binary tree.'
+        correct: false
+        why: 'Pre-order (or post-order) **with** null sentinels uniquely determines any binary tree (used by LeetCode #297).'
+    explanation: |
+      Remember: **pre-order + null sentinels** is a bijection with binary trees, whereas **in-order + null sentinels** is still ambiguous on duplicate values (e.g., `[1, 1]` vs `[1, null, 1]` both give `[None, 1, None, 1, None]`)!
+
+  - id: trap-time-space-min
+    type: mcq
+    prompt: |
+      Suppose tree `p` is a balanced binary tree with $n = 1{,}000{,}000$ nodes and tree `q` is a single-node tree (`m = 1`) whose root differs from `p`'s root. How much time and space does **Recursive Lockstep DFS** use?
+    options:
+      - text: '$O(1)$ time and $O(1)$ space (and in general $O(\min(n, m))$ time and $O(\min(h_p, h_q))$ space).'
+        correct: true
+        why: 'The root comparison `p.val != q.val` immediately returns `False` on the very first call without traversing any of `p`''s $10^6$ nodes.'
+      - text: '$O(n)$ time and $O(\log n)$ space because it must traverse all of `p`.'
+        correct: false
+        why: 'Lockstep DFS stops as soon as either tree hits `None` or mismatches—it never descends into unmatched subtrees of the larger tree.'
+      - text: '$O(n + m)$ time because both trees are serialized first.'
+        correct: false
+        why: 'Lockstep DFS compares nodes directly in place with zero serialization.'
+      - text: '$O(n \cdot m)$ time because every node of `p` is compared against every node of `q`.'
+        correct: false
+        why: '$O(n \cdot m)$ is the complexity of **Subtree of Another Tree** (#572), not **Same Tree** (#100) where roots are fixed.'
+    explanation: |
+      Unlike serialization ($O(n + m)$), lockstep DFS is bounded strictly by the **smaller** tree: $O(\min(n, m))$ time and $O(\min(h_p, h_q))$ space.
+
+  - id: cue-lockstep-tree-equality
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #100):** Determine if two binary trees `p` and `q` have identical structure and node values at every position. What is the optimal pattern and base-case order?
+    back: |
+      **Pattern:** **Lockstep Pre-Order DFS** (or paired-node BFS).
+
+      **Base Cases & Complexity:** `if not p and not q: return True`, then `if not p or not q or p.val != q.val: return False`, then `same(p.left, q.left) and same(p.right, q.right)` -> **$O(\min(n, m))$ time, $O(\min(h_p, h_q))$ space**.
+    hint: Simultaneous structural + value comparison of two rooted trees -> lockstep DFS with null-first guards.
+
+  - id: edge-cases-same-tree
+    type: basic
+    front: |
+      What are the key **edge cases** to verify for **Same Tree** (LeetCode #100)?
+    back: |
+      1. **Both `None`:** Returns `True`.
+      2. **One `None`, one non-empty:** Returns `False` without dereferencing `.val`.
+      3. **Mirror structure (`[1, 2]` vs `[1, null, 2]`):** Same pre-order values, different child side -> `False`.
+      4. **Duplicate / swapped values (`[1, 2, 1]` vs `[1, 1, 2]`):** Same shape and multiset of values, different positions -> `False`.
+      5. **Zero/negative values (`[0]` vs `[0]`):** Never write `if not p.val`; always check `if not p` (object presence).
+
+  - id: followup-symmetric-and-subtree
+    type: basic
+    front: |
+      How does **Same Tree** (LeetCode #100) adapt directly into **Symmetric Tree (#101)**, **Subtree of Another Tree (#572)**, and **Flip Equivalent Binary Trees (#951)**?
+    back: |
+      1. **Symmetric Tree (#101):** Same lockstep helper, but call `is_mirror(root.left, root.right)` and recurse on **outer & inner mirrored pairs**: `is_mirror(a.left, b.right) and is_mirror(a.right, b.left)` ($O(n)$ time, $O(h)$ space).
+      2. **Subtree of Another Tree (#572):** Run `is_same_tree(node, subRoot)` at each node of `root` ($O(n \cdot m)$ time), or reduce to linear $O(n + m)$ via null-and-delimiter-marked pre-order serialization + KMP.
+      3. **Flip Equivalent Binary Trees (#951):** At each matched pair `(a, b)`, allow either unflipped or flipped children: `(equiv(a.left, b.left) and equiv(a.right, b.right)) or (equiv(a.left, b.right) and equiv(a.right, b.left))`.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Same Tree** (LeetCode #100).
+    back: |
+      1. **Clarify:** *"Can either or both trees be empty? Can node values be negative or duplicated?"* (Yes; both `None` -> `True`, negatives/duplicates allowed.)
+      2. **Baseline:** *"Null-marked pre-order serialization compares both trees in $O(n + m)$ time and space, but allocates full token lists and cannot short-circuit early."*
+      3. **Optimize:** *"Walk `p` and `q` in lockstep via recursive pre-order DFS: return `True` if both are `None`; return `False` if only one is `None` or `p.val != q.val`; otherwise return `is_same_tree(p.left, q.left) and is_same_tree(p.right, q.right)`. This runs in **$O(\min(n, m))$ time** and **$O(\min(h_p, h_q))$ space** (or iterative paired-`deque` BFS if trees can exceed recursion limits)."*
+      4. **Verify:** *"I'll dry-run `(None, None)` (`True`) and `([1, 2], [1, null, 2])` (verifying `not p or not q` fires before `.val` and returns `False`)."*

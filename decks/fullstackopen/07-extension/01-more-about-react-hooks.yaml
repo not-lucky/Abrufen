@@ -1,0 +1,1245 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Full Stack Open — Part 7a: More about React hooks.
+# Covers React's Rules of Hooks, performance memoization (useMemo, React.memo,
+# useCallback), custom hooks fundamentals and state isolation (useCounter),
+# form hooks and JSX spread pitfalls (useField, reset), useLocalStorage with lazy
+# initialization, useAnecdotes server-state hook, and Exercises 1–7.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: fso.07.more-about-react-hooks
+  name: "7a. More about React hooks"
+  summary: Rules of Hooks, memoization with useMemo, React.memo, and useCallback, custom hook authoring and state isolation (useCounter, useField, useLocalStorage, useAnecdotes), JSX spread attribute pitfalls, and Exercises 1–7 from Full Stack Open Part 7.
+  tags:
+    - subpart::7a
+    - react-hooks
+    - custom-hooks
+    - memoization
+    - local-storage
+  sources:
+    - https://courses.mooc.fi/org/uh-cs/courses/full-stack-open-extension
+    - https://courses.mooc.fi/org/uh-cs/courses/full-stack-open-extension/chapter-2
+  related:
+    - fso.06.react-query-context-api
+cards:
+  # ---------------------------------------------------------------------------
+  # Hooks Ecosystem & Rules of Hooks (8 cards)
+  # ---------------------------------------------------------------------------
+  - id: rules-of-hooks-two-rules-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::rules-of-hooks
+    text: |
+      React's **Rules of Hooks** require that hooks are called only at the {{c1::top level}} (never inside loops, conditions, or nested functions) and only from {{c2::React function components}} or {{c3::custom hooks}} (`use*`).
+
+  - id: why-hooks-must-be-top-level
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::rules-of-hooks
+    front: |
+      Why does React forbid calling hooks (`useState`, `useEffect`, custom hooks) inside `if` branches or loops?
+    back: |
+      React tracks each component's hook state internally by its **call order** across renders. A conditional or loop-dependent hook call shifts the call indices between renders, pairing the wrong state or effect with subsequent hooks.
+
+  - id: bug-conditional-hook-call
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::rules-of-hooks
+    prompt: |
+      This component returns early when `user` is missing and then calls `useField('text')`, causing a Rules of Hooks crash once `user` loads. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const ProfileEditor = ({ user }) => {
+          if (!user) {
+            return <div>Loading...</div>
+          }
+          const bio = useField('text')
+          return <input {...bio} />
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const ProfileEditor = ({ user }) => {
+          const bio = useField('text')
+          if (!user) {
+            return <div>Loading...</div>
+          }
+          return <input {...bio} />
+        }
+    bug: |
+      Calling `useField` after an early `return` means the hook runs on some renders and is skipped on others, violating React's top-level call-order rule.
+    explanation: |
+      Always call every hook unconditionally at the top of the component before any early `return` statements.
+
+  - id: bug-custom-hook-missing-use-prefix
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::rules-of-hooks
+    prompt: |
+      This helper function calls `useState`, but ESLint reports an error and fails to track hook usage at its call sites. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        export const fieldHook = (type) => {
+          const [value, setValue] = useState('')
+          const onChange = (event) => setValue(event.target.value)
+          return { type, value, onChange }
+        }
+    good_code:
+      lang: javascript
+      code: |
+        export const useField = (type) => {
+          const [value, setValue] = useState('')
+          const onChange = (event) => setValue(event.target.value)
+          return { type, value, onChange }
+        }
+    bug: |
+      Custom hooks **must** start with `use` (`useField`, not `fieldHook`); otherwise React's ESLint hooks plugin treats the function as a plain helper and flags calling `useState` inside it as illegal.
+    explanation: |
+      The `use` prefix is not just style—it is the contract that lets React tooling enforce the Rules of Hooks statically.
+
+  - id: library-hooks-as-standard-api
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::hooks
+    front: |
+      Beyond React's 18 built-in hooks, how do modern React libraries (React Router, Zustand, TanStack Query) expose their core APIs?
+    back: |
+      They expose custom hooks (`useParams`, `useNavigate`, `useStore`, `useQuery`, `useMutation`) so components consume routing, client stores, and server caches using the exact same composable hook model.
+
+  - id: eslint-rules-of-hooks-enforcement
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::rules-of-hooks
+    front: |
+      How are React's Rules of Hooks verified automatically during development in a Vite + React project?
+    back: |
+      Through the official ESLint plugin (`eslint-plugin-react-hooks`), which statically checks both hook call-site rules (`rules-of-hooks`) and dependency arrays (`exhaustive-deps`).
+
+  - id: rules-of-hooks-valid-callsites-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::rules-of-hooks
+    prompt: |
+      Which call site is **valid** under React's Rules of Hooks?
+    options:
+      - text: Calling `useState` at the top level of a custom hook named `useLocalStorage`.
+        correct: true
+        why: Custom hooks prefixed with `use` may call built-in or other custom hooks at their top level.
+      - text: Calling `useField('text')` inside a form's `onSubmit` event handler.
+        correct: false
+        why: Event handlers run outside React's render phase and cannot invoke hooks.
+      - text: Calling `useMemo` inside `items.map((item) => useMemo(...))`.
+        correct: false
+        why: Calling hooks inside loops or `.map()` callbacks violates the fixed call-order requirement.
+      - text: Calling `useEffect` inside a plain `services/anecdotes.js` utility function.
+        correct: false
+        why: Plain JS modules outside React components and custom hooks cannot call React hooks.
+    explanation: |
+      Hooks may only run unconditionally at the top level of function components or `use*` custom hooks.
+
+  - id: react-builtin-hooks-recap
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::hooks
+    front: |
+      In React, how does storing a mutable value in `useRef` differ from storing it in `useState` across renders?
+    back: |
+      Both preserve values across re-renders, but calling a `useState` setter schedules a **component re-render**, whereas mutating `ref.current` updates synchronously **without triggering a re-render** (ideal for DOM handles or timer IDs).
+
+  # ---------------------------------------------------------------------------
+  # Performance Memoization: useMemo, React.memo, useCallback (15 cards)
+  # ---------------------------------------------------------------------------
+  - id: api-react-usememo
+    type: api
+    difficulty: medium
+    tags:
+      - topic::memoization
+    symbol: useMemo(calculateValue, dependencies)
+    signature: "const cached = useMemo(() => compute(a, b), [a, b])"
+    summary: |
+      Caches the **result of an expensive calculation** (or stabilizes an object/array reference) across re-renders, recomputing only when a value in `dependencies` changes.
+    when_to_use:
+      - Avoiding repeated expensive filtering/sorting over large datasets (e.g., 10,000 items) when unrelated state like `darkMode` toggles.
+      - Stabilizing a derived object or array prop passed to a `React.memo` child or `useEffect` dependency array.
+    code_examples:
+      - lang: javascript
+        title: Memoizing an expensive filtered list
+        code: |
+          const filteredItems = useMemo(() => {
+            return items.filter((item) =>
+              item.name.toLowerCase().includes(filter.toLowerCase())
+            )
+          }, [items, filter])
+    alternatives:
+      - name: Plain inline computation
+        difference: Prefer plain computation for cheap operations; premature `useMemo` adds memory and comparison overhead without measurable gain.
+    bidirectional: true
+
+  - id: api-react-memo-hoc
+    type: api
+    difficulty: medium
+    tags:
+      - topic::memoization
+    symbol: React.memo(Component)
+    signature: "const MemoizedList = React.memo(({ items, onDelete }) => ...)"
+    summary: |
+      Higher-order component (HOC)—**not** a hook—that caches a component's rendered output and skips re-rendering when its incoming props are shallowly equal to the previous render.
+    when_to_use:
+      - Wrapping an expensive child component whose parent re-renders frequently (e.g., on every input keystroke) while the child's props stay unchanged.
+    code_examples:
+      - lang: javascript
+        title: Wrapping a list component with React.memo
+        code: |
+          import { memo } from 'react'
+
+          const NoteList = memo(({ notes, onDelete }) => (
+            <ul>
+              {notes.map((n) => (
+                <li key={n.id}>
+                  {n.content}
+                  <button onClick={() => onDelete(n.id)}>delete</button>
+                </li>
+              ))}
+            </ul>
+          ))
+    alternatives:
+      - name: Moving state down into a smaller child component
+        difference: Isolating rapidly changing state (like a text input) in its own component avoids re-rendering siblings without needing `React.memo`.
+    bidirectional: true
+
+  - id: api-react-usecallback
+    type: api
+    difficulty: medium
+    tags:
+      - topic::memoization
+    symbol: useCallback(fn, dependencies)
+    signature: "const stableFn = useCallback((id) => { ... }, [deps])"
+    summary: |
+      Caches a **function reference itself** between renders so its identity (`===`) stays stable unless a dependency in `dependencies` changes.
+    when_to_use:
+      - Passing a callback prop (like `handleDelete`) to a `React.memo`-wrapped child so parent re-renders do not break shallow prop equality.
+      - Listing a function inside a `useEffect` or `useMemo` dependency array without triggering the effect on every render.
+    code_examples:
+      - lang: javascript
+        title: Stable delete handler using functional state updater
+        code: |
+          const handleDelete = useCallback((id) => {
+            setNotes((notes) => notes.filter((note) => note.id !== id))
+          }, [])
+    alternatives:
+      - name: Plain function inside component
+        difference: Recreated on every render, which is completely fine unless passed to `React.memo` or an effect dependency array.
+    bidirectional: true
+
+  - id: usememo-usecallback-react-memo-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::memoization
+    prompt: Compare `useMemo`, `useCallback`, and `React.memo` in React.
+    items:
+      - "`useMemo`"
+      - "`useCallback`"
+      - "`React.memo`"
+    criteria:
+      - aspect: Hook or Higher-Order Component?
+        values:
+          - Hook
+          - Hook
+          - Higher-Order Component (HOC)
+      - aspect: What it caches across renders
+        values:
+          - Computed return **value** (result of calling `fn`)
+          - The **function reference** itself
+          - Rendered component output
+      - aspect: Invalidation mechanism
+        values:
+          - Dependency array (`[a, b]`)
+          - Dependency array (`[a, b]`)
+          - Shallow comparison of all incoming props
+      - aspect: Primary use case
+        values:
+          - Expensive calculations & stable object/array props
+          - Stable callback props for `React.memo` or `useEffect` deps
+          - Skipping child re-renders when parent updates unrelated state
+    explanation: |
+      `useMemo` caches a value, `useCallback` caches a function reference, and `React.memo` wraps a component to skip re-renders when props remain shallowly equal.
+
+  - id: react-memo-still-rerenders-on-internal-state
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::memoization
+    front: |
+      Even when a component is wrapped in `React.memo(MyComponent)` and its parent passes identical props, what two internal triggers still cause it to re-render?
+    back: |
+      Updating its **own `useState`** or receiving a new value from a consumed **`useContext`** provider—`React.memo` only skips re-renders driven by unchanged parent props.
+
+  - id: bug-react-memo-defeated-by-unstable-callback
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::memoization
+    prompt: |
+      `NoteList` is wrapped in `React.memo`, yet it still re-renders on every single keystroke typed into the parent's `newNote` input. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const App = () => {
+          const [notes, setNotes] = useState(initialNotes)
+          const [newNote, setNewNote] = useState('')
+
+          const handleDelete = (id) => {
+            setNotes((prev) => prev.filter((n) => n.id !== id))
+          }
+
+          return (
+            <div>
+              <input value={newNote} onChange={(e) => setNewNote(e.target.value)} />
+              <NoteList notes={notes} onDelete={handleDelete} />
+            </div>
+          )
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const App = () => {
+          const [notes, setNotes] = useState(initialNotes)
+          const [newNote, setNewNote] = useState('')
+
+          const handleDelete = useCallback((id) => {
+            setNotes((prev) => prev.filter((n) => n.id !== id))
+          }, [])
+
+          return (
+            <div>
+              <input value={newNote} onChange={(e) => setNewNote(e.target.value)} />
+              <NoteList notes={notes} onDelete={handleDelete} />
+            </div>
+          )
+        }
+    bug: |
+      A plain `handleDelete` arrow function is recreated with a new reference on every `App` render, so `React.memo`'s shallow prop comparison sees `prevProps.onDelete !== nextProps.onDelete` and re-renders `NoteList` on every keystroke.
+    explanation: |
+      Wrapping `handleDelete` in `useCallback(..., [])` with a functional updater keeps the function reference identical across keystrokes so `React.memo` skips re-rendering `NoteList`.
+
+  - id: bug-usecallback-stale-closure-missing-dep
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::memoization
+    prompt: |
+      Deleting the second note in this component brings the previously deleted first note back into the list. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const handleDelete = useCallback((id) => {
+          setNotes(notes.filter((note) => note.id !== id))
+        }, [])
+    good_code:
+      lang: javascript
+      code: |
+        const handleDelete = useCallback((id) => {
+          setNotes((prevNotes) => prevNotes.filter((note) => note.id !== id))
+        }, [])
+    bug: |
+      With `[]` as the dependency array, `handleDelete` captures the initial `notes` array forever (stale closure). Every subsequent delete filters the stale initial array instead of the latest state.
+    explanation: |
+      Using the functional state updater `prevNotes => prevNotes.filter(...)` removes `notes` as a dependency while keeping the `useCallback` reference permanently stable.
+
+  - id: trace-referential-equality-across-renders
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::memoization
+    prompt: |
+      Simulating two consecutive renders of a React function component, what does this Node.js snippet print when comparing primitive, function, and object props with `===`?
+    code:
+      lang: javascript
+      code: |
+        const render = () => ({
+          count: 5,
+          fn: () => {},
+          opts: { caseSensitive: false },
+        })
+        const r1 = render()
+        const r2 = render()
+        console.log(r1.count === r2.count, r1.fn === r2.fn, r1.opts === r2.opts)
+    output: |
+      true false false
+    explanation: |
+      Every function call creates brand-new function and object references (`===` is `false`). `useCallback` and `useMemo` exist specifically to preserve `===` identity across renders when dependencies have not changed.
+    gotcha: |
+      Even passing an inline object literal like `options={{ caseSensitive: false }}` defeats `React.memo` unless stabilized with `useMemo`.
+
+  - id: trace-stale-closure-vs-functional-updater
+    type: code-output
+    difficulty: hard
+    tags:
+      - topic::memoization
+    prompt: |
+      Simulating a `useCallback(..., [])` that closes over initial `notes = [1, 2, 3]` vs. using a functional updater `prev => ...`, what does this Node.js snippet print after deleting `1` then `2`?
+    code:
+      lang: javascript
+      code: |
+        let staleState = [1, 2, 3]
+        const captured = staleState
+        const delStale = (id) => { staleState = captured.filter((x) => x !== id) }
+        delStale(1)
+        delStale(2)
+
+        let freshState = [1, 2, 3]
+        const delFresh = (id) => { freshState = freshState.filter((x) => x !== id) }
+        delFresh(1)
+        delFresh(2)
+
+        console.log(staleState.join(','), '|', freshState.join(','))
+    output: |
+      1,3 | 3
+    explanation: |
+      `delStale(2)` filtered the captured `[1, 2, 3]` instead of `[2, 3]`, resurrecting `1`. The functional updater always operates on the latest state, leaving only `3`.
+    gotcha: |
+      Never suppress `react-hooks/exhaustive-deps` by passing `[]` while reading state directly—use a functional updater instead.
+
+  - id: premature-memoization-caveat-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::memoization
+    prompt: |
+      Why does Full Stack Open warn against wrapping every calculation and callback in `useMemo` and `useCallback` by default?
+    options:
+      - text: Memoization adds code complexity, memory retention, and dependency-comparison overhead that can slow down cheap components when used without profiling.
+        correct: true
+        why: Measure real performance bottlenecks first; cheap calculations and non-memoized children gain nothing from `useMemo`/`useCallback`.
+      - text: Memoization breaks React's dependency tracking and prevents `useEffect` from re-running when props change.
+        correct: false
+        why: Properly declared `useMemo`/`useCallback` dependencies still update references whenever dependencies change.
+      - text: Memoization forces every child component to mount as a `React.memo` boundary, blocking `useContext` updates.
+        correct: false
+        why: "`useMemo`/`useCallback` never implicitly wrap children in `React.memo`, and even `React.memo` does not block `useContext` updates."
+      - text: Memoization disables React's automatic state batching for any `setState` calls inside the component.
+        correct: false
+        why: React's automatic batching works identically whether or not a component uses `useMemo` or `useCallback`.
+    explanation: |
+      Treat `useMemo`, `useCallback`, and `React.memo` as targeted optimizations when profiling shows unnecessary expensive work or re-renders.
+
+  - id: usememo-stabilize-object-prop-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::memoization
+    text: |
+      To stop a freshly created config object from defeating `React.memo` or re-triggering a `useEffect`, stabilize its reference with `const options = {{c1::useMemo}}(() => ({ caseSensitive: false, filter }), [{{c2::filter}}])`.
+
+  - id: usecallback-two-valid-use-cases
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::memoization
+    front: |
+      What are the **two** justified use cases for `useCallback` highlighted in Full Stack Open Part 7?
+    back: |
+      1. Passing a callback prop to a child wrapped in **`React.memo`** so parent re-renders do not break prop equality.
+      2. Listing a function inside a **`useEffect` or `useMemo` dependency array** so the effect/memo does not re-run on every render.
+
+  - id: usememo-dependency-comparison-mechanism
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::memoization
+    front: |
+      How does `useMemo(fn, deps)` decide whether to return its cached result or re-run `fn` on the next render?
+    back: |
+      It compares each element of `deps` against the previous render's `deps` using the same value comparison as `useEffect` (`Object.is`); if every dependency is unchanged, it skips `fn` and returns the cached value.
+
+  - id: react-memo-not-a-hook-reversed
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::memoization
+    front: |
+      `React.memo`
+    back: |
+      A Higher-Order Component (HOC)—not a hook—that skips re-rendering a function component when its incoming props are shallowly equal
+
+
+  - id: bug-usememo-missing-dependency-freezes-filter
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::memoization
+    prompt: |
+      Typing into the filter input updates `filter` state, yet `filteredItems` stays frozen on the initial unfiltered list. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const filteredItems = useMemo(() => {
+          return items.filter((item) =>
+            item.name.toLowerCase().includes(filter.toLowerCase())
+          )
+        }, [items])
+    good_code:
+      lang: javascript
+      code: |
+        const filteredItems = useMemo(() => {
+          return items.filter((item) =>
+            item.name.toLowerCase().includes(filter.toLowerCase())
+          )
+        }, [items, filter])
+    bug: |
+      Omitting `filter` from the `useMemo` dependency array prevents React from recomputing `filteredItems` when `filter` changes.
+    explanation: |
+      Include every reactive value referenced inside the `useMemo` callback (`[items, filter]`) so cached results stay fresh.
+
+  # ---------------------------------------------------------------------------
+  # Custom Hooks Fundamentals & Re-rendering (11 cards)
+  # ---------------------------------------------------------------------------
+  - id: custom-hook-vs-plain-utility-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::custom-hooks
+    prompt: Compare a **React custom hook** vs. a **plain JavaScript utility function**.
+    items:
+      - Custom hook (`useCounter`)
+      - Plain utility (`formatDate`)
+    criteria:
+      - aspect: Naming requirement
+        values:
+          - Must start with `use`
+          - Any valid JS identifier
+      - aspect: Can call React hooks (`useState`, `useEffect`)?
+        values:
+          - "Yes"
+          - "No"
+      - aspect: Owns per-component state & triggers re-renders?
+        values:
+          - "Yes (isolated per hook call)"
+          - "No (stateless computation)"
+    explanation: |
+      Use a custom hook whenever reusable logic needs React state, effects, or other hooks; keep pure non-hook helpers as plain functions.
+
+  - id: custom-hook-state-isolation-rule
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::custom-hooks
+    front: |
+      When a component calls `const left = useCounter()` and `const right = useCounter()`, what happens to `right.value` when `left.increase()` is called, and why?
+    back: |
+      `right.value` stays unchanged (`0`). Custom hooks share **stateful logic**, not state itself—each call to `useCounter()` registers its own isolated `useState(0)` slot.
+
+  - id: trace-custom-hook-state-isolation
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::custom-hooks
+    prompt: |
+      What does this Node.js factory simulation print after calling `left.increase()` twice and `right.increase()` once?
+    code:
+      lang: javascript
+      code: |
+        const makeCounter = () => {
+          let value = 0
+          return {
+            get value() { return value },
+            increase: () => { value += 1 },
+          }
+        }
+        const left = makeCounter()
+        const right = makeCounter()
+        left.increase()
+        left.increase()
+        right.increase()
+        console.log(left.value, right.value)
+    output: |
+      2 1
+    explanation: |
+      Each invocation creates an independent closure/state cell, just as each `useCounter()` call registers its own hook slot in React.
+    gotcha: |
+      To share state between two simultaneously mounted components, use lifted state, Context API, or Zustand—not two separate calls to a stateful custom hook.
+
+  - id: bug-assuming-custom-hook-shares-state-between-siblings
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::custom-hooks
+    prompt: |
+      `CounterDisplay` and `CounterControls` are mounted side by side, both calling `useCounter()`, yet clicking `+` in `CounterControls` never updates `CounterDisplay`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const CounterDisplay = () => {
+          const { value } = useCounter()
+          return <div>{value}</div>
+        }
+        const CounterControls = () => {
+          const { increase } = useCounter()
+          return <button onClick={increase}>+</button>
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const App = () => {
+          const counter = useCounter()
+          return (
+            <div>
+              <div>{counter.value}</div>
+              <button onClick={counter.increase}>+</button>
+            </div>
+          )
+        }
+    bug: |
+      Each call to `useCounter()` creates an independent `useState(0)` slot, so `CounterControls` increments its own private counter while `CounterDisplay`'s counter stays `0`.
+    explanation: |
+      Call `useCounter()` once in a common parent (passing values/callbacks down) or move shared state into Context or Zustand.
+
+  - id: custom-hook-copy-paste-rerender-mental-model
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::custom-hooks
+    front: |
+      What is the simplest mental model for understanding when a custom hook causes its calling component to re-render?
+    back: |
+      Imagine **copy-pasting the custom hook's body directly into the calling component**: every `useState`, `useEffect`, and `useContext` inside the hook belongs to that component, so the component re-renders whenever any hook inside updates state or context.
+
+  - id: what-triggers-rerender-in-custom-hook-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::custom-hooks
+    prompt: Compare actions inside a custom hook that **do** vs. **do not** trigger a re-render of the calling component.
+    items:
+      - Triggers re-render
+      - Does NOT trigger re-render
+    criteria:
+      - aspect: State or context changes
+        values:
+          - Calling a `useState` setter or consuming an updated `useContext`
+          - Reassigning a plain local `let` variable or `useRef.current`
+      - aspect: Hook arguments changing
+        values:
+          - Argument change triggers a `useEffect` that calls a state setter
+          - Passing a new argument alone (without an effect setting state)
+      - aspect: Nested custom hooks
+        values:
+          - An inner custom hook updates its own `useState`
+          - Pure computation returning a new value during an already-running render
+    explanation: |
+      A custom hook has no separate render lifecycle—only React state/context updates inside it schedule a re-render of the caller.
+
+  - id: usecounter-return-api-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::custom-hooks
+    text: |
+      Full Stack Open's `useCounter` custom hook wraps `useState(0)` and returns an object `{ {{c1::value::current number}}, {{c2::increase::add 1}}, decrease, {{c3::zero::reset to 0}} }` so a component can instantiate multiple independent counters with `const left = useCounter()`.
+
+  - id: api-custom-hook-contract
+    type: api
+    difficulty: easy
+    tags:
+      - topic::custom-hooks
+    symbol: Custom Hook (useX)
+    signature: "export const useX = (...args) => ({ ...valuesAndActions }) // or [value, setValue]"
+    summary: |
+      Reusable JavaScript function prefixed with `use` that composes React built-in or library hooks to encapsulate stateful behavior cleanly outside UI components.
+    when_to_use:
+      - Extracting repeated form state (`useField`), persistence (`useLocalStorage`), or resource fetching (`useAnecdotes`) across components.
+    code_examples:
+      - lang: javascript
+        title: Minimal useCounter custom hook
+        code: |
+          export const useCounter = () => {
+            const [value, setValue] = useState(0)
+            const increase = () => setValue((v) => v + 1)
+            const decrease = () => setValue((v) => v - 1)
+            const zero = () => setValue(0)
+            return { value, increase, decrease, zero }
+          }
+    alternatives:
+      - name: Inline useState/useEffect in component
+        difference: Fine for one-off local logic, but duplicates boilerplate when multiple inputs or components share the same pattern.
+    bidirectional: true
+
+  - id: custom-hook-return-object-vs-tuple
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::custom-hooks
+    front: |
+      When should a custom hook return a **tuple** `[value, setValue]` (like `useLocalStorage`) vs. an **object** `{ type, value, onChange }` (like `useField` or `useCounter`)?
+    back: |
+      Return a **tuple** when mirroring `useState` (2 items, caller picks arbitrary variable names easily); return an **object** when returning 3+ fields, named actions, or props meant for JSX spreading (`<input {...name} />`).
+
+  - id: custom-hook-named-exports-module-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::custom-hooks
+      - topic::exercises
+    text: |
+      Because a single `src/hooks/index.js` module typically exports multiple custom hooks, declare each with `{{c1::export const::named export syntax}}` (rather than `export default`) and import it using {{c2::curly braces::destructured import syntax}} (`import { useField } from './hooks'`).
+
+  - id: custom-hook-rerender-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::custom-hooks
+    prompt: |
+      Inside a custom hook `useTracker()`, a helper increments a plain `let count = 0` variable (`count += 1`) without calling `useState`. What happens when the user clicks the button calling that helper?
+    options:
+      - text: The component does **not** re-render, and `count` resets to `0` on the next unrelated render.
+        correct: true
+        why: Plain local variables do not trigger React re-renders and are re-initialized every time the component function runs.
+      - text: React automatically converts `let` variables inside `use*` functions into reactive state.
+        correct: false
+        why: Only React state hooks (`useState`, `useReducer`, or external stores) schedule re-renders.
+      - text: The incremented `count` value persists across future renders (like `useRef`), even though it does not trigger an immediate re-render.
+        correct: false
+        why: Unlike `useRef`, a plain `let` inside a function body is re-created from `0` on every render.
+      - text: React batches the `let` mutation and re-renders on the next `useEffect` flush.
+        correct: false
+        why: React cannot observe mutations to local `let` variables; only state setters or external store subscriptions schedule re-renders.
+    explanation: |
+      Always store render-visible state in `useState` and mutable non-rendering values in `useRef`.
+
+  # ---------------------------------------------------------------------------
+  # Form Hooks & JSX Spread Attributes (10 cards)
+  # ---------------------------------------------------------------------------
+  - id: jsx-spread-attributes-usefield-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::custom-hooks
+      - topic::forms
+    text: |
+      When `useField('text')` returns `{ type, value, onChange }`, JSX spread syntax `<input { {{c1::...name}} } />` expands to `<input type={name.type} value={name.value} onChange={ {{c2::name.onChange}} } />`.
+
+  - id: bug-usefield-spread-leaks-reset-prop
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::forms
+    prompt: |
+      In Exercise 3, spreading `useField` onto `<input>` logs the React warning: ``Invalid value for prop `reset` on <input> tag``. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const content = useField('text')
+        // useField returns { type, value, onChange, reset }
+        return <input {...content} />
+    good_code:
+      lang: javascript
+      code: |
+        const { reset: resetContent, ...contentInput } = useField('text')
+        return <input {...contentInput} />
+    bug: |
+      `{...content}` spreads every property on the returned object—including the `reset` function—onto the native DOM `<input>` element, which does not recognize a `reset` HTML attribute.
+    explanation: |
+      Strip `reset` via object rest destructuring (`const { reset: resetContent, ...contentInput } = useField('text')`), or return `{ inputProps: { type, value, onChange }, reset }` from `useField`.
+
+  - id: fixing-usefield-spread-three-approaches-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::forms
+    prompt: Compare the three ways to fix the `reset` prop warning when spreading `useField` onto `<input>` (Exercise 3).
+    items:
+      - Manual props (`type={f.type} ...`)
+      - Rest destructuring (`const { reset, ...props } = useField(...)`)
+      - Nested return (`{ inputProps, reset }` or `[inputProps, reset]`)
+    criteria:
+      - aspect: Preserves concise `<input {...props} />` spread?
+        values:
+          - "No (repetitive per field)"
+          - "Yes"
+          - "Yes"
+      - aspect: Boilerplate for 3 form fields (`content`, `author`, `info`)
+        values:
+          - High (9 explicit props)
+          - Medium (must rename `reset` 3 times)
+          - Low (`<input {...content.inputProps} />` + `content.reset()`)
+    explanation: |
+      Both rest destructuring and nested/tuple returns keep spread syntax clean while preventing unknown attributes from leaking onto DOM elements.
+
+  - id: trace-object-rest-destructuring-strips-reset
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::forms
+    prompt: |
+      What does this Node.js snippet print after stripping `reset` from a `useField` object using object rest destructuring?
+    code:
+      lang: javascript
+      code: |
+        const field = {
+          type: 'text',
+          value: 'hello',
+          onChange: () => {},
+          reset: () => {},
+        }
+        const { reset, ...inputProps } = field
+        console.log(Object.keys(inputProps).join(','))
+        console.log('reset' in inputProps, typeof reset)
+    output: |
+      type,value,onChange
+      false function
+    explanation: |
+      Object rest destructuring extracts `reset` into its own binding and collects only the remaining valid `<input>` attributes (`type`, `value`, `onChange`) into `inputProps`.
+    gotcha: |
+      When destructuring multiple `useField` calls in the same component, alias each `reset` (e.g., `reset: resetContent`, `reset: resetAuthor`) to avoid duplicate identifier errors.
+
+  - id: bug-form-reset-button-missing-type-button
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::forms
+    prompt: |
+      In Exercise 2 (`useField` with `reset`), clicking the `"reset"` button submits the form and creates a blank anecdote instead of just clearing the inputs. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        <form onSubmit={handleSubmit}>
+          <input {...contentInput} />
+          <button type="submit">create</button>
+          <button onClick={handleReset}>reset</button>
+        </form>
+    good_code:
+      lang: javascript
+      code: |
+        <form onSubmit={handleSubmit}>
+          <input {...contentInput} />
+          <button type="submit">create</button>
+          <button type="button" onClick={handleReset}>reset</button>
+        </form>
+    bug: |
+      In HTML, a `<button>` inside a `<form>` without an explicit `type` attribute defaults to `type="submit"`, so clicking `"reset"` triggers the form's `onSubmit` handler.
+    explanation: |
+      Always set `type="button"` on non-submitting buttons inside a `<form>`.
+
+  - id: exercise-1-usefield-submit-value-pitfall
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+    front: |
+      In Exercise 1 (wiring `useField` into `CreateNew`), what common mistake happens when passing form data to `addAnecdote({ content, author, info })`?
+    back: |
+      Passing the whole hook object (`content`) instead of its string value (`content.value`), which stores `{ type: 'text', value: '...', onChange: fn }` instead of the text string.
+
+  - id: usefield-reset-implementation-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::exercises
+    text: |
+      Inside `useField(type)`, implement `reset` as `const reset = () => {{c1::setValue('')}}`, and update the input via `const onChange = (event) => setValue({{c2::event.target.value}})`.
+
+  - id: jsx-spread-attributes-general-example
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::forms
+    front: |
+      In JSX, what is `<Greeting {...person} />` shorthand for when `person = { name: 'Arto', age: 35 }`?
+    back: |
+      It is exact shorthand for `<Greeting name={person.name} age={person.age} />`—passing every enumerable own property of `person` as an individual JSX prop.
+
+  - id: exercise-1-named-vs-default-import-pitfall
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+    front: |
+      If `src/hooks/index.js` defines `export const useField = (type) => ...` (a named export) with no `export default`, what error occurs if a component writes `import useField from './hooks'`?
+    back: |
+      Vite/ESM fails with a module syntax error (`does not provide an export named 'default'`). Import named exports with curly braces: `import { useField } from './hooks'`.
+
+  - id: form-button-default-type-reversed
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::forms
+    front: |
+      What is the default `type` attribute of a `<button>` element placed inside an HTML `<form>`, and what should you set on a reset/clear button instead?
+    back: |
+      It defaults to `type="submit"`, which triggers `onSubmit`. Always set `type="button"` on non-submitting buttons (such as a custom reset handler) inside a `<form>`.
+
+  # ---------------------------------------------------------------------------
+  # Persisting State: useLocalStorage (8 cards)
+  # ---------------------------------------------------------------------------
+  - id: api-usestate-lazy-initializer
+    type: api
+    difficulty: medium
+    tags:
+      - topic::hooks
+      - topic::local-storage
+    symbol: useState(() => initialValue)
+    signature: "const [state, setState] = useState(() => expensiveOrStorageRead())"
+    summary: |
+      Passing a **function** (lazy initializer) to `useState` causes React to execute it **only once on the initial render** rather than re-running it on every subsequent re-render.
+    when_to_use:
+      - Reading and `JSON.parse`-ing `window.localStorage.getItem(key)` inside `useLocalStorage` so disk I/O and parsing do not repeat on every render.
+    code_examples:
+      - lang: javascript
+        title: Lazy localStorage read inside useLocalStorage
+        code: |
+          const [storedValue, setStoredValue] = useState(() => {
+            try {
+              const item = window.localStorage.getItem(key)
+              return item ? JSON.parse(item) : initialValue
+            } catch {
+              return initialValue
+            }
+          })
+    alternatives:
+      - name: useState(JSON.parse(localStorage.getItem(key)))
+        difference: Evaluates the argument eagerly on **every** render, wasting work even though React ignores the value after mount.
+    bidirectional: true
+
+  - id: api-localstorage-json-persistence
+    type: api
+    difficulty: medium
+    tags:
+      - topic::local-storage
+    symbol: window.localStorage.getItem() & setItem()
+    signature: "JSON.parse(localStorage.getItem(key)); localStorage.setItem(key, JSON.stringify(val))"
+    summary: |
+      Synchronous browser key-value storage that persists strings across reloads per origin; objects, arrays, booleans, and numbers must be serialized with `JSON.stringify` and parsed back with `JSON.parse`.
+    when_to_use:
+      - Persisting user preferences (theme, draft settings) or session tokens across browser refreshes via a custom `useLocalStorage` hook.
+    code_examples:
+      - lang: javascript
+        title: Saving and restoring JSON state in localStorage
+        code: |
+          const setValue = (value) => {
+            try {
+              setStoredValue(value)
+              window.localStorage.setItem(key, JSON.stringify(value))
+            } catch (error) {
+              console.error(error)
+            }
+          }
+    alternatives:
+      - name: sessionStorage
+        difference: Identical API, but cleared automatically when the browser tab closes.
+    bidirectional: true
+
+  - id: trace-lazy-vs-eager-usestate-initializer
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::hooks
+      - topic::local-storage
+    prompt: |
+      What does this Node.js simulation of 3 component renders log for eager `useState(readStorage())` vs. lazy `useState(() => readStorage())`?
+    code:
+      lang: javascript
+      code: |
+        let eagerReads = 0
+        let lazyReads = 0
+        const readEager = () => { eagerReads++; return 'v' }
+        const readLazy = () => { lazyReads++; return 'v' }
+
+        const simUseState = (init, isFirst) =>
+          isFirst ? (typeof init === 'function' ? init() : init) : 'cached'
+
+        for (let i = 0; i < 3; i++) {
+          simUseState(readEager(), i === 0)
+          simUseState(() => readLazy(), i === 0)
+        }
+        console.log(eagerReads, lazyReads)
+    output: |
+      3 1
+    explanation: |
+      JavaScript evaluates `readEager()` before calling `useState` on every render (3 reads), whereas passing an arrow function `() => readLazy()` lets React invoke it only on the first render (1 read).
+    gotcha: |
+      Always pass a function reference `() => ...` (not a called expression) when initializing state from `localStorage` or an expensive computation.
+
+  - id: bug-uselocalstorage-uncaught-parse-and-eager-read
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::local-storage
+    prompt: |
+      This `useLocalStorage` hook re-reads `localStorage` on every render, returns `null` instead of `initialValue` when the key is missing (because `JSON.parse(null)` returns `null`), and crashes the app if stored JSON is corrupted or storage is blocked. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        export const useLocalStorage = (key, initialValue) => {
+          const [storedValue, setStoredValue] = useState(
+            JSON.parse(window.localStorage.getItem(key))
+          )
+          const setValue = (value) => {
+            setStoredValue(value)
+            window.localStorage.setItem(key, JSON.stringify(value))
+          }
+          return [storedValue, setValue]
+        }
+    good_code:
+      lang: javascript
+      code: |
+        export const useLocalStorage = (key, initialValue) => {
+          const [storedValue, setStoredValue] = useState(() => {
+            try {
+              const item = window.localStorage.getItem(key)
+              return item ? JSON.parse(item) : initialValue
+            } catch {
+              return initialValue
+            }
+          })
+          const setValue = (value) => {
+            try {
+              setStoredValue(value)
+              window.localStorage.setItem(key, JSON.stringify(value))
+            } catch (error) {
+              console.error(error)
+            }
+          }
+          return [storedValue, setValue]
+        }
+    bug: |
+      1) Passing `JSON.parse(...)` directly evaluates on every render instead of lazily once. 2) Missing `item ? ... : initialValue` returns `null` instead of `initialValue` when the key is absent, and missing `try/catch` crashes on malformed JSON or blocked storage.
+    explanation: |
+      Combine a lazy `useState(() => ...)` initializer with `try/catch` and fallback to `initialValue`.
+
+  - id: why-try-catch-in-uselocalstorage
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::local-storage
+    front: |
+      What three real-world runtime failures make `try/catch` essential inside `useLocalStorage`?
+    back: |
+      1. Corrupted or non-JSON string stored under `key` causing `JSON.parse` to throw `SyntaxError`.
+      2. Private browsing modes or strict browser privacy settings blocking `localStorage` access (`SecurityError`).
+      3. Exceeding the browser's ~5 MB storage quota on `setItem` (`QuotaExceededError`).
+
+  - id: uselocalstorage-tuple-return-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::local-storage
+    text: |
+      `useLocalStorage(key, initialValue)` returns a 2-element {{c1::tuple::array shape}} `[storedValue, setValue]` (mirroring `{{c2::useState}}`) so callers can destructure arbitrary names like `const [theme, setTheme] = useLocalStorage('theme', 'light')`.
+
+  - id: uselocalstorage-syncs-both-react-and-storage
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::local-storage
+    front: |
+      Why does `useLocalStorage`'s `setValue(value)` call **both** `setStoredValue(value)` and `window.localStorage.setItem(...)`?
+    back: |
+      Writing to `localStorage` alone does not notify React to re-render, and calling `setStoredValue` alone does not persist across page reloads—doing both keeps the live UI and browser storage in sync.
+
+  - id: uselocalstorage-null-vs-falsy-caveat-mcq
+    type: mcq
+    difficulty: hard
+    tags:
+      - topic::local-storage
+    prompt: |
+      In `useLocalStorage`, `window.localStorage.getItem('darkMode')` returns the string `"false"` when the user previously saved boolean `false`. What does `item ? JSON.parse(item) : initialValue` evaluate to?
+    options:
+      - text: Boolean `false`, because the non-empty string `"false"` is truthy and `JSON.parse("false")` returns `false`.
+        correct: true
+        why: "`localStorage.getItem` returns `null` only when the key does not exist; the 5-character string `\"false\"` is truthy and parses cleanly to boolean `false`."
+      - text: "`initialValue`, because `\"false\"` is falsy in JavaScript."
+        correct: false
+        why: Every non-empty string in JavaScript is truthy; only `""` is falsy.
+      - text: The string `"false"`, because `JSON.parse` leaves booleans as strings.
+        correct: false
+        why: "`JSON.parse('false')` returns the boolean primitive `false`."
+      - text: "`SyntaxError`, because `JSON.parse` only accepts JSON objects `{...}`."
+        correct: false
+        why: "`JSON.parse` accepts all valid JSON values including booleans, numbers, strings, arrays, and `null`."
+    explanation: |
+      Checking `item !== null` (or `item ? ...` for JSON-serialized values) safely restores saved `false`, `0`, and `""` (`'""'`).
+
+  # ---------------------------------------------------------------------------
+  # Server-State Hook (useAnecdotes) & Test Workflow (11 cards)
+  # ---------------------------------------------------------------------------
+  - id: exercise-4-useanecdotes-initial-fetch-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::custom-hooks
+    text: |
+      In Exercise 4 (`useAnecdotes`, step 1), encapsulate `useState([])` and `useEffect(() => { anecdoteService.getAll().then({{c1::setAnecdotes}}) }, {{c2::[]}})` inside the hook and return `{ {{c3::anecdotes}} }`.
+
+  - id: bug-useanecdotes-missing-deps-infinite-fetch
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::hooks
+    prompt: |
+      In Exercise 4 (`useAnecdotes`), the browser Network tab shows hundreds of `GET /anecdotes` requests firing in an infinite loop. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        export const useAnecdotes = () => {
+          const [anecdotes, setAnecdotes] = useState([])
+          useEffect(() => {
+            anecdoteService.getAll().then((data) => setAnecdotes(data))
+          })
+          return { anecdotes }
+        }
+    good_code:
+      lang: javascript
+      code: |
+        export const useAnecdotes = () => {
+          const [anecdotes, setAnecdotes] = useState([])
+          useEffect(() => {
+            anecdoteService.getAll().then((data) => setAnecdotes(data))
+          }, [])
+          return { anecdotes }
+        }
+    bug: |
+      Omitting the `[]` dependency array causes `useEffect` to run after every render; `setAnecdotes(data)` triggers a re-render, which runs the fetch again forever.
+    explanation: |
+      Pass `[]` as the second argument to `useEffect` so initial data loads only once on mount.
+
+  - id: exercise-5-useanecdotes-add-server-response
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+    front: |
+      In Exercise 5 (`useAnecdotes`, step 2: adding `addAnecdote`), why must `setAnecdotes` append the object returned by `anecdoteService.createNew(anecdote)` rather than the raw input object?
+    back: |
+      JSON Server assigns the persisted `id` on `POST /anecdotes` and returns the complete saved record. Appending the server-returned object ensures React has a unique `key={a.id}` and that Exercise 6's `deleteAnecdote(id)` targets the real server ID.
+
+  - id: exercise-6-missing-delete-in-service
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::fetch
+    front: |
+      In Exercise 6 (`useAnecdotes`, step 3: adding `deleteAnecdote`), what must you add to `services/anecdotes.js` that is not pre-implemented in the starter code?
+    back: |
+      A `remove(id)` (or `deleteAnecdote(id)`) function using the Fetch API: ``fetch(`${baseUrl}/${id}`, { method: 'DELETE' })`` with an `if (!response.ok) throw ...` check, paired with `setAnecdotes(prev => prev.filter(a => a.id !== id))` inside `useAnecdotes`.
+
+  - id: prop-drilling-vs-direct-useanecdotes-per-route-comparison
+    type: comparison
+    difficulty: hard
+    tags:
+      - topic::exercises
+      - topic::architecture
+    prompt: Compare lifting `useAnecdotes()` in `App` (prop drilling) vs. calling `useAnecdotes()` directly inside separate route components (`AnecdoteList` at `/` and `CreateNew` at `/create`) in Exercise 6.
+    items:
+      - Single `useAnecdotes()` in `App` (props down)
+      - Direct `useAnecdotes()` in each route component
+    criteria:
+      - aspect: Prop drilling through `App`
+        values:
+          - Required (`anecdotes`, `addAnecdote`, `deleteAnecdote` passed as props)
+          - Eliminated (`App` renders routes with zero data props)
+      - aspect: Shared in-memory state?
+        values:
+          - "Yes (single `useState` array in `App`)"
+          - "No (each component gets its own isolated `useState`)"
+      - aspect: Why direct calls still work in Exercise 6
+        values:
+          - N/A (state is shared directly)
+          - "`/` and `/create` are separate routes; navigating back to `/` remounts `AnecdoteList` and re-fetches from JSON Server"
+      - aspect: Safe if both components are mounted simultaneously?
+        values:
+          - "Yes"
+          - "No (siblings would be out of sync without Context/Zustand/React Query)"
+    explanation: |
+      Direct `useAnecdotes()` calls work across separate routes because remounting re-fetches from the server, but simultaneously mounted siblings would need shared state or TanStack Query.
+
+  - id: exercise-6-why-direct-useanecdotes-works-mcq
+    type: mcq
+    difficulty: hard
+    tags:
+      - topic::exercises
+      - topic::custom-hooks
+    prompt: |
+      In Exercise 6, `CreateNew` (on `/create`) and `AnecdoteList` (on `/`) each call `useAnecdotes()` independently, yet newly created anecdotes still appear when navigating back to `/`. Why?
+    options:
+      - text: "`CreateNew` persists the anecdote to JSON Server via `POST`, and navigating to `/` mounts `AnecdoteList`, whose `useEffect` fetches the latest list from the server."
+        correct: true
+        why: The two custom hook instances do not share client memory; synchronization happens through the JSON Server backend on route mount.
+      - text: Calling `useAnecdotes()` twice automatically shares one singleton `useState` across all components.
+        correct: false
+        why: Custom hooks never share `useState` between separate call sites.
+      - text: React Router copies component state from `/create` into `/` automatically.
+        correct: false
+        why: React Router unmounts the old route component and mounts the new one with fresh state.
+      - text: React caches `useEffect` fetch responses globally by hook function name across all call sites.
+        correct: false
+        why: React has no built-in fetch cache for `useEffect`; each mount runs `useEffect` fresh against JSON Server.
+    explanation: |
+      Understanding that custom hooks do **not** share state—and that Exercise 6 works only because routes unmount/remount against a server—prevents subtle bugs in multi-panel layouts.
+
+  - id: exercise-7-routed-anecdotes-playwright-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::ci
+    text: |
+      In Exercise 7 (Anecdotes checkup), run Playwright tests inside `{{c1::routed-anecdotes-tests}}/` (`npx playwright install chromium && npm test`) and enable `.github/workflows/{{c2::routed-anecdotes.yaml}}` with `branches: [main]`.
+
+  - id: useeffect-async-callback-pitfall
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::hooks
+    front: |
+      Inside `useAnecdotes`, why should you write `useEffect(() => { anecdoteService.getAll().then(setAnecdotes) }, [])` (or define an inner `async` function) instead of `useEffect(async () => { ... }, [])`?
+    back: |
+      An `async` function always returns a `Promise`, whereas React expects a `useEffect` callback to return either `undefined` or a synchronous **cleanup function**.
+
+  - id: exercise-part7-starter-repo-structure
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+    front: |
+      Which starter repository provides the directory layout (`routed-anecdotes`, `routed-anecdotes-tests`, `bloglist`, `bloglist-tests`) for Part 7 exercises, and what must be excluded when copying it?
+    back: |
+      `fullstack-hy2020/fs-extension`—copy all contents into your submission repository root while **excluding `.git/`** and preserving `.github/` and all subdirectory names.
+
+  - id: exercise-4-anecdotes-backend-fetch
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+    front: |
+      In Part 7's `routed-anecdotes` exercises (Exercises 4–6), how is the local backend started and which HTTP client does `services/anecdotes.js` use?
+    back: |
+      Start JSON Server via `npm run server` (serving `http://localhost:3001/anecdotes`), and communicate with it using the browser's native **Fetch API** (not Axios).
+
+  - id: exercise-6-async-navigate-before-post-race
+    type: basic
+    difficulty: hard
+    tags:
+      - topic::exercises
+      - topic::custom-hooks
+    front: |
+      In Exercise 6 (where `CreateNew` on `/create` and `AnecdoteList` on `/` call `useAnecdotes()` independently), what race condition happens if `CreateNew` calls `navigate('/')` without `await`ing `addAnecdote(...)`?
+    back: |
+      `AnecdoteList` mounts on `/` and fires `GET /anecdotes` immediately—potentially **before** `CreateNew`'s `POST /anecdotes` finishes on JSON Server—so the newly created anecdote is missing until a manual reload. Always `await addAnecdote(...)` before `navigate('/')`.

@@ -1,0 +1,1535 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Full Stack Open — Part 6b: Complex state, fetch, testing.
+# Covers multi-field and multi-store Zustand design, derived filtering with useShallow,
+# JSON Server and native Fetch API (GET/POST/PUT/DELETE, response.ok, JSON.stringify),
+# async store actions with get() vs. getState(), custom logger and devtools middlewares,
+# Vitest + @testing-library/react store/hook testing (renderHook, act, vi.mock), and
+# Anecdotes Exercises 7–18.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: fso.06.complex-state-fetch-testing
+  name: "6b. Complex state, fetch, testing"
+  summary: Multi-field Zustand stores and derived filtering, JSON Server with the native Fetch API, async Zustand actions using get(), custom and devtools middlewares, testing Zustand stores and hooks with Vitest and React Testing Library, and Anecdotes Exercises 7–18 from Full Stack Open Part 6.
+  tags:
+    - subpart::6b
+    - zustand
+    - fetch
+    - json-server
+    - vitest
+    - testing
+  sources:
+    - https://courses.mooc.fi/org/uh-cs/courses/full-stack-open-state-management
+    - https://courses.mooc.fi/org/uh-cs/courses/full-stack-open-state-management/chapter-3
+  related:
+    - fso.06.flux-architecture-and-zustand
+cards:
+  # ---------------------------------------------------------------------------
+  # Complex Zustand Stores & Derived Filtering (12 cards)
+  # ---------------------------------------------------------------------------
+  - id: single-vs-multiple-zustand-stores-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::zustand
+    prompt: Compare keeping state in a **single Zustand store** vs. splitting into **multiple Zustand stores**.
+    items:
+      - Single combined store (`notes` + `filter`)
+      - Separate store (`notifications`)
+    criteria:
+      - aspect: Relationship between fields
+        values:
+          - Tightly coupled state updated or read together
+          - Cross-cutting, independent UI concern
+      - aspect: Reusability across features
+        values:
+          - Bound to one domain (notes)
+          - Reusable by unrelated views (votes, errors, logins)
+      - aspect: Example in Full Stack Open Part 6
+        values:
+          - "`useNoteStore` holding `notes` and `filter`"
+          - "`useNotificationStore` for 5-second toast banners"
+    explanation: |
+      Zustand encourages multiple focused stores rather than one monolithic global store; co-locate tightly coupled fields and isolate cross-cutting concerns.
+
+  - id: radio-button-group-name-attribute-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::forms
+    text: |
+      In a React `VisibilityFilter` component, `<input type="radio" />` buttons form a mutually exclusive group only when they share the same `{{c1::name::HTML grouping attribute}}` attribute, and the initial default selection is set via `{{c2::defaultChecked::uncontrolled initial flag}}`.
+
+  - id: filtering-zustand-state-three-ways-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::selectors
+    prompt: Compare the three ways to filter `notes` by `filter` in a Zustand Notes app.
+    items:
+      - Filter inside `NoteList`
+      - Two selectors inside `useNotes()`
+      - Single selector + `useShallow`
+    criteria:
+      - aspect: Component coupling to `filter`
+        values:
+          - High (`NoteList` must know about filter state)
+          - None (`NoteList` just calls `useNotes()`)
+          - None (`NoteList` just calls `useNotes()`)
+      - aspect: Needs `useShallow` to avoid infinite loop?
+        values:
+          - "No"
+          - "No"
+          - "Yes (`.filter()` returns a new array each call)"
+      - aspect: Re-renders when `filter` changes
+        values:
+          - "`NoteList` re-renders and recomputes filter"
+          - "`NoteList` re-renders via `useNotes()`"
+          - "`NoteList` re-renders only if filtered array elements differ"
+    explanation: |
+      Moving filtering into `useNotes()` decouples `NoteList` from filter mechanics while keeping selector subscriptions safe.
+
+  - id: bug-single-selector-filter-infinite-loop
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::selectors
+    prompt: |
+      This `useNotes` custom hook mounts cleanly under the default `'all'` filter, but triggers an infinite re-render loop as soon as the user switches the filter to `'important'` or `'nonimportant'`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        export const useNotes = () =>
+          useNoteStore(({ notes, filter }) => {
+            if (filter === 'all') return notes
+            return filter === 'important'
+              ? notes.filter((n) => n.important)
+              : notes.filter((n) => !n.important)
+          })
+    good_code:
+      lang: javascript
+      code: |
+        import { useShallow } from 'zustand/react/shallow'
+
+        export const useNotes = () =>
+          useNoteStore(
+            useShallow(({ notes, filter }) => {
+              if (filter === 'all') return notes
+              return filter === 'important'
+                ? notes.filter((n) => n.important)
+                : notes.filter((n) => !n.important)
+            })
+          )
+    bug: |
+      `notes.filter(...)` returns a freshly allocated array reference on every selector evaluation, so Zustand's default strict `===` comparison always treats the slice as changed and loops infinitely.
+    explanation: |
+      Wrapping the selector with `useShallow` compares the resulting array's elements shallowly, stopping the infinite loop. Alternatively, select `state.notes` and `state.filter` in two separate `useNoteStore` calls and filter outside the selector.
+
+  - id: trace-filter-reference-vs-shallow-equality
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::selectors
+    prompt: |
+      What does this Node.js snippet print when comparing two `.filter()` results with `===` vs. shallow element-by-element equality?
+    code:
+      lang: javascript
+      code: |
+        const notes = [
+          { id: 1, important: true },
+          { id: 2, important: false },
+        ]
+        const a = notes.filter((n) => n.important)
+        const b = notes.filter((n) => n.important)
+        const shallow = a.length === b.length && a.every((v, i) => v === b[i])
+        console.log(a === b, shallow)
+    output: |
+      false true
+    explanation: |
+      Each `.filter()` call creates a new array (`a === b` is `false`), but both arrays contain the exact same element object reference, so shallow element-wise comparison returns `true`.
+    gotcha: |
+      Any array-creating method (`.filter`, `.map`, `.toSorted`, `.slice`) inside a Zustand selector needs `useShallow` or must be computed outside the selector.
+
+  - id: two-selector-use-notes-pattern
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::selectors
+    front: |
+      How does the two-selector `useNotes()` pattern filter notes without needing `useShallow`?
+    back: |
+      `useNotes()` calls `const notes = useNoteStore(state => state.notes)` and `const filter = useNoteStore(state => state.filter)` as two separate atomic selectors, then runs `.filter(...)` in the hook body before returning the filtered array.
+
+  - id: exercise-anecdotes-filter-case-insensitive-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::exercises
+    text: |
+      In Exercise 7 (Anecdotes, step 5), to filter anecdotes case-insensitively without mutating store state, normalize both strings with `.{{c1::toLowerCase()}}` inside `.{{c2::includes}}(...)` and preserve descending vote order with `.toSorted((a, b) => {{c3::b.votes - a.votes}})`.
+
+  - id: exercise-anecdotes-filter-testid
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::testing
+    front: |
+      In Exercises 7 and 11 (Anecdotes filter and notification), which `data-testid` attributes do the Playwright E2E tests in Exercise 13 expect?
+    back: |
+      `data-testid="filter"` on the filter `<input>` element and `data-testid="notification"` on the notification banner container.
+
+  - id: bug-anecdotes-notification-empty-box
+    type: bug-hunt
+    difficulty: easy
+    tags:
+      - topic::exercises
+    prompt: |
+      In Exercise 11 (Anecdotes notification), an empty bordered box stays visible on screen even when no notification is active. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const Notification = () => {
+          const message = useNotification()
+          return (
+            <div data-testid="notification" style={style}>
+              {message}
+            </div>
+          )
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const Notification = () => {
+          const message = useNotification()
+          if (!message) {
+            return null
+          }
+          return (
+            <div data-testid="notification" style={style}>
+              {message}
+            </div>
+          )
+        }
+    bug: |
+      The component always renders the bordered `<div>` even when `message` is `null` or `''`.
+    explanation: |
+      Returning `null` when `!message` keeps the notification DOM element completely unmounted until a message is active.
+
+  - id: filter-state-location-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::zustand
+    prompt: |
+      In the Full Stack Open Zustand Notes app, why is `filter` stored alongside `notes` in `useNoteStore` instead of in a completely separate `useFilterStore`?
+    options:
+      - text: "`notes` and `filter` are tightly coupled state read together by `useNotes()`, while cross-cutting UI like notifications belongs in its own store."
+        correct: true
+        why: Co-locating closely related state keeps derived selectors simple while isolating reusable UI features in separate stores.
+      - text: Zustand permits only a single `create()` store per React application, just like Redux's single-store rule.
+        correct: false
+        why: Unlike Redux, Zustand natively supports creating multiple independent stores in the same app.
+      - text: A custom hook like `useNotes()` cannot subscribe to two different Zustand stores in the same render.
+        correct: false
+        why: A custom hook can legally call selectors from multiple Zustand stores, though keeping tightly coupled fields together is cleaner.
+      - text: Keeping `filter` in the same store prevents `NoteList` from re-rendering when `filter` changes.
+        correct: false
+        why: "`NoteList` must re-render when `filter` changes so the displayed list updates."
+    explanation: |
+      Group tightly coupled fields (`notes` + `filter`) in one store and separate independent concerns (`notifications`) into their own store.
+
+  - id: visibility-filter-radio-handler
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::forms
+    front: |
+      In `VisibilityFilter`, why does each radio input call `() => setFilter('important')` in `onChange` rather than reading `event.target.value` from a controlled input?
+    back: |
+      Each radio button represents a fixed filter constant (`'all'`, `'important'`, `'nonimportant'`), so passing the literal value directly to `setFilter(...)` in `onChange` keeps the handler concise and self-documenting.
+
+  - id: exercise-anecdotes-filter-loses-sort-pitfall
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+    front: |
+      When implementing Exercise 7 (filtering anecdotes), why should you chain `.filter(...)` and `.toSorted(...)` together inside `useAnecdotes()`?
+    back: |
+      Chaining both in `useAnecdotes()` guarantees that filtered search results remain sorted in descending vote order and keeps `AnecdoteList` completely decoupled from both filtering and sorting logic.
+
+  # ---------------------------------------------------------------------------
+  # JSON Server & Native Fetch API (15 cards)
+  # ---------------------------------------------------------------------------
+  - id: json-server-setup-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::json-server
+    text: |
+      Install JSON Server as a dev dependency (`npm install json-server {{c1::--save-dev}}`) and add `"server": "{{c2::json-server}} -p 3001 {{c3::db.json::data file}}"` to `package.json` scripts.
+
+  - id: fetch-vs-axios-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::fetch
+    prompt: Compare the browser's native **Fetch API** vs. **Axios** as taught in Full Stack Open Part 6.
+    items:
+      - Native Fetch API
+      - Axios
+    criteria:
+      - aspect: Extra npm dependencies
+        values:
+          - "0 (built into browsers and Node 18+)"
+          - "~23 transitive packages"
+      - aspect: HTTP 404 / 500 error handling
+        values:
+          - Resolves normally; must manually check `if (!response.ok) throw`
+          - Automatically rejects the Promise on non-2xx status
+      - aspect: Parsing JSON responses
+        values:
+          - Explicit second step (`await response.json()`)
+          - Automatic (`response.data`)
+      - aspect: Sending JSON `POST`/`PUT` bodies
+        values:
+          - "Manual `headers: { 'Content-Type': 'application/json' }` and `JSON.stringify(obj)`"
+          - Automatic JSON serialization and header
+    explanation: |
+      Full Stack Open switches from Axios to native `fetch` in Part 6 to eliminate transitive dependency maintenance and supply-chain attack surface.
+
+  - id: why-fso-prefers-fetch-over-axios
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::fetch
+    front: |
+      What two practical reasons does Full Stack Open give for using the browser's native `fetch` API instead of Axios?
+    back: |
+      1. **Lower maintenance overhead**—zero external dependencies compared to Axios's ~23 transitive npm packages.
+      2. **Smaller security attack surface**—fewer third-party packages means less exposure to supply-chain vulnerabilities.
+
+  - id: api-fetch-crud
+    type: api
+    difficulty: medium
+    tags:
+      - topic::fetch
+    symbol: fetch(url, options)
+    signature: "await fetch(url, { method?, headers?, body? }) -> Response"
+    summary: |
+      Built-in asynchronous HTTP client returning a Promise that resolves to a `Response` object on any HTTP reply (including 4xx/5xx) and rejects only on network errors or aborted requests.
+    when_to_use:
+      - Performing `GET`, `POST`, `PUT`, and `DELETE` requests in `src/services/*.js` without installing Axios.
+    code_examples:
+      - lang: javascript
+        title: Fetch POST with JSON body and status check
+        code: |
+          const createNew = async (content) => {
+            const response = await fetch(baseUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ content, important: false }),
+            })
+            if (!response.ok) {
+              throw new Error('Failed to create note')
+            }
+            return await response.json()
+          }
+    alternatives:
+      - name: axios.post(url, data)
+        difference: Auto-serializes JSON, auto-parses `response.data`, and rejects on HTTP 4xx/5xx, at the cost of extra npm dependencies.
+    bidirectional: true
+
+  - id: fetch-crud-options-matrix-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::fetch
+    prompt: Compare the `fetch` URL, `method`, `headers`, and `body` requirements across CRUD operations against JSON Server.
+    items:
+      - "`GET`"
+      - "`POST`"
+      - "`PUT`"
+      - "`DELETE`"
+    criteria:
+      - aspect: Target URL
+        values:
+          - "`baseUrl`"
+          - "`baseUrl`"
+          - "`${baseUrl}/${id}`"
+          - "`${baseUrl}/${id}`"
+      - aspect: "`method` option required?"
+        values:
+          - "No (default is `GET`)"
+          - "Yes (`'POST'`)"
+          - "Yes (`'PUT'`)"
+          - "Yes (`'DELETE'`)"
+      - aspect: "`Content-Type: application/json` + `JSON.stringify` body?"
+        values:
+          - "No"
+          - "Yes"
+          - "Yes"
+          - "No"
+    explanation: |
+      Only `POST` and `PUT` send JSON payloads; `DELETE` targets `${baseUrl}/${id}` with `method: 'DELETE'` and no request body.
+
+  - id: response-ok-status-range-reversed
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::fetch
+    front: |
+      `response.ok` property on a Fetch `Response` object
+    back: |
+      Boolean that is `true` when the HTTP status code is in the `200`–`299` range and `false` for any status outside `200`–`299`
+
+  - id: bug-fetch-silent-http-404-error
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::fetch
+    prompt: |
+      When the backend returns HTTP `404` or `500`, this `getAll` service function resolves instead of throwing into the caller's `catch` block. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const getAll = async () => {
+          const response = await fetch(baseUrl)
+          return await response.json()
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const getAll = async () => {
+          const response = await fetch(baseUrl)
+          if (!response.ok) {
+            throw new Error('Failed to fetch notes')
+          }
+          return await response.json()
+        }
+    bug: |
+      `fetch()` only rejects its Promise on network failures, never on HTTP error statuses like `404` or `500`.
+    explanation: |
+      Always check `if (!response.ok)` and throw an `Error` before calling `response.json()`.
+
+  - id: trace-fetch-404-control-flow
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::fetch
+    prompt: |
+      What does this Node.js simulation log when a stubbed `fetch` returns HTTP `404` (`ok: false`), comparing a call without vs. with an `if (!res.ok) throw` guard?
+    code:
+      lang: javascript
+      code: |
+        const mockFetch = async () => ({
+          ok: false,
+          status: 404,
+          json: async () => ({ error: 'not found' }),
+        })
+
+        const run = async (checkOk) => {
+          try {
+            const res = await mockFetch()
+            if (checkOk && !res.ok) throw new Error(`HTTP ${res.status}`)
+            const data = await res.json()
+            console.log('ok:', data.error)
+          } catch (e) {
+            console.log('caught:', e.message)
+          }
+        }
+
+        ;(async () => {
+          await run(false)
+          await run(true)
+        })()
+    output: |
+      ok: not found
+      caught: HTTP 404
+    explanation: |
+      Without `if (!res.ok) throw`, the `try` block continues normally even on HTTP 404; adding the guard routes the failure into `catch`.
+    gotcha: |
+      Forgetting `if (!response.ok)` is the single most common bug when migrating from Axios to `fetch`.
+
+  - id: bug-fetch-missing-await-response-json
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::fetch
+    prompt: |
+      This Zustand action calls `fetch` to initialize notes, but `state.notes` ends up storing a `Promise` object instead of an array of notes. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        initialize: async () => {
+          const response = await fetch(baseUrl)
+          if (!response.ok) throw new Error('Failed to fetch')
+          const notes = response.json()
+          set({ notes })
+        }
+    good_code:
+      lang: javascript
+      code: |
+        initialize: async () => {
+          const response = await fetch(baseUrl)
+          if (!response.ok) throw new Error('Failed to fetch')
+          const notes = await response.json()
+          set({ notes })
+        }
+    bug: |
+      `response.json()` is asynchronous and returns a `Promise`; omitting `await` stores the pending `Promise` in `state.notes`, causing `notes.map is not a function` in components.
+    explanation: |
+      Always `await response.json()` before storing or using the parsed JSON payload.
+
+  - id: bug-fetch-post-missing-stringify-and-header
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::fetch
+    prompt: |
+      Sending a new anecdote via `fetch` `POST` saves an empty object `{ "id": "..." }` on JSON Server instead of the anecdote's content and votes. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const createNew = async (content) => {
+          const response = await fetch(baseUrl, {
+            method: 'POST',
+            body: { content, votes: 0 },
+          })
+          if (!response.ok) throw new Error('Failed to create')
+          return await response.json()
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const createNew = async (content) => {
+          const response = await fetch(baseUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ content, votes: 0 }),
+          })
+          if (!response.ok) throw new Error('Failed to create')
+          return await response.json()
+        }
+    bug: |
+      Passing a plain JS object as `body` coerces it to `"[object Object]"`, and omitting `'Content-Type': 'application/json'` prevents JSON Server from parsing the request body as JSON.
+    explanation: |
+      Always serialize the payload with `JSON.stringify(...)` and set `headers: { 'Content-Type': 'application/json' }` on `POST`/`PUT` requests.
+
+  - id: fetch-post-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::fetch
+    text: |
+      When creating a JSON resource with native `fetch`, pass `method: '{{c1::POST}}'`, `headers: { '{{c2::Content-Type}}': 'application/json' }`, and serialize the payload with `{{c3::JSON.stringify::serializer}}` in `body`.
+
+  - id: useeffect-initialize-deps-eslint
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::hooks
+    front: |
+      When initializing a Zustand store inside `App` with `useEffect(() => { initialize() }, [initialize])`, why is `initialize` included in the dependency array even though it never changes?
+    back: |
+      Including `initialize` satisfies ESLint's `react-hooks/exhaustive-deps` rule cleanly without disabling linter warnings, and because Zustand action references are stable across renders, the effect still runs only once on mount.
+
+  - id: exercise-anecdotes-delete-204-pitfall-mcq
+    type: mcq
+    difficulty: hard
+    tags:
+      - topic::exercises
+      - topic::fetch
+    prompt: |
+      When implementing a `fetch` `DELETE` service (such as Exercise 12's anecdote deletion against a REST backend returning `204 No Content`—unlike JSON Server's `200`), what happens if your service unconditionally runs `return await response.json()`?
+    options:
+      - text: "`response.json()` rejects with a `SyntaxError` because an empty `204` response body is not valid JSON."
+        correct: true
+        why: "`204 No Content` has an empty body; calling `.json()` tries to parse an empty string and throws `SyntaxError: Unexpected end of JSON input`."
+      - text: "`response.json()` automatically returns `null` whenever the status code is `204`."
+        correct: false
+        why: The Fetch API does not special-case `204` inside `.json()`; it attempts JSON parsing and fails.
+      - text: "`fetch` refuses to send `method: 'DELETE'` unless a `body` is provided."
+        correct: false
+        why: "`DELETE` requests typically have no body and work without a `body` option."
+      - text: "`response.ok` is `false` for `204 No Content`."
+        correct: false
+        why: Status `204` is within `200`–`299`, so `response.ok` is `true`.
+    explanation: |
+      For `DELETE` endpoints that may return `204`, verify `if (!response.ok) throw ...` and return without calling `response.json()` (or only parse JSON when content exists).
+
+  - id: exercise-anecdotes-step7-server-id
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+    front: |
+      In Exercise 9 (Anecdotes, step 7: persisting new anecdotes via `POST`), why should the Zustand `add` action store the object returned by `anecdoteService.createNew(content)` instead of generating a random `id` on the client?
+    back: |
+      JSON Server automatically generates and assigns the persisted `id` on `POST` and returns the saved anecdote object. Using the server-returned object keeps frontend IDs synchronized with `db.json` so subsequent `PUT`/`DELETE` requests target the real server ID.
+
+  - id: exercise-anecdotes-step10-delete-guard
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+    front: |
+      In Exercise 12 (Anecdotes, step 10), which anecdotes are allowed to be deleted, and what two places must reflect a successful deletion?
+    back: |
+      Only anecdotes with **`votes === 0`** should show/allow the delete action. After `DELETE /anecdotes/${id}` succeeds on the backend, remove the anecdote from the Zustand store immutably with `state.anecdotes.filter(a => a.id !== id)`.
+
+  # ---------------------------------------------------------------------------
+  # Async Actions & Store State Access (12 cards)
+  # ---------------------------------------------------------------------------
+  - id: why-move-async-calls-into-zustand-actions
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::zustand
+      - topic::architecture
+    front: |
+      Why does Full Stack Open move `noteService` `fetch` calls out of `App` and `NoteForm` into `async` functions inside Zustand's `actions`?
+    back: |
+      Centralizing server communication inside store actions keeps React components focused purely on rendering and user events, eliminates duplicate service imports across components, and lets async workflows be unit-tested directly through the store.
+
+  - id: api-zustand-create-get-param
+    type: api
+    difficulty: medium
+    tags:
+      - topic::zustand
+    symbol: create((set, get) => ...)
+    signature: "create((set, get) => ({ ..., action: async (id) => { const item = get().items.find(...) } }))"
+    summary: |
+      Second parameter injected by Zustand's `create` initializer; calling `get()` returns the store's latest state object from inside any sync or async action.
+    when_to_use:
+      - Looking up an existing note or anecdote inside an async action (`toggleImportance`, `vote`) before sending a `PUT` request to the backend.
+      - Reading current state after an `await` without risking stale closure values.
+    code_examples:
+      - lang: javascript
+        title: Reading current state with get() in an async action
+        code: |
+          toggleImportance: async (id) => {
+            const note = get().notes.find((n) => n.id === id)
+            const updated = await noteService.update(id, {
+              ...note,
+              important: !note.important,
+            })
+            set((state) => ({
+              notes: state.notes.map((n) => (n.id === id ? updated : n)),
+            }))
+          }
+    alternatives:
+      - name: useNoteStore.getState()
+        difference: Reads the same state object, but works both inside and outside `create(...)` (e.g., in Vitest unit tests).
+    bidirectional: true
+
+  - id: get-param-vs-getstate-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::zustand
+    prompt: Compare `get()` (second parameter of `create`) vs. `useStore.getState()` in Zustand.
+    items:
+      - "`get()` inside `create((set, get) => ...)`"
+      - "`useStore.getState()`"
+    criteria:
+      - aspect: Where it can be called
+        values:
+          - Only inside the store initializer (`create`)
+          - Anywhere (tests, utilities, non-React modules)
+      - aspect: Idiomatic role in Full Stack Open
+        values:
+          - Reading current state inside async store actions
+          - Inspecting state or calling actions directly in Vitest tests
+    explanation: |
+      Both return the exact same current store snapshot; prefer `get()` inside `create` to avoid referencing the outer store variable, and `useStore.getState()` in tests.
+
+  - id: trace-async-get-snapshot-lost-update
+    type: code-output
+    difficulty: hard
+    tags:
+      - topic::async
+      - topic::zustand
+    prompt: |
+      Two overlapping async `add` calls capture `const snap = get().notes` **before** `await` vs. using functional `set(state => ...)`. What does this Node.js trace log?
+    code:
+      lang: javascript
+      code: |
+        let bad = { notes: [] }
+        let good = { notes: [] }
+
+        const defer = () => {
+          let resolve
+          const promise = new Promise((r) => { resolve = r })
+          return { promise, resolve }
+        }
+        const addBad = async (item, p) => {
+          const snap = bad.notes
+          await p
+          bad = { notes: snap.concat(item) }
+        }
+        const addGood = async (item, p) => {
+          await p
+          good = { notes: good.notes.concat(item) }
+        }
+
+        ;(async () => {
+          const [dA1, dB1, dA2, dB2] = [defer(), defer(), defer(), defer()]
+          const p1 = Promise.all([addBad('A', dA1.promise), addBad('B', dB1.promise)])
+          const p2 = Promise.all([addGood('A', dA2.promise), addGood('B', dB2.promise)])
+          dB1.resolve(); dB2.resolve()
+          await Promise.resolve()
+          dA1.resolve(); dA2.resolve()
+          await Promise.all([p1, p2])
+          console.log(bad.notes.join(','))
+          console.log(good.notes.join(','))
+        })()
+    output: |
+      A
+      B,A
+    explanation: |
+      `addBad('A')` captured `snap = []` before `await`, so when it finished after `'B'`, it overwrote `'B'` with `['A']` (lost update). Using `set(state => ({ notes: state.notes.concat(item) }))` always reads the freshest state at commit time.
+    gotcha: |
+      Never compute a new array from a pre-`await` `get().notes` snapshot when updating state after an `await`—use the functional updater `set(state => ...)`.
+
+  - id: bug-notification-timeout-race-condition
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::exercises
+      - topic::async
+    prompt: |
+      In Exercise 11 (5-second notification store), voting on anecdote A at `t=0s` and anecdote B at `t=3s` causes B's notification to vanish after only 2 seconds. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const useNotificationStore = create((set) => ({
+          message: null,
+          actions: {
+            notify: (message) => {
+              set({ message })
+              setTimeout(() => {
+                set({ message: null })
+              }, 5000)
+            },
+          },
+        }))
+    good_code:
+      lang: javascript
+      code: |
+        const useNotificationStore = create((set, get) => ({
+          message: null,
+          timeoutId: null,
+          actions: {
+            notify: (message) => {
+              const prevId = get().timeoutId
+              if (prevId) clearTimeout(prevId)
+              const timeoutId = setTimeout(() => {
+                set({ message: null, timeoutId: null })
+              }, 5000)
+              set({ message, timeoutId })
+            },
+          },
+        }))
+    bug: |
+      Each `notify()` schedules an independent `setTimeout` without canceling the previous timer, so the first timer fires at `t=5s` and clears the second notification prematurely.
+    explanation: |
+      Store the active `timeoutId` and call `clearTimeout(prevId)` before scheduling the next 5-second timeout.
+
+  - id: trace-notification-timeout-race
+    type: code-output
+    difficulty: hard
+    tags:
+      - topic::async
+    prompt: |
+      Using a deterministic virtual clock (5s notification duration, `'A'` fired at `t=0s`, `'B'` fired at `t=3s`), what does this Node.js simulation log at `t=6s` **without** vs. **with** canceling the previous timer?
+    code:
+      lang: javascript
+      code: |
+        const timers = []
+        const schedule = (at, fn) => { const t = { at, fn, canceled: false }; timers.push(t); return t }
+        const cancel = (t) => { if (t) t.canceled = true }
+        const advanceTo = (now) => timers.filter((t) => !t.canceled && t.at <= now).forEach((t) => t.fn())
+
+        let noClear = null, withClear = null, prev = null
+        const notifyNoClear = (now, m) => { noClear = m; schedule(now + 5, () => { noClear = null }) }
+        const notifyWithClear = (now, m) => { withClear = m; cancel(prev); prev = schedule(now + 5, () => { withClear = null }) }
+
+        notifyNoClear(0, 'A'); notifyWithClear(0, 'A')
+        notifyNoClear(3, 'B'); notifyWithClear(3, 'B')
+        advanceTo(6)
+        console.log(noClear, withClear)
+    output: |
+      null B
+    explanation: |
+      At `t=5s`, A's uncancelled timer fires and wipes `noClear` to `null` even though B arrived at `t=3s`. With cancellation, A's timer is ignored so `withClear` stays `'B'` until `t=8s`.
+    gotcha: |
+      Always store and clear timer IDs whenever repeated user clicks can re-trigger a timed notification.
+
+  - id: api-zustand-getstate-setstate
+    type: api
+    difficulty: medium
+    tags:
+      - topic::zustand
+      - topic::testing
+    symbol: useStore.getState() & useStore.setState()
+    signature: "useStore.getState() -> state; useStore.setState(partialState) -> void"
+    summary: |
+      Static methods attached to every Zustand store hook that read or shallow-merge state imperatively outside React components—essential for resetting and asserting store state in Vitest tests.
+    when_to_use:
+      - "Resetting store state in `beforeEach(() => useNoteStore.setState({ notes: [], filter: 'all' }))`."
+      - Invoking actions directly in fast unit tests (`useCounterStore.getState().actions.increment()`).
+    code_examples:
+      - lang: javascript
+        title: Resetting and exercising a store in Vitest
+        code: |
+          beforeEach(() => {
+            useCounterStore.setState({ counter: 0 })
+          })
+
+          test('increment increases counter', () => {
+            useCounterStore.getState().actions.increment()
+            expect(useCounterStore.getState().counter).toBe(1)
+          })
+    alternatives:
+      - name: renderHook(() => useCounter())
+        difference: Tests through React's hook lifecycle when custom hooks contain derived logic (like filtering or sorting).
+    bidirectional: true
+
+  - id: exercise-anecdotes-vote-put-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::exercises
+    text: |
+      In Exercise 10 (Anecdotes, step 8), the async `vote(id)` action looks up the anecdote via `{{c1::get().anecdotes.find(a => a.id === id)}}`, sends a `{{c2::PUT}}` request to `` `${baseUrl}/${id}` `` with `{ ...anecdote, votes: anecdote.votes + 1 }`, and replaces the item in state via `.map()`.
+
+  - id: bug-async-vote-mutates-before-put
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::immutability
+    prompt: |
+      In Exercise 10 (persisting anecdote votes), this `vote` action mutates the store object before the `PUT` request even succeeds. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        vote: async (id) => {
+          const anecdote = get().anecdotes.find((a) => a.id === id)
+          anecdote.votes += 1
+          const updated = await anecdoteService.update(id, anecdote)
+          set((state) => ({
+            anecdotes: state.anecdotes.map((a) => (a.id === id ? updated : a)),
+          }))
+        }
+    good_code:
+      lang: javascript
+      code: |
+        vote: async (id) => {
+          const anecdote = get().anecdotes.find((a) => a.id === id)
+          const changed = { ...anecdote, votes: anecdote.votes + 1 }
+          const updated = await anecdoteService.update(id, changed)
+          set((state) => ({
+            anecdotes: state.anecdotes.map((a) => (a.id === id ? updated : a)),
+          }))
+        }
+    bug: |
+      `anecdote.votes += 1` mutates the live Zustand state object directly—if the `PUT` request fails, store state is already corrupted with the incremented vote count.
+    explanation: |
+      Build a new object `{ ...anecdote, votes: anecdote.votes + 1 }`, send it to the backend, and only update store state once `update` resolves.
+
+  - id: zustand-async-actions-no-thunk-needed
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::zustand
+    front: |
+      How does Zustand support asynchronous actions (like calling `fetch`) compared to classic Redux?
+    back: |
+      Zustand requires no async middleware (such as Redux Thunk): store actions are ordinary JavaScript functions, so you simply mark an action `async`, `await` the service call, and invoke `set(...)` with the result.
+
+  - id: zustand-action-state-update-timing-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::zustand
+      - topic::async
+    prompt: |
+      Inside an async Zustand action `add: async (content) => { const created = await noteService.createNew(content); set((state) => ({ notes: state.notes.concat(created) })) }`, when does React re-render `NoteList`?
+    options:
+      - text: Only after `noteService.createNew(content)` resolves and `set(...)` commits the new array reference.
+        correct: true
+        why: Zustand notifies subscribers synchronously when `set(...)` is called, which happens after the `await` completes.
+      - text: Immediately when `add(content)` is invoked, before the HTTP request starts.
+        correct: false
+        why: Calling an async action does not mutate state until `set(...)` runs.
+      - text: Twice—once on `await` and once on `set(...)`.
+        correct: false
+        why: Only `set(...)` triggers a store update and subscriber notification.
+      - text: Never, unless `useEffect` manually re-fetches all notes afterward.
+        correct: false
+        why: Updating `state.notes` via `set` with a new array reference immediately re-renders all `useNotes()` consumers.
+    explanation: |
+      In Zustand, `set(...)` is the sole trigger for subscriber notifications, regardless of whether it runs synchronously or after an `await`.
+
+
+  - id: cross-store-getstate-in-action
+    type: basic
+    difficulty: hard
+    tags:
+      - topic::zustand
+      - topic::exercises
+    front: |
+      In Exercise 11 (separate `useNotificationStore` alongside `useAnecdoteStore`), why can an action inside `useAnecdoteStore` trigger a notification via `useNotificationStore.getState().actions.notify(...)` but **not** by calling `useNotificationActions()`?
+    back: |
+      `useNotificationActions()` is a React custom hook and calling it inside a plain Zustand store action violates React's Rules of Hooks. `useNotificationStore.getState()` reads the second store imperatively outside React's render cycle.
+
+  # ---------------------------------------------------------------------------
+  # Zustand Middlewares (8 cards)
+  # ---------------------------------------------------------------------------
+  - id: zustand-middleware-concept
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::middleware
+    front: |
+      What is a Zustand middleware, and how is it applied to a store?
+    back: |
+      A Zustand middleware is a higher-order function that wraps the store's `config` initializer (`create(middleware((set, get) => ({ ... })))`) to intercept `set` or `get` calls and add cross-cutting behavior such as logging, DevTools inspection, or persistence.
+
+  - id: zustand-logger-middleware-signature-cloze
+    type: cloze
+    difficulty: hard
+    tags:
+      - topic::middleware
+    text: |
+      A custom Zustand `logger` middleware intercepts updates via `const logger = (config) => (set, get) => {{c1::config::invoke wrapped initializer}}((...args) => { console.log('prev', get()); {{c2::set(...args)::invoke original setter}}; console.log('next', get()) }, {{c3::get::forward state reader}})`.
+
+  - id: api-zustand-devtools-middleware
+    type: api
+    difficulty: easy
+    tags:
+      - topic::middleware
+    symbol: devtools(config)
+    signature: "import { devtools } from 'zustand/middleware'; create(devtools((set, get) => ({ ... })))"
+    summary: |
+      Built-in Zustand middleware that connects a store to the browser's Redux DevTools extension so developers can inspect state snapshots and time-travel through updates.
+    when_to_use:
+      - Debugging complex state transitions and async store updates visually in Chrome/Firefox Redux DevTools.
+    code_examples:
+      - lang: javascript
+        title: Wrapping a Zustand store with devtools
+        code: |
+          import { create } from 'zustand'
+          import { devtools } from 'zustand/middleware'
+
+          const useNoteStore = create(
+            devtools((set, get) => ({
+              notes: [],
+              filter: 'all',
+              actions: { /* ... */ },
+            }))
+          )
+    alternatives:
+      - name: Custom logger middleware
+        difference: Prints previous and next state directly to the browser console with zero browser extensions required.
+    bidirectional: true
+
+  - id: bug-custom-middleware-omits-get
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::middleware
+    prompt: |
+      After wrapping `useNoteStore` with this custom `logger` middleware, calling `toggleImportance(id)` throws `TypeError: get is not a function`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const logger = (config) => (set, get) =>
+          config((...args) => {
+            console.log('prev state', get())
+            set(...args)
+            console.log('next state', get())
+          })
+    good_code:
+      lang: javascript
+      code: |
+        const logger = (config) => (set, get) =>
+          config(
+            (...args) => {
+              console.log('prev state', get())
+              set(...args)
+              console.log('next state', get())
+            },
+            get
+          )
+    bug: |
+      `logger` forwards the wrapped `set` function to `config(...)` but omits passing `get` as the second argument, so `get` is `undefined` inside the store initializer.
+    explanation: |
+      Always forward `get` (and `api` if needed) when wrapping `config(wrappedSet, get)` in a Zustand middleware.
+
+  - id: trace-custom-logger-middleware-output
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::middleware
+    prompt: |
+      What does this standalone Node.js simulation of Zustand's custom `logger` middleware print when `increment()` is called once?
+    code:
+      lang: javascript
+      code: |
+        const makeStore = (initializer) => {
+          let state
+          const get = () => state
+          const set = (fn) => {
+            state = { ...state, ...(typeof fn === 'function' ? fn(state) : fn) }
+          }
+          state = initializer(set, get)
+          return { getState: get }
+        }
+        const logger = (config) => (set, get) =>
+          config((...args) => {
+            console.log('prev:', get().count)
+            set(...args)
+            console.log('next:', get().count)
+          }, get)
+
+        const store = makeStore(
+          logger((set) => ({
+            count: 0,
+            increment: () => set((s) => ({ count: s.count + 1 })),
+          }))
+        )
+        store.getState().increment()
+    output: |
+      prev: 0
+      next: 1
+    explanation: |
+      The middleware intercepts `set`, logs `get().count` (`0`), invokes the real `set(...args)` to update state to `1`, and then logs `get().count` (`1`).
+    gotcha: |
+      Logging before and after `set(...args)` works because `set` updates Zustand's internal state synchronously.
+
+  - id: devtools-middleware-import-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::middleware
+    text: |
+      Import Zustand's built-in Redux DevTools integration via `import { {{c1::devtools}} } from '{{c2::zustand/middleware}}'`.
+
+  - id: why-spread-args-in-middleware-set
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::middleware
+    front: |
+      Why does a custom Zustand middleware forward `(...args) => { ... set(...args) ... }` instead of `(partial) => { ... set(partial) ... }`?
+    back: |
+      Zustand's `set` accepts multiple optional arguments (such as replace mode or action names used by `devtools`), so forwarding `...args` preserves full compatibility with other middlewares and `set` overloads.
+
+  - id: zustand-devtools-extension-mcq
+    type: mcq
+    difficulty: easy
+    tags:
+      - topic::middleware
+    prompt: |
+      Which browser extension does Zustand's `devtools` middleware connect to?
+    options:
+      - text: The Redux DevTools browser extension.
+        correct: true
+        why: Zustand's `devtools` middleware implements the Redux DevTools protocol so you can inspect Zustand state snapshots in the same extension.
+      - text: React Developer Tools Components tab exclusively (without any Redux extension).
+        correct: false
+        why: React DevTools inspects component props/hooks, whereas Zustand's `devtools` middleware connects specifically to the Redux DevTools extension.
+      - text: TanStack Query Devtools panel.
+        correct: false
+        why: TanStack Query Devtools inspects `QueryClient` server caches, not Zustand stores.
+      - text: Vite Inspector plugin overlay.
+        correct: false
+        why: Vite Inspector analyzes module transforms/bundling, not runtime store actions.
+    explanation: |
+      Zustand reuses the mature Redux DevTools browser extension via `zustand/middleware`.
+
+  # ---------------------------------------------------------------------------
+  # Testing Zustand Stores & Hooks (11 cards)
+  # ---------------------------------------------------------------------------
+  - id: direct-store-vs-renderhook-testing-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::testing
+    prompt: Compare **direct Zustand store testing** (`getState`/`setState`) vs. **hook testing** (`renderHook` + `act`).
+    items:
+      - Direct store tests (Vitest only)
+      - Hook tests (Vitest + RTL + `jsdom`)
+    criteria:
+      - aspect: Browser DOM simulation (`jsdom`) needed?
+        values:
+          - "No"
+          - "Yes (`test: { environment: 'jsdom' }`)"
+      - aspect: Execution speed
+        values:
+          - Very fast (pure JS)
+          - Slower (mounts a React test harness)
+      - aspect: Covers derived logic inside custom hooks (e.g., `useNotes`)?
+        values:
+          - "No (bypasses custom hook selectors/filtering)"
+          - "Yes (exercises React re-renders and hook return values)"
+      - aspect: Needs `act(...)` wrapper for state updates?
+        values:
+          - "No"
+          - "Yes"
+    explanation: |
+      Use direct store tests when custom hooks are trivial pass-throughs, and `renderHook` when custom hooks contain filtering, sorting, or selector logic.
+
+  - id: export-raw-store-for-testing
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::testing
+    front: |
+      Why does Full Stack Open add `export default useNoteStore` to `store.js` when introducing unit tests, even though UI components should still only import custom hooks (`useNotes`, `useNoteActions`)?
+    back: |
+      Tests need direct access to `useNoteStore.setState(...)` (to reset or seed initial state in `beforeEach`) and `useNoteStore.getState()` (for direct store assertions).
+
+  - id: vitest-jsdom-config-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::testing
+    text: |
+      To run `@testing-library/react`'s `renderHook` inside Vitest (which simulates a browser DOM in Node), configure `vite.config.js` with `test: { {{c1::environment}}: '{{c2::jsdom::DOM test runtime}}' }`.
+
+  - id: api-rtl-renderhook
+    type: api
+    difficulty: medium
+    tags:
+      - topic::testing
+    symbol: renderHook(callback)
+    signature: "const { result } = renderHook(() => useMyHook()) // read result.current"
+    summary: |
+      From `@testing-library/react`; mounts a hidden test component that invokes a React hook so you can inspect its latest return value via `result.current` across state updates.
+    when_to_use:
+      - Testing custom Zustand hooks (`useCounter`, `useNotes`, `useAnecdotes`) without writing a throwaway wrapper component.
+    code_examples:
+      - lang: javascript
+        title: Testing useCounter and useCounterControls with renderHook
+        code: |
+          const { result: counterResult } = renderHook(() => useCounter())
+          const { result: controlsResult } = renderHook(() => useCounterControls())
+
+          act(() => {
+            controlsResult.current.increment()
+          })
+          expect(counterResult.current).toBe(1)
+    alternatives:
+      - name: Direct useStore.getState()
+        difference: Faster and needs no `jsdom` or `act()`, but skips custom hook logic and React subscriptions.
+    bidirectional: true
+
+  - id: api-rtl-act
+    type: api
+    difficulty: medium
+    tags:
+      - topic::testing
+    symbol: act(callback)
+    signature: "act(() => { ... }) or await act(async () => { await ... })"
+    summary: |
+      From `@testing-library/react`; flushes all queued React state updates and effects triggered inside `callback` before your test assertions inspect `result.current`.
+    when_to_use:
+      - Calling synchronous or asynchronous Zustand store actions directly in `renderHook` tests (where `fireEvent`/`userEvent` are not used).
+    code_examples:
+      - lang: javascript
+        title: Wrapping an async Zustand initialize call in act
+        code: |
+          await act(async () => {
+            await actionsResult.current.initialize()
+          })
+          expect(notesResult.current).toHaveLength(2)
+    alternatives:
+      - name: userEvent / fireEvent
+        difference: Automatically wrap DOM interactions in `act(...)`, whereas direct hook action calls require manual `act(...)`.
+    bidirectional: true
+
+  - id: why-act-needed-in-renderhook-but-not-userevent
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::testing
+    front: |
+      Why must you manually wrap Zustand action calls in `act(...)` when testing with `renderHook`, whereas component tests using `userEvent.click(...)` rarely call `act(...)` directly?
+    back: |
+      React queues state updates asynchronously. `@testing-library/react`'s `fireEvent` and `@testing-library/user-event` automatically wrap interactions in `act(...)`, whereas calling a hook's returned action directly (`controlsResult.current.increment()`) bypasses those helpers and requires an explicit `act(...)` wrapper.
+
+  - id: bug-stale-destructured-result-current
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::testing
+    prompt: |
+      This Vitest `renderHook` test increments the counter, yet `expect(counter).toBe(1)` fails with `Expected: 1, Received: 0`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        test('increment updates useCounter', () => {
+          const { result: { current: counter } } = renderHook(() => useCounter())
+          const { result: controls } = renderHook(() => useCounterControls())
+
+          act(() => {
+            controls.current.increment()
+          })
+          expect(counter).toBe(1)
+        })
+    good_code:
+      lang: javascript
+      code: |
+        test('increment updates useCounter', () => {
+          const { result: counterResult } = renderHook(() => useCounter())
+          const { result: controls } = renderHook(() => useCounterControls())
+
+          act(() => {
+            controls.current.increment()
+          })
+          expect(counterResult.current).toBe(1)
+        })
+    bug: |
+      Destructuring `current: counter` before `act(...)` copies the initial primitive `0` by value; when React re-renders, `renderHook` updates `result.current`, not the stale local `counter` variable.
+    explanation: |
+      Always keep the `result` container object and read `result.current` **after** `act(...)` completes.
+
+  - id: bug-missing-beforeeach-store-reset
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::testing
+    prompt: |
+      In this Vitest suite, each test passes when run alone, but test 2 fails when the full file runs because `useNoteStore` still has `filter: 'important'` from test 1. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        describe('useNoteStore', () => {
+          test('sets filter to IMPORTANT', () => {
+            useNoteStore.getState().actions.setFilter('important')
+            expect(useNoteStore.getState().filter).toBe('important')
+          })
+
+          test('starts with ALL filter', () => {
+            expect(useNoteStore.getState().filter).toBe('all')
+          })
+        })
+    good_code:
+      lang: javascript
+      code: |
+        describe('useNoteStore', () => {
+          beforeEach(() => {
+            useNoteStore.setState({ notes: [], filter: 'all' })
+          })
+
+          test('sets filter to IMPORTANT', () => {
+            useNoteStore.getState().actions.setFilter('important')
+            expect(useNoteStore.getState().filter).toBe('important')
+          })
+
+          test('starts with ALL filter', () => {
+            expect(useNoteStore.getState().filter).toBe('all')
+          })
+        })
+    bug: |
+      Zustand stores are module-level singletons that retain state across tests unless explicitly reset in `beforeEach`.
+    explanation: |
+      Reset every stateful field (`notes`, `filter`, etc.) via `useNoteStore.setState(...)` inside `beforeEach` to guarantee test isolation.
+
+  - id: beforeeach-setstate-preserves-actions-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::testing
+      - topic::zustand
+    prompt: |
+      In `beforeEach(() => { useNoteStore.setState({ notes: [], filter: 'all' }) })`, why does resetting state this way **not** erase `useNoteStore.getState().actions`?
+    options:
+      - text: "`setState` performs a shallow top-level merge by default, replacing only `notes` and `filter` while keeping `actions` intact."
+        correct: true
+        why: Like `set` inside `create`, `useStore.setState(partial)` shallow-merges by default unless `true` is passed as the second argument.
+      - text: Passing a partial object to `setState` always deep-merges nested objects, preserving unchanged properties at every nesting level.
+        correct: false
+        why: "`setState` performs a **shallow** top-level merge, not a deep merge; `actions` survives because it is a separate top-level key not present in `{ notes, filter }`."
+      - text: "`setState` only updates primitive and array fields and silently ignores function or nested-object keys."
+        correct: false
+        why: "`setState` overwrites any top-level key you pass—including `actions` if you included it in the partial object."
+      - text: "`setState` only accepts primitive values and ignores function properties."
+        correct: false
+        why: "`setState` merges whatever keys you include in the partial object."
+    explanation: |
+      Shallow merging lets `beforeEach` cleanly reset data keys without redefining store actions.
+
+  - id: bug-unawaited-async-act
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::testing
+      - topic::async
+    prompt: |
+      This async Vitest test mocks `noteService.getAll` with 2 notes, but `expect(notesResult.current).toHaveLength(2)` fails with length `0`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        test('initialize loads notes from service', async () => {
+          noteService.getAll.mockResolvedValue(mockNotes)
+          const { result: notesResult } = renderHook(() => useNotes())
+          const { result: actionsResult } = renderHook(() => useNoteActions())
+
+          act(() => {
+            actionsResult.current.initialize()
+          })
+          expect(notesResult.current).toHaveLength(2)
+        })
+    good_code:
+      lang: javascript
+      code: |
+        test('initialize loads notes from service', async () => {
+          noteService.getAll.mockResolvedValue(mockNotes)
+          const { result: notesResult } = renderHook(() => useNotes())
+          const { result: actionsResult } = renderHook(() => useNoteActions())
+
+          await act(async () => {
+            await actionsResult.current.initialize()
+          })
+          expect(notesResult.current).toHaveLength(2)
+        })
+    bug: |
+      Calling synchronous `act(() => { initialize() })` without `await act(async () => { await ... })` lets the assertion run before the mocked `Promise` resolves and calls `set({ notes })`.
+    explanation: |
+      Both the outer `act(...)` and the inner async action call must be `await`ed so React flushes the post-`await` state update before assertions run.
+
+  - id: nested-describe-beforeeach-pattern
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::testing
+    front: |
+      When testing a Zustand store with Vitest, why is it helpful to group tests that require pre-populated notes (like filtering or toggling importance) inside a nested `describe` block with its own `beforeEach`?
+    back: |
+      The outer `beforeEach` resets the store to empty (`{ notes: [], filter: 'all' }`) and clears mocks for initialization tests, while the nested `describe`'s `beforeEach` seeds `mockNotes` once for all mutation/filter tests without repeating setup code.
+
+  # ---------------------------------------------------------------------------
+  # Mocking Async Services & Anecdotes Exercises 13–18 (12 cards)
+  # ---------------------------------------------------------------------------
+  - id: api-vitest-vi-mock
+    type: api
+    difficulty: medium
+    tags:
+      - topic::testing
+      - topic::vitest
+    symbol: vi.mock() & vi.fn().mockResolvedValue()
+    signature: "vi.mock('./services/notes', () => ({ default: { getAll: vi.fn() } }))"
+    summary: |
+      Replaces an imported module with mock functions in Vitest so async Zustand store tests run deterministically without a live JSON Server or network calls.
+    when_to_use:
+      - Mocking `services/notes` or `services/anecdotes` in unit tests for async store actions (`initialize`, `add`, `vote`).
+    code_examples:
+      - lang: javascript
+        title: Mocking a default-exported service module in Vitest
+        code: |
+          vi.mock('./services/notes', () => ({
+            default: {
+              getAll: vi.fn(),
+              createNew: vi.fn(),
+              update: vi.fn(),
+            },
+          }))
+
+          beforeEach(() => {
+            vi.clearAllMocks()
+            useNoteStore.setState({ notes: [], filter: 'all' })
+          })
+    alternatives:
+      - name: Playwright E2E tests against JSON Server
+        difference: Tests full browser + real HTTP persistence, whereas `vi.mock` isolates store logic in milliseconds.
+    bidirectional: true
+
+  - id: bug-vi-mock-missing-default-key
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::testing
+      - topic::vitest
+    prompt: |
+      `services/notes.js` uses `export default { getAll, createNew, update }`. Running this Vitest file fails with `Error: [vitest] No "default" export is defined on the "./services/notes" mock`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        vi.mock('./services/notes', () => ({
+          getAll: vi.fn(),
+          createNew: vi.fn(),
+          update: vi.fn(),
+        }))
+    good_code:
+      lang: javascript
+      code: |
+        vi.mock('./services/notes', () => ({
+          default: {
+            getAll: vi.fn(),
+            createNew: vi.fn(),
+            update: vi.fn(),
+          },
+        }))
+    bug: |
+      When a module uses a `default` export (`import noteService from './services/notes'`), Vitest's ESM mock loader requires the factory to return an object with a `default` key; omitting it throws `No "default" export is defined` at import time.
+    explanation: |
+      Match the module's export shape exactly: wrap default-exported service objects inside `{ default: { ... } }`.
+
+  - id: vitest-clear-all-mocks-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::testing
+      - topic::vitest
+    text: |
+      Inside `beforeEach`, call `vi.{{c1::clearAllMocks()}}` alongside `useNoteStore.{{c2::setState}}({ notes: [], filter: '' })` so call counts and mock histories from earlier tests never leak into later tests.
+
+  - id: vitest-matchers-toequal-tocontainequal-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::testing
+      - topic::vitest
+    text: |
+      In Vitest store tests, assert deep structural equality of arrays/objects with `{{c1::toEqual}}`, check that an array includes a matching object with `{{c2::toContainEqual}}`, and verify element count with `{{c3::toHaveLength}}`.
+
+  - id: exercise-anecdotes-step12-assert-exact-order
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::testing
+    front: |
+      In Exercise 15 (testing that `useAnecdotes()` returns anecdotes sorted by votes), why is asserting only `toHaveLength(3)` insufficient, and what should the test assert instead?
+    back: |
+      `toHaveLength(3)` passes even when anecdotes are unsorted. Seed anecdotes in **unsorted** vote order (e.g., `votes: 2, 10, 5`) and assert the exact ordered sequence (e.g., `result.current.map(a => a.votes)` `toEqual([10, 5, 2])`).
+
+  - id: exercise-anecdotes-step13-filter-test-pitfall
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::testing
+    front: |
+      In Exercise 16 (testing that `useAnecdotes()` returns a filtered list), what two assertions make the test genuinely verify filtering?
+    back: |
+      Verify both that **matching** anecdotes are included (including case-insensitive matches if supported) and that **non-matching** anecdotes are excluded—and ensure `filter: ''` is reset in `beforeEach` so earlier tests do not skew results.
+
+  - id: bug-vote-test-missing-mock-resolved-value
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::exercises
+      - topic::testing
+    prompt: |
+      In Exercise 17 (testing `vote(id)`), `anecdoteService.update` is mocked with `vi.fn()`, and after calling `vote('1')` the test crashes with `TypeError: Cannot read properties of undefined` when sorting or searching `anecdotes.current`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        test('voting increases vote count', async () => {
+          const seed = [{ id: '1', content: 'Test', votes: 0 }]
+          useAnecdoteStore.setState({ anecdotes: seed, filter: '' })
+          const { result: anecdotes } = renderHook(() => useAnecdotes())
+          const { result: actions } = renderHook(() => useAnecdoteActions())
+
+          await act(async () => {
+            await actions.current.vote('1')
+          })
+          expect(anecdotes.current.find((a) => a.id === '1').votes).toBe(1)
+        })
+    good_code:
+      lang: javascript
+      code: |
+        test('voting increases vote count', async () => {
+          const seed = [{ id: '1', content: 'Test', votes: 0 }]
+          anecdoteService.update.mockResolvedValue({ ...seed[0], votes: 1 })
+          useAnecdoteStore.setState({ anecdotes: seed, filter: '' })
+          const { result: anecdotes } = renderHook(() => useAnecdotes())
+          const { result: actions } = renderHook(() => useAnecdoteActions())
+
+          await act(async () => {
+            await actions.current.vote('1')
+          })
+          expect(anecdotes.current.find((a) => a.id === '1').votes).toBe(1)
+        })
+    bug: |
+      A bare `vi.fn()` resolves to `undefined` when awaited, so the store's `.map(a => a.id === id ? updated : a)` replaces the voted anecdote with `undefined`.
+    explanation: |
+      Configure `anecdoteService.update.mockResolvedValue(updated)` (or `mockImplementation((_, obj) => Promise.resolve(obj))`) so the mocked service returns the updated anecdote object.
+
+  - id: exercise-verify-tests-are-real-purpose
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::testing
+    front: |
+      In Exercise 18 (Anecdotes final check), what does running `npm run verify:tests-are-real` in `anecdotes-tests/` check?
+    back: |
+      It performs mutation/validity checks to verify that your Vitest unit tests actually fail when the underlying store/hook logic is broken—catching vacuous or tautological tests that would always pass regardless of app behavior.
+
+  - id: exercise-anecdotes-e2e-checkup-mcq
+    type: mcq
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::ci
+    prompt: |
+      In Exercise 13 (Anecdotes Playwright checkup), which workflow file must be enabled with `branches: [main]` so GitHub Actions grades your Anecdotes app on push?
+    options:
+      - text: "`.github/workflows/anecdotes-tests.yaml`"
+        correct: true
+        why: "Enabling `branches: [main]` in `.github/workflows/anecdotes-tests.yaml` triggers the Anecdotes Playwright E2E checkup on push."
+      - text: "`.github/workflows/unicafe-tests.yaml`"
+        correct: false
+        why: "`unicafe-tests.yaml` only runs the Chapter 2 Unicafe Playwright suite."
+      - text: "`.github/workflows/anecdotes-tests1.yaml`"
+        correct: false
+        why: "`anecdotes-tests1.yaml` belongs to Chapter 4's React Query Anecdotes exercises, not Chapter 3's Zustand Anecdotes."
+      - text: "`.github/workflows/routed-anecdotes.yaml`"
+        correct: false
+        why: "`routed-anecdotes.yaml` belongs to Part 7 (`fs-extension`), not Part 6 (`fs-statemanagement`)."
+    explanation: |
+      Enable `.github/workflows/anecdotes-tests.yaml` on `main` and confirm all checks turn green in GitHub Actions.
+
+  - id: vitest-mock-resolved-value-reversed
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::vitest
+    front: |
+      `mockFn.mockResolvedValue(value)` in Vitest
+    back: |
+      Configures a `vi.fn()` mock function to return a `Promise` that resolves to `value` on every call
+
+  - id: exercise-anecdotes-unit-test-coverage-summary
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::testing
+    front: |
+      Which four behaviors must your Anecdotes Vitest suite verify across Exercises 14–17?
+    back: |
+      1. Store initializes with anecdotes returned by the mocked backend service (Ex 14).
+      2. The display hook returns anecdotes sorted in descending order by votes (Ex 15).
+      3. The display hook returns only anecdotes matching the active filter (Ex 16).
+      4. Calling the vote action increments the targeted anecdote's vote count (Ex 17).
+
+  - id: vitest-clear-vs-reset-all-mocks
+    type: basic
+    difficulty: hard
+    tags:
+      - topic::vitest
+      - topic::testing
+    front: |
+      In Vitest `beforeEach`, what subtle difference separates `vi.clearAllMocks()` from `vi.resetAllMocks()` when mocking `noteService` with `mockResolvedValue(...)`?
+    back: |
+      `vi.clearAllMocks()` clears call counts and argument histories while **preserving** any configured `mockResolvedValue` / `mockImplementation` return values. `vi.resetAllMocks()` clears **both** call history and stubbed return values, preventing a previous test's `mockResolvedValue` from leaking into a later test.

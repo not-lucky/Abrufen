@@ -1,0 +1,733 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #124: Binary Tree Maximum Path Sum (Trees #14).
+# Covers all-pairs graph DFS, pure tuple post-order, and optimal O(n) split-vs-return post-order DFS.
+schema_version: 1
+defaults:
+  difficulty: hard
+topic:
+  id: lc.0124
+  name: "14. Binary Tree Maximum Path Sum"
+  summary: Compute the maximum path sum between any two nodes in a binary tree in O(n) time and O(h) space using post-order DFS separating the local split candidate from the single-branch return gain.
+  problem:
+    number: 124
+    title: Binary Tree Maximum Path Sum
+    difficulty: hard
+    platform: leetcode
+    url: https://leetcode.com/problems/binary-tree-maximum-path-sum/
+    statement: >-
+      A path in a binary tree is a sequence of nodes where each pair of adjacent nodes in the
+      sequence has an edge connecting them. A node can only appear in the sequence at most once.
+      Note that the path does not need to pass through the root. The path sum of a path is the
+      sum of the node's values in the path. Given the root of a binary tree, return the maximum
+      path sum of any non-empty path. Constraints: 1 <= number of nodes <= 3 * 10^4,
+      -1000 <= Node.val <= 1000.
+    io_examples:
+      - input: "root = [1, 2, 3]"
+        output: "6"
+        explanation: Optimal path is 2 -> 1 -> 3 with sum 2 + 1 + 3 = 6.
+      - input: "root = [-10, 9, 20, null, null, 15, 7]"
+        output: "42"
+        explanation: Optimal path is 15 -> 20 -> 7 with sum 42 (does not pass through root -10).
+      - input: "root = [-3]"
+        output: "-3"
+        explanation: Path must be non-empty, so even all-negative trees cannot return 0.
+  tags:
+    - trees
+    - post-order-dfs
+    - tree-dp
+  sources:
+    - https://leetcode.com/problems/binary-tree-maximum-path-sum/
+  related:
+    - lc.trees.overview
+    - lc.0543
+    - lc.0104
+    - lc.0110
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - post-order-dfs
+      - tree-dp
+    hint: At each node, clamp negative child gains to `0`, update global `best` with the **split** path `node.val + left_gain + right_gain`, and return only a **single downward branch** `node.val + max(left_gain, right_gain)` to the parent.
+    intuition: |
+      **Problem reframing:** Every simple path in a binary tree has a **unique highest node** (the LCA of its two endpoints), where the path goes down at most one branch into `node.left` and at most one branch into `node.right`.
+
+      **Constraints:** $1 \le n \le 3 \times 10^4$ (rules out $O(n^2)$ all-pairs paths), $-1000 \le \text{Node.val} \le 1000$ (all-negative trees possible), and the path must be **non-empty** (initialize `best = float("-inf")`, never `0`).
+
+      **Core invariant (Split vs. Return):** In post-order DFS, compute `left_gain = max(0, dfs(node.left))` and `right_gain = max(0, dfs(node.right))` (dropping negative subtrees). Update global `best` with the **split** candidate `node.val + left_gain + right_gain`, but return only the **single-branch** gain `node.val + max(left_gain, right_gain)` to the parent (a path cannot fork twice).
+    approaches:
+      - name: Brute Force All-Pairs Graph DFS
+        time: O(n^2)
+        space: O(n)
+        notes: Converts the tree to an undirected adjacency list and runs DFS from every node to test every simple path; hits TLE at n = 3 * 10^4.
+        implementations:
+          - lang: python
+            title: All-Pairs Undirected Tree DFS
+            code: |
+              from __future__ import annotations
+
+
+              class TreeNode:
+                  def __init__(
+                      self,
+                      val: int = 0,
+                      left: TreeNode | None = None,
+                      right: TreeNode | None = None,
+                  ) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              def max_path_sum(root: TreeNode | None) -> int:
+                  if not root:
+                      return 0
+                  adj: dict[TreeNode, list[TreeNode]] = {}
+
+                  def build_graph(node: TreeNode | None) -> None:
+                      if not node:
+                          return
+                      adj.setdefault(node, [])
+                      for child in (node.left, node.right):
+                          if child:
+                              adj[node].append(child)
+                              adj.setdefault(child, []).append(node)
+                              build_graph(child)
+
+                  build_graph(root)
+                  best = float("-inf")
+
+                  def dfs(node: TreeNode, parent: TreeNode | None, total: int) -> None:
+                      nonlocal best
+                      total += node.val
+                      if total > best:
+                          best = total
+                      for nbr in adj[node]:
+                          if nbr is not parent:
+                              dfs(nbr, node, total)
+
+                  for start in adj:
+                      dfs(start, None, 0)
+                  return int(best)
+            notes: Baseline demonstrating why visiting every path from every endpoint is quadratic.
+      - name: Pure Functional Post-Order (Tuple Return)
+        time: O(n)
+        space: O(h)
+        notes: Returns (best_in_subtree, best_downward_branch) from every node without nonlocal mutable state.
+        implementations:
+          - lang: python
+            title: Stateless Tuple Post-Order DFS
+            code: |
+              from __future__ import annotations
+
+
+              class TreeNode:
+                  def __init__(
+                      self,
+                      val: int = 0,
+                      left: TreeNode | None = None,
+                      right: TreeNode | None = None,
+                  ) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              def max_path_sum(root: TreeNode | None) -> int:
+                  def dfs(node: TreeNode | None) -> tuple[float, int]:
+                      if not node:
+                          return float("-inf"), 0
+                      left_best, left_down = dfs(node.left)
+                      right_best, right_down = dfs(node.right)
+                      left_gain = max(0, left_down)
+                      right_gain = max(0, right_down)
+                      best_here = max(left_best, right_best, node.val + left_gain + right_gain)
+                      down_here = node.val + max(left_gain, right_gain)
+                      return best_here, down_here
+
+                  return int(dfs(root)[0])
+            notes: Clean functional style with the same O(n) time and O(h) call-stack space.
+      - name: Post-Order DFS with Global Best + Clamped Gain (Optimal)
+        time: O(n)
+        space: O(h)
+        notes: Canonical single-pass post-order DFS updating global best on split paths and returning single-branch max gain.
+        implementations:
+          - lang: python
+            title: Optimal Post-Order Split-vs-Return DFS
+            code: |
+              from __future__ import annotations
+
+
+              class TreeNode:
+                  def __init__(
+                      self,
+                      val: int = 0,
+                      left: TreeNode | None = None,
+                      right: TreeNode | None = None,
+                  ) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              def max_path_sum(root: TreeNode | None) -> int:
+                  best = float("-inf")
+
+                  def dfs(node: TreeNode | None) -> int:
+                      nonlocal best
+                      if not node:
+                          return 0
+                      left_gain = max(0, dfs(node.left))
+                      right_gain = max(0, dfs(node.right))
+                      best = max(best, node.val + left_gain + right_gain)
+                      return node.val + max(left_gain, right_gain)
+
+                  dfs(root)
+                  return int(best)
+            notes: O(n) time, O(h) auxiliary space (O(log n) balanced, O(n) skewed).
+    edge_cases:
+      - Single negative node such as root = [-3] must return -3 (not 0).
+      - All-negative multi-node tree such as [-3, -2, -5] must return the least negative single node (-2).
+      - Negative root bridging two large positive subtrees ([-1, 10, 10] -> 19) vs. very negative root ([-20, 10, 10] -> 10).
+      - Positive root with negative children ([2, -1, -2] -> 2 via 0-clamping).
+      - Skewed chain of 3 * 10^4 nodes (O(n) stack space).
+    pitfalls:
+      - Returning node.val + left_gain + right_gain to the parent allows illegal forked paths.
+      - Initializing best = 0 instead of float("-inf") (or root.val) fails on all-negative trees.
+      - Forgetting max(0, dfs(child)) forces paths to absorb negative subtrees.
+      - Confusing O(h) recursion space with O(1) space—on a skewed tree, O(h) is O(n).
+    follow_ups:
+      - "Return the actual node values on the maximum path: store alongside each gain the child direction chosen, and record the winning LCA + left/right downward chains."
+      - "Compare with Diameter of Binary Tree (LeetCode #543): identical split-vs-return post-order template with edge count instead of node weights."
+      - "Avoid Python recursion limit on deep skewed trees: use iterative post-order DFS with a (node, visited) stack and a dict mapping node -> downward gain."
+    extra: |
+      **Two distinct questions answered at every node:**
+      1. *What is the best path whose highest point is `node`?* -> `node.val + left_gain + right_gain` (updates `best`).
+      2. *What is the best single downward path starting at `node` to offer my parent?* -> `node.val + max(left_gain, right_gain)` (returned to caller).
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Binary Tree Maximum Path Sum** (LeetCode #124), what do the constraints $n \le 3 \times 10^4$ and $\text{Node.val} \in [-1000, 1000]$ imply about complexity and initialization?
+    back: |
+      - **$n \le 3 \times 10^4$:** Rules out $O(n^2)$ all-pairs path enumeration ($\approx 9 \times 10^8$ ops -> TLE), forcing a single **$O(n)$** bottom-up post-order pass.
+      - **$\text{Node.val} \in [-1000, 1000]$ + non-empty path:** Every node can be negative, so the true maximum path sum can be negative (down to `-1000`). Therefore `best` **must** be initialized to `float("-inf")` (or `root.val`), **never `0`**.
+      - **Sum range:** Max possible sum is $3 \times 10^4 \times 1000 = 3 \times 10^7$ (fits comfortably in 32-bit signed `int` in C++/Java too).
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does the brute-force **all-pairs DFS** solve **LeetCode #124**, and what redundant work motivates post-order tree DP?
+    back: |
+      **Approach:** Treat the binary tree as an undirected graph (adding parent pointers / adjacency list) and run a DFS starting from every node `u` to evaluate every simple path `(u, v)`, tracking the global maximum sum.
+
+      - **Redundant work:** Every path `(u, v)` is explored twice (once from `u`, once from `v`), and overlapping subpaths through shared ancestors are recomputed $O(n)$ times instead of aggregating each subtree's best downward branch once bottom-up.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Running undirected DFS from every node in **Binary Tree Maximum Path Sum** (LeetCode #124) takes {{c1::$O(n^2)$::time}} time ($n$ DFS runs of $O(n)$ each) and {{c2::$O(n)$::space}} auxiliary space (adjacency map + recursion stack).
+
+  - id: approach-tuple-intuition
+    type: basic
+    front: |
+      How does the **stateless tuple-return post-order DFS** solve **LeetCode #124** without `nonlocal` mutable state?
+    back: |
+      Each recursive call `dfs(node)` returns a 2-tuple `(best_in_subtree, best_downward_from_node)`:
+      - **Base case (`None`):** returns `(float("-inf"), 0)`.
+      - **Combine:**
+        - `left_gain = max(0, left_down)`, `right_gain = max(0, right_down)`.
+        - `best_here = max(left_best, right_best, node.val + left_gain + right_gain)`.
+        - `down_here = node.val + max(left_gain, right_gain)`.
+      - **Benefit:** Purely functional (no shared mutable state), while keeping the exact same $O(n)$ time and $O(h)$ call-stack space.
+
+  - id: approach-tuple-complexity
+    type: cloze
+    text: |
+      The stateless tuple-return post-order DFS for **LeetCode #124** runs in {{c1::$O(n)$::time}} time and {{c2::$O(h)$::auxiliary space}} auxiliary space ($O(\log n)$ on a balanced tree, {{c3::$O(n)$::skewed space}} on a skewed tree).
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the **Split-vs-Return** invariant in the optimal post-order DFS for **Binary Tree Maximum Path Sum** (LeetCode #124).
+    back: |
+      A valid tree path can bend ("split" into left + right) at **at most one** node—its highest node (LCA of its endpoints).
+
+      Therefore, at every `node` during post-order DFS:
+      1. **Clamp negative children:** `left_gain = max(0, dfs(node.left))` and `right_gain = max(0, dfs(node.right))` — if a child's best downward branch is negative, we are strictly better off not extending into it.
+      2. **Update global split candidate:** `best = max(best, node.val + left_gain + right_gain)` — evaluates the best path peaking at `node`.
+      3. **Return single-branch gain:** `return node.val + max(left_gain, right_gain)` — only **one** child branch can continue upward to `node`'s parent without creating a fork.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why the optimal post-order DFS for **LeetCode #124** is guaranteed to find the global maximum path sum in **$O(n)$** time and **$O(h)$** space.
+    back: |
+      1. **Completeness (LCA uniqueness):** Every non-empty simple path $P$ in a tree has a unique highest node $v$ (closest to the root). $P$ consists of $v$ plus either nothing or a simple downward path into `v.left`, plus either nothing or a simple downward path into `v.right`.
+      2. **Optimality:** By induction, `dfs(v.left)` returns the maximum sum of any downward path starting at `v.left`. Clamping with `max(0, ...)` chooses the better of taking that optimal downward branch or taking nothing. Thus `v.val + left_gain + right_gain` equals the maximum sum of *all* paths peaking at $v$. Since DFS visits every node $v$, `best` takes the maximum over all $n$ possible peaks.
+      3. **Complexity:** Each of the $n$ nodes is visited once with $O(1)$ arithmetic $\implies$ **$\Theta(n)$ time**; call stack depth equals tree height $h \implies$ **$O(h)$ auxiliary space** ($O(\log n)$ balanced, $O(n)$ skewed).
+
+  - id: invariant-split-vs-return
+    type: cloze
+    text: |
+      In **Binary Tree Maximum Path Sum** (`#124`), at each `node`:
+      - Child gains are clamped via `left_gain = {{c1::max(0, dfs(node.left))::clamped gain}}` and `right_gain = max(0, dfs(node.right))`.
+      - The global split candidate updates `best = max(best, {{c2::node.val + left_gain + right_gain::split path}})`.
+      - The value returned to the parent is `{{c3::node.val + max(left_gain, right_gain)::single-branch return}}`.
+
+  - id: formula-init-negative
+    type: cloze
+    text: |
+      In **LeetCode #124**, `best` must be initialized to `{{c1::float("-inf") (or root.val)::initial best}}` (never `0`) because all node values may be negative and a valid path must contain at least one node; meanwhile, `dfs(None)` safely returns `{{c2::0::null base case}}` because an empty child contributes `0` gain.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Binary Tree Maximum Path Sum** (LeetCode #124):
+      - **All-Pairs Graph DFS:** {{c1::$O(n^2)$ time, $O(n)$ space}}
+      - **Optimal Post-Order DFS:** {{c2::$O(n)$ time, $O(h)$ space}} ($O(\log n)$ balanced, {{c3::$O(n)$::worst-case space}} skewed)
+
+  - id: cloze-code
+    type: cloze
+    text: |
+      Complete the optimal post-order DFS for **Binary Tree Maximum Path Sum** (`#124`):
+
+      ```python
+      def max_path_sum(root: TreeNode | None) -> int:
+          best = {{c1::float("-inf")}}
+
+          def dfs(node: TreeNode | None) -> int:
+              nonlocal best
+              if not node:
+                  return 0
+              left_gain = {{c2::max(0, dfs(node.left))}}
+              right_gain = max(0, dfs(node.right))
+              best = max(best, {{c3::node.val + left_gain + right_gain}})
+              return {{c4::node.val + max(left_gain, right_gain)}}
+
+          dfs(root)
+          return int(best)
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace optimal `max_path_sum` on `[-10, 9, 20, null, null, 15, 7]`, logging `(node.val, left_gain, right_gain, split, ret)` in post-order plus final `best`. What does it print?
+    code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: TreeNode | None = None, right: TreeNode | None = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        root = TreeNode(-10, TreeNode(9), TreeNode(20, TreeNode(15), TreeNode(7)))
+        best = float("-inf")
+        log: list[tuple[int, int, int, int, int]] = []
+
+
+        def dfs(node: TreeNode | None) -> int:
+            global best
+            if not node:
+                return 0
+            lg = max(0, dfs(node.left))
+            rg = max(0, dfs(node.right))
+            split = node.val + lg + rg
+            best = max(best, split)
+            ret = node.val + max(lg, rg)
+            log.append((node.val, lg, rg, split, ret))
+            return ret
+
+
+        dfs(root)
+        print(log, "BEST:", int(best))
+    output: "[(9, 0, 0, 9, 9), (15, 0, 0, 15, 15), (7, 0, 0, 7, 7), (20, 15, 7, 42, 35), (-10, 9, 35, 34, 25)] BEST: 42"
+    explanation: |
+      - Leaves `9`, `15`, `7` each have `lg = rg = 0`, returning `9`, `15`, `7`.
+      - At `20`: `lg = 15, rg = 7`, `split = 20 + 15 + 7 = 42` (`best = 42`), returns single branch `20 + 15 = 35` (NOT `42`!).
+      - At `-10`: `lg = 9, rg = 35`, `split = -10 + 9 + 35 = 34 < 42`, returns `25`. Global `best` stays `42`.
+    gotcha: |
+      Notice how node `20` updates `best = 42` using both children (`15` and `7`), yet returns only `35` (`20 + 15`) upward to `-10`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace optimal `max_path_sum` on three tricky negative trees: `[-3]`, `[-3, -2, -5]`, and `[-1, 10, 10]`. What does it print?
+    code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: TreeNode | None = None, right: TreeNode | None = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def max_path_sum(root: TreeNode | None) -> int:
+            best = float("-inf")
+
+            def dfs(node: TreeNode | None) -> int:
+                nonlocal best
+                if not node:
+                    return 0
+                lg = max(0, dfs(node.left))
+                rg = max(0, dfs(node.right))
+                best = max(best, node.val + lg + rg)
+                return node.val + max(lg, rg)
+
+            dfs(root)
+            return int(best)
+
+
+        t1 = TreeNode(-3)
+        t2 = TreeNode(-3, TreeNode(-2), TreeNode(-5))
+        t3 = TreeNode(-1, TreeNode(10), TreeNode(10))
+        print(max_path_sum(t1), max_path_sum(t2), max_path_sum(t3))
+    output: "-3 -2 19"
+    explanation: |
+      1. `[-3]`: `lg = rg = 0` -> `best = -3`.
+      2. `[-3, -2, -5]`: leaves update `best` to `-2` and `-5`; at `-3`, both child returns (`-2`, `-5`) clamp to `0`, giving `-3 + 0 + 0 = -3 < -2` -> `-2`.
+      3. `[-1, 10, 10]`: negative root `-1` is worth traversing because bridging `10 + (-1) + 10 = 19 > 10`.
+    gotcha: |
+      Even a negative node can belong to the optimal path when it bridges two positive subtrees whose combined gain outweighs its penalty.
+
+  - id: bug-returns-split
+    type: bug-hunt
+    prompt: |
+      This `max_path_sum` returns the split sum `node.val + left_gain + right_gain` to its parent instead of a single branch. It fails on `[1, 2, 3, null, null, 4, 5]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: TreeNode | None = None, right: TreeNode | None = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def max_path_sum(root: TreeNode | None) -> int:
+            best = float("-inf")
+
+            def dfs(node: TreeNode | None) -> int:
+                nonlocal best
+                if not node:
+                    return 0
+                left_gain = max(0, dfs(node.left))
+                right_gain = max(0, dfs(node.right))
+                split = node.val + left_gain + right_gain
+                best = max(best, split)
+                return split
+
+            dfs(root)
+            return int(best)
+    good_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: TreeNode | None = None, right: TreeNode | None = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def max_path_sum(root: TreeNode | None) -> int:
+            best = float("-inf")
+
+            def dfs(node: TreeNode | None) -> int:
+                nonlocal best
+                if not node:
+                    return 0
+                left_gain = max(0, dfs(node.left))
+                right_gain = max(0, dfs(node.right))
+                best = max(best, node.val + left_gain + right_gain)
+                return node.val + max(left_gain, right_gain)
+
+            dfs(root)
+            return int(best)
+    bug: |
+      Returning `split` (`node.val + left_gain + right_gain`) lets the parent combine *both* children of `node` into a non-linear forked tree: on `[1, 2, 3, null, null, 4, 5]`, node `3` returns `3 + 4 + 5 = 12`, so root `1` computes `1 + 2 + 12 = 15` instead of the true maximum `12` (`4 -> 3 -> 5`).
+    explanation: |
+      A simple path cannot branch at a child and also continue upward to the parent. Always update `best` with `node.val + left_gain + right_gain` and return `node.val + max(left_gain, right_gain)`.
+
+  - id: bug-init-zero-all-negative
+    type: bug-hunt
+    prompt: |
+      This `max_path_sum` initializes `best = 0`. It passes positive trees, but fails on `root = [-3]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: TreeNode | None = None, right: TreeNode | None = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def max_path_sum(root: TreeNode | None) -> int:
+            best = 0
+
+            def dfs(node: TreeNode | None) -> int:
+                nonlocal best
+                if not node:
+                    return 0
+                left_gain = max(0, dfs(node.left))
+                right_gain = max(0, dfs(node.right))
+                best = max(best, node.val + left_gain + right_gain)
+                return node.val + max(left_gain, right_gain)
+
+            dfs(root)
+            return best
+    good_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: TreeNode | None = None, right: TreeNode | None = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def max_path_sum(root: TreeNode | None) -> int:
+            best = float("-inf")
+
+            def dfs(node: TreeNode | None) -> int:
+                nonlocal best
+                if not node:
+                    return 0
+                left_gain = max(0, dfs(node.left))
+                right_gain = max(0, dfs(node.right))
+                best = max(best, node.val + left_gain + right_gain)
+                return node.val + max(left_gain, right_gain)
+
+            dfs(root)
+            return int(best)
+    bug: |
+      Initializing `best = 0` treats an empty path (sum `0`) as valid: on `root = [-3]`, `max(0, -3)` returns `0` instead of `-3`.
+    explanation: |
+      LeetCode #124 requires a **non-empty** path, so initialize `best = float("-inf")` (or `root.val`).
+
+  - id: bug-no-zero-clamp
+    type: bug-hunt
+    prompt: |
+      This `max_path_sum` skips `max(0, ...)` when combining child gains. It fails on `[2, -1, -2]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: TreeNode | None = None, right: TreeNode | None = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def max_path_sum(root: TreeNode | None) -> int:
+            best = float("-inf")
+
+            def dfs(node: TreeNode | None) -> int:
+                nonlocal best
+                if not node:
+                    return 0
+                left_gain = dfs(node.left)
+                right_gain = dfs(node.right)
+                best = max(best, node.val + left_gain + right_gain)
+                return node.val + max(left_gain, right_gain)
+
+            dfs(root)
+            return int(best)
+    good_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: TreeNode | None = None, right: TreeNode | None = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def max_path_sum(root: TreeNode | None) -> int:
+            best = float("-inf")
+
+            def dfs(node: TreeNode | None) -> int:
+                nonlocal best
+                if not node:
+                    return 0
+                left_gain = max(0, dfs(node.left))
+                right_gain = max(0, dfs(node.right))
+                best = max(best, node.val + left_gain + right_gain)
+                return node.val + max(left_gain, right_gain)
+
+            dfs(root)
+            return int(best)
+    bug: |
+      Without clamping `max(0, dfs(child))`, node `2` is forced to add both `-1` and `-2`, computing `best = 2 + (-1) + (-2) = -1` instead of `2` (stopping at node `2` alone)!
+    explanation: |
+      Clamping child gains at `0` models the choice *"either extend into this child's best downward branch, or stop here and take nothing from that side."*
+
+  - id: api-nonlocal
+    type: api
+    symbol: nonlocal
+    signature: 'nonlocal var_name  # inside nested function'
+    summary: Python keyword allowing a nested helper function (like `dfs`) to rebind a scalar variable (`best`) declared in its enclosing function scope without `UnboundLocalError`.
+    when_to_use:
+      - 'Tracking a global scalar optimum (`best`, `diameter`, `count`) inside a nested recursive tree DFS (`#124`, `#543`, `#230`).'
+      - 'Keeping helper signatures clean without passing a 1-element list box (`best = [float("-inf")]`) or mutating `self.best`.'
+    code_examples:
+      - lang: python
+        title: Updating Enclosing Scalar Optimum with nonlocal
+        code: |
+          def find_max(vals: list[int]) -> int:
+              best = float("-inf")
+
+              def visit(i: int) -> None:
+                  nonlocal best
+                  if i == len(vals):
+                      return
+                  best = max(best, vals[i])
+                  visit(i + 1)
+
+              visit(0)
+              return int(best)
+
+          print(find_max([-5, -2, -9]))
+    alternatives:
+      - name: 'Pure tuple return (best, gain)'
+        difference: 'Zero mutable state, slightly more tuple unpacking in the recursion.'
+      - name: 'self.best instance attribute'
+        difference: 'Works inside LeetCode `Solution` methods, but requires resetting `self.best` on every call so state does not leak across test cases.'
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Binary Tree Maximum Path Sum (LeetCode #124).'
+    items:
+      - All-Pairs Graph DFS
+      - Stateless Tuple Post-Order
+      - Global-Best Post-Order (Optimal)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^2)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n)$ (graph + stack)'
+          - '$O(h)$ (stack only)'
+          - '$O(h)$ (stack only)'
+      - aspect: Mutable Enclosing State
+        values:
+          - "Yes"
+          - "No"
+          - 'Yes (`nonlocal best`)'
+      - aspect: When to Pick
+        values:
+          - Conceptual baseline only (TLEs)
+          - When interviewer prefers pure recursion
+          - Standard interview solution
+    explanation: |
+      Both post-order approaches run in optimal **$O(n)$** time and **$O(h)$** auxiliary space; the `nonlocal best` variant is the most concise and mirrors Diameter of Binary Tree (`#543`).
+
+  - id: trap-dfs-space-skewed
+    type: mcq
+    prompt: |
+      What is the **worst-case auxiliary space complexity** of the optimal post-order DFS for **Binary Tree Maximum Path Sum** (`#124`) on a general binary tree of $n$ nodes?
+    options:
+      - text: '$O(n)$, occurring when the tree is completely skewed ($h = n$), even though a balanced tree uses only $O(\log n)$.'
+        correct: true
+        why: 'Recursive DFS holds up to $h$ stack frames simultaneously; in a general binary tree, $h$ can be as large as $n$.'
+      - text: '$O(1)$, because only a single scalar `best` is stored.'
+        correct: false
+        why: 'The implicit recursion call stack consumes $O(h)$ auxiliary memory, which is never $O(1)$.'
+      - text: '$O(\log n)$ unconditionally for all binary trees.'
+        correct: false
+        why: '$O(\log n)$ holds only for height-balanced trees; `#124` gives an arbitrary binary tree.'
+      - text: '$O(n^2)$ because each node computes two child gains.'
+        correct: false
+        why: 'Post-order evaluates left then right sequentially, so at most $h \le n$ frames are live at once.'
+    explanation: |
+      Always state recursive tree DFS space as **$O(h)$ — $O(\log n)$ balanced, $O(n)$ worst-case skewed**.
+
+  - id: trap-zero-clamp-negative-tree
+    type: mcq
+    prompt: |
+      In **LeetCode #124**, if `left_gain = max(0, dfs(node.left))` clamps negative values to `0`, why does the algorithm **still return `-3`** (not `0`) on an all-negative tree `[-3, -5, -7]`?
+    options:
+      - text: 'Because `best` is updated with `node.val + left_gain + right_gain`, which always includes `node.val` itself (`-3 + 0 + 0 = -3`), guaranteeing every candidate path has at least 1 node.'
+        correct: true
+        why: 'Clamping to `0` only decides whether to *extend* into a child subtree—never whether to omit `node` itself.'
+      - text: 'Because `max(0, ...)` is skipped automatically when `node.val < 0`.'
+        correct: false
+        why: '`max(0, ...)` runs unconditionally at every node.'
+      - text: 'Because `best` is initialized to `-1000`.'
+        correct: false
+        why: '`best` is initialized to `float("-inf")`, and even if `best` were `-1000`, `-3 > -1000` because `node.val` is always included.'
+      - text: 'Because leaf nodes are never passed through `max(0, ...)`.'
+        correct: false
+        why: 'Every node updates `best` with `node.val + left_gain + right_gain` and returns `node.val + max(left_gain, right_gain)`.'
+    explanation: |
+      Clamping **child** gains to `0` is completely safe on all-negative trees; the only mistake is clamping **`best`** to `0` (by initializing `best = 0`).
+
+  - id: cue-postorder-split-return
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #124):** Find the maximum weighted path between **any two nodes** in a binary tree (need not pass through root; values may be negative). What is the optimal pattern and invariant?
+    back: |
+      **Pattern:** **Bottom-Up Post-Order DFS (Split vs. Return)** with `best = float("-inf")`.
+
+      **Invariant:** Clamp child gains with `max(0, dfs(child))`, update `best` with the split `node.val + lg + rg`, and return the single downward branch `node.val + max(lg, rg)` in $O(n)$ time and $O(h)$ space.
+    hint: Any-to-any tree path -> post-order DFS separating local peak (split) from upward return (single branch).
+
+  - id: edge-cases
+    type: basic
+    front: |
+      What are the **five critical edge cases** to verify on **Binary Tree Maximum Path Sum** (LeetCode #124)?
+    back: |
+      1. **Single negative node (`[-3]`):** Must return `-3`, not `0`.
+      2. **All-negative tree (`[-3, -2, -5]`):** Must return the single least-negative node (`-2`).
+      3. **Positive root with negative children (`[2, -1, -2]`):** `0`-clamping drops both children -> `2`.
+      4. **Negative root bridging positive subtrees (`[-1, 10, 10]` vs. `[-20, 10, 10]`):** Bridges when `10 - 1 + 10 = 19 > 10`; stays in one subtree when `10 - 20 + 10 = 0 < 10`.
+      5. **Forked optimal subtree (`[1, 2, 3, null, null, 4, 5]`):** Verifies that child `3` returns `3 + 5 = 8` (not `3 + 4 + 5 = 12`) to parent `1`.
+
+  - id: followup-print-path
+    type: basic
+    front: |
+      How does **LeetCode #124** connect to **Diameter of Binary Tree (`#543`)**, and how would you handle a skewed tree of depth $3 \times 10^4$ if Python's recursion limit is `1000`?
+    back: |
+      1. **Connection to Diameter (`#543`):** Diameter uses the exact same Split-vs-Return post-order template: at each node, `best = max(best, left_h + right_h)` (split through `node`) and `return 1 + max(left_h, right_h)` (single downward chain).
+      2. **Iterative post-order for deep skewed trees:** Use an explicit stack of `(node, visited)` pairs and a `gain: dict[TreeNode | None, int] = {None: 0}` map. When `visited` is `False`, push `(node, True)`, `(node.right, False)`, `(node.left, False)`. When `visited` is `True`, compute `lg = max(0, gain[node.left])`, `rg = max(0, gain[node.right])`, update `best`, and store `gain[node] = node.val + max(lg, rg)`. Runs in $O(n)$ time and $O(n)$ heap space with zero recursion-depth risk.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Binary Tree Maximum Path Sum** (LeetCode #124).
+    back: |
+      1. **Clarify:** *"Can node values be negative? Must the path contain at least one node? And can the path start and end anywhere without passing through the root?"* (Yes to all; $1 \le n \le 3 \times 10^4$.)
+      2. **Baseline:** *"Testing every pair of nodes via DFS from each node takes $O(n^2)$ time, which TLEs at $3 \times 10^4$ nodes."*
+      3. **Optimize:** *"Every path has a unique highest node. With post-order DFS, I'll initialize `best = -inf`, clamp negative child gains with `max(0, dfs(child))`, update `best` with the split `node.val + left_gain + right_gain`, and return only the single-branch gain `node.val + max(left_gain, right_gain)` to the parent. That runs in $O(n)$ time and $O(h)$ call-stack space."*
+      4. **Verify:** *"I'll dry-run `[-10, 9, 20, null, null, 15, 7]` (tests split at `20` returning `35` to `-10`) and `[-3]` (tests all-negative non-empty path)."*

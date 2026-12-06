@@ -1,0 +1,562 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #494: Target Sum (2-D DP #05).
+# Covers +/- subset-sum algebraic reduction P = (total + target) / 2, 1D 0/1 Knapsack backward loop, and zero-element handling.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0494
+  name: "05. Target Sum"
+  summary: Count +/- sign assignments reaching target in O(n * P) time and O(P) space by reducing to 0/1 Subset Sum for P = (sum(nums) + target) / 2.
+  problem:
+    number: 494
+    title: Target Sum
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/target-sum/
+    statement: >-
+      You are given an integer array nums and an integer target. You want to build an expression
+      out of nums by adding one of the symbols '+' and '-' before each integer in nums and then
+      concatenate all the integers. Return the number of different expressions that you can build,
+      which evaluates to target.
+      Constraints: 1 <= nums.length <= 20, 0 <= nums[i] <= 1000, 0 <= sum(nums) <= 1000,
+      -1000 <= target <= 1000.
+    io_examples:
+      - input: "nums = [1, 1, 1, 1, 1], target = 3"
+        output: "5"
+        explanation: Five ways to choose one '-' and four '+' signs so the expression sums to 3.
+      - input: "nums = [1], target = 1"
+        output: "1"
+        explanation: Single expression '+1' equals 1.
+      - input: "nums = [0, 0, 0], target = 0"
+        output: "8"
+        explanation: Each 0 can be '+0' or '-0' independently, yielding 2^3 = 8 distinct expressions.
+  tags:
+    - dynamic-programming
+    - 01-knapsack
+    - subset-sum
+  sources:
+    - https://leetcode.com/problems/target-sum/
+  related:
+    - lc.2d-dp.overview
+    - lc.1d-dp.overview
+    - lc.0416
+    - lc.0518
+    - lc.0322
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - 01-knapsack
+      - subset-sum
+      - dynamic-programming
+    hint: 'Split `nums` into `+` subset $P$ and `-` subset $N$: $\text{sum}(P) - \text{sum}(N) = \text{target}$ and $\text{sum}(P) + \text{sum}(N) = S \implies \text{sum}(P) = (S + \text{target}) / 2$; then count subsets summing to $P$ with a **backward** 1D 0/1 Knapsack loop.'
+    intuition: |
+      Every valid sign assignment partitions `nums` into a positive subset $P$ and a negative subset $N$. Adding the two equations $\text{sum}(P) - \text{sum}(N) = \text{target}$ and $\text{sum}(P) + \text{sum}(N) = S$ gives:
+      $$\text{sum}(P) = \frac{S + \text{target}}{2}$$
+      This reduces **Target Sum** directly to **counting 0/1 subsets** of `nums` that sum to $P$!
+
+      **Constraints:** $1 \le n \le 20$, $0 \le \text{nums}[i] \le 1000$, $0 \le S = \text{sum}(\text{nums}) \le 1000$, $-1000 \le \text{target} \le 1000$. Watch **`nums[i] == 0`** (`+0` and `-0` are **two distinct** expressions!).
+
+      **Core invariant:** First guard feasibility: if `abs(target) > S` or `(S + target) % 2 != 0`, return `0`. Then run 1D 0/1 Knapsack with `dp[0] = 1`, outer `for num in nums:`, inner **backward** `for s in range(P, num - 1, -1): dp[s] += dp[s - num]`. Even `num == 0` works automatically because `dp[s] += dp[s - 0]` doubles every reachable count!
+    approaches:
+      - name: Brute Force Recursive +/- Enumeration
+        time: O(2^n)
+        space: O(n)
+        notes: Tries both +nums[i] and -nums[i] at every index; 2^20 ~ 10^6 barely squeaks by in C++, TLEs in Python without memoization.
+        implementations:
+          - lang: python
+            title: Exponential Backtracking
+            code: |
+              def find_target_sum_ways(nums: list[int], target: int) -> int:
+                  n = len(nums)
+
+                  def dfs(i: int, cur: int) -> int:
+                      if i == n:
+                          return 1 if cur == target else 0
+                      return dfs(i + 1, cur + nums[i]) + dfs(i + 1, cur - nums[i])
+
+                  return dfs(0, 0)
+            notes: Establishes exact +/- semantics (including +0 and -0); motivates caching overlapping (i, cur) states.
+      - name: Top-Down Memoized DFS `(index, cur_sum)`
+        time: O(n * S)
+        space: O(n * S)
+        notes: Caches (i, cur) over at most n * (2S + 1) states where S = sum(nums) <= 1000; clean and handles negatives/zeros natively.
+        implementations:
+          - lang: python
+            title: Top-Down Memoization
+            code: |
+              from functools import lru_cache
+
+
+              def find_target_sum_ways(nums: list[int], target: int) -> int:
+                  n = len(nums)
+
+                  @lru_cache(maxsize=None)
+                  def dfs(i: int, cur: int) -> int:
+                      if i == n:
+                          return 1 if cur == target else 0
+                      return dfs(i + 1, cur + nums[i]) + dfs(i + 1, cur - nums[i])
+
+                  return dfs(0, 0)
+            notes: Up to 20 * 2001 ~ 40,000 states; no algebraic reduction needed, though uses O(n * S) space.
+      - name: Subset-Sum Reduction + 1D 0/1 Knapsack (Optimal)
+        time: O(n * P)
+        space: O(P)
+        notes: Reduces to counting subsets summing to P = (sum(nums) + target) // 2 via backward 1D 0/1 Knapsack; O(n * P) time and O(P) space (P <= S).
+        implementations:
+          - lang: python
+            title: 1D 0/1 Knapsack Subset Sum
+            code: |
+              def find_target_sum_ways(nums: list[int], target: int) -> int:
+                  total = sum(nums)
+                  if abs(target) > total or (total + target) % 2 != 0:
+                      return 0
+                  subset_sum = (total + target) // 2
+                  dp = [0] * (subset_sum + 1)
+                  dp[0] = 1
+                  for num in nums:
+                      for s in range(subset_sum, num - 1, -1):
+                          dp[s] += dp[s - num]
+                  return dp[subset_sum]
+            notes: Using P = (total - abs(target)) // 2 even caps P <= total // 2; backward loop handles num == 0 automatically by doubling dp[s]!
+    edge_cases:
+      - Unreachable target with abs(target) > sum(nums) (e.g., nums = [1], target = 2 or -2) must return 0.
+      - Parity mismatch (sum(nums) + target) % 2 != 0 (e.g., nums = [1, 2], target = 2) must return 0.
+      - Zeros in nums (e.g., nums = [0, 0, 0], target = 0 -> 2^3 = 8; nums = [0, 1], target = 1 -> 2) must NOT skip 0s.
+      - Negative target (e.g., nums = [1, 1, 1], target = -1 -> 3) works identically because total + target = 2 >= 0.
+      - Single element equal to target (nums = [1], target = 1 -> 1) or -target (nums = [1], target = -1 -> 1).
+    pitfalls:
+      - Iterating the inner loop **forward** (`range(num, subset_sum + 1)`) reuses the same element multiple times (Unbounded Knapsack instead of 0/1 Knapsack!).
+      - Forgetting the parity check `(total + target) % 2 != 0` truncates odd division `// 2` and returns non-zero on impossible targets.
+      - Forgetting `abs(target) > total` can produce a negative `subset_sum` when `target < -total`, crashing or returning wrong results.
+      - 'Skipping `if num == 0: continue` loses the `2x` multiplier from `+0` vs `-0`.'
+    follow_ups:
+      - "Minimize space further: since signs are symmetric (`target` and `-target` have the exact same answer), use `subset_sum = (total - abs(target)) // 2`, guaranteeing `subset_sum <= total // 2`."
+      - "Partition Equal Subset Sum (LeetCode #416): special case with `target = 0` asking boolean reachability (`dp[s] |= dp[s - num]`) instead of count."
+      - "Last Stone Weight II (LeetCode #1049): same `P - N` algebraic split, maximizing `sum(P) <= total // 2` to minimize `|P - N| = total - 2 * sum(P)`."
+    extra: |
+      **Why `num == 0` works seamlessly in the backward loop:** `range(subset_sum, 0 - 1, -1)` runs `s = subset_sum .. 0`, executing `dp[s] += dp[s - 0]` = `2 * dp[s]`—automatically accounting for both `+0` and `-0`!
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #494):** Assign `+` or `-` to every non-negative integer in `nums` (each used once, `sum(nums) <= 1000`) to reach `target`; count total valid expressions. What is the optimal reduction and DP pattern?
+    back: |
+      **Pattern:** **Algebraic Reduction to 0/1 Subset Sum** for $P = (\text{sum}(\text{nums}) + \text{target}) / 2$ (guarding `abs(target) <= total` and even parity), solved by **1D 0/1 Knapsack** with a **backward** inner loop `for s in range(P, num - 1, -1): dp[s] += dp[s - num]`.
+
+      **Complexity:** $O(n \cdot P)$ time and $O(P)$ auxiliary space ($P \le \text{sum}(\text{nums})$).
+    hint: Assign +/- to every item -> partition into P and N -> 0/1 Subset Sum for (total + target) / 2 with backward loop.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Target Sum** (LeetCode #494), what do `1 <= n <= 20`, `0 <= sum(nums) <= 1000`, and `0 <= nums[i]` tell you about brute force, DP state size, and zero traps?
+    back: |
+      **Constraints:** $1 \le n \le 20$, $0 \le \text{nums}[i] \le 1000$, $0 \le S = \text{sum}(\text{nums}) \le 1000$, $-1000 \le \text{target} \le 1000$.
+
+      - **Why DP beats brute force:** $2^{20} \approx 10^6$ is sluggish in Python, whereas $S \le 1000$ makes pseudo-polynomial DP $n \cdot S \le 20{,}000$ operations—50× faster!
+      - **Non-negative elements (`nums[i] >= 0`):** Guarantees `sum(P) >= 0` so 0/1 Knapsack indices `0..P` are non-negative, **AND** explicitly warns that `nums[i] == 0` can occur (each zero doubles the number of expressions!).
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does brute-force backtracking solve **Target Sum** (LeetCode #494), and why does it have massive overlapping subproblems?
+    back: |
+      **Approach:** At index `i`, branch into `dfs(i + 1, cur + nums[i])` and `dfs(i + 1, cur - nums[i])`, returning `1` when `i == n and cur == target`.
+
+      - **Overlapping subproblems:** Many different sign prefixes produce the **exact same** `(i, cur)` state (e.g., `+1 - 1` and `-1 + 1` both reach `(2, 0)`). Since `cur` stays inside `[-S, S]` ($S \le 1000$), there are at most $n \cdot (2S + 1) \le 40{,}000$ distinct states instead of $2^{20} \approx 10^6$ paths.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Brute-force backtracking for **Target Sum** (#494) explores {{c1::$O(2^n)$}} leaves in {{c2::$O(n)$}} recursion stack space, whereas memoizing `(i, cur)` collapses overlapping prefixes to {{c3::$O(n \cdot S)$}} time and space where $S = \text{sum}(\text{nums})$.
+    extra: |
+      Reducing to 0/1 Subset Sum further drops space from $O(n \cdot S)$ to $O(P) \le O(S)$ and cuts the constant factor in half!
+
+  - id: approach-memo-intuition
+    type: basic
+    front: |
+      Compare **Top-Down Memoized DFS `(i, cur)`** with the **Subset-Sum 1D Knapsack** approach on **Target Sum** (LeetCode #494).
+    back: |
+      - **Top-Down `(i, cur)`:** Zero algebraic derivation needed, naturally handles negative `cur` and `nums[i] == 0`, visits only reachable `(i, cur)` states—but uses $O(n \cdot S)$ hash-table memory and recursion overhead.
+      - **1D 0/1 Knapsack on $P = (S + \text{target}) / 2$:** Cuts space to **$O(P)$** ($\le 1001$ ints, or $\le 501$ ints with `(S - |target|) // 2`), runs in tight cache-friendly array loops, and directly generalizes to Partition Equal Subset Sum (#416).
+
+  - id: approach-memo-complexity
+    type: cloze
+    text: |
+      Top-Down Memoized DFS `(i, cur)` uses {{c1::$O(n \cdot S)$}} time and {{c2::$O(n \cdot S)$}} space, whereas 1D 0/1 Knapsack for $P = (S + \text{target}) / 2$ uses {{c3::$O(n \cdot P)$}} time and only {{c4::$O(P)$}} auxiliary space.
+    extra: |
+      Using `P = (total - abs(target)) // 2` guarantees $P \le S / 2$, halving both time and space on large `|target|`!
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Derive the exact algebraic reduction from **Target Sum** (LeetCode #494) to **0/1 Subset Sum Count** and state both feasibility guards.
+    back: |
+      Partition `nums` into the elements assigned `+` (set $P$) and those assigned `-` (set $N$):
+      1. $\text{sum}(P) - \text{sum}(N) = \text{target}$
+      2. $\text{sum}(P) + \text{sum}(N) = S = \text{sum}(\text{nums})$
+
+      Add (1) and (2):
+      $$2 \cdot \text{sum}(P) = S + \text{target} \implies \text{sum}(P) = \frac{S + \text{target}}{2}$$
+
+      **Two mandatory feasibility guards:**
+      - `abs(target) > S` -> impossible (cannot exceed $+S$ or go below $-S$) -> return `0`.
+      - `(S + target) % 2 != 0` -> `sum(P)` is not an integer -> return `0`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why the **backward** 1D 0/1 Knapsack loop (`for s in range(P, num - 1, -1): dp[s] += dp[s - num]`) correctly handles **both** non-zero elements AND `num == 0` in **Target Sum** (#494).
+    back: |
+      **Loop invariant:** After processing `nums[0..i - 1]`, `dp[s]` equals the exact number of subsets of `nums[0..i - 1]` summing to `s`.
+      - **When `num > 0`:** Because `s` iterates **descending** from `P` down to `num`, `dp[s - num]` has **not yet** been updated in iteration `i`—it still holds the previous row's count `dp_prev[s - num]`. Thus `dp[s] += dp[s - num]` adds the ways that include `num` **at most once**.
+      - **When `num == 0`:** The loop runs `s` from `P` down to `0`, executing `dp[s] += dp[s - 0]`, which sets `dp[s] = 2 * dp_prev[s]`. That is exact: every existing subset summing to `s` can either **exclude** `0` (assigning `-0`) or **include** `0` (assigning `+0`), doubling the count!
+      - **Complexity:** $n$ outer iterations $\times$ up to $P + 1$ inner steps -> **$O(n \cdot P)$ time**, **$O(P)$ space**.
+
+  - id: invariant-subset-sum-reduction
+    type: cloze
+    text: |
+      In **Target Sum** (#494) with $S = \text{sum}(\text{nums})$:
+      - Return `0` immediately if {{c1::`abs(target) > S or (S + target) % 2 != 0`}}.
+      - Otherwise target subset sum is {{c2::`P = (S + target) // 2`}}.
+      - Inner 0/1 Knapsack loop runs **backward**: `for s in {{c3::range(P, num - 1, -1)}}: dp[s] += dp[s - num]`.
+    extra: |
+      Notice that `num - 1` works even when `num == 0` (`range(P, -1, -1)` includes `s = 0` and doubles `dp[0]`)!
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      For **Target Sum** (#494) with $S = \text{sum}(\text{nums})$ and $P = (S + \text{target}) / 2$:
+      - **Brute Force Backtracking:** {{c1::$O(2^n)$ time, $O(n)$ space}}
+      - **Top-Down Memo `(i, cur)`:** {{c2::$O(n \cdot S)$ time, $O(n \cdot S)$ space}}
+      - **1D 0/1 Knapsack Subset Sum (Optimal):** {{c3::$O(n \cdot P)$ time, $O(P)$ auxiliary space}}
+    extra: |
+      Replacing `P = (S + target) // 2` with `P = (S - abs(target)) // 2` guarantees $P \le S / 2$ by symmetry!
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the optimal 1D 0/1 Knapsack solution for **Target Sum**:
+
+      ```python
+      def find_target_sum_ways(nums: list[int], target: int) -> int:
+          total = sum(nums)
+          if {{c1::abs(target) > total or (total + target) % 2 != 0}}:
+              return 0
+          subset_sum = {{c2::(total + target) // 2}}
+          dp = [0] * (subset_sum + 1)
+          dp[0] = 1
+          for num in nums:
+              for s in {{c3::range(subset_sum, num - 1, -1)}}:
+                  dp[s] += {{c4::dp[s - num]}}
+          return dp[subset_sum]
+      ```
+    extra: |
+      Do NOT add `if num == 0: continue`—letting `num = 0` run through the loop automatically doubles every `dp[s]`!
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace 1D 0/1 Knapsack `find_target_sum_ways([1, 1, 1, 1, 1], 3)`, logging `dp` after each element and the final answer. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_target_sum(nums: list[int], target: int) -> int:
+            total = sum(nums)
+            if abs(target) > total or (total + target) % 2 != 0:
+                return 0
+            p = (total + target) // 2
+            dp = [0] * (p + 1)
+            dp[0] = 1
+            snaps: list[list[int]] = []
+            for num in nums:
+                for s in range(p, num - 1, -1):
+                    dp[s] += dp[s - num]
+                snaps.append(dp[:])
+            print("P:", p, "SNAPS:", snaps, "ANS:", dp[p])
+            return dp[p]
+
+
+        trace_target_sum([1, 1, 1, 1, 1], 3)
+    output: "P: 4 SNAPS: [[1, 1, 0, 0, 0], [1, 2, 1, 0, 0], [1, 3, 3, 1, 0], [1, 4, 6, 4, 1], [1, 5, 10, 10, 5]] ANS: 5"
+    explanation: |
+      - `total = 5, target = 3` -> `P = (5 + 3) // 2 = 4`.
+      - Because all 5 elements are `1`, each pass builds Pascal's triangle rows (`C(k, s)`):
+        - After 5 ones, `dp[4] = C(5, 4) = 5`!
+    gotcha: |
+      Notice that using `P = (total - abs(target)) // 2 = 1` would build only `[1, 5]` (length 2 instead of 5) and give the exact same answer `5`!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `find_target_sum_ways` on four edge cases: `([0, 0, 0], 0)`, `([0, 1], 1)`, `([1, 2], 2)` (odd parity), and `([1], -2)` (out of range). What does it print?
+    code:
+      lang: python
+      code: |
+        def find_target_sum_ways(nums: list[int], target: int) -> int:
+            total = sum(nums)
+            if abs(target) > total or (total + target) % 2 != 0:
+                return 0
+            p = (total + target) // 2
+            dp = [0] * (p + 1)
+            dp[0] = 1
+            for num in nums:
+                for s in range(p, num - 1, -1):
+                    dp[s] += dp[s - num]
+            return dp[p]
+
+
+        print(
+            find_target_sum_ways([0, 0, 0], 0),
+            find_target_sum_ways([0, 1], 1),
+            find_target_sum_ways([1, 2], 2),
+            find_target_sum_ways([1], -2),
+        )
+    output: "8 2 0 0"
+    explanation: |
+      1. `([0, 0, 0], 0)`: `P = 0`, `dp = [1]` doubles 3 times (`1 -> 2 -> 4 -> 8`) -> `8`.
+      2. `([0, 1], 1)`: `P = 1`, `num = 0` doubles `dp[0]` to `2`, then `num = 1` sets `dp[1] += dp[0] = 2` -> `2` (`+0+1` and `-0+1`).
+      3. `([1, 2], 2)`: `(3 + 2) % 2 == 1` -> `0`.
+      4. `([1], -2)`: `abs(-2) > 1` -> `0`.
+    gotcha: |
+      Each zero in `nums` multiplies the final answer by `2`—skipping zeros breaks `([0, 0, 0], 0)` and `([0, 1], 1)` immediately.
+
+  - id: bug-forward-loop-reuses-num
+    type: bug-hunt
+    prompt: |
+      This 1D Knapsack `find_target_sum_ways` iterates `s` **forward** instead of backward, returning `4` instead of `2` on `nums = [1, 2, 1], target = 0`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def find_target_sum_ways(nums: list[int], target: int) -> int:
+            total = sum(nums)
+            if abs(target) > total or (total + target) % 2 != 0:
+                return 0
+            p = (total + target) // 2
+            dp = [0] * (p + 1)
+            dp[0] = 1
+            for num in nums:
+                for s in range(num, p + 1):
+                    dp[s] += dp[s - num]
+            return dp[p]
+    good_code:
+      lang: python
+      code: |
+        def find_target_sum_ways(nums: list[int], target: int) -> int:
+            total = sum(nums)
+            if abs(target) > total or (total + target) % 2 != 0:
+                return 0
+            p = (total + target) // 2
+            dp = [0] * (p + 1)
+            dp[0] = 1
+            for num in nums:
+                for s in range(p, num - 1, -1):
+                    dp[s] += dp[s - num]
+            return dp[p]
+    bug: |
+      Iterating `s` forward turns 0/1 Knapsack into **Unbounded Knapsack**, letting the first `1` in `[1, 2, 1]` be used twice to make `P = 2` and returning `4` instead of `2`.
+    explanation: |
+      Each element in `nums` can be assigned `+` at most once (0/1 Knapsack), so the inner loop must iterate **backward** (`range(p, num - 1, -1)`).
+
+  - id: bug-missing-parity-or-range-guard
+    type: bug-hunt
+    prompt: |
+      This `find_target_sum_ways` omits the parity and range checks (`abs(target) > total or (total + target) % 2 != 0`), returning `1` instead of `0` on `nums = [1, 2], target = 2`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def find_target_sum_ways(nums: list[int], target: int) -> int:
+            total = sum(nums)
+            p = (total + target) // 2
+            dp = [0] * (p + 1)
+            dp[0] = 1
+            for num in nums:
+                for s in range(p, num - 1, -1):
+                    dp[s] += dp[s - num]
+            return dp[p]
+    good_code:
+      lang: python
+      code: |
+        def find_target_sum_ways(nums: list[int], target: int) -> int:
+            total = sum(nums)
+            if abs(target) > total or (total + target) % 2 != 0:
+                return 0
+            p = (total + target) // 2
+            dp = [0] * (p + 1)
+            dp[0] = 1
+            for num in nums:
+                for s in range(p, num - 1, -1):
+                    dp[s] += dp[s - num]
+            return dp[p]
+    bug: |
+      Without checking `(total + target) % 2 != 0`, integer division `(3 + 2) // 2` silently truncates `2.5` to `2` and counts subsets summing to `2` (`1` way) instead of returning `0`; and when `target < -total`, `p < 0` crashes with `IndexError`.
+    explanation: |
+      Always guard `if abs(target) > total or (total + target) % 2 != 0: return 0` before computing `p = (total + target) // 2`.
+
+  - id: bug-skipping-zero-elements
+    type: bug-hunt
+    prompt: |
+      This `find_target_sum_ways` skips `0` elements (`if num == 0: continue`), returning `1` instead of `8` on `nums = [0, 0, 0], target = 0`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def find_target_sum_ways(nums: list[int], target: int) -> int:
+            total = sum(nums)
+            if abs(target) > total or (total + target) % 2 != 0:
+                return 0
+            p = (total + target) // 2
+            dp = [0] * (p + 1)
+            dp[0] = 1
+            for num in nums:
+                if num == 0:
+                    continue
+                for s in range(p, num - 1, -1):
+                    dp[s] += dp[s - num]
+            return dp[p]
+    good_code:
+      lang: python
+      code: |
+        def find_target_sum_ways(nums: list[int], target: int) -> int:
+            total = sum(nums)
+            if abs(target) > total or (total + target) % 2 != 0:
+                return 0
+            p = (total + target) // 2
+            dp = [0] * (p + 1)
+            dp[0] = 1
+            for num in nums:
+                for s in range(p, num - 1, -1):
+                    dp[s] += dp[s - num]
+            return dp[p]
+    bug: |
+      Skipping `num == 0` ignores that `+0` and `-0` are **two distinct** sign expressions. On `[0, 0, 0], target = 0`, it returns `1` instead of `2^3 = 8`.
+    explanation: |
+      Removing `if num == 0: continue` lets the backward loop execute `dp[s] += dp[s - 0]` (doubling every entry) for each zero—exact with zero extra code!
+
+  - id: api-01-knapsack-backward-range
+    type: api
+    symbol: "range(target, num - 1, -1) (Backward 0/1 Knapsack)"
+    signature: "for s in range(P, num - 1, -1): dp[s] += dp[s - num]"
+    summary: Descending inclusive range from `P` down to `num` that guarantees each item is used **at most once** in 1D $O(P)$-space 0/1 Knapsack, while naturally handling `num == 0`.
+    when_to_use:
+      - 'Any 0/1 Knapsack counting or reachability DP (Target Sum #494, Partition Equal Subset Sum #416, Last Stone Weight II #1049).'
+      - When items can be `0` (`num - 1 == -1` cleanly includes `s == 0`, doubling `dp[0]`).
+    code_examples:
+      - lang: python
+        title: Zero-Safe Backward 0/1 Knapsack
+        code: |
+          nums, p = [0, 1], 1
+          dp = [0] * (p + 1)
+          dp[0] = 1
+          for num in nums:
+              for s in range(p, num - 1, -1):
+                  dp[s] += dp[s - num]
+          print(dp)
+    alternatives:
+      - name: "2D DP table dp[n + 1][P + 1]"
+        difference: Avoids thinking about loop direction by reading explicitly from `dp[i - 1][s - num]`, at the cost of $O(n \cdot P)$ space instead of $O(P)$.
+    bidirectional: true
+    extra: |
+      Remember: in Python `range(stop)` is exclusive, so to include `num` going downward you must stop at `num - 1`!
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Target Sum (LeetCode #494), where $S = \text{sum}(\text{nums})$ and $P = (S + \text{target}) / 2$.'
+    items:
+      - Brute Force Backtracking
+      - Top-Down Memo `(i, cur)`
+      - 1D 0/1 Knapsack (`P`)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(2^n)$'
+          - '$O(n \cdot S)$'
+          - '$O(n \cdot P)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n)$'
+          - '$O(n \cdot S)$'
+          - '$O(P)$'
+      - aspect: Needs Parity/Range Guard?
+        values:
+          - "No"
+          - "No"
+          - "Yes"
+      - aspect: When to Pick
+        values:
+          - Baseline only
+          - Fast interview fallback if algebraic split is forgotten
+          - Default optimal interview solution
+    explanation: |
+      The **Subset-Sum 1D 0/1 Knapsack** is optimal in both time ($O(n \cdot P)$) and space ($O(P)$), and directly connects Target Sum to Partition Equal Subset Sum (#416).
+
+  - id: trap-zero-handling
+    type: mcq
+    prompt: |
+      In **Target Sum** (LeetCode #494), why does `nums = [0, 0, 0], target = 0` have answer **`8`** rather than `1`?
+    options:
+      - text: 'Because every `0` can independently take either `+` or `-` (`+0` vs `-0`), giving $2^3 = 8$ distinct expressions—and the backward 0/1 Knapsack loop `dp[s] += dp[s - 0]` automatically doubles `dp[s]` for each zero.'
+        correct: true
+        why: 'The problem asks for the number of distinct **expressions** built by placing `+` or `-` before each element, so `+0` and `-0` count as 2 separate choices.'
+      - text: 'Because `0` can be reused unlimited times in 0/1 Knapsack.'
+        correct: false
+        why: 'Each `0` is still used once (either in $P$ with `+` or in $N$ with `-`), giving 2 choices per zero.'
+      - text: 'Because `dp[0]` must be initialized to `8` when `target == 0`.'
+        correct: false
+        why: '`dp[0]` always starts at `1`; processing three `0`s doubles it `1 -> 2 -> 4 -> 8`.'
+      - text: 'Actually the answer is `1` because `+0` and `-0` evaluate to the same integer.'
+        correct: false
+        why: 'LeetCode #494 counts distinct sign-assignment expressions, so `([0, 0, 0], 0)` returns `8`.'
+    explanation: |
+      Never skip `num == 0` in Target Sum! Letting `0` flow through `for s in range(p, num - 1, -1): dp[s] += dp[s - num]` handles zeros cleanly.
+
+  - id: trap-parity-and-range
+    type: mcq
+    prompt: |
+      In **Target Sum** (#494), when reducing to Subset Sum $P = (S + \text{target}) / 2$, why must we return `0` whenever `(S + target) % 2 != 0`?
+    options:
+      - text: 'Because flipping any element from `+` to `-` changes the total sum by an **even** amount ($2 \cdot \text{nums}[i]$), so every reachable expression has the exact same parity as $S = \text{sum}(\text{nums})$.'
+        correct: true
+        why: 'Since $2 \cdot \text{sum}(P) = S + \text{target}$ must be an even integer, an odd $S + \text{target}$ has zero integer solutions.'
+      - text: 'Because `target` must always be an even number.'
+        correct: false
+        why: '`target` can be odd whenever `S` is also odd (e.g., `nums = [1], target = 1` has `S + target = 2`, which is even!).'
+      - text: 'Because Python''s `//` operator raises `ValueError` on odd dividends.'
+        correct: false
+        why: '`//` silently floors odd integers instead of raising an error—which is why omitting the parity check causes wrong answers!'
+      - text: 'Because odd sums cannot be stored in a 1D DP array.'
+        correct: false
+        why: 'The parity condition is purely mathematical: no assignment of `+`/`-` can achieve an opposite-parity target.'
+    explanation: |
+      Both `abs(target) > S` and `(S + target) % 2 != 0` are necessary and sufficient preconditions before allocating `dp` of size `P + 1`.
+
+  - id: edge-cases-target-sum
+    type: basic
+    front: |
+      List the **5 key edge cases** for **Target Sum** (LeetCode #494) and their expected outputs.
+    back: |
+      1. **All zeros (`[0, 0, 0], target = 0`):** Every `0` doubles ways -> `8`.
+      2. **Mixed zeros and positives (`[0, 1], target = 1`):** `+0+1` and `-0+1` -> `2`.
+      3. **Parity mismatch (`[1, 2], target = 2`):** `(3 + 2) % 2 == 1` -> `0`.
+      4. **Out-of-range target (`[1], target = -2` or `target = 2`):** `abs(target) > sum(nums)` -> `0`.
+      5. **Negative reachable target (`[1, 1, 1], target = -1`):** `P = (3 - 1) // 2 = 1` -> `3`.
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How does the **Target Sum (#494)** `P - N` algebraic reduction connect to **Partition Equal Subset Sum (#416)** and **Last Stone Weight II (#1049)**?
+    back: |
+      1. **Partition Equal Subset Sum (LeetCode #416):** Special case of Target Sum with `target = 0` asking boolean reachability (`dp[s] |= dp[s - num]`) for `P = sum(nums) // 2` (if `sum` is odd -> `False`).
+      2. **Last Stone Weight II (LeetCode #1049):** Smashing stones is equivalent to assigning `+`/`-` signs to minimize `|sum(P) - sum(N)| = total - 2 * sum(P)` -> run 0/1 Knapsack for `cap = total // 2` and find the largest reachable `s <= cap`, returning `total - 2 * s`!
+      3. **Space halving for Target Sum:** Use `P = (total - abs(target)) // 2` instead of `(total + target) // 2` to guarantee `P <= total // 2`.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Target Sum** (LeetCode #494): clarify -> baseline -> optimize -> verify.
+    back: |
+      1. **Clarify:** *"Are all `nums[i]` non-negative, can `nums[i]` be `0` (counting `+0` and `-0` as distinct), and can `target` be negative?"* (Yes to all; $n \le 20, \text{sum}(\text{nums}) \le 1000$.)
+      2. **Baseline:** *"Brute-force recursion takes $O(2^n)$; memoizing `(i, cur_sum)` drops this to $O(n \cdot S)$ time and space."*
+      3. **Optimize:** *"Split `nums` into `+` subset $P$ and `-` subset $N$: adding $\text{sum}(P) - \text{sum}(N) = \text{target}$ and $\text{sum}(P) + \text{sum}(N) = S$ gives $\text{sum}(P) = (S + \text{target}) / 2$. Guard `abs(target) > S` or odd `S + target` -> `0`, then run 1D 0/1 Knapsack with `dp[0] = 1` and a **backward** loop `range(P, num - 1, -1)` (`dp[s] += dp[s - num]`). Time is $O(n \cdot P)$, space is $O(P)$."*
+      4. **Verify:** *"I'll dry-run `[1, 1, 1, 1, 1], target = 3` (`P = 4 -> 5`), `[0, 0, 0], target = 0` (backward loop doubles `dp[0]` -> `8`), and odd parity `[1, 2], target = 2` (`0`)."*

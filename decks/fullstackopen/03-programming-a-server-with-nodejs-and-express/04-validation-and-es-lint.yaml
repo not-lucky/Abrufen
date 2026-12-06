@@ -1,0 +1,1226 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Full Stack Open — Part 3d: Validation and ESLint.
+# Covers Mongoose built-in and custom schema validation, ValidationError handling, production database deployment and troubleshooting, static analysis, devDependencies, ESLint 9 flat config, and stylistic rules.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: fso.03.validation-and-es-lint
+  name: "3d. Validation and ESLint"
+  summary: Mongoose declarative and custom validation, ValidationError middleware, production MongoDB deployment on Fly.io and Render, static analysis with ESLint v9 flat config, and @stylistic/eslint-plugin rules from Full Stack Open Part 3d.
+  tags:
+    - subpart::3d
+    - validation
+    - mongoose
+    - eslint
+  sources:
+    - https://fullstackopen.com/en/part3
+    - https://fullstackopen.com/en/part3/validation_and_es_lint
+  related:
+    - fso.03.saving-data-to-mongo-db
+cards:
+  # ---------------------------------------------------------------------------
+  # Mongoose Built-in & Custom Validation (12 cards)
+  # ---------------------------------------------------------------------------
+  - id: declarative-schema-validation-vs-route-checks
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::mongoose-validation
+    front: |
+      Why does Part 3d replace ad-hoc `if (!body.content)` checks inside Express route handlers with **Mongoose schema validation**?
+    back: |
+      Defining constraints declaratively on the `mongoose.Schema` keeps data-integrity rules in one central place (the model), automatically rejects invalid documents before saving to MongoDB, and lets every route forward `ValidationError` uniformly to the Express `errorHandler` middleware.
+
+  - id: mongoose-builtin-validators-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::mongoose-validation
+    text: |
+      In Part 3d's `noteSchema`, require `content` to be a non-empty string of at least 5 characters using built-in Mongoose validators: `content: { type: String, {{c1::minLength: 5::minimum character count}}, {{c2::required: true::cannot be omitted}} }`.
+
+  - id: api-mongoose-custom-validator
+    type: api
+    tags:
+      - topic::mongoose-validation
+      - topic::custom-validators
+    symbol: SchemaType `validate` option
+    signature: 'validate: { validator: (value) => boolean, message: (props) => string }'
+    summary: |
+      Defines a custom Mongoose schema validator function when built-in validators (`required`, `minLength`, `maxLength`, `min`, `max`) cannot express a domain constraint (such as Exercise 3.20*'s phone number format).
+    when_to_use:
+      - Enforcing structured string formats (e.g., two numeric parts separated by `-` where the first part has 2 or 3 digits).
+      - Validating cross-field or custom business rules before persisting a document to MongoDB.
+    code_examples:
+      - lang: javascript
+        title: Phonebook custom phone number validator (Exercise 3.20*)
+        code: |
+          const personSchema = new mongoose.Schema({
+            name: {
+              type: String,
+              minLength: 3,
+              required: true,
+            },
+            number: {
+              type: String,
+              minLength: 8,
+              required: true,
+              validate: {
+                validator: (v) => /^\d{2,3}-\d+$/.test(v),
+                message: (props) => `${props.value} is not a valid phone number!`,
+              },
+            },
+          })
+    alternatives:
+      - name: Built-in `minLength` / `required`
+        difference: Sufficient for simple presence and length constraints without custom format logic.
+      - name: Built-in `match`
+        difference: Accepts a RegExp directly for simple regex checks, whereas `validate` allows arbitrary JavaScript logic and dynamic error messages.
+    bidirectional: true
+    extra: |
+      When `validator(v)` returns `false`, `save()` rejects with a `ValidationError` whose message uses the `message` callback or string.
+
+  - id: validation-error-handler-cloze
+    type: cloze
+    tags:
+      - topic::error-handling
+      - topic::mongoose-validation
+    text: |
+      In the Express `errorHandler` middleware, handle Mongoose schema violations by checking `else if (error.name === '{{c1::ValidationError::Mongoose validation error name}}')` and returning `response.status({{c2::400::HTTP status code}}).json({ error: {{c3::error.message::descriptive failure message}} })`.
+
+  - id: bug-post-missing-catch-next-error
+    type: bug-hunt
+    tags:
+      - topic::error-handling
+      - topic::mongoose-validation
+    prompt: |
+      After removing the manual `if (!body.content)` check in `POST /api/notes` and relying on Mongoose validation, posting a short note hangs or crashes instead of returning `400 Bad Request`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        app.post('/api/notes', (request, response) => {
+          const body = request.body
+
+          const note = new Note({
+            content: body.content,
+            important: body.important || false,
+          })
+
+          note.save().then(savedNote => {
+            response.json(savedNote)
+          })
+        })
+    good_code:
+      lang: javascript
+      code: |
+        app.post('/api/notes', (request, response, next) => {
+          const body = request.body
+
+          const note = new Note({
+            content: body.content,
+            important: body.important || false,
+          })
+
+          note.save()
+            .then(savedNote => {
+              response.json(savedNote)
+            })
+            .catch(error => next(error))
+        })
+    bug: |
+      The route omits `next` in its parameter list and has no `.catch(error => next(error))` on `note.save()`, so the rejected `ValidationError` promise is never forwarded to the Express `errorHandler` middleware.
+    explanation: |
+      Always pass `next` to async route handlers and chain `.catch(error => next(error))` so Mongoose validation failures reach centralized error-handling middleware.
+
+  - id: mongoose-update-validation-comparison
+    type: comparison
+    tags:
+      - topic::mongoose-validation
+    prompt: Compare how Mongoose validation behaves across document update patterns in Part 3d.
+    items:
+      - '`findById` + `save()`'
+      - '`findByIdAndUpdate` (default)'
+      - '`findByIdAndUpdate` with `runValidators`'
+    criteria:
+      - aspect: Runs Schema Validators?
+        values:
+          - 'Yes — automatically on `save()`'
+          - 'No — update validators are off by default'
+          - 'Yes — when `{ runValidators: true, context: ''query'' }` is passed'
+      - aspect: Recommended in Part 3?
+        values:
+          - 'Yes — primary pattern taught in Part 3c/3d'
+          - 'No — silently allows invalid data on `PUT`'
+          - Acceptable alternative if using query updates (Exercise 3.19*)
+      - aspect: Extra Options Needed
+        values:
+          - None (mutating fetched doc then calling `note.save()`)
+          - None, which is the exact trap
+          - '`{ new: true, runValidators: true, context: ''query'' }`'
+    explanation: |
+      Mongoose disables validators on query update operations by default. Either fetch and call `save()` (Part 3's preferred pattern) or explicitly opt in with `runValidators: true` and `context: 'query'`.
+
+  - id: bug-findbyidandupdate-skips-validators
+    type: bug-hunt
+    tags:
+      - topic::mongoose-validation
+    prompt: |
+      In Exercise 3.19*, `POST /api/persons` rejects names shorter than 3 characters, but `PUT /api/persons/:id` still lets a 1-character name be saved. Find the bug and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        app.put('/api/persons/:id', (request, response, next) => {
+          const { name, number } = request.body
+
+          Person.findByIdAndUpdate(
+            request.params.id,
+            { name, number },
+            { new: true }
+          )
+            .then(updatedPerson => {
+              response.json(updatedPerson)
+            })
+            .catch(error => next(error))
+        })
+    good_code:
+      lang: javascript
+      code: |
+        app.put('/api/persons/:id', (request, response, next) => {
+          const { name, number } = request.body
+
+          Person.findByIdAndUpdate(
+            request.params.id,
+            { name, number },
+            { new: true, runValidators: true, context: 'query' }
+          )
+            .then(updatedPerson => {
+              response.json(updatedPerson)
+            })
+            .catch(error => next(error))
+        })
+    bug: |
+      Mongoose update queries (`findByIdAndUpdate`) have schema validation **disabled by default**, so `{ name, number }` bypasses `minLength: 3` and custom validators unless `runValidators: true` is passed (or `findById` + `save()` is used instead).
+    explanation: |
+      Adding `runValidators: true` and `context: 'query'` (or switching to `findById` + `save()`) ensures `PUT` requests enforce the exact same schema rules as `POST`.
+
+  - id: axios-validation-error-path-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::mongoose-validation
+      - topic::error-handling
+    text: |
+      In Exercise 3.19*, when the Express backend responds with `400` and `{ error: error.message }`, the React frontend accesses that message inside an Axios `.catch(error => ...)` block via `{{c1::error.response.data.error::Axios backend error path}}`.
+
+  - id: validation-error-http-status-mcq
+    type: mcq
+    difficulty: easy
+    tags:
+      - topic::error-handling
+      - topic::mongoose-validation
+    prompt: |
+      When a client sends a `POST /api/notes` request whose `content` fails Mongoose's `minLength: 5` validator, what HTTP status code and JSON body should `errorHandler` return?
+    options:
+      - text: '`400 Bad Request` with `{ error: error.message }`'
+        correct: true
+        why: Invalid client input is a client error (`400`), and `error.message` contains Mongoose's default human-readable validation failure description.
+      - text: '`404 Not Found` with `{ error: ''unknown endpoint'' }`'
+        correct: false
+        why: '`404` indicates a missing resource or route, not malformed or invalid request data.'
+      - text: '`500 Internal Server Error` with no body'
+        correct: false
+        why: Returning `500` misclassifies a predictable client validation failure as an unexpected server crash.
+      - text: '`204 No Content` with `{ error: error.message }`'
+        correct: false
+        why: '`204` signals a successful operation (like `DELETE`) with no response body.'
+
+  - id: phonebook-custom-validator-trace
+    type: code-output
+    tags:
+      - topic::custom-validators
+      - topic::mongoose-validation
+    prompt: What does this Exercise 3.20* phone number validation helper print for valid and invalid inputs?
+    code:
+      lang: javascript
+      code: |
+        const isValidPhone = (v) => v.length >= 8 && /^\d{2,3}-\d+$/.test(v)
+        const samples = ['09-1234556', '040-22334455', '1234556', '1-22334455', '10-22-334455']
+        samples.forEach(num => console.log(`${num}: ${isValidPhone(num)}`))
+    output: |
+      09-1234556: true
+      040-22334455: true
+      1234556: false
+      1-22334455: false
+      10-22-334455: false
+    explanation: |
+      Valid numbers must be at least 8 characters long and have two numeric parts separated by a single `-`, with 2 or 3 digits before the hyphen. Missing a hyphen (`1234556`), having only 1 leading digit (`1-22334455`), or having multiple hyphens (`10-22-334455`) all fail.
+    gotcha: |
+      Without start/end anchors (`^` and `$`), `/\d{2,3}-\d+/` would falsely match `'10-22-334455'` because `'10-22'` appears as a substring.
+
+  - id: validation-error-vs-cast-error-comparison
+    type: comparison
+    tags:
+      - topic::error-handling
+      - topic::mongoose-validation
+    prompt: Compare `CastError` and `ValidationError` in Part 3's Express `errorHandler` middleware.
+    items:
+      - '`CastError`'
+      - '`ValidationError`'
+    criteria:
+      - aspect: Triggering Cause
+        values:
+          - Malformatted MongoDB `ObjectId` passed to `findById` / `findByIdAndDelete`
+          - Document fails a Mongoose schema rule (`required`, `minLength`, or custom `validate`)
+      - aspect: HTTP Status Code
+        values:
+          - '`400 Bad Request`'
+          - '`400 Bad Request`'
+      - aspect: JSON Response Payload
+        values:
+          - '`{ error: ''malformatted id'' }`'
+          - '`{ error: error.message }`'
+      - aspect: Typical Route
+        values:
+          - '`GET`, `DELETE`, or `PUT` on `/api/notes/:id`'
+          - '`POST /api/notes` or `PUT /api/notes/:id`'
+    explanation: |
+      Both are client-caused `400` errors handled in `errorHandler`, while any other error falls through to `next(error)` (Express's default error handler).
+
+  - id: phonebook-name-and-number-requirements
+    type: basic
+    tags:
+      - topic::mongoose-validation
+      - topic::custom-validators
+    front: |
+      What exact Mongoose validation rules are required for Phonebook entries across Exercises 3.19* and 3.20*?
+    back: |
+      - **`name`**: `minLength: 3` (and `required: true`), with validation also enforced on updates (`PUT`) and errors displayed in the frontend via `error.response.data.error`.
+      - **`number`**: length at least `8` characters, formatted as two numeric parts separated by a single `-` where the first part has **2 or 3 digits** and the second part consists of digits (using a custom Mongoose validator).
+
+  # ---------------------------------------------------------------------------
+  # Production DB Deployment & Troubleshooting (8 cards)
+  # ---------------------------------------------------------------------------
+  - id: backend-only-changes-skip-frontend-build
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::deployment
+    front: |
+      When you modify only backend code (such as adding Mongoose validation to `models/note.js` and `index.js`), do you need to rebuild the frontend `dist/` folder before redeploying?
+    back: |
+      **No.** Since the frontend code did not change, you can deploy the backend directly (e.g., `npm run deploy` / `fly deploy` or `git push` to Render) without running `npm run build:ui`. Rebuild `dist/` only when frontend code also changes (as in Exercise 3.21).
+
+  - id: dotenv-local-vs-prod-secrets-comparison
+    type: comparison
+    tags:
+      - topic::deployment
+      - topic::environment-variables
+      - topic::troubleshooting
+    prompt: Compare diagnosing a missing `MONGODB_URI` across **local `.env`**, **Fly.io**, and **Render** during Part 3d deployment debugging.
+    items:
+      - Local Development (`.env`)
+      - Fly.io Production
+      - Render Production
+    criteria:
+      - aspect: Symptom When `MONGODB_URI` Is Missing
+        values:
+          - Terminal prints `connecting to undefined` and Mongoose fails to connect
+          - Live URL returns `502 Bad Gateway` and `fly logs` shows `connecting to undefined`
+          - Deploy fails or runtime errors with `connecting to undefined` in Render Logs
+      - aspect: Common Root Cause
+        values:
+          - Missing `.env` file, typo in variable name, or `dotenv.config()` called after model import
+          - Forgot `fly secrets set MONGODB_URI='...'` (since `.env` is excluded by `.dockerignore`)
+          - Forgot to add `MONGODB_URI` in Render's Environment tab (since `.env` is in `.gitignore`)
+      - aspect: Where to Inspect & Fix
+        values:
+          - Local terminal output + `.env` file at project root
+          - '`fly logs` + `fly secrets set MONGODB_URI=''...''`'
+          - Render dashboard **Logs** tab + **Environment** variables panel
+    explanation: |
+      Because `.env` is never deployed to production, a `502` or `connecting to undefined` log on Fly.io or Render almost always means `MONGODB_URI` was not configured in the hosting platform's secrets/environment settings.
+
+  - id: fly-secrets-set-command-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::deployment
+      - topic::environment-variables
+    text: |
+      To configure the production MongoDB connection string on Fly.io without committing `.env`, run `{{c1::fly secrets set::Fly.io secret command}} {{c2::MONGODB_URI::environment variable name}}='mongodb+srv://...'`.
+
+  - id: prod-502-connecting-to-undefined-mcq
+    type: mcq
+    tags:
+      - topic::deployment
+      - topic::troubleshooting
+    prompt: |
+      In Part 3d's production debugging walkthrough, opening the deployed Fly.io app shows `GET /api/notes` stuck in `pending` before failing with `502 Bad Gateway`, and `fly logs` prints `connecting to undefined`. What is the cause?
+    options:
+      - text: '`MONGODB_URI` was never configured on Fly.io via `fly secrets set`, so `process.env.MONGODB_URI` is `undefined`.'
+        correct: true
+        why: Because `.env` is ignored in production, omitting `fly secrets set MONGODB_URI=...` leaves `process.env.MONGODB_URI` undefined and crashes the DB connection.
+      - text: The frontend `dist/` folder was not rebuilt after adding Mongoose validation.
+        correct: false
+        why: Backend-only changes do not require rebuilding `dist/`, and a stale frontend would not cause `connecting to undefined` in backend logs.
+      - text: Express `errorHandler` was registered before `unknownEndpoint`.
+        correct: false
+        why: Middleware order affects HTTP error responses, not the initial `mongoose.connect(url)` log at server startup.
+      - text: ESLint's `no-console` rule blocked `console.log` in production.
+        correct: false
+        why: ESLint is a development-time static analyzer and does not run in production.
+
+  - id: atlas-ip-whitelist-flyio-basic
+    type: basic
+    tags:
+      - topic::deployment
+      - topic::troubleshooting
+    front: |
+      Why does MongoDB Atlas require allowing all IP addresses (`0.0.0.0/0`) in Network Access when deploying a backend to Fly.io?
+    back: |
+      Fly.io does not provide a single dedicated static IPv4 address for outbound connections, so Atlas will refuse database connections from the deployed server unless `0.0.0.0/0` (allow access from anywhere) is whitelisted.
+
+  - id: fly-logs-troubleshooting-basic-reversed
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::deployment
+      - topic::troubleshooting
+    front: |
+      `fly logs` (or `npm run logs:prod`)
+    back: |
+      Streams live production server logs from Fly.io—essential for diagnosing startup and runtime failures such as `connecting to undefined` behind a `502 Bad Gateway`.
+
+  - id: full-stack-redeploy-order-ex-3-21
+    type: basic
+    tags:
+      - topic::deployment
+    front: |
+      In Exercise 3.21 (after adding frontend validation error display), what steps are needed to deploy the updated full-stack Phonebook app, and what deployment rule still applies?
+    back: |
+      1. Create a fresh frontend production build (`npm run build`) and copy `dist/` into the backend repository (or run `npm run build:ui`).
+      2. Verify the integrated app works locally at `http://localhost:3001`.
+      3. Ensure `MONGODB_URI` is set on Fly.io or Render and deploy the **backend repository only** (never deploy the frontend separately in Part 3).
+
+  - id: missing-prod-secret-error-chain-mcq
+    type: mcq
+    tags:
+      - topic::deployment
+      - topic::environment-variables
+    prompt: |
+      Why does an app with `require('dotenv').config()` work locally with `npm run dev` yet fail in production if `MONGODB_URI` is not set in Fly.io or Render?
+    options:
+      - text: '`.env` is excluded from Git and Docker builds via `.gitignore` / `.dockerignore`, so production has no `.env` file to read.'
+        correct: true
+        why: Secrets must never be committed or packaged into images; production hosts must supply `MONGODB_URI` through their own environment variable settings.
+      - text: '`dotenv` refuses to run whenever `NODE_ENV` is set to `production`.'
+        correct: false
+        why: '`dotenv` simply finds no `.env` file in the container and leaves `process.env` unchanged.'
+      - text: Mongoose ignores `process.env.MONGODB_URI` when deployed over HTTPS.
+        correct: false
+        why: Mongoose reads whatever string is passed to `mongoose.connect(url)`, regardless of HTTP/HTTPS.
+      - text: Node.js disables `process.env` access on PaaS platforms by default.
+        correct: false
+        why: PaaS platforms actively rely on `process.env` (for `PORT`, `MONGODB_URI`, etc.).
+
+  # ---------------------------------------------------------------------------
+  # Static Analysis, ESLint Setup & devDependencies (8 cards)
+  # ---------------------------------------------------------------------------
+  - id: lint-static-analysis-basic-reversed
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::eslint-setup
+    front: |
+      **Lint / Linter** (static analysis)
+    back: |
+      A tool that performs **static analysis** of source code without running it to detect errors, suspicious constructs, and style violations (e.g., **ESLint** in JavaScript, Checkstyle in Java).
+
+  - id: dependencies-vs-devdependencies-comparison
+    type: comparison
+    tags:
+      - topic::eslint-setup
+      - topic::npm
+    prompt: Compare `dependencies` and `devDependencies` in a Node.js `package.json` (Full Stack Open Part 3d).
+    items:
+      - '`dependencies`'
+      - '`devDependencies`'
+    criteria:
+      - aspect: Install Command
+        values:
+          - '`npm install <pkg>`'
+          - '`npm install <pkg> --save-dev`'
+      - aspect: Needed in Production Runtime?
+        values:
+          - 'Yes — required to execute the deployed server'
+          - 'No — only used during development, linting, or testing'
+      - aspect: Part 3 Examples
+        values:
+          - '`express`, `mongoose`, `dotenv`, `morgan`'
+          - '`eslint`, `@eslint/js`, `@stylistic/eslint-plugin`'
+    explanation: |
+      Separating development tools like ESLint into `devDependencies` keeps production dependencies minimal and clarifies which packages are runtime requirements.
+
+  - id: eslint-install-and-init-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::eslint-setup
+    text: |
+      To set up ESLint v9 in a Node backend, install it as a dev dependency with `npm install {{c1::eslint @eslint/js::core ESLint packages}} {{c2::--save-dev::devDependency flag}}`, then generate the initial `eslint.config.mjs` by running `{{c3::npx eslint --init::interactive init command}}`.
+
+  - id: eslint-cli-commands-comparison
+    type: comparison
+    tags:
+      - topic::eslint-setup
+    prompt: Compare linting a single file vs. linting the entire project from the CLI in Part 3d.
+    items:
+      - '`npx eslint index.js`'
+      - '`npm run lint` (`eslint .`)'
+    criteria:
+      - aspect: Files Checked
+        values:
+          - Only the explicitly named file (`index.js`)
+          - All matching files across the project (excluding `ignores`)
+      - aspect: Requires `package.json` Script?
+        values:
+          - 'No — invokes local `eslint` binary directly via `npx`'
+          - 'Yes — requires `"lint": "eslint ."` in `scripts`'
+      - aspect: Typical Use
+        values:
+          - Quick one-off check on a single file
+          - Standard project-wide check and verifying `eslint.config.mjs` syntax
+    explanation: |
+      Defining `"lint": "eslint ."` in `package.json` makes linting repeatable across every file in the repository with one short command.
+
+  - id: npm-run-lint-script-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::eslint-setup
+    text: |
+      To lint every file in the project with `npm run lint`, add `"{{c1::lint::npm script name}}": "{{c2::eslint .::project-wide lint command}}"` under `"scripts"` in `package.json`.
+
+  - id: vscode-eslint-plugin-and-cli-verification
+    type: basic
+    tags:
+      - topic::eslint-setup
+      - topic::troubleshooting
+    front: |
+      What benefit does the VS Code ESLint extension (`dbaeumer.vscode-eslint`) provide, and why does Part 3d advise always running `npm run lint` in the terminal after editing `eslint.config.mjs`?
+    back: |
+      The extension runs ESLint continuously and underlines violations in red directly in the editor. However, syntax or formatting mistakes in `eslint.config.mjs` can make the editor plugin behave erratically without clear output, whereas running `npm run lint` from the CLI immediately surfaces config errors.
+
+  - id: airbnb-style-guide-basic
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::eslint-setup
+    front: |
+      Why do many development teams adopt a shared ESLint configuration such as **Airbnb's JavaScript Style Guide** (`eslint-config-airbnb`)?
+    back: |
+      Instead of debating and maintaining dozens of individual style rules from scratch, teams inherit a comprehensive, battle-tested rule set that enforces consistent JavaScript style across the codebase.
+
+  - id: devdependencies-mcq
+    type: mcq
+    difficulty: easy
+    tags:
+      - topic::eslint-setup
+      - topic::npm
+    prompt: |
+      Which set of Part 3 packages should be installed under `devDependencies` (using `--save-dev`)?
+    options:
+      - text: '`eslint`, `@eslint/js`, and `@stylistic/eslint-plugin`'
+        correct: true
+        why: Linters and lint plugins are only used during development and CI checks, never by the running production Express server.
+      - text: '`express` and `mongoose`'
+        correct: false
+        why: Both are core runtime dependencies required for the production server to handle HTTP requests and talk to MongoDB.
+      - text: '`dotenv` and `express`'
+        correct: false
+        why: '`express` is required at runtime in production, and `dotenv` is imported directly in `index.js`.'
+      - text: '`mongoose` and `@stylistic/eslint-plugin`'
+        correct: false
+        why: '`mongoose` is a production runtime dependency, not a devDependency.'
+
+  # ---------------------------------------------------------------------------
+  # ESLint 9 Flat Config Structure & Options (10 cards)
+  # ---------------------------------------------------------------------------
+  - id: eslint-v9-flat-config-filename-basic-reversed
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::eslint-config
+    front: |
+      `eslint.config.mjs`
+    back: |
+      ESLint v9's **flat configuration** file (using ES module syntax `.mjs`), which exports an array of configuration objects via `export default [...]`.
+
+  - id: js-configs-recommended-placement-cloze
+    type: cloze
+    tags:
+      - topic::eslint-config
+    text: |
+      In `eslint.config.mjs`, place `{{c1::js.configs.recommended::core recommended preset}}` (imported from `@eslint/js`) at the {{c2::top::position in the exported array}} of `export default [...]` so it applies first and custom rules defined later can override its defaults.
+
+  - id: bug-js-configs-recommended-at-bottom
+    type: bug-hunt
+    tags:
+      - topic::eslint-config
+    prompt: |
+      Even though `'no-unused-vars': 'off'` is set in `eslint.config.mjs`, ESLint still flags unused variables because the recommended preset is applied in the wrong precedence order. Find and fix the config bug.
+    bad_code:
+      lang: javascript
+      code: |
+        import globals from 'globals'
+        import js from '@eslint/js'
+
+        export default [
+          {
+            files: ['**/*.js'],
+            languageOptions: {
+              sourceType: 'commonjs',
+              globals: { ...globals.node },
+              ecmaVersion: 'latest',
+            },
+            rules: {
+              'no-unused-vars': 'off',
+            },
+          },
+          js.configs.recommended,
+        ]
+    good_code:
+      lang: javascript
+      code: |
+        import globals from 'globals'
+        import js from '@eslint/js'
+
+        export default [
+          js.configs.recommended,
+          {
+            files: ['**/*.js'],
+            languageOptions: {
+              sourceType: 'commonjs',
+              globals: { ...globals.node },
+              ecmaVersion: 'latest',
+            },
+            rules: {
+              'no-unused-vars': 'off',
+            },
+          },
+        ]
+    bug: |
+      ESLint v9 flat configs merge array entries in order (later entries override earlier ones). Placing `js.configs.recommended` at the bottom lets the recommended preset overwrite your custom rule overrides.
+    explanation: |
+      Always place `js.configs.recommended` at the top of the exported array so project-specific rules below it take precedence.
+
+  - id: language-options-cloze
+    type: cloze
+    tags:
+      - topic::eslint-config
+    text: |
+      In Part 3d's `eslint.config.mjs`, configure `languageOptions` for a CommonJS Node.js backend with `sourceType: '{{c1::commonjs::module format}}'`, `globals: { {{c2::...globals.node::Node predefined globals}} }`, and `ecmaVersion: '{{c3::latest::ECMAScript version}}'`.
+
+  - id: globals-node-vs-browser-comparison
+    type: comparison
+    tags:
+      - topic::eslint-config
+    prompt: Compare `globals.node` and `globals.browser` in ESLint's `languageOptions.globals`.
+    items:
+      - '`globals.node`'
+      - '`globals.browser`'
+    criteria:
+      - aspect: Target Environment
+        values:
+          - Node.js server-side JavaScript
+          - Client-side browser JavaScript (e.g., React frontend)
+      - aspect: Example Predefined Globals
+        values:
+          - '`process`, `__dirname`, `module`, `require`'
+          - '`window`, `document`, `fetch`, `localStorage`'
+      - aspect: Used in Part 3 Backend?
+        values:
+          - 'Yes — `globals: { ...globals.node }`'
+          - 'No — browser globals do not exist in Node'
+    explanation: |
+      Declaring the right globals prevents ESLint's `no-undef` rule from flagging legitimate runtime globals like `process` in Node.
+
+  - id: stylistic-plugin-registration-cloze
+    type: cloze
+    tags:
+      - topic::eslint-config
+      - topic::eslint-rules
+    text: |
+      To enable formatting rules in ESLint v9, install `{{c1::@stylistic/eslint-plugin::stylistic plugin package}}` with `--save-dev`, import it as `stylisticJs`, and register it inside the config object as `plugins: { '{{c2::@stylistic/js::plugin prefix}}': stylisticJs }`.
+
+  - id: why-stylistic-plugin-separate-basic
+    type: basic
+    tags:
+      - topic::eslint-config
+      - topic::eslint-rules
+    front: |
+      Why does Part 3d install `@stylistic/eslint-plugin` separately in ESLint v9 instead of configuring `indent`, `quotes`, and `semi` as built-in core rules?
+    back: |
+      Modern ESLint separated code-formatting (stylistic) rules from core error-detection rules into the external `@stylistic/eslint-plugin` package, so formatting rules like `@stylistic/js/indent` and `@stylistic/js/quotes` are loaded via a plugin.
+
+  - id: ignores-dist-config-object-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::eslint-config
+    text: |
+      To stop ESLint from linting the minified Vite production build in `dist/`, add a dedicated config object `{ {{c1::ignores::global ignore key}}: ['{{c2::dist/**::directory glob}}'] }` to the exported array in `eslint.config.mjs`.
+
+  - id: disabling-eslint-rules-basic-reversed
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::eslint-config
+      - topic::eslint-rules
+    front: |
+      `'off'` or `0` as a rule value in `eslint.config.mjs`
+    back: |
+      Disables the specified ESLint rule completely (for example, `'no-console': 'off'` or `'no-console': 0` to permit `console.log` calls).
+
+  - id: files-glob-and-sourcetype-mcq
+    type: mcq
+    tags:
+      - topic::eslint-config
+    prompt: |
+      In Part 3d's `eslint.config.mjs`, what is the purpose of `files: ['**/*.js']` and `sourceType: 'commonjs'`?
+    options:
+      - text: Apply the config block to all `.js` files in the project and parse them as Node CommonJS modules (`require` / `module.exports`).
+        correct: true
+        why: Part 3 backend files end in `.js` and use CommonJS, whereas `eslint.config.mjs` itself uses `.mjs` ES modules.
+      - text: Restrict ESLint to only root-level `.js` files and force ES6 `import`/`export` syntax.
+        correct: false
+        why: '`**/*` matches files in nested directories (like `models/note.js`), and `commonjs` is for `require`/`module.exports`, not ES6 `import`/`export`.'
+      - text: Compile CommonJS files into browser-compatible ES modules inside `dist/`.
+        correct: false
+        why: ESLint only analyzes code; it does not transpile or bundle modules.
+      - text: Ignore all `.js` files inside `node_modules` and `dist/`.
+        correct: false
+        why: '`files` selects which files to lint; excluding `dist/` requires a separate `{ ignores: [''dist/**''] }` object.'
+
+  # ---------------------------------------------------------------------------
+  # Specific ESLint & Stylistic Rules + Gotchas (12 cards)
+  # ---------------------------------------------------------------------------
+  - id: four-stylistic-rules-cloze
+    type: cloze
+    tags:
+      - topic::eslint-rules
+    text: |
+      Part 3d configures four `@stylistic/js` rules in `eslint.config.mjs`: `'@stylistic/js/indent': ['error', {{c1::2::indent spaces}}]`, `'@stylistic/js/linebreak-style': ['error', '{{c2::unix::LF line endings}}']`, `'@stylistic/js/quotes': ['error', '{{c3::single::quote style}}']`, and `'@stylistic/js/semi': ['error', '{{c4::never::semicolon rule}}']`.
+
+  - id: four-core-quality-style-rules-cloze
+    type: cloze
+    tags:
+      - topic::eslint-rules
+    text: |
+      Part 3d adds four more strict rules to `eslint.config.mjs`: `{{c1::eqeqeq::strict equality rule}}: 'error'`, `'{{c2::no-trailing-spaces::end-of-line whitespace rule}}': 'error'`, `'{{c3::object-curly-spacing::brace spacing rule}}': ['error', 'always']`, and `'{{c4::arrow-spacing::fat-arrow spacing rule}}': ['error', { before: true, after: true }]`.
+
+  - id: api-eslint-eqeqeq-rule
+    type: api
+    tags:
+      - topic::eslint-rules
+    symbol: '`eqeqeq` ESLint rule'
+    signature: 'eqeqeq: ''error'''
+    summary: |
+      Requires type-safe strict equality operators (`===` and `!==`) everywhere instead of type-coercing loose equality (`==` and `!=`).
+    when_to_use:
+      - Preventing subtle JavaScript type-coercion bugs when comparing IDs, booleans, numbers, or strings in backend and frontend code.
+    code_examples:
+      - lang: javascript
+        title: Enforcing strict equality in an Express route
+        code: |
+          // Fails eqeqeq:
+          // if (error.name == 'ValidationError') { ... }
+
+          // Passes eqeqeq:
+          if (error.name === 'ValidationError') {
+            return response.status(400).json({ error: error.message })
+          }
+    alternatives:
+      - name: Explicit conversion + `===`
+        difference: Converts types intentionally (e.g., `Number(a) === b`) rather than relying on implicit `==` coercion rules.
+    bidirectional: true
+    extra: |
+      Part 3d enables `eqeqeq: 'error'` alongside `js.configs.recommended` because `eqeqeq` is not turned on by default in the recommended preset.
+
+  - id: bug-eslint-stylistic-violations
+    type: bug-hunt
+    tags:
+      - topic::eslint-rules
+    prompt: |
+      This Express snippet fails multiple rules from Part 3d's `eslint.config.mjs` (`indent`, `quotes`, `semi`, `object-curly-spacing`, and `arrow-spacing`). Fix every violation.
+    bad_code:
+      lang: javascript
+      code: |
+        app.get("/api/notes", (req, res)=>{
+            Note.find({}).then(notes=> {
+                res.json({notes});
+            });
+        });
+    good_code:
+      lang: javascript
+      code: |
+        app.get('/api/notes', (req, res) => {
+          Note.find({}).then(notes => {
+            res.json({ notes })
+          })
+        })
+    bug: |
+      Uses double quotes instead of single quotes, 4-space indentation instead of 2 spaces, trailing semicolons (`semi: 'never'`), missing spaces around `=>` (`arrow-spacing`), and missing spaces inside `{ notes }` (`object-curly-spacing: 'always'`).
+    explanation: |
+      All five stylistic rules are enforced at `'error'` level in Part 3d's `eslint.config.mjs`.
+
+  - id: bug-eqeqeq-loose-equality
+    type: bug-hunt
+    tags:
+      - topic::eslint-rules
+    prompt: |
+      This error-checking helper fails the `eqeqeq` ESLint rule and can misbehave due to JavaScript's loose equality coercion. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const isZeroCount = (count) => {
+          if (count == 0) {
+            return true
+          }
+          return false
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const isZeroCount = (count) => {
+          if (count === 0) {
+            return true
+          }
+          return false
+        }
+    bug: |
+      `count == 0` uses loose equality, which violates `eqeqeq: 'error'` and coerces `''`, `'0'`, and `false` to `0`, returning `true` for non-numeric inputs.
+    explanation: |
+      Using strict equality `===` checks both value and type without implicit coercion.
+
+  - id: trace-loose-vs-strict-equality
+    type: code-output
+    tags:
+      - topic::eslint-rules
+    prompt: What does this comparison snippet print, illustrating why Part 3d enables `eqeqeq`?
+    code:
+      lang: javascript
+      code: |
+        console.log('0' == 0, '0' === 0)
+        console.log('' == false, '' === false)
+        console.log(null == undefined, null === undefined)
+    output: |
+      true false
+      true false
+      true false
+    explanation: |
+      Loose equality (`==`) performs implicit type coercion, treating `'0'` as `0`, `''` as `false`, and `null` as `undefined`. Strict equality (`===`) returns `false` whenever types differ.
+    gotcha: |
+      `==` coercion rules are notoriously error-prone; `eqeqeq: 'error'` catches accidental `==` and `!=` before they reach production.
+
+  - id: windows-crlf-linebreak-gotcha-basic
+    type: basic
+    tags:
+      - topic::eslint-rules
+      - topic::troubleshooting
+    front: |
+      Why do Windows users often hit `Expected linebreaks to be 'LF' but found 'CRLF'` with Part 3d's ESLint config, and how do you fix it?
+    back: |
+      Because `'@stylistic/js/linebreak-style': ['error', 'unix']` enforces Unix LF (`\n`) line endings while Windows defaults to CRLF (`\r\n`). Fix it by switching the file's end-of-line sequence from `CRLF` to `LF` in VS Code's status bar (and setting `"files.eol": "\n"` in VS Code settings).
+
+  - id: bug-missing-globals-node-no-undef
+    type: bug-hunt
+    tags:
+      - topic::eslint-config
+      - topic::troubleshooting
+    prompt: |
+      Running `npm run lint` on `index.js` reports `'process' is not defined (no-undef)` on `const PORT = process.env.PORT`. Find and fix the `eslint.config.mjs` bug.
+    bad_code:
+      lang: javascript
+      code: |
+        import js from '@eslint/js'
+
+        export default [
+          js.configs.recommended,
+          {
+            files: ['**/*.js'],
+            languageOptions: {
+              sourceType: 'commonjs',
+              ecmaVersion: 'latest',
+            },
+          },
+        ]
+    good_code:
+      lang: javascript
+      code: |
+        import globals from 'globals'
+        import js from '@eslint/js'
+
+        export default [
+          js.configs.recommended,
+          {
+            files: ['**/*.js'],
+            languageOptions: {
+              sourceType: 'commonjs',
+              globals: { ...globals.node },
+              ecmaVersion: 'latest',
+            },
+          },
+        ]
+    bug: |
+      `languageOptions` omits `globals: { ...globals.node }`, so ESLint does not know that Node.js globals like `process` exist and flags them under `no-undef`.
+    explanation: |
+      Importing `globals` and spreading `...globals.node` tells ESLint which Node.js global identifiers are predefined.
+
+  - id: bug-forgetting-ignores-dist
+    type: bug-hunt
+    tags:
+      - topic::eslint-config
+      - topic::troubleshooting
+    prompt: |
+      Running `npm run lint` floods the terminal with hundreds of style errors inside `dist/assets/index-*.js`. Find and fix the missing piece in `eslint.config.mjs`.
+    bad_code:
+      lang: javascript
+      code: |
+        import globals from 'globals'
+        import js from '@eslint/js'
+
+        export default [
+          js.configs.recommended,
+          {
+            files: ['**/*.js'],
+            languageOptions: {
+              sourceType: 'commonjs',
+              globals: { ...globals.node },
+              ecmaVersion: 'latest',
+            },
+          },
+        ]
+    good_code:
+      lang: javascript
+      code: |
+        import globals from 'globals'
+        import js from '@eslint/js'
+
+        export default [
+          js.configs.recommended,
+          {
+            files: ['**/*.js'],
+            languageOptions: {
+              sourceType: 'commonjs',
+              globals: { ...globals.node },
+              ecmaVersion: 'latest',
+            },
+          },
+          {
+            ignores: ['dist/**'],
+          },
+        ]
+    bug: |
+      Without `{ ignores: ['dist/**'] }`, `eslint .` lints the compiled, minified frontend bundle in `dist/`, which intentionally omits spaces, linebreaks, and style conventions.
+    explanation: |
+      Adding a separate `{ ignores: ['dist/**'] }` config object tells ESLint v9 to skip the entire `dist/` directory.
+
+  - id: no-console-off-rationale-basic
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::eslint-rules
+    front: |
+      Why does Part 3d explicitly set `'no-console': 'off'` in `eslint.config.mjs`?
+    back: |
+      The backend intentionally uses `console.log` and `console.error` for request logging, MongoDB connection status, and error logging. Setting `'no-console': 'off'` disables ESLint complaints about those calls.
+
+  - id: eslint-rule-severity-values-comparison
+    type: comparison
+    tags:
+      - topic::eslint-rules
+      - topic::eslint-config
+    prompt: Compare the three ESLint rule severity levels used in `eslint.config.mjs`.
+    items:
+      - "`'off'` (`0`)"
+      - "`'warn'` (`1`)"
+      - "`'error'` (`2`)"
+    criteria:
+      - aspect: Effect
+        values:
+          - Rule is disabled completely
+          - Reports a warning without failing the lint run
+          - Reports an error and fails the lint run
+      - aspect: CLI Exit Code (`eslint .`)
+        values:
+          - '`0` (pass)'
+          - '`0` (pass unless `--max-warnings` is exceeded)'
+          - '`1` (fail)'
+      - aspect: Part 3d Example
+        values:
+          - "`'no-console': 'off'`"
+          - Optional transitional rules
+          - '`eqeqeq: ''error''`, `@stylistic/js/semi: [''error'', ''never'']`'
+    explanation: |
+      Part 3d uses `'error'` for enforced rules and `'off'` (or `0`) to disable rules like `no-console`.
+
+  - id: eslint-gotchas-diagnostic-mcq
+    type: mcq
+    tags:
+      - topic::eslint-setup
+      - topic::troubleshooting
+    prompt: |
+      After you edit `eslint.config.mjs`, the VS Code ESLint plugin stops underlining violations and starts behaving erratically. What is the first step Part 3d recommends?
+    options:
+      - text: Run `npm run lint` in the terminal to verify that `eslint.config.mjs` has valid syntax and formatting.
+        correct: true
+        why: Syntax errors in `eslint.config.mjs` silently break or confuse the editor extension, whereas the CLI immediately prints the exact config error.
+      - text: Delete `node_modules` and reinstall `express` and `mongoose`.
+        correct: false
+        why: Runtime dependencies have no effect on ESLint's configuration parsing.
+      - text: Move `eslint.config.mjs` inside the `dist/` folder.
+        correct: false
+        why: ESLint expects its flat config at the project root, and `dist/` is ignored.
+      - text: Rename `eslint.config.mjs` to `eslint.config.json`.
+        correct: false
+        why: ESLint v9 flat config is a JavaScript module (`eslint.config.mjs` / `.js`), not JSON.
+  - id: why-eslint-config-uses-mjs
+    type: basic
+    tags:
+      - topic::eslint-config
+    front: |
+      Why does Part 3d name the ESLint v9 flat config file `eslint.config.mjs` instead of `eslint.config.js`?
+    back: |
+      The backend's `package.json` uses **CommonJS** by default (no `"type": "module"`), whereas `eslint.config.mjs` uses **ES module** syntax (`import` / `export default`). The `.mjs` extension tells Node.js to parse that single file as an ES module without switching the entire backend away from CommonJS.
+
+  - id: bug-ignores-combined-with-files-rules
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::eslint-config
+      - topic::troubleshooting
+    prompt: |
+      `ignores: ['dist/**']` was added to `eslint.config.mjs`, yet `npm run lint` still reports hundreds of `js.configs.recommended` errors inside `dist/assets/*.js`. Find and fix the config bug.
+    bad_code:
+      lang: javascript
+      code: |
+        export default [
+          js.configs.recommended,
+          {
+            files: ['**/*.js'],
+            ignores: ['dist/**'],
+            languageOptions: {
+              sourceType: 'commonjs',
+              globals: { ...globals.node },
+              ecmaVersion: 'latest',
+            },
+            rules: {
+              eqeqeq: 'error',
+            },
+          },
+        ]
+    good_code:
+      lang: javascript
+      code: |
+        export default [
+          js.configs.recommended,
+          {
+            files: ['**/*.js'],
+            languageOptions: {
+              sourceType: 'commonjs',
+              globals: { ...globals.node },
+              ecmaVersion: 'latest',
+            },
+            rules: {
+              eqeqeq: 'error',
+            },
+          },
+          {
+            ignores: ['dist/**'],
+          },
+        ]
+    bug: |
+      In ESLint v9 flat config, `ignores` is only **global** when it is the **sole key** in its own config object (`{ ignores: ['dist/**'] }`). Combining `ignores` with `files` or `rules` only excludes `dist/**` from that single object, leaving `js.configs.recommended` to still lint `dist/`.
+    explanation: |
+      Always place global ignore patterns in a standalone `{ ignores: ['dist/**'] }` object in the exported config array.
+
+  - id: api-eslint-fix-flag
+    type: api
+    difficulty: easy
+    tags:
+      - topic::eslint-setup
+      - topic::eslint-rules
+    symbol: npx eslint --fix
+    signature: npx eslint <path> --fix  (or npm run lint -- --fix)
+    summary: Automatically rewrites files in place to fix auto-fixable ESLint violations (such as indentation, quotes, semicolons, and trailing spaces).
+    when_to_use:
+      - Cleaning up formatting/stylistic errors across the backend after enabling `@stylistic/js` rules
+      - Quickly resolving bulk whitespace or semicolon mismatches before manual code-quality fixes
+    code_examples:
+      - lang: javascript
+        code: |
+          // Run from the backend root in the terminal:
+          // npx eslint . --fix
+          // or via the npm script:
+          // npm run lint -- --fix
+    alternatives:
+      - Fix individual issues via VS Code's ESLint quick-fix actions (`Ctrl+.` / `Cmd+.`)
+
+  - id: ex-3-22-no-unused-vars-and-disable-next-line-cloze
+    type: cloze
+    tags:
+      - topic::eslint-rules
+      - topic::eslint-config
+    text: |
+      In Exercise 3.22, enabling `js.configs.recommended` turns on `{{c1::no-unused-vars::unused variable rule}}`, which flags unused callback parameters like `request` or `result`; when an unused parameter is structurally required (such as `next` in a 4-param Express error handler), you can suppress a single line with `{{c2::// eslint-disable-next-line no-unused-vars::inline suppression comment}}` (or refactor unused variables away).
+
+  - id: why-eslint-config-mjs-not-linted
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::eslint-config
+    front: |
+      Why doesn't the `{ files: ['**/*.js'], languageOptions: { sourceType: 'commonjs' } }` block in `eslint.config.mjs` cause a parsing error on `eslint.config.mjs` itself?
+    back: |
+      Because the glob `files: ['**/*.js']` only matches files ending in **`.js`**, so `eslint.config.mjs` (which ends in `.mjs`) is not targeted by that CommonJS config object.
+
+  - id: bug-unanchored-phone-regex-ex-3-20
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::custom-validators
+      - topic::mongoose-validation
+    prompt: |
+      In Phonebook Exercise 3.20*, a phone number must be at least 8 characters long and consist of 2–3 digits, a single hyphen, and remaining digits (e.g., `09-1234556`). However, this schema erroneously accepts `'10-22-334455'` and `'12-3'`. Find and fix both bugs.
+    bad_code:
+      lang: javascript
+      code: |
+        const personSchema = new mongoose.Schema({
+          name: { type: String, minLength: 3, required: true },
+          number: {
+            type: String,
+            required: true,
+            validate: {
+              validator: (v) => /\d{2,3}-\d+/.test(v),
+              message: (props) => `${props.value} is not a valid phone number!`,
+            },
+          },
+        })
+    good_code:
+      lang: javascript
+      code: |
+        const personSchema = new mongoose.Schema({
+          name: { type: String, minLength: 3, required: true },
+          number: {
+            type: String,
+            minLength: 8,
+            required: true,
+            validate: {
+              validator: (v) => /^\d{2,3}-\d+$/.test(v),
+              message: (props) => `${props.value} is not a valid phone number!`,
+            },
+          },
+        })
+    bug: |
+      1. Without `^` and `$` anchors, `/\d{2,3}-\d+/` matches any substring inside `'10-22-334455'` (e.g., `'10-22'`).
+      2. Omitting `minLength: 8` allows short strings like `'12-3'` to pass.
+    explanation: |
+      Always anchor validation regexes with `^` and `$` so the **entire** string must match the pattern, and enforce `minLength: 8` on the `number` field.
+
+  - id: bug-axios-error-message-vs-response-data-error
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::error-handling
+      - topic::mongoose-validation
+      - topic::debugging
+    prompt: |
+      In Phonebook Exercise 3.19*, submitting a 2-character name displays `"Request failed with status code 400"` in the React notification instead of the backend's Mongoose validation message. Find and fix the frontend `.catch()` bug.
+    bad_code:
+      lang: javascript
+      code: |
+        personService
+          .create(personObject)
+          .then(returnedPerson => {
+            setPersons(persons.concat(returnedPerson))
+          })
+          .catch(error => {
+            setErrorMessage(error.message)
+          })
+    good_code:
+      lang: javascript
+      code: |
+        personService
+          .create(personObject)
+          .then(returnedPerson => {
+            setPersons(persons.concat(returnedPerson))
+          })
+          .catch(error => {
+            setErrorMessage(error.response.data.error)
+          })
+    bug: |
+      `error.message` is Axios's generic HTTP status summary (`"Request failed with status code 400"`), not the JSON body returned by Express's `errorHandler`.
+    explanation: |
+      When Express responds with `response.status(400).json({ error: error.message })`, Axios exposes that payload on `error.response.data.error`.
+
+  - id: mongoose-additional-builtin-validators-comparison
+    type: comparison
+    tags:
+      - topic::mongoose-validation
+    prompt: Compare Mongoose's additional built-in schema validators beyond `required` and `minLength`.
+    items:
+      - '`maxLength` & `match`'
+      - '`min` & `max`'
+      - '`enum`'
+    criteria:
+      - aspect: Supported Schema Type(s)
+        values:
+          - '`String`'
+          - '`Number` and `Date`'
+          - '`String`'
+      - aspect: What It Enforces
+        values:
+          - Maximum string length (`maxLength`) or RegExp pattern match (`match`)
+          - Inclusive lower (`min`) and upper (`max`) numeric or date bounds
+          - Value must be one of a fixed allowlist of strings
+      - aspect: Example Declaration
+        values:
+          - '`{ type: String, maxLength: 50, match: /^[a-z]+$/ }`'
+          - '`{ type: Number, min: 0, max: 100 }`'
+          - '`{ type: String, enum: [''pending'', ''done''] }`'
+    explanation: |
+      Mongoose includes built-in validators for strings (`minLength`, `maxLength`, `match`, `enum`) and numbers/dates (`min`, `max`), reducing the need for custom validator functions.
+
+  - id: eslint-stylistic-vs-core-rules-mcq
+    type: mcq
+    difficulty: easy
+    tags:
+      - topic::eslint-rules
+      - topic::eslint-config
+    prompt: |
+      In Part 3d's `eslint.config.mjs`, which set of rules belongs to the **`@stylistic/js`** plugin rather than ESLint's built-in core rules?
+    options:
+      - text: '`indent`, `linebreak-style`, `quotes`, and `semi`'
+        correct: true
+        why: Part 3d configures `@stylistic/js/indent`, `@stylistic/js/linebreak-style`, `@stylistic/js/quotes`, and `@stylistic/js/semi` through `@stylistic/eslint-plugin-js`, while `eqeqeq`, `no-trailing-spaces`, `object-curly-spacing`, and `arrow-spacing` are configured without the `@stylistic/js/` prefix.
+      - text: '`eqeqeq`, `no-unused-vars`, `no-undef`, and `no-console`'
+        correct: false
+        why: Those are ESLint core code-quality rules, not `@stylistic/js` formatting rules.
+      - text: '`no-trailing-spaces`, `object-curly-spacing`, `arrow-spacing`, and `eqeqeq`'
+        correct: false
+        why: Part 3d defines those four directly as unprefixed rules in `eslint.config.mjs`.
+      - text: '`sourceType`, `ecmaVersion`, `globals`, and `ignores`'
+        correct: false
+        why: Those are flat-config top-level / `languageOptions` keys, not lint rules.
+
+  - id: mongoose-run-validators-context-query-basic
+    type: basic
+    tags:
+      - topic::mongoose-validation
+    front: |
+      When using `Model.findByIdAndUpdate(id, data, { new: true, runValidators: true, context: 'query' })`, what do `runValidators: true` and `context: 'query'` do?
+    back: |
+      - **`runValidators: true`** enables Mongoose schema validation during update operations (validators run automatically on `.save()`, but are **off by default** on `findByIdAndUpdate`).
+      - **`context: 'query'`** binds `this` inside update validators to the query object so validators that rely on query context work reliably during updates.

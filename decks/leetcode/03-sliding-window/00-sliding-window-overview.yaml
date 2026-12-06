@@ -1,0 +1,514 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Sliding Window pattern-recognition overview deck (Sliding Window #00).
+# Synthesizes technique selection across all 6 Sliding Window problems, window templates, and monotonic deque invariants.
+schema_version: 1
+defaults:
+  difficulty: easy
+topic:
+  id: lc.sliding-window.overview
+  name: "00. Pattern Recognition & Overview"
+  summary: Cross-problem pattern recognition matrix, fixed vs. variable window templates, monotonicity preconditions, and monotonic deque invariants for Sliding Window.
+  tags:
+    - pattern-recognition
+    - sliding-window
+  related:
+    - lc.0121
+    - lc.0003
+    - lc.0424
+    - lc.0567
+    - lc.0076
+    - lc.0239
+cards:
+  - id: pattern-matrix
+    type: comparison
+    prompt: Compare the four core Sliding Window technique families across problem cues, complexity, key invariants, and representative problems.
+    items:
+      - Running-Min / Greedy Window
+      - Variable-Size Window (Longest / Shortest)
+      - Fixed-Size Frequency Window
+      - Monotonic Deque Window
+    criteria:
+      - aspect: Problem Cue
+        values:
+          - Best single buy-before-sell pair (`max(a[r] - a[l])` with `l < r`)
+          - Longest or shortest contiguous subarray/substring meeting a monotonic rule
+          - Exact-length `k` substring matching a frequency signature
+          - Maximum or minimum of every contiguous window of size `k`
+      - aspect: Time & Space
+        values:
+          - '$O(n)$ / $O(1)$'
+          - '$O(n)$ amortized / $O(|\Sigma|)$'
+          - '$O(n)$ / $O(1)$ (26-slot array)'
+          - '$O(n)$ amortized / $O(k)$'
+      - aspect: Key Invariant
+        values:
+          - Reset `l = r` whenever `prices[r] < prices[l]` (new lower buy price)
+          - Expand `r`, shrink `l` while invalid (longest) or while valid (shortest)
+          - Add `r`, drop `r - k`, maintain `matches == 26` in $O(1)$ per slide
+          - Store indices in decreasing value order; evict front when `dq[0] <= r - k`
+      - aspect: Representative Problems
+        values:
+          - '#121'
+          - '#3, #424, #76'
+          - '#567'
+          - '#239'
+    explanation: |
+      When a problem asks about **contiguous subarrays or substrings** in $O(n)$ time, first check whether window length is **fixed (`k`)** (`#567`, `#239`) or **variable** (`#3`, `#424`, `#76`), and whether you need **frequency counts** (`#424`, `#567`, `#76`) or **window extrema** (`#239`).
+
+  - id: longest-vs-shortest-template
+    type: comparison
+    difficulty: medium
+    prompt: Compare the three canonical Sliding Window loop templates (Longest-Valid, Shortest-Valid, and Fixed-Size).
+    items:
+      - Longest-Valid Window
+      - Shortest-Valid Window
+      - Fixed-Size Window (`k`)
+    criteria:
+      - aspect: Inner Shrink Condition
+        values:
+          - '`while` window is **invalid** (restore validity)'
+          - '`while` window is **valid** (tighten as much as possible)'
+          - '`if r - l + 1 > k:` (single step, no `while` needed)'
+      - aspect: Where `ans` Updates
+        values:
+          - '**After** the `while` loop (window is now valid)'
+          - '**Inside** the `while` loop before `l += 1` (while still valid)'
+          - 'Once `r >= k - 1` (window has exact size `k`)'
+      - aspect: Pointer Movement Proof
+        values:
+          - '`l` and `r` each advance $\le n$ times -> $O(n)$'
+          - '`l` and `r` each advance $\le n$ times -> $O(n)$'
+          - '`r` advances $n$ times, `l = r - k + 1` -> $O(n)$'
+      - aspect: Representative Problems
+        values:
+          - '#3, #424'
+          - '#76'
+          - '#567, #239'
+    explanation: |
+      The single most common sliding-window bug is updating `ans` in the wrong place: **longest-valid** updates *after* shrinking restores validity, whereas **shortest-valid** (`#76`) updates *inside* the `while` loop while the window is still valid.
+
+  - id: constraints-to-complexity
+    type: comparison
+    difficulty: medium
+    prompt: Map typical Sliding Window constraints to target time/space complexity and disqualifying patterns.
+    items:
+      - '$n \le 10^4$'
+      - '$n \le 10^5$'
+      - 'Fixed Alphabet ($|\Sigma| = 26$)'
+      - 'Window Size $k \le n \le 10^5$'
+    criteria:
+      - aspect: Allowed Target Complexity
+        values:
+          - '$O(n)$ (Python $O(n^2)$ risks TLE)'
+          - 'Strict $O(n)$ time'
+          - '$O(1)$ auxiliary space (26-slot array)'
+          - '$O(n)$ amortized time, $O(k)$ space'
+      - aspect: Disqualifying Patterns
+        values:
+          - '$O(n^2)$ enumerate all substrings (`#567`)'
+          - '$O(n^2)$ nested windows or $O(n \cdot k)$ re-scanning'
+          - 'Re-scanning all 26/128 buckets per step ($O(|\Sigma| \cdot n)$ when avoidable)'
+          - '$O(n \cdot k)$ `max(nums[l:r+1])` slice per window (`#239`)'
+      - aspect: Typical Techniques
+        values:
+          - Fixed-size frequency window with `matches` counter (`#567`)
+          - Running min (`#121`), last-seen map (`#3`), `have == need` (`#76`)
+          - Lazy `max_freq` (`#424`), 26-slot diff array (`#567`)
+          - Monotonic decreasing `deque` of indices (`#239`)
+      - aspect: Representative Problems
+        values:
+          - '#567 ($n \le 10^4$), #3 ($n \le 5 \times 10^4$)'
+          - '#121, #424, #76, #239'
+          - '#424, #567'
+          - '#239'
+    explanation: |
+      Because all 6 NeetCode Sliding Window problems allow $n$ up to $10^4$–$10^5$, any $O(n^2)$ substring enumeration or $O(n \cdot k)$ per-window `max()` scan triggers TLE—forcing amortized **$O(n)$** incremental window updates.
+
+  - id: progression-map
+    type: basic
+    front: |
+      How do the **6 Sliding Window problems** build progressively from a single running scalar to a monotonic deque?
+    back: |
+      1. **#121 Best Time to Buy and Sell Stock — Running-Min / Greedy Window:** Simplest two-pointer window (`l` = buy, `r` = sell); reset `l = r` whenever a cheaper buy price appears (`O(n)` time, `O(1)` space).
+      2. **#3 Longest Substring Without Repeating Characters — Variable Longest Window + Last-Seen Map:** Tracks character membership in the active window and jumps `l = max(l, last_seen[ch] + 1)` on duplicates.
+      3. **#424 Longest Repeating Character Replacement — Lazy `max_freq` Window:** Generalizes `#3` to allow up to `k` mismatches (`(r - l + 1) - max_freq > k`) without ever decrementing `max_freq` when shrinking.
+      4. **#567 Permutation in String — Fixed-Size Frequency Window:** Locks window length to `len(s1)` and maintains an $O(1)$ `matches == 26` counter instead of comparing 26-slot arrays each step.
+      5. **#76 Minimum Window Substring — Variable Shortest Window + `have == need`:** Flips to minimizing length: expands until `have == need`, then records `best` **inside** the `while have == need:` shrink loop.
+      6. **#239 Sliding Window Maximum — Fixed-Size Monotonic Deque:** Tracks window extrema in amortized $O(n)$ time by storing indices in strictly decreasing value order and evicting expired fronts (`dq[0] <= r - k`).
+    extra: |
+      Notice the progression: running min (`#121`) -> uniqueness set/map (`#3`) -> frequency + `k` budget (`#424`) -> fixed-length exact frequency (`#567`) -> variable shortest exact frequency (`#76`) -> monotonic deque extrema (`#239`).
+
+  - id: monotonicity-precondition
+    type: basic
+    front: |
+      What **monotonicity precondition** must hold for a variable-size sliding window to be valid, when does it break, and why is the nested `while` loop still **$O(n)$**?
+    back: |
+      1. **Monotonicity precondition:** Expanding `r` must move the window monotonically in one direction (e.g., character counts only increase, non-negative subarray sum only increases), and shrinking `l` must move it monotonically in the opposite direction.
+      2. **When it breaks:** If an array contains **negative numbers** (e.g., *Subarray Sum Equals K*, LeetCode #560), shrinking `l` can *increase* the sum and expanding `r` can *decrease* it—so you never know whether to shrink or expand. Use **Prefix Sum + Hash Map** instead!
+      3. **Amortized $O(n)$ proof:** Even though there is a `while` loop inside the `for r in range(n):` loop, both `l` and `r` start at `0` and **only move rightward** up to `n - 1`. Each element enters the window once and leaves at most once $\implies$ at most $2n$ pointer advances total.
+
+  - id: api-deque
+    type: api
+    symbol: collections.deque
+    signature: 'deque(iterable=(), maxlen=None) -> deque[T]'
+    summary: Doubly-linked block queue supporting $O(1)$ `append`, `pop`, `appendleft`, and `popleft`—essential for monotonic deque sliding-window extrema (`#239`).
+    when_to_use:
+      - 'Maintaining a monotonic decreasing/increasing queue of indices for fixed-window max/min (`#239`) in $O(n)$ amortized time.'
+      - 'Whenever you need $O(1)$ eviction from the **front** (`popleft()`) alongside $O(1)$ trimming from the **back** (`pop()`).'
+      - 'Replacing Python `list.pop(0)` (which is $O(k)$ due to element shifting and degrades `#239` to $O(n \cdot k)$).'
+    code_examples:
+      - lang: python
+        title: Monotonic Decreasing Deque Step for Window Maximum
+        code: |
+          from collections import deque
+
+          nums, k = [1, 3, -1, -3, 5], 3
+          dq: deque[int] = deque()
+          out: list[int] = []
+          for r, val in enumerate(nums):
+              while dq and nums[dq[-1]] <= val:
+                  dq.pop()
+              dq.append(r)
+              if dq[0] <= r - k:
+                  dq.popleft()
+              if r >= k - 1:
+                  out.append(nums[dq[0]])
+          print(out)
+    alternatives:
+      - name: 'list with pop(0)'
+        difference: '`list.pop(0)` shifts all remaining elements in $O(k)$ time, turning Sliding Window Maximum into $O(n \cdot k)$.'
+      - name: 'heapq (max-heap with lazy deletion)'
+        difference: 'Solves `#239` in $O(n \log n)$ time instead of $O(n)$ amortized time.'
+    bidirectional: true
+    extra: |
+      Peeking `dq[0]` and `dq[-1]` is $O(1)$, whereas random indexing `dq[i]` in the middle is $O(n)$.
+
+  - id: api-counter-sliding
+    type: api
+    symbol: 'Counter / [0] * 26 + ord(c) - ord(''a'')'
+    signature: 'counts = [0] * 26; idx = ord(ch) - ord("a")'
+    summary: Constant-time incremental character frequency tracking for sliding windows over fixed 26-letter alphabets (uppercase `A`–`Z` in `#424`, lowercase `a`–`z` in `#567`) or arbitrary characters (`Counter` / `dict` in `#76`).
+    when_to_use:
+      - 'Updating a single incoming `s[r]` and outgoing `s[l]` character in $O(1)$ per step without rebuilding `Counter(s[l:r+1])`.'
+      - 'Fixed 26-letter inputs (uppercase `A`–`Z` via `ord(ch) - ord("A")` in `#424`; lowercase `a`–`z` via `ord(ch) - ord("a")` in `#567`) where `[0] * 26` gives $O(1)$ space and tiny constant factors.'
+      - 'Mixed-case ASCII or Unicode inputs (`#76`, `#3`) where `dict[str, int]` / `Counter` avoids fixed-alphabet assumptions.'
+    code_examples:
+      - lang: python
+        title: Incremental O(1) Frequency Update
+        code: |
+          s = "abcb"
+          freq = [0] * 26
+          freq[ord(s[0]) - ord("a")] += 1
+          freq[ord(s[1]) - ord("a")] += 1
+          freq[ord(s[0]) - ord("a")] -= 1
+          print(freq[0], freq[1])
+    alternatives:
+      - name: 'Rebuilding Counter(s[l:r+1]) each step'
+        difference: 'Costs $O(k)$ or $O(n)$ per step, degrading sliding window to $O(n \cdot k)$ or $O(n^2)$.'
+    bidirectional: true
+
+  - id: cloze-key-invariants
+    type: cloze
+    difficulty: medium
+    text: |
+      Four load-bearing invariants across Sliding Window:
+
+      - **Longest Substring Without Repeating (#3):** Jump `l` forward safely on duplicate `ch` using `l = {{c1::max(l, last_seen[ch] + 1)::non-backward jump}}`.
+      - **Longest Repeating Character Replacement (#424):** Shrink the window when `{{c2::(r - l + 1) - max_freq > k::invalid window condition}}`.
+      - **Minimum Window Substring (#76):** Record the shortest candidate **{{c3::inside `while have == need:` before shrinking `l`::update timing}}**.
+      - **Sliding Window Maximum (#239):** Pop back while `nums[dq[-1]] <= nums[r]`, and evict the front index when `{{c4::dq[0] <= r - k::front expiry condition}}`.
+    extra: |
+      Each invariant guards the exact place where sliding-window interviews typically break: backward `l`, wrong budget inequality, updating after validity is lost, and stale front elements.
+
+  - id: cloze-complexities
+    type: cloze
+    difficulty: medium
+    text: |
+      Optimal time & space complexities across all **6 Sliding Window problems**:
+
+      - **Best Time to Buy & Sell Stock (#121):** {{c1::$O(n)$ time, $O(1)$ space}}
+      - **Longest Substring Without Repeating (#3) & Min Window Substring (#76):** {{c2::$O(n)$ amortized time, $O(|\Sigma|)$ space}} ($O(m + n)$ time for `#76`)
+      - **Longest Repeating Char Replacement (#424) & Permutation in String (#567):** {{c3::$O(n)$ time, $O(1)$ space}} (fixed 26-letter alphabet)
+      - **Sliding Window Maximum (#239):** {{c4::$O(n)$ amortized time, $O(k)$ space}} (monotonic deque)
+
+  - id: trace-last-seen-jump
+    type: code-output
+    prompt: |
+      Trace the `last_seen` map solution for **Longest Substring Without Repeating Characters** (`#3`) on `s = "abba"`, printing `(r, ch, l, r - l + 1)` at each step. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_longest(s: str) -> int:
+            last_seen: dict[str, int] = {}
+            l = 0
+            best = 0
+            steps: list[tuple[int, str, int, int]] = []
+            for r, ch in enumerate(s):
+                if ch in last_seen:
+                    l = max(l, last_seen[ch] + 1)
+                last_seen[ch] = r
+                best = max(best, r - l + 1)
+                steps.append((r, ch, l, r - l + 1))
+            print(steps, "BEST:", best)
+            return best
+
+        trace_longest("abba")
+    output: "[(0, 'a', 0, 1), (1, 'b', 0, 2), (2, 'b', 2, 1), (3, 'a', 2, 2)] BEST: 2"
+    explanation: |
+      - `r = 0 ('a')`: `l = 0`, `last_seen = {'a': 0}`, window `"a"` (len 1).
+      - `r = 1 ('b')`: `l = 0`, `last_seen = {'a': 0, 'b': 1}`, window `"ab"` (len 2).
+      - `r = 2 ('b')`: `'b'` seen at 1 -> `l = max(0, 2) = 2`, `last_seen['b'] = 2`, window `"b"` (len 1).
+      - `r = 3 ('a')`: `'a'` seen at 0 (stale, outside `[2..3]`) -> `l = max(2, 0 + 1) = 2`, window `"ba"` (len 2).
+    gotcha: |
+      Without `max(l, ...)`, `r = 3` would jump `l` **backward** from `2` to `1`, falsely reporting `"bba"` (len 3)!
+
+  - id: trace-monotonic-deque
+    type: code-output
+    difficulty: medium
+    prompt: |
+      Trace **Sliding Window Maximum** (`#239`) with a monotonic decreasing deque of indices on `nums = [1, 3, -1, -3, 5, 3], k = 3`. What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import deque
+
+        def max_sliding_window(nums: list[int], k: int) -> list[int]:
+            dq: deque[int] = deque()
+            res: list[int] = []
+            for r, val in enumerate(nums):
+                while dq and nums[dq[-1]] <= val:
+                    dq.pop()
+                dq.append(r)
+                if dq[0] <= r - k:
+                    dq.popleft()
+                if r >= k - 1:
+                    res.append(nums[dq[0]])
+            return res
+
+        print(max_sliding_window([1, 3, -1, -3, 5, 3], 3))
+    output: "[3, 3, 5, 5]"
+    explanation: |
+      - `r = 0 (1)`: `dq = [0]`
+      - `r = 1 (3)`: pop `0` (`1 <= 3`), `dq = [1]`
+      - `r = 2 (-1)`: `dq = [1, 2]` -> emit `nums[1] = 3`
+      - `r = 3 (-3)`: `dq = [1, 2, 3]` -> emit `nums[1] = 3`
+      - `r = 4 (5)`: pop `3, 2, 1` (all `<= 5`), `dq = [4]` -> emit `nums[4] = 5`
+      - `r = 5 (3)`: `dq = [4, 5]` -> emit `nums[4] = 5`
+    gotcha: |
+      Each index enters `dq` once and is popped at most once (from the back by a larger newcomer or from the front by expiry), yielding amortized $O(n)$ time.
+
+  - id: cue-drill-1
+    type: mcq
+    difficulty: medium
+    prompt: |
+      Which contiguous subarray problem **CANNOT** be solved with a standard variable-size sliding window and instead requires **Prefix Sum + Hash Map**?
+    options:
+      - text: 'Count subarrays summing to `k` when `nums` may contain **negative integers** (LeetCode #560).'
+        correct: true
+        why: 'Negative numbers break monotonicity: shrinking `l` can increase the window sum and expanding `r` can decrease it, so there is no valid shrink/expand rule.'
+      - text: 'Shortest subarray of **positive integers** with sum $\ge k$ (LeetCode #209).'
+        correct: false
+        why: 'All elements are positive, so the window sum is strictly monotonic under expansion and contraction—standard shortest-valid sliding window works in $O(n)$.'
+      - text: Longest substring with at most `k` character replacements (`#424`).
+        correct: false
+        why: 'Character frequencies are non-negative and monotonic, making variable sliding window exact.'
+      - text: Minimum window substring containing all characters of `t` (`#76`).
+        correct: false
+        why: 'Expanding `r` can only satisfy more requirements and shrinking `l` can only lose them—fully monotonic.'
+    explanation: |
+      Always check **monotonicity** before committing to a variable sliding window. The moment negative numbers appear in a sum-based subarray prompt, pivot immediately to **Prefix Sum + Hash Map** (or monotonic deque on prefix sums for shortest subarray with sum $\ge k$).
+
+  - id: cue-drill-2
+    type: mcq
+    difficulty: medium
+    prompt: |
+      In **Longest Repeating Character Replacement** (`#424`), why is it valid to keep `max_freq` as the historical maximum frequency and **never decrement** it when shrinking `l`?
+    options:
+      - text: 'Because a new longer valid window requires strictly exceeding the previous `max_freq` (`length = max_freq + k`), so a stale overestimate never produces a false larger answer.'
+        correct: true
+        why: 'We only shrink `l` by 1 when `window_len - max_freq > k`, keeping window size capped at `best`. The window can only grow beyond `best` when a genuinely higher `max_freq` is observed.'
+      - text: 'Because shrinking `l` never removes the most frequent character from the window.'
+        correct: false
+        why: 'Shrinking `l` frequently removes the most frequent character; `max_freq` becomes an overestimate for that smaller window, which is still harmless.'
+      - text: 'Because Python `dict` automatically decrements `max_freq` when a key''s count decreases.'
+        correct: false
+        why: '`max_freq` is a plain integer variable updated manually in code.'
+      - text: 'Because `k` is always greater than or equal to `len(s)`.'
+        correct: false
+        why: '`k` can be `0`, where the problem reduces to the longest contiguous run of identical characters.'
+    explanation: |
+      Skipping the $O(26)$ recomputation of `max(counts.values())` on shrink keeps `#424` strictly **$O(n)$** (even on large alphabets) with a clean single-step `if` or `while` shrink.
+
+  - id: cue-drill-3
+    type: mcq
+    difficulty: medium
+    prompt: |
+      How do **Permutation in String** (`#567`) and **Minimum Window Substring** (`#76`) verify window validity in **$O(1)$ per pointer move** instead of $O(|\Sigma|)$?
+    options:
+      - text: 'Track a scalar match counter (`matches == 26` in `#567`, `have == need` in `#76`), updating it only when a character''s frequency crosses its exact target threshold.'
+        correct: true
+        why: 'Checking `window[c] == need[c]` on increment and `window[c] == need[c] - 1` on decrement updates `have`/`matches` in $O(1)$ without scanning the whole frequency map.'
+      - text: 'Hash the entire frequency dictionary into a `tuple` and compare tuples in $O(1)$ at every index.'
+        correct: false
+        why: 'Building and hashing a $|\Sigma|$-element tuple takes $O(|\Sigma|)$ work per step.'
+      - text: 'Sort the current window substring `s[l:r+1]` on every step and compare with `sorted(t)`.'
+        correct: false
+        why: 'Sorting each window costs $O(n \log n)$ per step, yielding $O(n^2 \log n)$ total.'
+      - text: 'Store only a `set` of unique characters present in the window and compare set sizes.'
+        correct: false
+        why: 'A `set` discards character multiplicities and fails whenever `t` or `s1` has repeated letters like `"aab"`.'
+    explanation: |
+      The **`have == need` threshold-crossing counter** is the signature $O(1)$ optimization that upgrades frequency-matching windows from $O(|\Sigma| \cdot n)$ to true **$O(n)$**.
+
+  - id: cue-drill-4
+    type: mcq
+    difficulty: medium
+    prompt: |
+      In **Sliding Window Maximum** (`#239`), why must the monotonic deque store **array indices** rather than raw element values?
+    options:
+      - text: 'Indices let you both look up `nums[dq[-1]]` for monotonicity and evict expired front elements unambiguously via `dq[0] <= r - k`, even when duplicates exist.'
+        correct: true
+        why: 'With values alone, you cannot tell whether a front value equal to `nums[r - k]` is the expired copy leaving the window or a newer duplicate still inside it.'
+      - text: 'Python `collections.deque` only accepts non-negative integers as elements.'
+        correct: false
+        why: '`deque` stores arbitrary Python objects of any type.'
+      - text: 'Storing indices reduces space complexity from $O(k)$ to $O(1)$.'
+        correct: false
+        why: 'The deque can still hold up to $k$ indices on a strictly decreasing window, so space remains $O(k)$.'
+      - text: 'Storing values makes `popleft()` take $O(k)$ time instead of $O(1)$.'
+        correct: false
+        why: '`deque.popleft()` is always $O(1)$ regardless of element type.'
+    explanation: |
+      Storing **indices** in monotonic stacks and deques is a universal rule of thumb: indices give you both **position** (expiry/width) and **value** (`nums[idx]`) for free.
+
+  - id: cue-drill-5
+    type: mcq
+    prompt: |
+      Match **Best Time to Buy & Sell Stock (`#121`)**, **Longest Substring Without Repeating (`#3`)**, and **Permutation in String (`#567`)** to their leanest optimal state.
+    options:
+      - text: '`#121`: single scalar `min_price` ($O(1)$ space); `#3`: `last_seen` char-to-index map ($O(|\Sigma|)$ space); `#567`: fixed 26-slot arrays + `matches` counter ($O(1)$ space).'
+        correct: true
+        why: 'Each stores the exact minimum state needed for $O(n)$ time: one running minimum, last seen index per character, and 26-letter frequency balance.'
+      - text: '`#121`: monotonic deque of size $n$; `#3`: 26-slot array; `#567`: `set` of characters in `s1`.'
+        correct: false
+        why: '`#121` needs only $O(1)$ space, `#3` allows any ASCII character (spaces, digits, symbols, not just `a`–`z`), and `#567` needs multiplicities, not a `set`.'
+      - text: '`#121`: prefix-max array; `#3`: `Counter` rebuilt per index; `#567`: sort every `len(s1)` slice.'
+        correct: false
+        why: 'All three use unnecessary extra space or degrade to $O(n^2)$ / $O(n \cdot k \log k)$ time.'
+      - text: '`#121`: binary search on prices; `#3`: two pointers from opposite ends; `#567`: two pointers from opposite ends.'
+        correct: false
+        why: 'Prices are unsorted (no binary search), and `#3`/`#567` use same-direction sliding windows, not opposite-ends pointers.'
+    explanation: |
+      Notice `#3` accepts full ASCII (`s` consists of English letters, digits, symbols, and spaces), so use a `dict`/`set` rather than assuming a fixed 26-letter alphabet (uppercase `A`–`Z` in `#424`, lowercase `a`–`z` in `#567`).
+
+  - id: bug-hunt-min-window-update
+    type: bug-hunt
+    difficulty: medium
+    prompt: |
+      This **Minimum Window Substring** (`#76`) implementation updates `best` **after** the `while have == need:` shrink loop exits. It fails on `s = "ADOBECODEBANC", t = "ABC"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import Counter
+
+        def min_window(s: str, t: str) -> str:
+            if not t:
+                return ""
+            need_map = Counter(t)
+            window: dict[str, int] = {}
+            have, need = 0, len(need_map)
+            best = (float("inf"), 0, 0)
+            l = 0
+            for r, ch in enumerate(s):
+                window[ch] = window.get(ch, 0) + 1
+                if ch in need_map and window[ch] == need_map[ch]:
+                    have += 1
+                while have == need:
+                    left_ch = s[l]
+                    window[left_ch] -= 1
+                    if left_ch in need_map and window[left_ch] < need_map[left_ch]:
+                        have -= 1
+                    l += 1
+                if r - l + 1 < best[0]:
+                    best = (r - l + 1, l, r)
+            return "" if best[0] == float("inf") else s[best[1] : best[2] + 1]
+    good_code:
+      lang: python
+      code: |
+        from collections import Counter
+
+        def min_window(s: str, t: str) -> str:
+            if not t:
+                return ""
+            need_map = Counter(t)
+            window: dict[str, int] = {}
+            have, need = 0, len(need_map)
+            best = (float("inf"), 0, 0)
+            l = 0
+            for r, ch in enumerate(s):
+                window[ch] = window.get(ch, 0) + 1
+                if ch in need_map and window[ch] == need_map[ch]:
+                    have += 1
+                while have == need:
+                    if r - l + 1 < best[0]:
+                        best = (r - l + 1, l, r)
+                    left_ch = s[l]
+                    window[left_ch] -= 1
+                    if left_ch in need_map and window[left_ch] < need_map[left_ch]:
+                        have -= 1
+                    l += 1
+            return "" if best[0] == float("inf") else s[best[1] : best[2] + 1]
+    bug: |
+      Updating `best` **after** `while have == need:` runs on an **invalid** window (even on `r = 0`, where `have < need` and `r - l + 1 == 1`!), returning `"A"` instead of `"BANC"` on `s = "ADOBECODEBANC", t = "ABC"`.
+    explanation: |
+      In shortest-valid sliding window templates, the window is guaranteed valid **only inside** `while have == need:`. Record `best` at the top of the `while` loop before advancing `l`.
+
+  - id: bug-hunt-backward-left
+    type: bug-hunt
+    difficulty: medium
+    prompt: |
+      This **Longest Substring Without Repeating Characters** (`#3`) implementation jumps `l = last_seen[ch] + 1` without clamping with `max(l, ...)`. It fails on `s = "abba"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def length_of_longest_substring(s: str) -> int:
+            last_seen: dict[str, int] = {}
+            l = 0
+            best = 0
+            for r, ch in enumerate(s):
+                if ch in last_seen:
+                    l = last_seen[ch] + 1
+                last_seen[ch] = r
+                best = max(best, r - l + 1)
+            return best
+    good_code:
+      lang: python
+      code: |
+        def length_of_longest_substring(s: str) -> int:
+            last_seen: dict[str, int] = {}
+            l = 0
+            best = 0
+            for r, ch in enumerate(s):
+                if ch in last_seen:
+                    l = max(l, last_seen[ch] + 1)
+                last_seen[ch] = r
+                best = max(best, r - l + 1)
+            return best
+    bug: |
+      On `s = "abba"`, when `r = 3 ('a')`, `l` is already `2`, but `last_seen['a'] + 1 == 1 < 2`, jumping `l` **backward** into `"bba"` and returning `3` instead of `2`.
+    explanation: |
+      Because `last_seen` retains stale entries from before `l`, you must clamp `l = max(l, last_seen[ch] + 1)` (or check `last_seen[ch] >= l`) so the left boundary is strictly non-decreasing.
+
+  - id: interview-checklist
+    type: basic
+    difficulty: medium
+    front: |
+      What is the **5-step Sliding Window interview diagnostic checklist** to run before writing code?
+    back: |
+      1. **Contiguous + Monotonicity Check:** Confirm the prompt asks for a **contiguous** subarray/substring AND that the validity rule is monotonic (if negative numbers appear in a sum problem, pivot to Prefix Sum + Hash Map).
+      2. **Fixed vs. Variable Template:** Fixed length `k` (`#567`, `#239`) needs only an `if` / expiry check; variable **longest** (`#3`, `#424`) shrinks while invalid and updates `ans` *after*; variable **shortest** (`#76`) shrinks while valid and updates `ans` *inside*.
+      3. **O(1) Window State:** Pick the leanest state—scalar (`#121`), `last_seen` map (`#3`), `max_freq` (`#424`), `matches`/`have == need` counter (`#567`, `#76`), or index-storing monotonic `deque` (`#239`).
+      4. **Alphabet & Classic Traps:** Check whether input is a fixed 26-letter alphabet (uppercase `A`–`Z` in `#424`, lowercase `a`–`z` in `#567` -> `[0] * 26`) or general ASCII/Unicode (`dict`/`Counter`); guard `l = max(l, ...)` against backward jumps and never use `list.pop(0)`.
+      5. **Edge Cases:** Dry-run empty strings, `k == 1` or `k == len(nums)`, `len(s1) > len(s2)` (`#567`), no valid window (`#76` returns `""`), all identical characters, and duplicate maxima (`#239`).
+    extra: |
+      Explicitly stating the amortized $O(n)$ proof ("both `l` and `r` move strictly rightward, so each element enters and leaves at most once") immediately reassures interviewers when they see a nested `while` loop.

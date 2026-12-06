@@ -1,0 +1,632 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #207: Course Schedule (Graphs #08).
+# Covers 3-color DFS cycle detection (White/Gray/Black), Kahn's BFS topological sort, and diamond DAG traps.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0207
+  name: "08. Course Schedule"
+  summary: Determine whether all courses can be completed by detecting cycles in a directed prerequisite graph in O(V + E) time and space using Kahn's BFS or 3-color DFS.
+  problem:
+    number: 207
+    title: Course Schedule
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/course-schedule/
+    statement: >-
+      There are a total of numCourses courses you have to take, labeled from 0 to numCourses - 1.
+      You are given an array prerequisites where prerequisites[i] = [ai, bi] indicates that you
+      must take course bi first if you want to take course ai. Return true if you can finish all
+      courses. Otherwise, return false.
+      Constraints: 1 <= numCourses <= 2000, 0 <= prerequisites.length <= 5000,
+      prerequisites[i].length == 2, 0 <= ai, bi < numCourses, and all pairs prerequisites[i]
+      are unique.
+    io_examples:
+      - input: "numCourses = 2, prerequisites = [[1, 0]]"
+        output: "true"
+        explanation: Take course 0 first, then course 1; no cycle exists.
+      - input: "numCourses = 2, prerequisites = [[1, 0], [0, 1]]"
+        output: "false"
+        explanation: Course 0 requires 1 and course 1 requires 0, forming a directed cycle.
+      - input: "numCourses = 4, prerequisites = [[1, 0], [2, 0], [3, 1], [3, 2]]"
+        output: "true"
+        explanation: Diamond DAG (0 -> 1 -> 3 and 0 -> 2 -> 3) visits node 3 via two paths with no cycle.
+  tags:
+    - graphs
+    - topological-sort
+    - cycle-detection
+    - dfs
+    - bfs
+  sources:
+    - https://leetcode.com/problems/course-schedule/
+  related:
+    - lc.graphs.overview
+    - lc.0210
+    - lc.0261
+    - lc.0684
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - graphs
+      - topological-sort
+      - 3-color-dfs
+      - kahns-bfs
+    hint: Model `[a, b]` as directed edge `b -> a`; all courses can be finished iff the graph is a DAG (no directed cycles), checked in $O(V + E)$ via Kahn's BFS (`taken == numCourses`) or 3-color DFS (White/Gray/Black).
+    intuition: |
+      Each pair `[a, b]` means course `b` must precede course `a` (directed edge `b -> a`). You can finish all courses **if and only if** the resulting directed graph is a **DAG** (contains no directed cycle).
+
+      **Constraints:** $1 \le V \le 2000$, $0 \le E \le 5000$, unique pairs, graph may be **disconnected** and may contain **self-loops** (`[0, 0]`).
+
+      **Core invariant:**
+      - **3-Color DFS:** Mark nodes `0` (White/unvisited), `1` (Gray/on active recursion stack), `2` (Black/verified cycle-free). Seeing a **Gray** neighbor proves a cycle; seeing a **Black** neighbor is a safe cross/forward edge (essential for diamond DAGs!).
+      - **Kahn's BFS:** Repeatedly remove courses with `indegree == 0` and decrement dependents' in-degrees. A cycle exists iff some nodes never reach `indegree == 0`, so `taken == numCourses` iff the graph is a DAG.
+    approaches:
+      - name: Brute Force Path-Only Backtracking DFS (No Black Memoization)
+        time: O(2^V)
+        space: O(V + E)
+        notes: Tracks only the active recursion path without memoizing completed (Black) nodes; re-explores shared subgraphs exponentially on diamond chains.
+        implementations:
+          - lang: python
+            title: Unmemoized Path DFS
+            code: |
+              def can_finish(num_courses: int, prerequisites: list[list[int]]) -> bool:
+                  adj: list[list[int]] = [[] for _ in range(num_courses)]
+                  for a, b in prerequisites:
+                      adj[b].append(a)
+                  path: set[int] = set()
+
+                  def has_cycle(u: int) -> bool:
+                      if u in path:
+                          return True
+                      path.add(u)
+                      for v in adj[u]:
+                          if has_cycle(v):
+                              return True
+                      path.remove(u)
+                      return False
+
+                  return all(not has_cycle(i) for i in range(num_courses))
+            notes: Correct on tiny graphs, but exponential time on chained diamonds without marking finished nodes Black.
+      - name: 3-Color DFS Cycle Detection (White / Gray / Black)
+        time: O(V + E)
+        space: O(V + E)
+        notes: Adds a Black (2) state so each vertex and edge is explored at most once; cleanly handles diamond DAGs and disconnected components.
+        implementations:
+          - lang: python
+            title: 3-Color DFS
+            code: |
+              def can_finish(num_courses: int, prerequisites: list[list[int]]) -> bool:
+                  adj: list[list[int]] = [[] for _ in range(num_courses)]
+                  for a, b in prerequisites:
+                      adj[b].append(a)
+                  state = [0] * num_courses  # 0=white, 1=gray, 2=black
+
+                  def has_cycle(u: int) -> bool:
+                      if state[u] == 1:
+                          return True
+                      if state[u] == 2:
+                          return False
+                      state[u] = 1
+                      for v in adj[u]:
+                          if has_cycle(v):
+                              return True
+                      state[u] = 2
+                      return False
+
+                  return all(not has_cycle(i) for i in range(num_courses))
+            notes: Every vertex transitions 0 -> 1 -> 2 at most once, guaranteeing O(V + E) time.
+      - name: Kahn's Algorithm (BFS Topological Sort) (Optimal Iterative)
+        time: O(V + E)
+        space: O(V + E)
+        notes: Iterative in-degree peeling via deque; avoids recursion depth limits and extends directly to Course Schedule II (#210).
+        implementations:
+          - lang: python
+            title: Kahn's BFS
+            code: |
+              from collections import deque
+
+
+              def can_finish(num_courses: int, prerequisites: list[list[int]]) -> bool:
+                  adj: list[list[int]] = [[] for _ in range(num_courses)]
+                  indegree = [0] * num_courses
+                  for a, b in prerequisites:
+                      adj[b].append(a)
+                      indegree[a] += 1
+
+                  q: deque[int] = deque(i for i in range(num_courses) if indegree[i] == 0)
+                  taken = 0
+                  while q:
+                      u = q.popleft()
+                      taken += 1
+                      for v in adj[u]:
+                          indegree[v] -= 1
+                          if indegree[v] == 0:
+                              q.append(v)
+                  return taken == num_courses
+            notes: Completely iterative; every vertex is enqueued at most once and every edge decrements indegree once.
+    edge_cases:
+      - Empty prerequisites (prerequisites = []) always returns True for any numCourses >= 1.
+      - Self-loop ([0, 0]) has indegree[0] == 1 (or hits Gray state immediately) and must return False.
+      - Diamond DAG ([[1, 0], [2, 0], [3, 1], [3, 2]]) must return True (not a cycle despite visiting 3 twice).
+      - Disconnected graph where node 0 is isolated while nodes 1 and 2 form a cycle (numCourses = 3, [[1, 2], [2, 1]]) must return False.
+      - Multiple independent chains (e.g., 0 -> 1 and 2 -> 3) must return True.
+    pitfalls:
+      - Using a single 2-state visited set in directed DFS wrongly reports a cycle on diamond DAGs like [[1, 0], [2, 0], [3, 1], [3, 2]].
+      - Starting DFS only from node 0 misses cycles in disconnected components (fails on numCourses = 3, [[1, 2], [2, 1]]).
+      - In Kahn's BFS, enqueuing neighbor v without checking if indegree[v] == 0 double-counts shared nodes in diamond DAGs.
+      - Forgetting to mark state[u] = 2 (Black) after DFS finishes causes exponential TLE on chained diamonds.
+    follow_ups:
+      - "Course Schedule II (LeetCode #210): return an actual valid ordering by recording each popped node in Kahn's BFS (or reversing 3-color DFS post-order)."
+      - "Parallel Courses (LeetCode #1136): count BFS level rounds in Kahn's algorithm to find the minimum number of semesters."
+      - "Find Eventual Safe States (LeetCode #802): nodes that can never reach a cycle are exactly the nodes that finish as Black in 3-color DFS (or peel in reverse Kahn's)."
+    extra: |
+      **Why 2-state `visited` works in undirected graphs but fails in directed graphs:** In an undirected graph, reaching any already-visited node other than `parent` guarantees a cycle. In a directed graph, two forward paths can converge on the same finished node (`0 -> 1 -> 3` and `0 -> 2 -> 3`) without forming a cycle—so you MUST distinguish **active recursion stack (Gray)** from **fully explored (Black)**.
+
+  - id: cue-course-schedule
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #207):** $V \le 2000$ tasks with directed dependency pairs `[a, b]` ("`b` before `a`"); determine if all tasks can be finished. What are the two canonical $O(V + E)$ patterns?
+    back: |
+      1. **Kahn's BFS (Topological Sort):** Track `indegree[v]`, enqueue all `0`-indegree nodes, decrement neighbors on pop, and return `taken == numCourses`.
+      2. **3-Color DFS (White/Gray/Black):** Cycle exists iff an edge hits a **Gray (`1`)** node on the active recursion stack.
+
+      **Complexity:** $O(V + E)$ time and $O(V + E)$ auxiliary space.
+    hint: Directed prerequisite feasibility = DAG / cycle detection -> Kahn's BFS or 3-color DFS.
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Course Schedule** (LeetCode #207), what do the constraints $1 \le V \le 2000$, $0 \le E \le 5000$, and `0 <= ai, bi < numCourses` imply?
+    back: |
+      - **Sparse graph ($E \le 5000$):** An adjacency list (`list[list[int]]`) uses $O(V + E)$ space (~7K entries), far leaner than a $2000 \times 2000$ adjacency matrix ($4 \times 10^6$ cells).
+      - **Self-loops permitted:** Unlike #210, #207 does not forbid `ai == bi`, so `[0, 0]` is a valid input and must return `False`.
+      - **Disconnected components:** `prerequisites` can be empty or leave nodes isolated, so DFS must loop over **all** `0..numCourses - 1` and Kahn's must seed **all** `indegree == 0` nodes.
+      - **Recursion depth:** With $V \le 2000$, a chain of 2000 courses exceeds Python's default recursion limit (`1000`), making **Kahn's BFS** safer than unguarded recursion in Python!
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      Why does unmemoized path-tracking DFS (tracking only `path: set[int]` with no Black state) time out on **Course Schedule** (LeetCode #207)?
+    back: |
+      **Mechanism:** Adding `u` to `path` on entry and removing `u` on exit correctly detects cycles and handles diamond DAGs, because `u` is no longer in `path` when reached from a second branch.
+
+      **Exponential blowup:** Consider a chain of $k$ diamonds (`0 -> {1, 2} -> 3 -> {4, 5} -> 6 ...`). Without recording that node `3` was already proven cycle-free (**Black**), both paths from `0` re-explore the entire suffix after `3`, doubling work at every diamond for **$O(2^{V/3})$** time!
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Path-only backtracking DFS without a **Black (completed)** state takes {{c1::exponential $O(2^V)$ worst-case time}} on chained diamond DAGs, whereas adding the third state (`state[u] = 2`) visits every vertex and edge at most once for {{c2::$O(V + E)$ time}} and {{c3::$O(V + E)$ space}}.
+
+  - id: approach-dfs-3color-intuition
+    type: basic
+    front: |
+      Explain the exact meaning of the three colors in **3-Color DFS** for directed cycle detection (LeetCode #207).
+    back: |
+      - **`0` (White — Unvisited):** Node has never been entered yet.
+      - **`1` (Gray — Visiting / On Active Stack):** Node is currently an ancestor on the active DFS call stack. Encountering a Gray neighbor `v` means we found a **back-edge** closing a directed cycle -> return `True` (`has_cycle`).
+      - **`2` (Black — Completely Explored):** Every path reachable from this node has already been verified cycle-free. Encountering a Black neighbor `v` is a safe forward/cross edge -> return `False` immediately in $O(1)$.
+
+  - id: approach-dfs-3color-complexity
+    type: cloze
+    text: |
+      In **3-Color DFS** for Course Schedule, each vertex transitions `0 -> 1 -> 2` at most once and each outgoing edge is inspected at most once, yielding {{c1::$O(V + E)$ time}} and {{c2::$O(V + E)$ auxiliary space}} (adjacency list + `state` array + recursion stack up to $O(V)$).
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain how **Kahn's Algorithm (BFS Topological Sort)** detects cycles in **Course Schedule** (LeetCode #207).
+    back: |
+      **Mental model:** Only courses whose prerequisites are **all satisfied** (`indegree == 0`) can be taken right now.
+      1. Enqueue every course with `indegree[i] == 0`.
+      2. Pop course `u`, increment `taken += 1`, and for every dependent `v in adj[u]`, decrement `indegree[v] -= 1`.
+      3. Whenever `indegree[v]` drops to `0`, all prerequisites of `v` are done, so enqueue `v`.
+      4. When the queue empties, return **`taken == numCourses`**.
+
+      Any course belonging to (or downstream of) a directed cycle can **never** have its `indegree` reach `0`, so it is never enqueued and `taken < numCourses`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why **Kahn's Algorithm** finishes with `taken == numCourses` **if and only if** the prerequisite graph is a DAG, and derive its exact complexity.
+    back: |
+      - **($\Rightarrow$) `taken == V` implies DAG:** Every edge `u -> v` requires `u` to be popped before `indegree[v]` can reach `0`. Thus the pop sequence is a valid topological ordering where every edge goes forward—no directed cycle can exist.
+      - **($\Leftarrow$) DAG implies `taken == V`:** Suppose `taken < V` when the queue empties, leaving a non-empty set $R$ of remaining nodes. Every node in $R$ still has `indegree >= 1` from other nodes in $R$ (all edges from popped nodes were already decremented). Walking backward along incoming edges inside finite set $R$ must revisit a node by the Pigeonhole Principle, proving a directed cycle exists!
+      - **Complexity:** Each vertex is enqueued/popped at most once ($O(V)$) and each edge decrements an in-degree once ($O(E)$) $\implies$ **$O(V + E)$ time** and **$O(V + E)$ space**.
+
+  - id: invariant-3color-states
+    type: cloze
+    text: |
+      In **3-Color DFS** for directed cycle detection:
+      - Hitting a {{c1::Gray (`state == 1`)}} node indicates a back-edge (**cycle**).
+      - Hitting a {{c2::Black (`state == 2`)}} node indicates a previously verified safe subgraph (**no cycle**, skip in $O(1)$).
+      - A node is marked Black (`state[u] = 2`) only {{c3::after all of its outgoing neighbors finish without finding a cycle}}.
+
+  - id: invariant-kahns-indegree
+    type: cloze
+    text: |
+      In **Kahn's BFS** for Course Schedule, for each `[a, b]` (`b` before `a`), we add edge `b -> a` and increment {{c1::`indegree[a] += 1`}}. Inside the BFS loop, we enqueue neighbor `v` **only when** {{c2::`indegree[v] == 0`}}, and all courses can be finished iff {{c3::`taken == numCourses`}}.
+
+  - id: code-kahns-core
+    type: cloze
+    text: |
+      Complete the core loop of **Kahn's BFS** for **Course Schedule** (LeetCode #207):
+
+      ```python
+      q = deque(i for i in range(num_courses) if {{c1::indegree[i] == 0}})
+      taken = 0
+      while q:
+          u = q.popleft()
+          taken += 1
+          for v in adj[u]:
+              indegree[v] -= 1
+              if {{c2::indegree[v] == 0}}:
+                  q.append(v)
+      return {{c3::taken == num_courses}}
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace Kahn's BFS on the diamond DAG `numCourses = 4, prerequisites = [[1, 0], [2, 0], [3, 1], [3, 2]]`, logging the pop order and final boolean. What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def trace_can_finish(num_courses: int, prerequisites: list[list[int]]) -> bool:
+            adj: list[list[int]] = [[] for _ in range(num_courses)]
+            indegree = [0] * num_courses
+            for a, b in prerequisites:
+                adj[b].append(a)
+                indegree[a] += 1
+            q: deque[int] = deque(i for i in range(num_courses) if indegree[i] == 0)
+            order: list[int] = []
+            while q:
+                u = q.popleft()
+                order.append(u)
+                for v in adj[u]:
+                    indegree[v] -= 1
+                    if indegree[v] == 0:
+                        q.append(v)
+            ans = len(order) == num_courses
+            print("ORDER:", order, "ANS:", ans)
+            return ans
+
+
+        trace_can_finish(4, [[1, 0], [2, 0], [3, 1], [3, 2]])
+    output: "ORDER: [0, 1, 2, 3] ANS: True"
+    explanation: |
+      - Initial `indegree = [0, 1, 1, 2]`, `q = [0]`.
+      - Pop `0`: decrements `1 -> 0` (enqueue `1`) and `2 -> 0` (enqueue `2`).
+      - Pop `1`: decrements `3` from `2 -> 1` (NOT enqueued yet!).
+      - Pop `2`: decrements `3` from `1 -> 0` (enqueue `3`).
+      - Pop `3`: `order = [0, 1, 2, 3]`, length `4 == 4` -> `True`.
+    gotcha: |
+      Node `3` starts with `indegree == 2` and is enqueued only once—after *both* `1` and `2` are popped.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run Kahn's `can_finish` on three edge cases: self-loop `(1, [[0, 0]])`, disconnected cycle `(3, [[1, 2], [2, 1]])`, and empty prerequisites `(3, [])`. What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def can_finish(num_courses: int, prerequisites: list[list[int]]) -> bool:
+            adj: list[list[int]] = [[] for _ in range(num_courses)]
+            indegree = [0] * num_courses
+            for a, b in prerequisites:
+                adj[b].append(a)
+                indegree[a] += 1
+            q: deque[int] = deque(i for i in range(num_courses) if indegree[i] == 0)
+            taken = 0
+            while q:
+                u = q.popleft()
+                taken += 1
+                for v in adj[u]:
+                    indegree[v] -= 1
+                    if indegree[v] == 0:
+                        q.append(v)
+            return taken == num_courses
+
+
+        print(
+            can_finish(1, [[0, 0]]),
+            can_finish(3, [[1, 2], [2, 1]]),
+            can_finish(3, []),
+        )
+    output: "False False True"
+    explanation: |
+      1. `(1, [[0, 0]])`: `indegree[0] = 1`, `q` is empty -> `taken = 0 != 1` -> `False`.
+      2. `(3, [[1, 2], [2, 1]])`: `q = [0]`, pops `0` (`taken = 1`), nodes `1` and `2` stay at `indegree = 1` -> `1 != 3` -> `False`.
+      3. `(3, [])`: all 3 nodes start at `indegree = 0` -> `taken = 3 == 3` -> `True`.
+    gotcha: |
+      In case 2, node `0` is taken cleanly, yet `taken == 1 < 3` still detects the disconnected cycle `{1, 2}`.
+
+  - id: bug-directed-2color
+    type: bug-hunt
+    prompt: |
+      This DFS uses a single 2-state `visited` set for directed cycle detection. It passes `[[1, 0]]` and `[[1, 0], [0, 1]]`, but wrongly returns `False` on the valid diamond DAG `(4, [[1, 0], [2, 0], [3, 1], [3, 2]])`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def can_finish(num_courses: int, prerequisites: list[list[int]]) -> bool:
+            adj: list[list[int]] = [[] for _ in range(num_courses)]
+            for a, b in prerequisites:
+                adj[b].append(a)
+            visited: set[int] = set()
+
+            def has_cycle(u: int) -> bool:
+                if u in visited:
+                    return True
+                visited.add(u)
+                for v in adj[u]:
+                    if has_cycle(v):
+                        return True
+                return False
+
+            for i in range(num_courses):
+                if i not in visited and has_cycle(i):
+                    return False
+            return True
+    good_code:
+      lang: python
+      code: |
+        def can_finish(num_courses: int, prerequisites: list[list[int]]) -> bool:
+            adj: list[list[int]] = [[] for _ in range(num_courses)]
+            for a, b in prerequisites:
+                adj[b].append(a)
+            state = [0] * num_courses
+
+            def has_cycle(u: int) -> bool:
+                if state[u] == 1:
+                    return True
+                if state[u] == 2:
+                    return False
+                state[u] = 1
+                for v in adj[u]:
+                    if has_cycle(v):
+                        return True
+                state[u] = 2
+                return False
+
+            return all(not has_cycle(i) for i in range(num_courses))
+    bug: |
+      A 2-state `visited` set cannot distinguish an active ancestor (cycle) from a completed node reached via another branch. On the diamond DAG `0 -> 1 -> 3` and `0 -> 2 -> 3`, visiting `3` again from `2` hits `3 in visited` and falsely reports a cycle!
+    explanation: |
+      Directed cycle detection requires **3-color DFS**: `0` (White/unvisited), `1` (Gray/active stack -> cycle), `2` (Black/finished -> safe).
+
+  - id: bug-only-start-node-zero
+    type: bug-hunt
+    prompt: |
+      This 3-color DFS only starts from course `0`. It passes connected graphs, but wrongly returns `True` on `(3, [[1, 2], [2, 1]])`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def can_finish(num_courses: int, prerequisites: list[list[int]]) -> bool:
+            adj: list[list[int]] = [[] for _ in range(num_courses)]
+            for a, b in prerequisites:
+                adj[b].append(a)
+            state = [0] * num_courses
+
+            def has_cycle(u: int) -> bool:
+                if state[u] == 1:
+                    return True
+                if state[u] == 2:
+                    return False
+                state[u] = 1
+                for v in adj[u]:
+                    if has_cycle(v):
+                        return True
+                state[u] = 2
+                return False
+
+            return not has_cycle(0)
+    good_code:
+      lang: python
+      code: |
+        def can_finish(num_courses: int, prerequisites: list[list[int]]) -> bool:
+            adj: list[list[int]] = [[] for _ in range(num_courses)]
+            for a, b in prerequisites:
+                adj[b].append(a)
+            state = [0] * num_courses
+
+            def has_cycle(u: int) -> bool:
+                if state[u] == 1:
+                    return True
+                if state[u] == 2:
+                    return False
+                state[u] = 1
+                for v in adj[u]:
+                    if has_cycle(v):
+                        return True
+                state[u] = 2
+                return False
+
+            return all(not has_cycle(i) for i in range(num_courses))
+    bug: |
+      Calling `has_cycle(0)` alone only explores nodes reachable from `0`. When `0` is disconnected from the cycle `1 <-> 2`, nodes `1` and `2` are never visited and it wrongly returns `True`.
+    explanation: |
+      Directed prerequisite graphs are frequently disconnected; always iterate over every node `i in range(num_courses)`.
+
+  - id: bug-enqueue-nonzero-indegree
+    type: bug-hunt
+    prompt: |
+      This Kahn's BFS forgets `if indegree[v] == 0:` before `q.append(v)` and wrongly returns `False` on the valid diamond DAG `(4, [[1, 0], [2, 0], [3, 1], [3, 2]])`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def can_finish(num_courses: int, prerequisites: list[list[int]]) -> bool:
+            adj: list[list[int]] = [[] for _ in range(num_courses)]
+            indegree = [0] * num_courses
+            for a, b in prerequisites:
+                adj[b].append(a)
+                indegree[a] += 1
+            q: deque[int] = deque(i for i in range(num_courses) if indegree[i] == 0)
+            taken = 0
+            while q:
+                u = q.popleft()
+                taken += 1
+                for v in adj[u]:
+                    indegree[v] -= 1
+                    q.append(v)
+            return taken == num_courses
+    good_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def can_finish(num_courses: int, prerequisites: list[list[int]]) -> bool:
+            adj: list[list[int]] = [[] for _ in range(num_courses)]
+            indegree = [0] * num_courses
+            for a, b in prerequisites:
+                adj[b].append(a)
+                indegree[a] += 1
+            q: deque[int] = deque(i for i in range(num_courses) if indegree[i] == 0)
+            taken = 0
+            while q:
+                u = q.popleft()
+                taken += 1
+                for v in adj[u]:
+                    indegree[v] -= 1
+                    if indegree[v] == 0:
+                        q.append(v)
+            return taken == num_courses
+    bug: |
+      Appending `v` unconditionally enqueues node `3` twice (once when `1` pops and again when `2` pops), making `taken == 5 != 4` and falsely returning `False` (and causing infinite loops if a cycle is reachable!).
+    explanation: |
+      A course is ready to be enqueued **only** at the exact moment its remaining prerequisite count `indegree[v]` reaches `0`.
+
+  - id: api-deque-indegree
+    type: api
+    symbol: "collections.deque + indegree array (Kahn's BFS)"
+    signature: "q = deque(i for i in range(n) if indegree[i] == 0)"
+    summary: Standard $O(V + E)$ iterative topological-sort pattern using `deque.popleft()` and an integer `indegree` array.
+    when_to_use:
+      - 'Directed cycle detection and topological ordering (`#207`, `#210`, `#269` Alien Dictionary, `#1136` Parallel Courses).'
+      - Avoiding Python recursion limits on deep directed chains ($V > 1000$).
+    code_examples:
+      - lang: python
+        title: Seeding Zero-In-Degree Frontier
+        code: |
+          from collections import deque
+
+          indegree = [0, 1, 1, 2]
+          q: deque[int] = deque(i for i in range(len(indegree)) if indegree[i] == 0)
+          print(list(q))
+    alternatives:
+      - name: "3-Color Recursive DFS"
+        difference: Slightly less code for cycle detection, but hits `RecursionError` in Python when a directed chain exceeds `sys.getrecursionlimit()` (1000).
+      - name: "heapq (min-heap)"
+        difference: Drop-in replacement for `deque` when you need the lexicographically smallest topological order ($O(V \log V + E)$).
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Course Schedule (LeetCode #207).'
+    items:
+      - Path-Only Backtracking DFS
+      - 3-Color DFS (White/Gray/Black)
+      - Kahn's BFS (In-Degree)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(2^V)$ worst case'
+          - '$O(V + E)$'
+          - '$O(V + E)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(V + E)$'
+          - '$O(V + E)$'
+          - '$O(V + E)$'
+      - aspect: Safe on 2000-Node Chain (Python)?
+        values:
+          - "No"
+          - "No (default recursion limit 1000)"
+          - "Yes (iterative)"
+      - aspect: Interview Pick
+        values:
+          - Avoid (TLE on diamond chains)
+          - Great canonical recursive answer
+          - Best iterative / production answer
+    explanation: |
+      Both **3-Color DFS** and **Kahn's BFS** run in optimal $O(V + E)$ time and space; **Kahn's BFS** avoids Python recursion limits on $V = 2000$ chains and transitions straight into Course Schedule II (#210).
+
+  - id: trap-diamond-dag-2color
+    type: mcq
+    prompt: |
+      Why does a **2-state `visited` set** fail for directed cycle detection in **Course Schedule** (LeetCode #207)?
+    options:
+      - text: On a diamond DAG (`0 -> 1 -> 3` and `0 -> 2 -> 3`), reaching already-finished node `3` from `2` looks identical to a cycle unless you separate active-stack (Gray) from finished (Black) nodes.
+        correct: true
+        why: Only a back-edge to a node currently on the recursion stack (Gray) forms a directed cycle; converging forward/cross edges to a finished (Black) node are completely acyclic.
+      - text: Because Python `set` lookups take $O(V)$ time on integers.
+        correct: false
+        why: Python `set` lookups are $O(1)$ average time; the bug is semantic (false-positive cycle detection), not performance.
+      - text: Because `visited` cannot store node `0` since `0` is falsy.
+        correct: false
+        why: '`0 in visited` checks set membership, not truthiness, and works identically for `0`.'
+      - text: Because directed graphs can never contain cycles of length 2.
+        correct: false
+        why: Directed graphs easily contain 2-cycles (`0 -> 1 -> 0`, Example 2).
+    explanation: |
+      Memorize the diamond DAG (`0 -> 1 -> 3, 0 -> 2 -> 3`)—it is the fastest way to explain why directed cycle detection needs **3 colors**, not 2.
+
+  - id: trap-undirected-vs-directed-cycle
+    type: mcq
+    prompt: |
+      Which statement accurately contrasts **directed** cycle detection (Course Schedule #207) with **undirected** cycle detection (Graph Valid Tree #261)?
+    options:
+      - text: Directed graphs need 3-color DFS or Kahn's in-degree BFS (Union-Find does not apply), whereas undirected graphs work with 2-state DFS + `parent` check or Union-Find.
+        correct: true
+        why: Union-Find ignores edge direction (it would treat diamond DAG `0->1->3, 0->2->3` as a cycle!), and 2-state DFS + `parent` fails on directed graphs for the same reason.
+      - text: Union-Find detects directed cycles in $O(E \cdot \alpha(V))$ time on Course Schedule.
+        correct: false
+        why: Union-Find only tracks undirected connectivity—it falsely flags acyclic diamond DAGs as cyclic.
+      - text: Kahn's in-degree BFS works identically on undirected graphs without modification.
+        correct: false
+        why: Undirected graphs have degree (not in-degree); peeling degree-1 leaves works for trees, not arbitrary directed prerequisites.
+      - text: Self-loops `[0, 0]` are valid acyclic edges in Course Schedule.
+        correct: false
+        why: A self-loop `[0, 0]` means course 0 requires itself—a cycle of length 1 (`False`).
+    explanation: |
+      Never use Union-Find for directed cycle detection—directed dependencies require **Kahn's BFS** or **3-Color DFS**.
+
+  - id: edge-cases-course-schedule
+    type: basic
+    front: |
+      List the 5 must-test edge cases for **Course Schedule** (LeetCode #207).
+    back: |
+      1. **No prerequisites (`prerequisites = []`):** Always `True`.
+      2. **Self-loop (`[[0, 0]]`):** Always `False` (1-cycle).
+      3. **Diamond DAG (`[[1, 0], [2, 0], [3, 1], [3, 2]]`):** Expected `True` (catches 2-color DFS and missing `if indegree[v] == 0:` bugs).
+      4. **Disconnected cycle (`numCourses = 3, [[1, 2], [2, 1]]`):** Expected `False` (catches DFS starting only from node `0`).
+      5. **Deep 2000-node chain:** Exceeds Python's default recursion limit (`1000`), favoring iterative Kahn's BFS.
+
+  - id: followup-course-schedule
+    type: basic
+    front: |
+      How does **Course Schedule** (LeetCode #207) extend to **Course Schedule II (#210)**, **Parallel Courses (#1136)**, and **Find Eventual Safe States (#802)**?
+    back: |
+      1. **Course Schedule II (#210):** Append each popped node in Kahn's BFS to `order` and return `order if len(order) == numCourses else []`.
+      2. **Parallel Courses (#1136 — min semesters):** Run level-by-level Kahn's BFS (`for _ in range(len(q)):`), incrementing `semesters += 1` per level; return `semesters` if `taken == n` else `-1`.
+      3. **Find Eventual Safe States (#802):** A node is safe iff no path from it enters a cycle—precisely the nodes that finish as **Black (`state == 2`)** in 3-color DFS (or peel in Kahn's BFS on the **reversed** graph).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a 45-second **interview narration script** for **Course Schedule** (LeetCode #207): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Pair `[a, b]` means `b` must be taken before `a`, `prerequisites` can be empty, and the graph may be disconnected or contain self-loops, right?"*
+      2. **Baseline:** *"Modeling `[a, b]` as directed edge `b -> a`, finishing all courses is equivalent to verifying the graph is a DAG. Path-only DFS without marking finished nodes Black blows up exponentially on chained diamonds, and 2-state `visited` falsely flags diamond DAGs as cyclic."*
+      3. **Optimize:** *"I'll use Kahn's BFS topological sort: build `adj[b].append(a)` and `indegree[a] += 1`, seed a `deque` with all `indegree == 0` nodes, pop and decrement neighbors, enqueueing when `indegree[v] == 0`. Return `taken == numCourses` in $O(V + E)$ time and space—iterative and safe against deep chains."*
+      4. **Verify:** *"I'll dry-run the diamond DAG `[[1,0],[2,0],[3,1],[3,2]]` (`True`), a disconnected cycle `(3, [[1,2],[2,1]])` (`False`), and a self-loop `[[0,0]]` (`False`)."*

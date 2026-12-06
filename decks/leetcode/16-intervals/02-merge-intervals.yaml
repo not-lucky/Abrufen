@@ -1,0 +1,512 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #56: Merge Intervals (Intervals #02).
+# Covers sort-by-start greedy merge, max(prev_end, end) nested-interval invariant, and touching-endpoint traps.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0056
+  name: "02. Merge Intervals"
+  summary: Merge all overlapping intervals in an unsorted list in O(n log n) time and O(n) space by sorting by start time and extending merged[-1][1] with max(merged[-1][1], end).
+  problem:
+    number: 56
+    title: Merge Intervals
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/merge-intervals/
+    statement: >-
+      Given an array of intervals where intervals[i] = [start_i, end_i], merge all overlapping
+      intervals, and return an array of the non-overlapping intervals that cover all the
+      intervals in the input.
+      Constraints: 1 <= len(intervals) <= 10^4, intervals[i].length == 2,
+      0 <= start_i <= end_i <= 10^4.
+    io_examples:
+      - input: "intervals = [[1, 3], [2, 6], [8, 10], [15, 18]]"
+        output: "[[1, 6], [8, 10], [15, 18]]"
+        explanation: "[1, 3] and [2, 6] overlap and merge into [1, 6]."
+      - input: "intervals = [[1, 4], [4, 5]]"
+        output: "[[1, 5]]"
+        explanation: Touching endpoints [1, 4] and [4, 5] are considered overlapping and merge into [1, 5].
+      - input: "intervals = [[1, 4], [2, 3]]"
+        output: "[[1, 4]]"
+        explanation: "[2, 3] is completely nested inside [1, 4], so merged end must stay max(4, 3) = 4."
+  tags:
+    - intervals
+    - sorting
+    - greedy
+  sources:
+    - https://leetcode.com/problems/merge-intervals/
+  related:
+    - lc.intervals.overview
+    - lc.0057
+    - lc.0435
+    - lc.0252
+    - lc.0253
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - intervals
+      - sorting
+      - greedy-merge
+    hint: 'Sort `intervals` by `start` (`key=lambda x: x[0]`); if `s <= merged[-1][1]`, extend via `merged[-1][1] = max(merged[-1][1], e)` (handling nested intervals!), else append `[s, e]`.'
+    intuition: |
+      In an unsorted list, overlapping intervals can appear arbitrarily far apart. **Sorting by `start`** guarantees that every set of intervals that belong to the same merged component forms a **contiguous block** in the sorted order.
+
+      **Constraints:** $1 \le n \le 10^4$, $0 \le \text{start}_i \le \text{end}_i \le 10^4$, **unsorted input**, and **touching endpoints (`[1, 4]` and `[4, 5]`) must merge**.
+
+      **Core invariant:** After processing `intervals[:i]` sorted by start, `merged` holds the exact minimal disjoint intervals covering `intervals[:i]` in sorted order. For the next interval `[s, e]`, because `s >= merged[-1][0]`, it can only overlap `merged[-1]` (never any earlier entry), overlapping iff `s <= merged[-1][1]`—in which case `merged[-1][1] = max(merged[-1][1], e)`.
+    approaches:
+      - name: Brute Force Connected Components Graph
+        time: O(n^2)
+        space: O(n^2)
+        notes: Connects every overlapping pair with an undirected edge, then takes [min_start, max_end] per connected component; O(n^2) time and space.
+        implementations:
+          - lang: python
+            title: Overlap Graph Connected Components
+            code: |
+              def merge(intervals: list[list[int]]) -> list[list[int]]:
+                  n = len(intervals)
+                  adj: list[list[int]] = [[] for _ in range(n)]
+                  for i in range(n):
+                      for j in range(i + 1, n):
+                          if intervals[i][0] <= intervals[j][1] and intervals[j][0] <= intervals[i][1]:
+                              adj[i].append(j)
+                              adj[j].append(i)
+                  visited = [False] * n
+                  res: list[list[int]] = []
+                  for i in range(n):
+                      if visited[i]:
+                          continue
+                      stack = [i]
+                      visited[i] = True
+                      lo, hi = intervals[i]
+                      while stack:
+                          u = stack.pop()
+                          lo = min(lo, intervals[u][0])
+                          hi = max(hi, intervals[u][1])
+                          for v in adj[u]:
+                              if not visited[v]:
+                                  visited[v] = True
+                                  stack.append(v)
+                      res.append([lo, hi])
+                  res.sort(key=lambda x: x[0])
+                  return res
+            notes: Proves merging is graph connectivity; sorting by start collapses all pairwise overlap checks into a single linear scan.
+      - name: Bounded-Coordinate Sweep (Doubled Grid)
+        time: O(n + M)
+        space: O(M)
+        notes: Exploits 0 <= coord <= 10^4 using doubled coordinates 2*x so adjacent integer endpoints [1, 2] and [3, 4] stay separated while touching [1, 2] and [2, 3] merge.
+        implementations:
+          - lang: python
+            title: Doubled-Coordinate Difference Array
+            code: |
+              def merge(intervals: list[list[int]]) -> list[list[int]]:
+                  max_coord = max(e for _, e in intervals)
+                  diff = [0] * (2 * max_coord + 3)
+                  for s, e in intervals:
+                      diff[2 * s] += 1
+                      diff[2 * e + 1] -= 1
+                  res: list[list[int]] = []
+                  active = 0
+                  start = -1
+                  for pos, delta in enumerate(diff):
+                      prev = active
+                      active += delta
+                      if prev == 0 and active > 0:
+                          start = pos // 2
+                      elif prev > 0 and active == 0:
+                          res.append([start, (pos - 1) // 2])
+                  return res
+            notes: Linear in n + M when coordinates are small integers, but fails on unbounded/negative/float coordinates.
+      - name: Sort by Start + Greedy Linear Merge (Optimal General)
+        time: O(n log n)
+        space: O(n)
+        notes: Sorts by start time in O(n log n) and merges in one O(n) pass; works for arbitrary integers or floats without range assumptions.
+        implementations:
+          - lang: python
+            title: Sort by Start + Linear Merge
+            code: |
+              def merge(intervals: list[list[int]]) -> list[list[int]]:
+                  ordered = sorted(intervals, key=lambda x: x[0])
+                  merged: list[list[int]] = [ordered[0][:]]
+                  for s, e in ordered[1:]:
+                      if s <= merged[-1][1]:
+                          merged[-1][1] = max(merged[-1][1], e)
+                      else:
+                          merged.append([s, e])
+                  return merged
+            notes: Canonical optimal solution; copying ordered[0][:] avoids mutating caller input lists.
+    edge_cases:
+      - Nested interval ([[1, 4], [2, 3]] -> [[1, 4]]) catches overwriting merged[-1][1] = e without max().
+      - Touching intervals ([[1, 4], [4, 5]] -> [[1, 5]]) catches strict < instead of <=.
+      - Single interval ([[5, 5]] -> [[5, 5]]) including zero-length point interval start == end.
+      - Unsorted input ([[4, 5], [1, 4], [0, 1]] -> [[0, 5]]).
+      - All identical intervals ([[2, 3], [2, 3], [2, 3]] -> [[2, 3]]).
+    pitfalls:
+      - Writing `merged[-1][1] = e` instead of `max(merged[-1][1], e)` shrinks nested intervals (`[[1, 4], [2, 3]] -> [[1, 3]]`).
+      - Using `s < merged[-1][1]` instead of `<=` fails to merge touching endpoints (`[[1, 4], [4, 5]]`).
+      - 'Sorting by `end` (`key=lambda x: x[1]`) instead of `start` breaks contiguous merging (`[[2, 3], [4, 5], [1, 10]]`).'
+      - Mutating `intervals[0]` directly inside `merged = [intervals[0]]` alters the caller's nested list in-place.
+    follow_ups:
+      - "Insert Interval (LeetCode #57): input is already sorted and disjoint -> skip sorting and merge in O(n) time."
+      - "Interval List Intersections (LeetCode #986): two sorted disjoint lists -> two pointers taking `[max(a0, b0), min(a1, b1)]` and advancing whichever interval ends earlier in O(m + n)."
+      - "Streaming intervals: maintain disjoint merged intervals in a balanced BST (SortedDict) for O(log n) amortized per insertion."
+    extra: |
+      **Why sorting by `start` is both necessary and sufficient:** Once `s_0 <= s_1 <= ... <= s_{n-1}`, if interval `i` does not overlap `merged[-1]` (`s_i > merged[-1][1]`), then **no** later interval `j > i` can overlap `merged[-1]` either (since `s_j >= s_i > merged[-1][1]`). Thus `merged[-1]` is permanently finalized!
+
+  - id: cue-merge-intervals
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #56):** **Unsorted** list of closed intervals ($n \le 10^4$); merge all overlapping or touching intervals. What is the optimal pattern and key invariant?
+    back: |
+      **Pattern:** **Sort by `start` (`key=lambda x: x[0]`) + Greedy Linear Merge**.
+
+      **Invariant & Complexity:** If `s <= merged[-1][1]`, update `merged[-1][1] = max(merged[-1][1], e)`; else append `[s, e]` -> **$O(n \log n)$ time**, **$O(n)$ space** (sort + output).
+    hint: 'Unsorted intervals + merge overlaps -> sort by start + extend with max(prev_end, e).'
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Merge Intervals** (LeetCode #56), what do `1 <= n <= 10^4` and `0 <= start_i <= end_i <= 10^4` imply about sorting vs. counting/sweep solutions?
+    back: |
+      - **General optimal (`O(n log n)`):** Sorting by `start` handles arbitrary coordinates (negative, large, floats) in $O(n \log n)$ time ($\approx 1.3 \times 10^5$ ops for $n = 10^4$).
+      - **Bounded-range alternative (`O(n + M)`):** Because coordinates are bounded in `[0, 10^4]`, a doubled-coordinate difference array runs in $O(n + M)$—worth mentioning as a bonus, though **Sort + Merge** is the canonical general answer.
+      - **Zero-length intervals (`start == end`):** Legal per `start_i <= end_i` (e.g., `[5, 5]`) and handled naturally by `<=` and `max`.
+
+  - id: approach-graph-intuition
+    type: basic
+    front: |
+      Why does the connected-components graph approach take $O(n^2)$ time on **Merge Intervals** (LeetCode #56), and how does sorting by start eliminate the quadratic work?
+    back: |
+      **Graph approach:** Tests every pair `(i, j)` for overlap (`a <= d and c <= b`) to build edges, then merges each connected component into `[min_start, max_end]` -> $O(n^2)$ time and space.
+
+      **How sorting eliminates $O(n^2)$:** Sorting by `start` ensures every connected component appears as a **contiguous run**, so each interval only ever needs to be compared against the single most recent merged interval `merged[-1]` in **$O(1)$**!
+
+  - id: approach-graph-complexity
+    type: cloze
+    text: |
+      Building an overlap graph for **Merge Intervals** takes {{c1::$O(n^2)$ time and $O(n^2)$ space}}, whereas sorting by `start` reduces merging to one linear pass in {{c2::$O(n \log n)$ time}} and {{c3::$O(n)$ space}} (Timsort + output).
+
+  - id: approach-sweep-intuition
+    type: basic
+    front: |
+      How does the **Doubled-Coordinate Difference Array** achieve $O(n + M)$ time on **Merge Intervals** (LeetCode #56), and when is it applicable?
+    back: |
+      When coordinates are bounded small non-negative integers ($0 \le x \le M = 10^4$), mark `diff[2 * s] += 1` and `diff[2 * e + 1] -= 1`, then sweep `pos = 0..2M + 2` recording spans where `active > 0`. Doubling coordinates prevents adjacent disjoint intervals `[1, 2]` and `[3, 4]` from merging while still merging touching `[1, 2]` and `[2, 3]`. Only applicable for bounded integer domains—use **Sort by Start** in general.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Why is sorting by **`start`** required for **Merge Intervals** (LeetCode #56), and why does sorting by **`end`** fail?
+    back: |
+      - **Sort by `start`:** When `s > merged[-1][1]`, every future interval also has `start >= s > merged[-1][1]`, so `merged[-1]` can never be overlapped again and is finalized permanently.
+      - **Why sort by `end` fails:** Consider `[[2, 3], [4, 5], [1, 10]]` (already sorted by `end`). `[2, 3]` and `[4, 5]` do not overlap, so `[2, 3]` is prematurely finalized; when `[1, 10]` arrives, it only merges with `[4, 5]` and misses `[2, 3]`, wrongly outputting `[[2, 3], [1, 10]]` (or `[[2, 3], [4, 10]]`) instead of `[[1, 10]]`!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove the correctness and exact complexity of **Sort by Start + Linear Merge** for **Merge Intervals** (LeetCode #56).
+    back: |
+      **Loop invariant:** After processing `ordered[:i]` (sorted by `start`), `merged` is the exact sorted list of disjoint merged intervals covering `ordered[:i]`.
+      - **Step `i` (`[s, e]`):** Since `s >= merged[-1][0]`, `[s, e]` cannot overlap any `merged[k]` for `k < len(merged) - 1` (all ended strictly before `merged[-1][0] <= s`).
+        - If `s <= merged[-1][1]`: `[s, e]` overlaps `merged[-1]`, and their union is `[merged[-1][0], max(merged[-1][1], e)]`.
+        - Else `s > merged[-1][1]`: `[s, e]` is disjoint from all previous intervals, so appending `[s, e]` preserves sortedness and disjointness.
+      - **Complexity:** $O(n \log n)$ sort + $O(n)$ merge = **$O(n \log n)$ time**; $O(n)$ space for Timsort + output.
+
+  - id: invariant-sort-start-merge
+    type: cloze
+    text: |
+      In **Merge Intervals** (LeetCode #56), after sorting by {{c1::`start` (`key=lambda x: x[0]`)}}, interval `[s, e]` overlaps `merged[-1]` iff {{c2::`s <= merged[-1][1]`}}, and we update the merged right endpoint via {{c3::`merged[-1][1] = max(merged[-1][1], e)`}}.
+
+  - id: code-optimal-merge
+    type: cloze
+    text: |
+      Complete the optimal **Merge Intervals** implementation:
+
+      ```python
+      def merge(intervals: list[list[int]]) -> list[list[int]]:
+          ordered = sorted(intervals, key=lambda x: {{c1::x[0]}})
+          merged = [ordered[0][:]]
+          for s, e in ordered[1:]:
+              if {{c2::s <= merged[-1][1]}}:
+                  merged[-1][1] = {{c3::max(merged[-1][1], e)}}
+              else:
+                  merged.append([s, e])
+          return merged
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Run `merge` on `[[1, 3], [8, 10], [2, 6], [15, 18]]` (unsorted) and print `merged`. What does it print?
+    code:
+      lang: python
+      code: |
+        def merge(intervals: list[list[int]]) -> list[list[int]]:
+            ordered = sorted(intervals, key=lambda x: x[0])
+            merged = [ordered[0][:]]
+            for s, e in ordered[1:]:
+                if s <= merged[-1][1]:
+                    merged[-1][1] = max(merged[-1][1], e)
+                else:
+                    merged.append([s, e])
+            return merged
+
+
+        print(merge([[1, 3], [8, 10], [2, 6], [15, 18]]))
+    output: "[[1, 6], [8, 10], [15, 18]]"
+    explanation: |
+      - Sorted: `[[1, 3], [2, 6], [8, 10], [15, 18]]`.
+      - Start `merged = [[1, 3]]`.
+      - `[2, 6]`: `2 <= 3` -> `max(3, 6) = 6` -> `[[1, 6]]`.
+      - `[8, 10]`: `8 > 6` -> append `[8, 10]`.
+      - `[15, 18]`: `15 > 10` -> append `[15, 18]`.
+    gotcha: |
+      Sorting by `x[0]` moves `[2, 6]` directly after `[1, 3]` before scanning.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `merge` on nested `[[1, 4], [2, 3]]`, touching `[[1, 4], [4, 5]]`, and zero-length `[[5, 5], [5, 5]]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def merge(intervals: list[list[int]]) -> list[list[int]]:
+            ordered = sorted(intervals, key=lambda x: x[0])
+            merged = [ordered[0][:]]
+            for s, e in ordered[1:]:
+                if s <= merged[-1][1]:
+                    merged[-1][1] = max(merged[-1][1], e)
+                else:
+                    merged.append([s, e])
+            return merged
+
+
+        print(merge([[1, 4], [2, 3]]), merge([[1, 4], [4, 5]]), merge([[5, 5], [5, 5]]))
+    output: "[[1, 4]] [[1, 5]] [[5, 5]]"
+    explanation: |
+      - `[[1, 4], [2, 3]]`: `2 <= 4`, `max(4, 3) = 4` -> `[[1, 4]]`.
+      - `[[1, 4], [4, 5]]`: `4 <= 4`, `max(4, 5) = 5` -> `[[1, 5]]`.
+      - `[[5, 5], [5, 5]]`: `5 <= 5`, `max(5, 5) = 5` -> `[[5, 5]]`.
+    gotcha: |
+      Zero-length intervals (`[5, 5]`) merge cleanly without any special case.
+
+  - id: bug-overwrite-end-without-max
+    type: bug-hunt
+    prompt: |
+      This `merge` passes `[[1, 3], [2, 6], [8, 10]]`, but returns `[[1, 3]]` instead of `[[1, 4]]` on `[[1, 4], [2, 3]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def merge(intervals: list[list[int]]) -> list[list[int]]:
+            ordered = sorted(intervals, key=lambda x: x[0])
+            merged = [ordered[0][:]]
+            for s, e in ordered[1:]:
+                if s <= merged[-1][1]:
+                    merged[-1][1] = e
+                else:
+                    merged.append([s, e])
+            return merged
+    good_code:
+      lang: python
+      code: |
+        def merge(intervals: list[list[int]]) -> list[list[int]]:
+            ordered = sorted(intervals, key=lambda x: x[0])
+            merged = [ordered[0][:]]
+            for s, e in ordered[1:]:
+                if s <= merged[-1][1]:
+                    merged[-1][1] = max(merged[-1][1], e)
+                else:
+                    merged.append([s, e])
+            return merged
+    bug: |
+      Setting `merged[-1][1] = e` overwrites `4` with `3` when `[2, 3]` is nested inside `[1, 4]`.
+    explanation: |
+      Always take `max(merged[-1][1], e)` when extending an overlapping interval.
+
+  - id: bug-strict-less-touching
+    type: bug-hunt
+    prompt: |
+      This `merge` fails on touching intervals `[[1, 4], [4, 5]]`, returning `[[1, 4], [4, 5]]` instead of `[[1, 5]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def merge(intervals: list[list[int]]) -> list[list[int]]:
+            ordered = sorted(intervals, key=lambda x: x[0])
+            merged = [ordered[0][:]]
+            for s, e in ordered[1:]:
+                if s < merged[-1][1]:
+                    merged[-1][1] = max(merged[-1][1], e)
+                else:
+                    merged.append([s, e])
+            return merged
+    good_code:
+      lang: python
+      code: |
+        def merge(intervals: list[list[int]]) -> list[list[int]]:
+            ordered = sorted(intervals, key=lambda x: x[0])
+            merged = [ordered[0][:]]
+            for s, e in ordered[1:]:
+                if s <= merged[-1][1]:
+                    merged[-1][1] = max(merged[-1][1], e)
+                else:
+                    merged.append([s, e])
+            return merged
+    bug: |
+      Using strict `s < merged[-1][1]` treats touching endpoints (`4 == 4`) as disjoint, leaving `[1, 4]` and `[4, 5]` unmerged.
+    explanation: |
+      In Merge Intervals (`#56`), touching endpoints count as overlapping—use `s <= merged[-1][1]`.
+
+  - id: bug-sort-by-end-only
+    type: bug-hunt
+    prompt: |
+      This `merge` sorts by `end` (`x[1]`) instead of `start` (`x[0]`), returning `[[2, 3], [4, 10]]` instead of `[[1, 10]]` on `[[2, 3], [4, 5], [1, 10]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def merge(intervals: list[list[int]]) -> list[list[int]]:
+            ordered = sorted(intervals, key=lambda x: x[1])
+            merged = [ordered[0][:]]
+            for s, e in ordered[1:]:
+                if s <= merged[-1][1]:
+                    merged[-1][1] = max(merged[-1][1], e)
+                else:
+                    merged.append([s, e])
+            return merged
+    good_code:
+      lang: python
+      code: |
+        def merge(intervals: list[list[int]]) -> list[list[int]]:
+            ordered = sorted(intervals, key=lambda x: x[0])
+            merged = [ordered[0][:]]
+            for s, e in ordered[1:]:
+                if s <= merged[-1][1]:
+                    merged[-1][1] = max(merged[-1][1], e)
+                else:
+                    merged.append([s, e])
+            return merged
+    bug: |
+      Sorting by `end` places `[1, 10]` *after* `[2, 3]` and `[4, 5]`. When `[1, 10]` arrives, it only checks `merged[-1]` (`[4, 5]`), never updating `merged[-1][0]` to `1` and never merging `[2, 3]`!
+    explanation: |
+      Always sort by **`start`** (`key=lambda x: x[0]`) for Merge Intervals so every overlapping component is contiguous.
+
+  - id: api-sorted-key-copy
+    type: api
+    symbol: "sorted(intervals, key=lambda x: x[0]) + ordered[0][:]"
+    signature: "ordered = sorted(intervals, key=lambda x: x[0]); merged = [ordered[0][:]]"
+    summary: Sorts intervals by start without mutating the caller's list, and shallow-copies the first inner `[s, e]` list before updating `merged[-1][1]` in-place.
+    when_to_use:
+      - Merging intervals (`#56`) cleanly without side-effecting the caller's input list or nested `[s, e]` sublists.
+    code_examples:
+      - lang: python
+        title: Non-Mutating Initial Seed
+        code: |
+          orig = [[1, 4], [2, 6]]
+          merged = [orig[0][:]]
+          merged[-1][1] = 6
+          print(orig, merged)
+    alternatives:
+      - name: "intervals.sort(key=lambda x: x[0])"
+        difference: Sorts in-place (saving one outer pointer list), which is fine when input mutation is explicitly allowed.
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Merge Intervals (LeetCode #56).'
+    items:
+      - Connected Components Graph
+      - Doubled-Coordinate Sweep
+      - Sort by Start + Linear Merge
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^2)$'
+          - '$O(n + M)$ ($M = \max\text{coord}$)'
+          - '$O(n \log n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n^2)$'
+          - '$O(M)$'
+          - '$O(n)$ (Timsort + output)'
+      - aspect: Handles Unbounded / Negative / Float Coords?
+        values:
+          - "Yes"
+          - "No (small non-negative ints only)"
+          - "Yes"
+      - aspect: Interview Pick
+        values:
+          - Theoretical baseline only
+          - Niche bounded-range optimization
+          - Canonical optimal answer
+    explanation: |
+      **Sort by Start + Linear Merge** is the universal optimal solution for Merge Intervals ($O(n \log n)$ time, $O(n)$ space, no coordinate-range restrictions).
+
+  - id: trap-doubled-coords-why
+    type: mcq
+    prompt: |
+      In the bounded-coordinate difference-array approach for **Merge Intervals**, why do we map `[s, e]` to **`[2 * s, 2 * e + 1)`** instead of `[s, e + 1)`?
+    options:
+      - text: Because on an integer grid `[s, e + 1)`, disjoint adjacent intervals `[1, 2]` and `[3, 4]` would have `diff[3] -= 1` and `diff[3] += 1` at the same index `3` and falsely merge into `[1, 4]`; doubling leaves an empty odd gap at `2 * 2 + 1 = 5` between `4` and `6`!
+        correct: true
+        why: Doubling maps `[1, 2]` to `[2, 4]` (ends at `5`) and `[3, 4]` to `[6, 8]`, preserving the gap at `5` while still merging touching `[1, 2]` (`[2, 4]`) and `[2, 3]` (`[4, 6]`).
+      - text: 'Because coordinates in LeetCode #56 can be half-integers like `1.5`.'
+        correct: false
+        why: Coordinates are integers; doubling is purely a trick to distinguish touching `[1, 2], [2, 3]` from adjacent-integer disjoint `[1, 2], [3, 4]`.
+      - text: Because Python arrays require even indices.
+        correct: false
+        why: Python lists index every integer `0..k - 1`.
+      - text: Because doubling reduces space complexity from $O(M)$ to $O(\log M)$.
+        correct: false
+        why: Doubling actually uses $2M + 3$ entries ($O(M)$ space).
+    explanation: |
+      If you ever mention difference-array sweeping for closed intervals, remembering the **doubled-coordinate gap trick** prevents a classic off-by-one bug!
+
+  - id: trap-tie-break-on-start
+    type: mcq
+    prompt: |
+      When sorting `intervals` for **Merge Intervals** (LeetCode #56), does tie-breaking equal `start` values by `end` (`key=lambda x: (x[0], x[1])`) change correctness compared to sorting by `start` alone (`key=lambda x: x[0]`)?
+    options:
+      - text: No — both produce the exact same merged output because `merged[-1][1] = max(merged[-1][1], e)` is commutative across intervals sharing the same start.
+        correct: true
+        why: 'Whether `[1, 4]` comes before `[1, 2]` or after `[1, 2]`, `max(4, 2) == max(2, 4) == 4`, so `key=lambda x: x[0]` is completely sufficient (and slightly faster).'
+      - text: Yes — sorting by `x[0]` alone fails on `[[1, 4], [1, 2]]`.
+        correct: false
+        why: '`1 <= 4` triggers `max(4, 2) = 4`, producing `[[1, 4]]` regardless of tie order.'
+      - text: Yes — you must sort equal starts in **descending** order of `end`.
+        correct: false
+        why: Descending end is unnecessary when using `max(merged[-1][1], e)`.
+      - text: 'No — because LeetCode #56 guarantees all `start_i` values are distinct.'
+        correct: false
+        why: Duplicate start values (like `[[1, 4], [1, 2]]`) are explicitly allowed.
+    explanation: |
+      `key=lambda x: x[0]` is both faster and sufficient because `max()` absorbs any tie order on equal starts.
+
+  - id: edge-cases-checklist
+    type: basic
+    front: |
+      List the 5 must-test edge cases for **Merge Intervals** (LeetCode #56).
+    back: |
+      1. **Nested intervals (`[[1, 4], [2, 3]]`):** Returns `[[1, 4]]` (catches missing `max()`).
+      2. **Touching intervals (`[[1, 4], [4, 5]]`):** Returns `[[1, 5]]` (catches `<` vs `<=`).
+      3. **Long span at end of unsorted input (`[[2, 3], [4, 5], [1, 10]]`):** Returns `[[1, 10]]` (catches sorting by `end`).
+      4. **Single / zero-length interval (`[[5, 5]]`):** Returns `[[5, 5]]`.
+      5. **Duplicate intervals (`[[1, 3], [1, 3]]`):** Returns `[[1, 3]]`.
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How does **Merge Intervals** (`#56`) relate to **Interval List Intersections (`#986`)** and **Employee Free Time (`#759`)**?
+    back: |
+      1. **Interval List Intersections (`#986`):** Given two already-sorted disjoint lists `A` and `B`, use two pointers `i, j`: intersection exists if `lo = max(A[i][0], B[j][0]) <= (hi := min(A[i][1], B[j][1]))`; then advance whichever pointer has the smaller end (`A[i][1] < B[j][1]`) in $O(m + n)$ time.
+      2. **Employee Free Time (`#759`):** Flatten all employee schedules, run **Merge Intervals (`#56`)**, and return the gaps `[merged[i - 1][1], merged[i][0]]` between consecutive merged blocks!
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a 45-second **interview narration script** for **Merge Intervals** (LeetCode #56): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Is the input unsorted? Do touching intervals like `[1, 4]` and `[4, 5]` merge? And can I avoid mutating the caller's list?"* (Unsorted, touching merges, yes.)
+      2. **Baseline:** *"Connecting all overlapping pairs in a graph and finding connected components takes $O(n^2)$ time and space."*
+      3. **Optimize:** *"Sorting by `start` (`key=lambda x: x[0]`) makes every mergeable group contiguous. I'll seed `merged = [ordered[0][:]]`, scan once, and whenever `s <= merged[-1][1]` update `merged[-1][1] = max(merged[-1][1], e)`, otherwise append `[s, e]`. Time is $O(n \log n)$ and space is $O(n)$."*
+      4. **Verify:** *"I'll dry-run nested `[[1, 4], [2, 3]]` (`[[1, 4]]`), touching `[[1, 4], [4, 5]]` (`[[1, 5]]`), and unsorted `[[2, 3], [4, 5], [1, 10]]` (`[[1, 10]]`)."*

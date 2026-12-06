@@ -1,0 +1,1279 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Full Stack Open — Part 3a: Node.js and Express.
+# Covers Node.js runtime, npm, SemVer, CommonJS, raw http vs Express, REST and HTTP semantics, CRUD routes, request parsing, API testing tools, middleware order, and Morgan.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: fso.03.node-js-and-express
+  name: "3a. Node.js and Express"
+  summary: Node.js runtime and CommonJS modules, npm and SemVer carets, raw http server vs Express, REST architecture and HTTP safety/idempotency, Express CRUD routes and express.json(), REST Client/Postman debugging, middleware execution order, and Morgan logging from Full Stack Open Part 3a.
+  tags:
+    - subpart::3a
+    - rest
+    - middleware
+    - morgan
+  sources:
+    - https://fullstackopen.com/en/part3
+    - https://fullstackopen.com/en/part3/node_js_and_express
+  related:
+    - fso.02.adding-styles-to-react-app
+cards:
+  # ---------------------------------------------------------------------------
+  # Node.js Runtime, npm, SemVer & CommonJS (8 cards)
+  # ---------------------------------------------------------------------------
+  - id: nodejs-runtime-v8-transpilation
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::nodejs-runtime
+    front: |
+      What JavaScript engine powers **Node.js**, and why does modern Node (v22.3.0+) generally not require transpiling backend code with Babel?
+    back: |
+      Node.js is built on Google's **Chrome V8** JavaScript engine. Unlike browsers—which span many older versions and require Babel transpilation—modern Node natively supports the vast majority of modern JavaScript features directly.
+
+  - id: npm-init-project-setup
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::npm
+    text: |
+      To initialize a backend Node.js project (rather than using Vite), run `{{c1::npm init::project initializer command}}`, which creates `package.json` with `"main": "{{c2::index.js::default entry point}}"` and lets you check your installed runtime version with `{{c3::node -v::version check command}}`.
+
+  - id: commonjs-vs-es6-modules
+    type: comparison
+    tags:
+      - topic::modules
+      - topic::nodejs-runtime
+    prompt: Compare **CommonJS modules** (used in Part 3 Node.js code) vs. **ES6 modules** (used in browser/React code).
+    items:
+      - CommonJS Modules
+      - ES6 Modules
+    criteria:
+      - aspect: Import Syntax
+        values:
+          - '`const http = require(''http'')`'
+          - '`import http from ''http''`'
+      - aspect: Export Syntax
+        values:
+          - '`module.exports = ...`'
+          - '`export default ...` / `export const ...`'
+      - aspect: Historical Reason
+        values:
+          - Introduced by Node before JavaScript had a native module standard
+          - Standardized in ES6 (ES2015) and used natively in modern browsers
+      - aspect: Usage in Part 3
+        values:
+          - Used throughout Part 3 backend code (even though modern Node also supports ES6 modules)
+          - Used in the Part 2/3 React frontend built with Vite
+    explanation: |
+      Node.js adopted CommonJS long before ES6 modules existed. Although Node now supports ES6 modules, Full Stack Open Part 3 uses CommonJS so you recognize it in real-world Node codebases.
+
+  - id: semver-caret-versioning-cloze
+    type: cloze
+    tags:
+      - topic::npm
+      - topic::semver
+    text: |
+      In `package.json`, `"express": "^5.1.0"` uses semantic versioning (`major.minor.patch`): the caret (`^`) allows `{{c1::npm update::update command}}` to install newer {{c2::minor and patch::allowed release levels}} releases (e.g., `5.2.0` or `5.1.4`) while locking the {{c3::major::locked release level}} version at `5` so breaking `6.0.0` changes are not pulled automatically.
+
+  - id: semver-caret-range-mcq
+    type: mcq
+    tags:
+      - topic::semver
+      - topic::npm
+    prompt: |
+      A backend's `package.json` specifies `"express": "^5.1.0"` (caret) rather than `"~5.1.0"` (tilde). Which upgrade is allowed by `^5.1.0` that `~5.1.0` would **refuse**?
+    options:
+      - text: '`5.2.0`'
+        correct: true
+        why: Caret (`^5.1.0`) permits backwards-compatible minor and patch updates (`>=5.1.0 <6.0.0`), whereas tilde (`~5.1.0`) restricts upgrades to patch versions only (`>=5.1.0 <5.2.0`).
+      - text: '`5.1.3`'
+        correct: false
+        why: Patch updates (last digit) are allowed by both `^5.1.0` and `~5.1.0`.
+      - text: '`6.0.0`'
+        correct: false
+        why: Major version bumps may contain breaking changes and are refused by both `^5.1.0` and `~5.1.0`.
+      - text: '`5.0.9`'
+        correct: false
+        why: Versions lower than `5.1.0` do not satisfy either `^5.1.0` or `~5.1.0`.
+
+  - id: transitive-dependencies-node-modules
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::npm
+    front: |
+      What are **transitive dependencies** in npm, and why does `node_modules/` contain dozens of folders after installing just `express`?
+    back: |
+      **Transitive dependencies** are the dependencies of your direct dependencies (and their dependencies, recursively). `npm install express` downloads Express plus every package Express relies on into `node_modules/`.
+
+  - id: node-watch-vs-npm-scripts
+    type: comparison
+    tags:
+      - topic::npm
+      - topic::dev-workflow
+    prompt: Compare invoking **built-in shorthand npm scripts** vs. **custom npm scripts** (such as `dev` running `node --watch index.js`).
+    items:
+      - Built-in Shorthand (`start`, `test`)
+      - Custom Script (`dev`, `lint`)
+    criteria:
+      - aspect: CLI Invocation
+        values:
+          - '`npm start` or `npm test` (`run` optional)'
+          - '`npm run dev` (`run` keyword is mandatory)'
+      - aspect: Part 3a `package.json` Command
+        values:
+          - '`"start": "node index.js"`'
+          - '`"dev": "node --watch index.js"`'
+      - aspect: Auto-Restart on File Save
+        values:
+          - "No"
+          - "Yes (via Node's built-in `--watch` flag)"
+    explanation: |
+      Only a few built-in npm lifecycle scripts (`start`, `test`) can omit `run`. Custom scripts like `dev` require `npm run dev`.
+
+  - id: node-watch-auto-restart-behavior
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::dev-workflow
+    front: |
+      How does `node --watch index.js` (which replaced `nodemon` in Part 3) change your development workflow, and what manual step does it still require?
+    back: |
+      `node --watch index.js` monitors your source files and **automatically restarts the Node server** whenever you save changes. Unlike Vite's React hot module replacement, however, you must still **manually refresh the browser** (or re-send your API request) to see updated server responses.
+
+  # ---------------------------------------------------------------------------
+  # Raw http Server vs. Express Basics (8 cards)
+  # ---------------------------------------------------------------------------
+  - id: api-http-create-server
+    type: api
+    tags:
+      - topic::http-server
+      - topic::nodejs-runtime
+    symbol: http.createServer
+    signature: 'http.createServer((request, response) => { ... }) -> http.Server'
+    summary: |
+      Creates a low-level Node.js HTTP server that invokes the callback on every incoming HTTP request, requiring manual status/header setup (`response.writeHead`) and string/Buffer serialization (`response.end`).
+    when_to_use:
+      - Building a minimal zero-dependency HTTP server in Node.js to understand how web servers handle requests and responses under the hood.
+    code_examples:
+      - lang: javascript
+        title: Minimal raw Node.js JSON server
+        code: |
+          const http = require('http')
+
+          const app = http.createServer((request, response) => {
+            response.writeHead(200, { 'Content-Type': 'application/json' })
+            response.end(JSON.stringify(notes))
+          })
+
+          const PORT = 3001
+          app.listen(PORT)
+          console.log(`Server running on port ${PORT}`)
+    alternatives:
+      - name: express()
+        difference: Provides declarative routing (`app.get`, `app.post`), automatic `Content-Type` headers, JSON serialization via `response.json()`, and middleware support.
+    bidirectional: true
+
+  - id: json-string-vs-js-object-trace
+    type: code-output
+    difficulty: easy
+    tags:
+      - topic::json
+      - topic::http-server
+    prompt: What does this Node snippet print regarding the runtime type of a JS array vs. its JSON representation?
+    code:
+      lang: javascript
+      code: |
+        const notes = [{ id: '1', content: 'HTML is easy' }]
+        const json = JSON.stringify(notes)
+        console.log('notes:', typeof notes, Array.isArray(notes))
+        console.log('json:', typeof json)
+    output: |
+      notes: object true
+      json: string
+    explanation: |
+      JSON is a **text-based data format** represented in JavaScript as a **string**, not a JS object or array. `response.end()` in Node's `http` module requires a string (or Buffer), which is why raw `http` servers must call `JSON.stringify(notes)`.
+    gotcha: |
+      Referring to a plain JS object as "a JSON" is imprecise—JSON is always a serialized string.
+
+  - id: raw-http-vs-express-comparison
+    type: comparison
+    tags:
+      - topic::express
+      - topic::http-server
+    prompt: Compare building a backend with Node's built-in **`http` module** vs. **Express** (`express()`).
+    items:
+      - Built-in `http` Module
+      - Express (`express()`)
+    criteria:
+      - aspect: Route Dispatching
+        values:
+          - Manual `if/else` checks on `request.url` and `request.method`
+          - Declarative route handlers (`app.get`, `app.post`, `app.delete`, `app.put`)
+      - aspect: Sending JSON
+        values:
+          - "Manual `response.writeHead(200, { 'Content-Type': 'application/json' })` + `response.end(JSON.stringify(data))`"
+          - Single call `response.json(data)` handles serialization and headers automatically
+      - aspect: Extensibility
+        values:
+          - No built-in middleware pipeline or route parameters
+          - Rich middleware ecosystem (`express.json()`, `morgan`) and colon route params (`:id`)
+    explanation: |
+      Express is a thin abstraction over Node's `http` module that eliminates boilerplate for routing, headers, JSON parsing/serialization, and middleware.
+
+  - id: api-response-json
+    type: api
+    tags:
+      - topic::express
+      - topic::json
+    symbol: response.json
+    signature: 'response.json(body) -> Response'
+    summary: |
+      Express response method that automatically serializes a JavaScript object or array to a JSON string, sets `Content-Type: application/json`, and sends the response (defaulting to status `200 OK`).
+    when_to_use:
+      - Returning structured API data (collections, single resources, or JSON error payloads) from an Express route handler.
+    code_examples:
+      - lang: javascript
+        title: Returning all notes as JSON
+        code: |
+          app.get('/api/notes', (request, response) => {
+            response.json(notes)
+          })
+    alternatives:
+      - name: response.send
+        difference: Infers `Content-Type` from argument type (`text/html` for strings, `application/json` for objects); `response.json` explicitly forces JSON formatting.
+      - name: response.status(code).end()
+        difference: Ends the response with an empty body (e.g., `204 No Content` or `404 Not Found` without a JSON payload).
+    bidirectional: true
+
+  - id: response-send-vs-response-json
+    type: comparison
+    tags:
+      - topic::express
+    prompt: Compare Express's `response.send(...)`, `response.json(...)`, and `response.status(code).end()`.
+    items:
+      - '`response.send(''<h1>Hello</h1>'')`'
+      - '`response.json(notes)`'
+      - '`response.status(204).end()`'
+    criteria:
+      - aspect: Default `Content-Type`
+        values:
+          - '`text/html` (for string arguments)'
+          - '`application/json`'
+          - None (no response body sent)
+      - aspect: Default HTTP Status
+        values:
+          - '`200 OK`'
+          - '`200 OK`'
+          - Explicit `code` passed to `.status(code)` (e.g., `204`, `404`)
+      - aspect: Typical Use in Part 3a
+        values:
+          - Root greeting `/` or HTML `/info` page
+          - 'Returning notes/persons arrays, single items, or `{ error: ... }` JSON'
+          - Responding to `DELETE` (`204`) or missing single resource (`404`) with no body
+    explanation: |
+      Express automatically sets appropriate `Content-Type` and `200 OK` defaults for `send` and `json`, while `.status(code).end()` sends a status-only response.
+
+  - id: eaddrinuse-port-conflict-mcq
+    type: mcq
+    tags:
+      - topic::http-server
+      - topic::debugging
+    prompt: |
+      When starting your Express backend with `npm run dev`, Node crashes immediately with `Error: listen EADDRINUSE: address already in use :::3001`. What caused this and how do you fix it?
+    options:
+      - text: Another process (such as Part 2's `json-server` or an earlier Node instance) is already listening on port `3001`; stop that process or configure a different port.
+        correct: true
+        why: '`EADDRINUSE` means the OS rejected `app.listen(3001)` because port 3001 is already bound by another running process.'
+      - text: Express v5 requires port `8080` or higher and cannot bind to port `3001`.
+        correct: false
+        why: Express can bind to any available non-privileged port (1024–65535), including `3001`.
+      - text: '`express.json()` was not registered before `app.listen(PORT)`.'
+        correct: false
+        why: Missing middleware causes `request.body` to be `undefined` at request time, not a port-binding crash at startup.
+      - text: 'Your `package.json` is missing `"type": "module"`.'
+        correct: false
+        why: Module-type mismatches cause syntax/import errors, never `EADDRINUSE`.
+
+  - id: bug-http-end-without-stringify
+    type: bug-hunt
+    tags:
+      - topic::http-server
+      - topic::json
+    prompt: |
+      This raw Node.js `http` server crashes with `TypeError [ERR_INVALID_ARG_TYPE]` on the first request. Find the bug and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const http = require('http')
+
+        const app = http.createServer((request, response) => {
+          response.writeHead(200, { 'Content-Type': 'application/json' })
+          response.end(notes)
+        })
+    good_code:
+      lang: javascript
+      code: |
+        const http = require('http')
+
+        const app = http.createServer((request, response) => {
+          response.writeHead(200, { 'Content-Type': 'application/json' })
+          response.end(JSON.stringify(notes))
+        })
+    bug: |
+      `response.end()` expects a **string** (or Buffer/Uint8Array), not a raw JavaScript array/object. Passing `notes` directly throws `ERR_INVALID_ARG_TYPE`.
+    explanation: |
+      Unlike Express's `response.json(notes)`, Node's built-in `http` module requires explicit serialization with `JSON.stringify(notes)`.
+
+  - id: express-app-initialization-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::express
+    text: |
+      To bootstrap an Express server in CommonJS, import the module with `const express = {{c1::require('express')::CommonJS import}}`, instantiate the application by calling `const app = {{c2::express()::app factory call}}`, register a root route with `app.get('/', (request, response) => ...)`, and start listening with `{{c3::app.listen(PORT)::bind server to port}}`.
+
+  # ---------------------------------------------------------------------------
+  # REST Architecture & HTTP Method Semantics (8 cards)
+  # ---------------------------------------------------------------------------
+  - id: rest-resources-and-urls
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::rest
+    front: |
+      In the narrow web-API interpretation of **REST** used in Part 3 (Richardson Maturity Model Level 2 / Resource-Oriented Architecture), how are collections and individual resources addressed by URL?
+    back: |
+      Each singular thing (such as a note) is a **resource** with a unique URL combining the resource type and its unique identifier (`resourceType/id`, e.g., `/api/notes/10`), while the **entire collection** lives at `/api/notes`.
+
+  - id: rest-http-verbs-uniform-interface
+    type: cloze
+    tags:
+      - topic::rest
+      - topic::http-semantics
+    text: |
+      In a RESTful uniform interface for `/api/notes`: fetch all notes with `{{c1::GET /api/notes::fetch collection}}`, fetch one note with `{{c2::GET /api/notes/10::fetch single resource}}`, create a note with `{{c3::POST /api/notes::create resource}}`, remove a note with `{{c4::DELETE /api/notes/10::delete resource}}`, and replace an entire note with `{{c5::PUT /api/notes/10::full replacement}}` (while `PATCH /api/notes/10` replaces part of a resource).
+
+  - id: put-vs-patch-comparison
+    type: comparison
+    tags:
+      - topic::rest
+      - topic::http-semantics
+    prompt: Compare **`POST`**, **`PUT`**, and **`PATCH`** in a RESTful API.
+    items:
+      - '`POST /api/notes`'
+      - '`PUT /api/notes/10`'
+      - '`PATCH /api/notes/10`'
+    criteria:
+      - aspect: Target URL
+        values:
+          - Collection URL (`/api/notes`)
+          - Specific resource URL (`/api/notes/10`)
+          - Specific resource URL (`/api/notes/10`)
+      - aspect: Intended Action
+        values:
+          - Create a brand-new resource from the request body
+          - Replace the **entire** identified resource with the request data
+          - Replace **part** (selected fields) of the identified resource
+      - aspect: Idempotent?
+        values:
+          - "No (repeated calls create multiple resources)"
+          - "Yes (repeating yields the same final state)"
+          - "No (not guaranteed idempotent in HTTP spec)"
+    explanation: |
+      Use `POST` on the collection to create, `PUT` on a resource URL to replace the whole object, and `PATCH` on a resource URL for partial field updates.
+
+  - id: http-safety-definition
+    type: basic-reversed
+    tags:
+      - topic::http-semantics
+    front: |
+      What does it mean for an HTTP method to be **safe** (RFC 9110), and which HTTP methods in Part 3a are safe?
+    back: |
+      A **safe** HTTP request must **not cause any side effects on the server**—database state remains unchanged and the request only retrieves existing data. The safe methods are **`GET`** and **`HEAD`**.
+
+  - id: http-head-method
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::http-semantics
+    front: |
+      How does the HTTP **`HEAD`** method behave compared to `GET`, and what are its safety and idempotency properties?
+    back: |
+      `HEAD` works identically to `GET` except the server returns **only the status code and response headers, with no response body**. Like `GET`, `HEAD` is both **safe** and **idempotent**.
+
+  - id: http-idempotency-definition
+    type: basic-reversed
+    tags:
+      - topic::http-semantics
+    front: |
+      What does it mean for an HTTP method to be **idempotent** (RFC 9110), and which methods among `GET`, `HEAD`, `POST`, `PUT`, and `DELETE` are idempotent?
+    back: |
+      An **idempotent** request produces the **same server-side side effects whether executed once or $N > 0$ identical times**. Among these methods, **`GET`**, **`HEAD`**, **`PUT`**, and **`DELETE`** are idempotent (only `POST` is not).
+
+  - id: http-methods-safety-idempotency-comparison
+    type: comparison
+    tags:
+      - topic::http-semantics
+    prompt: Compare HTTP **`GET`/`HEAD`**, **`PUT`/`DELETE`**, and **`POST`** on RFC 9110 safety and idempotency.
+    items:
+      - '`GET` / `HEAD`'
+      - '`PUT` / `DELETE`'
+      - '`POST`'
+    criteria:
+      - aspect: Safe?
+        values:
+          - "Yes"
+          - "No"
+          - "No"
+      - aspect: Idempotent?
+        values:
+          - "Yes"
+          - "Yes"
+          - "No"
+      - aspect: Effect of 5 Identical Requests
+        values:
+          - No server state changes at all
+          - Same final state as 1 request (resource stays replaced or deleted)
+          - Creates 5 separate new resources on the server
+    explanation: |
+      Every safe method (`GET`, `HEAD`) is automatically idempotent, `PUT` and `DELETE` are idempotent without being safe, and `POST` is **neither safe nor idempotent**.
+
+  - id: http-safety-idempotency-enforcement-mcq
+    type: mcq
+    tags:
+      - topic::http-semantics
+    prompt: |
+      Which statement accurately describes HTTP **safety** and **idempotency** as defined in RFC 9110 and Full Stack Open Part 3a?
+    options:
+      - text: They are HTTP standard conventions and recommendations for API designers, not constraints technically enforced by the HTTP protocol.
+        correct: true
+        why: Nothing in the HTTP wire protocol stops a buggy `GET` handler from mutating a database; following safety and idempotency is the server developer's responsibility.
+      - text: Express automatically rejects any `GET` route handler that mutates a variable or database.
+        correct: false
+        why: Express has no runtime mechanism to detect or block side effects inside `GET` handlers.
+      - text: '`DELETE` is both safe and idempotent because repeating it leaves the resource deleted.'
+        correct: false
+        why: '`DELETE` is idempotent, but it is NOT safe because the first request changes server state by removing the resource.'
+      - text: '`POST` is idempotent whenever the request includes a JSON body.'
+        correct: false
+        why: '`POST` is neither safe nor idempotent—sending 5 identical `POST /api/notes` requests creates 5 notes.'
+
+  # ---------------------------------------------------------------------------
+  # Express CRUD Routes & Request Parsing (10 cards)
+  # ---------------------------------------------------------------------------
+  - id: express-route-params-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::express-routing
+    text: |
+      Define a dynamic Express route parameter with colon syntax `app.get('/api/notes/{{c1:::id::route parameter placeholder}}', ...)` and read its string value inside the handler via `{{c2::request.params.id::route param property}}`.
+
+  - id: bug-missing-404-on-undefined-note
+    type: bug-hunt
+    tags:
+      - topic::express-routing
+      - topic::http-status
+    prompt: |
+      Requesting `GET /api/notes/999` (a non-existent ID) returns status `200 OK` with `Content-Length: 0` instead of `404 Not Found`. Find the bug and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        app.get('/api/notes/:id', (request, response) => {
+          const id = request.params.id
+          const note = notes.find(note => note.id === id)
+          response.json(note)
+        })
+    good_code:
+      lang: javascript
+      code: |
+        app.get('/api/notes/:id', (request, response) => {
+          const id = request.params.id
+          const note = notes.find(note => note.id === id)
+
+          if (note) {
+            response.json(note)
+          } else {
+            response.status(404).end()
+          }
+        })
+    bug: |
+      When `notes.find(...)` finds no match, it returns `undefined`. Calling `response.json(undefined)` still sends Express's default **`200 OK`** status with an empty body (`Content-Length: 0`).
+    explanation: |
+      JavaScript objects are truthy and `undefined` is falsy, so checking `if (note)` cleanly branches between returning `response.json(note)` and sending `response.status(404).end()`.
+
+  - id: delete-route-204-status
+    type: basic
+    tags:
+      - topic::express-routing
+      - topic::http-status
+    front: |
+      In Part 3a, what HTTP status code does `DELETE /api/notes/:id` return—both when the note existed and when the ID did not exist—and why?
+    back: |
+      It returns **`204 No Content`** (`response.status(204).end()`) in both cases. There is no universal consensus between returning `204` vs. `404` when deleting a non-existent resource, so the course simplifies by returning `204 No Content` for both.
+
+  - id: api-express-json
+    type: api
+    tags:
+      - topic::middleware
+      - topic::json
+    symbol: express.json()
+    signature: 'app.use(express.json())'
+    summary: |
+      Built-in Express json-parser middleware that reads incoming JSON request payloads, parses them into a JavaScript object, and attaches the result to `request.body` before route handlers execute.
+    when_to_use:
+      - 'Handling HTTP `POST` or `PUT` requests that send JSON data (`Content-Type: application/json`) to an Express server.'
+    code_examples:
+      - lang: javascript
+        title: Enabling JSON body parsing before routes
+        code: |
+          const app = express()
+          app.use(express.json())
+
+          app.post('/api/notes', (request, response) => {
+            const body = request.body
+            console.log(body)
+            response.json(body)
+          })
+    alternatives:
+      - name: Manual stream parsing
+        difference: Requires collecting raw `data`/`end` chunks from Node's `request` stream and calling `JSON.parse` manually; `express.json()` handles this automatically.
+    bidirectional: true
+
+  - id: bug-forgetting-return-after-400
+    type: bug-hunt
+    tags:
+      - topic::express-routing
+      - topic::validation
+    prompt: |
+      When a client sends a `POST /api/notes` request missing `content`, the server still appends a malformed note to `notes` and logs a "Cannot set headers after they are sent" error. Find the bug and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        app.post('/api/notes', (request, response) => {
+          const body = request.body
+
+          if (!body.content) {
+            response.status(400).json({ error: 'content missing' })
+          }
+
+          const note = {
+            content: body.content,
+            important: body.important || false,
+            id: generateId(),
+          }
+          notes = notes.concat(note)
+          response.json(note)
+        })
+    good_code:
+      lang: javascript
+      code: |
+        app.post('/api/notes', (request, response) => {
+          const body = request.body
+
+          if (!body.content) {
+            return response.status(400).json({ error: 'content missing' })
+          }
+
+          const note = {
+            content: body.content,
+            important: body.important || false,
+            id: generateId(),
+          }
+          notes = notes.concat(note)
+          response.json(note)
+        })
+    bug: |
+      Omitting **`return`** before `response.status(400).json(...)` does **not** exit the route handler. Execution continues past the `if` block, saves the malformed note into `notes`, and tries to send a second response via `response.json(note)`.
+    explanation: |
+      Always use `return response.status(...).json(...)` on early error exits inside Express route handlers.
+
+  - id: bug-math-max-array-without-spread
+    type: bug-hunt
+    tags:
+      - topic::express-routing
+      - topic::javascript
+    prompt: |
+      `generateId()` returns `"NaN"` for every newly created note instead of `"4"`. Find the bug and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const generateId = () => {
+          const maxId = notes.length > 0
+            ? Math.max(notes.map(n => Number(n.id)))
+            : 0
+          return String(maxId + 1)
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const generateId = () => {
+          const maxId = notes.length > 0
+            ? Math.max(...notes.map(n => Number(n.id)))
+            : 0
+          return String(maxId + 1)
+        }
+    bug: |
+      `Math.max` expects **individual numeric arguments**, not an array. Passing the array returned by `notes.map(...)` directly causes `Math.max` to return `NaN`, so `String(maxId + 1)` becomes `"NaN"`.
+    explanation: |
+      Use spread syntax (`...`) to unpack the mapped array of numbers into separate arguments: `Math.max(...notes.map(n => Number(n.id)))`.
+
+  - id: trace-generate-id-and-default-important
+    type: code-output
+    tags:
+      - topic::express-routing
+      - topic::javascript
+    prompt: What does this snippet print when creating a new note from a request body that omits `important`?
+    code:
+      lang: javascript
+      code: |
+        const notes = [{ id: '1' }, { id: '2' }, { id: '3' }]
+        const generateId = () => {
+          const maxId = notes.length > 0
+            ? Math.max(...notes.map(n => Number(n.id)))
+            : 0
+          return String(maxId + 1)
+        }
+
+        const body = { content: 'Write tests' }
+        const note = {
+          content: body.content,
+          important: body.important || false,
+          id: generateId(),
+        }
+        console.log(note.id, typeof note.id, note.important)
+    output: |
+      4 string false
+    explanation: |
+      `notes.map(n => Number(n.id))` produces `[1, 2, 3]`, `Math.max(...[1, 2, 3])` returns `3`, and `String(3 + 1)` yields `'4'` (a string). Because `body.important` is `undefined` (falsy), `body.important || false` short-circuits to `false`.
+    gotcha: |
+      IDs are stored as strings (`String(maxId + 1)`) so they match `request.params.id` with strict equality (`===`).
+
+  - id: request-headers-vs-request-get
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::express
+    front: |
+      In an Express route handler, how do you read a **single HTTP request header** vs. **all HTTP request headers**?
+    back: |
+      Use **`request.get('header-name')`** (case-insensitive) to read a single header value, and **`request.headers`** to access an object containing all incoming request headers.
+
+  - id: http-status-codes-part3a-comparison
+    type: comparison
+    tags:
+      - topic::http-status
+      - topic::rest
+    prompt: Compare the four core HTTP status codes used in Part 3a Express APIs.
+    items:
+      - '`200 OK`'
+      - '`204 No Content`'
+      - '`400 Bad Request`'
+      - '`404 Not Found`'
+    criteria:
+      - aspect: Category
+        values:
+          - Success (with body)
+          - Success (empty body)
+          - Client validation error
+          - Resource or route missing
+      - aspect: Express Usage
+        values:
+          - '`response.json(note)` / `response.send(...)`'
+          - '`response.status(204).end()`'
+          - '`return response.status(400).json({ error: ... })`'
+          - '`response.status(404).end()` or `unknownEndpoint`'
+      - aspect: Part 3a Trigger
+        values:
+          - Successful `GET` or `POST` returning data
+          - '`DELETE /api/notes/:id` (existing or non-existing)'
+          - Missing `content`, missing `name`/`number`, or duplicate `name`
+          - Non-existent `:id` on `GET` or unmatched URL path
+    explanation: |
+      Returning accurate HTTP status codes lets clients and tests distinguish success, empty deletions, invalid client input, and missing resources.
+
+  - id: in-memory-state-persistence-limit
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::nodejs-runtime
+    front: |
+      What happens to notes created via `POST` or removed via `DELETE` when the Part 3a server restarts (for example, after saving a file with `node --watch`), and why?
+    back: |
+      All runtime changes are **lost**, and the data resets to the hardcoded initial `notes` array because the array lives only in server **RAM (in-memory)** rather than a persistent database.
+
+  # ---------------------------------------------------------------------------
+  # API Testing Tools & Common Request Bugs (6 cards)
+  # ---------------------------------------------------------------------------
+  - id: postman-vs-vscode-rest-client
+    type: comparison
+    tags:
+      - topic::api-testing
+    prompt: Compare **Postman** vs. the **VS Code REST Client** extension for testing Part 3 Express endpoints.
+    items:
+      - Postman
+      - VS Code REST Client (`requests/*.rest`)
+    criteria:
+      - aspect: Request Storage
+        values:
+          - GUI collections stored inside Postman (desktop app or extension)
+          - Plain-text `.rest` files stored directly in your project repository
+      - aspect: Version Control
+        values:
+          - Separate from Git unless manually exported
+          - Easily committed to Git and shared with teammates
+      - aspect: Multiple Requests in One File
+        values:
+          - Separate tabs/collection items in GUI
+          - Separated by `###` lines inside a single `.rest` file
+    explanation: |
+      Part 3 introduces Postman, VS Code REST Client, and WebStorm HTTP Client, favoring `.rest` files in `requests/` because they live right beside your code in Git.
+
+  - id: vscode-rest-client-syntax-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::api-testing
+    text: |
+      In a VS Code REST Client `.rest` file, separate multiple HTTP requests with `{{c1::###::request separator}}`, put headers such as `{{c2::Content-Type: application/json::JSON header}}` immediately below the request line with **no blank line**, and leave exactly **one blank line** between the headers and the JSON body.
+
+  - id: bug-rest-file-blank-line-before-header
+    type: bug-hunt
+    tags:
+      - topic::api-testing
+      - topic::debugging
+    prompt: |
+      Sending this VS Code `.rest` request makes Express receive an empty `{}` in `request.body` even though `app.use(express.json())` is enabled. Find the formatting bug and fix it.
+    bad_code:
+      lang: txt
+      code: |
+        POST http://localhost:3001/api/notes
+
+        Content-Type: application/json
+
+        {
+          "content": "VS Code REST client is handy",
+          "important": true
+        }
+    good_code:
+      lang: txt
+      code: |
+        POST http://localhost:3001/api/notes
+        Content-Type: application/json
+
+        {
+          "content": "VS Code REST client is handy",
+          "important": true
+        }
+    bug: |
+      An accidental **blank line** between the `POST` request line and `Content-Type: application/json` terminates the header section early, so the client treats `Content-Type` as part of the body instead of an HTTP header.
+    explanation: |
+      Without the `Content-Type: application/json` header, `express.json()` ignores the payload and leaves `request.body` empty (`{}`). Always keep headers directly under the request line with no empty line in between.
+
+  - id: empty-body-wrong-content-type-mcq
+    type: mcq
+    tags:
+      - topic::api-testing
+      - topic::debugging
+    prompt: |
+      You send a `POST /api/notes` request from Postman with valid JSON in the raw body, and `app.use(express.json())` is registered at the top of `index.js`, yet `request.body` logs as `{}`. What is the most likely cause and the quickest way to verify it?
+    options:
+      - text: The request's `Content-Type` header is wrong (e.g., `text/plain` instead of `application/json`); verify by logging `console.log(request.headers)`.
+        correct: true
+        why: '`express.json()` only parses bodies whose `Content-Type` header matches JSON; Postman defaults raw bodies to `text/plain` unless JSON is selected, which `console.log(request.headers)` reveals immediately.'
+      - text: Express strips all fields from `request.body` unless the route uses `app.put` instead of `app.post`.
+        correct: false
+        why: '`express.json()` parses JSON bodies identically for both `POST` and `PUT` requests.'
+      - text: '`JSON.stringify` must be called inside the route handler before reading `request.body`.'
+        correct: false
+        why: '`express.json()` already parses incoming JSON into a JS object; calling `JSON.stringify` converts an object back to a string.'
+      - text: Postman cannot send JSON payloads to `localhost` without CORS enabled.
+        correct: false
+        why: Same-Origin Policy and CORS are enforced by web browsers, not by standalone API clients like Postman or REST Client.
+
+  - id: gitignore-node-modules-after-npm-init
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::npm
+      - topic::dev-workflow
+    front: |
+      What important Git file does `npm init` **not** create automatically, and what entry must you add to it immediately?
+    back: |
+      `npm init` does not create a **`.gitignore`** file. You must manually create `.gitignore` and add **`node_modules`** so thousands of dependency files are never committed to your repository.
+
+  - id: node-repl-usage
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::nodejs-runtime
+      - topic::dev-workflow
+    front: |
+      How do you launch the interactive **Node REPL**, and when does Part 3a recommend using it?
+    back: |
+      Run **`node`** with no filename in the terminal. Part 3a recommends it for quickly testing small JavaScript expressions—such as `JSON.stringify`, `Math.max(...)`, or array methods—without editing and restarting your server file.
+
+  # ---------------------------------------------------------------------------
+  # Middleware, Execution Order & Morgan (10 cards)
+  # ---------------------------------------------------------------------------
+  - id: express-middleware-definition-cloze
+    type: cloze
+    tags:
+      - topic::middleware
+    text: |
+      An Express middleware function takes three parameters `({{c1::request, response, next::middleware parameters}})`, is registered via `{{c2::app.use(...)::registration method}}`, runs in the **exact order it is registered**, and must invoke `{{c3::next()::yield control}}` to pass control to the next middleware or route handler (unless it terminates the response).
+
+  - id: api-app-use
+    type: api
+    tags:
+      - topic::middleware
+      - topic::express
+    symbol: app.use
+    signature: 'app.use([path,] middlewareFunction)'
+    summary: |
+      Registers middleware in an Express application's request-processing pipeline; middleware executes sequentially in the exact order `app.use` is called relative to route handlers.
+    when_to_use:
+      - Registering pre-route middleware such as `express.json()` and `requestLogger` so they run before route handlers.
+      - Registering post-route fallback middleware such as `unknownEndpoint` after all routes to catch unmatched URLs.
+    code_examples:
+      - lang: javascript
+        title: Pre-route and post-route middleware order
+        code: |
+          app.use(express.json())
+          app.use(requestLogger)
+
+          app.get('/api/notes', (request, response) => {
+            response.json(notes)
+          })
+
+          app.use(unknownEndpoint)
+    alternatives:
+      - name: app.get / app.post / app.delete
+        difference: Matches only a specific HTTP verb and URL path, whereas `app.use` runs for all HTTP methods matching the optional path prefix (or all paths if omitted).
+    bidirectional: true
+
+  - id: bug-request-logger-before-express-json
+    type: bug-hunt
+    tags:
+      - topic::middleware
+      - topic::debugging
+    prompt: |
+      On every `POST /api/notes` request, `requestLogger` prints `Body: undefined` even though the route handler itself receives `request.body` correctly. Find the bug and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        app.use(requestLogger)
+        app.use(express.json())
+
+        app.post('/api/notes', (request, response) => {
+          // ...
+        })
+    good_code:
+      lang: javascript
+      code: |
+        app.use(express.json())
+        app.use(requestLogger)
+
+        app.post('/api/notes', (request, response) => {
+          // ...
+        })
+    bug: |
+      Middleware executes in **registration order**. Because `requestLogger` is registered **before** `express.json()`, the JSON body has not been parsed yet when `requestLogger` logs `request.body`.
+    explanation: |
+      Always register `app.use(express.json())` **before** any custom middleware or route handler that reads `request.body`.
+
+  - id: bug-middleware-missing-next
+    type: bug-hunt
+    tags:
+      - topic::middleware
+      - topic::debugging
+    prompt: |
+      After adding `requestLogger`, the server prints the method, path, and body to the console, but every HTTP request hangs indefinitely in the browser and Postman. Find the bug and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const requestLogger = (request, response, next) => {
+          console.log('Method:', request.method)
+          console.log('Path:  ', request.path)
+          console.log('Body:  ', request.body)
+          console.log('---')
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const requestLogger = (request, response, next) => {
+          console.log('Method:', request.method)
+          console.log('Path:  ', request.path)
+          console.log('Body:  ', request.body)
+          console.log('---')
+          next()
+        }
+    bug: |
+      `requestLogger` neither sends a response nor calls **`next()`**, so Express never passes control to the subsequent middleware or route handlers and the client connection hangs until timeout.
+    explanation: |
+      Every middleware function must either end the request-response cycle (e.g., `response.status(404).send(...)`) or call `next()` to continue the pipeline.
+
+  - id: unknown-endpoint-middleware-order-mcq
+    type: mcq
+    tags:
+      - topic::middleware
+      - topic::express-routing
+    prompt: |
+      Where must `app.use(unknownEndpoint)` be registered in `index.js`, and what happens if it is registered **before** your route handlers?
+    options:
+      - text: Register it **after** all route handlers; placing it before routes causes it to intercept every request and respond with `404` before any route can run.
+        correct: true
+        why: Because `unknownEndpoint` matches all paths and immediately sends a `404` without calling `next()`, any route registered after it becomes unreachable.
+      - text: Register it at the very top before `express.json()` so Express caches it as a global fallback.
+        correct: false
+        why: Express does not treat `unknownEndpoint` specially; it executes it strictly in registration order.
+      - text: Placement does not matter because Express always runs `404` middleware last automatically.
+        correct: false
+        why: Express only knows `unknownEndpoint` is a fallback because you place `app.use(unknownEndpoint)` after all routes.
+      - text: Register it inside `app.get('*', ...)` only, because `app.use` cannot send `404` responses.
+        correct: false
+        why: '`app.use(unknownEndpoint)` handles all HTTP verbs (`GET`, `POST`, `DELETE`, etc.) and can send any HTTP status code.'
+
+  - id: unknown-endpoint-implementation-cloze
+    type: cloze
+    tags:
+      - topic::middleware
+      - topic::http-status
+    text: |
+      To return a JSON error instead of Express's default HTML 404 page for unmatched routes, define `const unknownEndpoint = (request, response) => { response.status({{c1::404::not found status}}).send({{c2::{ error: 'unknown endpoint' }::JSON error payload}}) }` and register it after all routes; it does **not** call `{{c3::next()::next middleware call}}` because it ends the response.
+
+  - id: morgan-tiny-middleware
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::morgan
+      - topic::middleware
+    front: |
+      In Exercise 3.7, how do you install **Morgan** and configure it to log HTTP requests using its predefined `tiny` format?
+    back: |
+      Install it with `npm install morgan`, then import and register it before your routes:
+      ```js
+      const morgan = require('morgan')
+      app.use(morgan('tiny'))
+      ```
+
+  - id: api-morgan-token
+    type: api
+    tags:
+      - topic::morgan
+      - topic::middleware
+    symbol: morgan.token
+    signature: 'morgan.token(name, (req, res) => string)'
+    summary: |
+      Defines a custom named logging token for the `morgan` HTTP request logger middleware, referenced in a format string as `:name` (used in Exercise 3.8* to log `POST` request bodies).
+    when_to_use:
+      - Extending Morgan's log output with custom request data (such as serialized JSON request bodies via `JSON.stringify(req.body)`).
+    code_examples:
+      - lang: javascript
+        title: Custom Morgan token logging POST body (Exercise 3.8*)
+        code: |
+          const morgan = require('morgan')
+
+          morgan.token('body', (req) => JSON.stringify(req.body))
+
+          app.use(
+            morgan(':method :url :status :res[content-length] - :response-time ms :body')
+          )
+    alternatives:
+      - name: Custom requestLogger middleware
+        difference: Hand-written `(req, res, next)` function using `console.log`; simpler for quick debugging, while Morgan provides formatted status codes, response sizes, and response timings.
+    bidirectional: true
+
+  - id: logging-post-body-privacy-gdpr
+    type: basic
+    tags:
+      - topic::morgan
+      - topic::security
+    front: |
+      Why does Exercise 3.8* warn against logging HTTP `POST` request bodies in production applications?
+    back: |
+      Request bodies often contain **sensitive personal data** (names, phone numbers, passwords, credentials). Writing them to server logs can expose private user information and violate data-protection regulations such as the **GDPR**.
+
+  - id: phonebook-info-and-validation-rules
+    type: cloze
+    tags:
+      - topic::validation
+      - topic::express-routing
+    text: |
+      In the Part 3a Phonebook backend (Exercises 3.2 & 3.6): `GET /info` displays the current number of entries plus the request timestamp from `{{c1::new Date()::current timestamp}}`, while `POST /api/persons` responds with HTTP `{{c2::400::bad request status}}` if `name` or `number` is missing or if `name` already exists (returning `{{c3::{ error: 'name must be unique' }::duplicate name error}}`).
+  - id: phonebook-math-random-id-generation
+    type: basic
+    tags:
+      - topic::express-routing
+      - topic::javascript
+    front: |
+      In Phonebook Exercise 3.5, why should `Math.random()` generate IDs over a **large range** (e.g., `Math.floor(Math.random() * 1000000)`), and what is its tradeoff?
+    back: |
+      Because `Math.random()` does not track previously issued values, a small range makes **ID collisions** likely even with a handful of entries. Using a large range minimizes collision probability for an in-memory exercise, though it still cannot guarantee uniqueness the way a database primary key (like MongoDB's `ObjectId`) does.
+
+  - id: phonebook-get-info-endpoint-cloze
+    type: cloze
+    tags:
+      - topic::express-routing
+      - topic::express
+    text: |
+      In Phonebook Exercise 3.2, `GET /info` builds an HTML string displaying the dynamic entry count `{{c1::persons.length::current array length}}` and the request timestamp `{{c2::new Date()::current date/time}}`, then sends it with `{{c3::response.send(...)::HTML-capable Express method}}` (which automatically sets `Content-Type: text/html`).
+
+  - id: phonebook-duplicate-name-check-cloze
+    type: cloze
+    tags:
+      - topic::validation
+      - topic::express-routing
+    text: |
+      In Phonebook Exercise 3.6, before adding a new contact in `POST /api/persons`, check for an existing name with `persons.{{c1::some::boolean existence check}}(p => p.name === body.name)` (or `.find(...)`) and immediately `{{c2::return::stop handler execution}} response.status({{c3::400::Bad Request}}).json({ error: 'name must be unique' })`.
+
+  - id: express-route-slash-regular-char
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::express-routing
+    front: |
+      Does the `/` character inside an Express route string like `app.get('/api/persons', ...)` have special directory or nesting semantics?
+    back: |
+      No. To Express, `/` in a route path string is just a **regular character**—defining `'/api/persons'` does not require a parent `'/api'` route or matching folder structure on disk.
+
+  - id: bug-morgan-before-express-json
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::morgan
+      - topic::middleware
+      - topic::debugging
+    prompt: |
+      In Phonebook Exercise 3.8*, a custom `morgan` token is supposed to log the JSON body of `POST` requests, but every `POST` logs `undefined` instead of the payload. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        morgan.token('body', (req) => JSON.stringify(req.body))
+
+        app.use(morgan(':method :url :status :res[content-length] - :response-time ms :body'))
+        app.use(express.json())
+    good_code:
+      lang: javascript
+      code: |
+        morgan.token('body', (req) => JSON.stringify(req.body))
+
+        app.use(express.json())
+        app.use(morgan(':method :url :status :res[content-length] - :response-time ms :body'))
+    bug: |
+      `morgan` is registered before `express.json()`, so when `morgan` evaluates the `:body` token (or before the body parser runs), `req.body` has not been populated yet.
+    explanation: |
+      Middleware executes in the order `app.use(...)` is called. Register `app.use(express.json())` **before** `morgan` (and any other middleware that reads `req.body`).
+
+  - id: morgan-body-token-get-empty-object
+    type: basic
+    tags:
+      - topic::morgan
+      - topic::middleware
+    front: |
+      When defining a custom `morgan.token('body', req => JSON.stringify(req.body))` in Exercise 3.8*, what happens on `GET` requests and how can you keep logs clean?
+    back: |
+      On bodyless requests like `GET` or `DELETE`, `JSON.stringify(req.body)` prints `{}` (or `undefined` if `req.body` wasn't initialized). Guard the token so it only serializes when a body is present—for example:
+      `morgan.token('body', req => (req.method === 'POST' ? JSON.stringify(req.body) : ''))`.
+
+  - id: bug-params-id-string-vs-number
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::express-routing
+      - topic::javascript
+      - topic::debugging
+    prompt: |
+      A `GET /api/notes/:id` handler always returns `404 Not Found` even when requesting an existing ID like `/api/notes/1`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const notes = [
+          { id: 1, content: 'HTML is easy', important: true },
+          { id: 2, content: 'Browser can execute only JavaScript', important: false },
+        ]
+
+        app.get('/api/notes/:id', (request, response) => {
+          const id = request.params.id
+          const note = notes.find(note => note.id === id)
+          if (note) {
+            response.json(note)
+          } else {
+            response.status(404).end()
+          }
+        })
+    good_code:
+      lang: javascript
+      code: |
+        const notes = [
+          { id: 1, content: 'HTML is easy', important: true },
+          { id: 2, content: 'Browser can execute only JavaScript', important: false },
+        ]
+
+        app.get('/api/notes/:id', (request, response) => {
+          const id = Number(request.params.id)
+          const note = notes.find(note => note.id === id)
+          if (note) {
+            response.json(note)
+          } else {
+            response.status(404).end()
+          }
+        })
+    bug: |
+      `request.params.id` is always a **string** (`'1'`), while `note.id` is a **number** (`1`), so strict equality `1 === '1'` evaluates to `false`.
+    explanation: |
+      Convert `request.params.id` with `Number(...)` when comparing against numeric IDs—or store IDs as strings consistently (as Full Stack Open later adopts to match MongoDB stringified IDs).
+
+  - id: bug-express-json-after-routes
+    type: bug-hunt
+    tags:
+      - topic::middleware
+      - topic::json
+      - topic::debugging
+    prompt: |
+      Sending a valid JSON `POST /api/notes` request crashes with `TypeError: Cannot read properties of undefined (reading 'content')`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        app.post('/api/notes', (request, response) => {
+          const body = request.body
+          if (!body.content) {
+            return response.status(400).json({ error: 'content missing' })
+          }
+          response.json(body)
+        })
+
+        app.use(express.json())
+    good_code:
+      lang: javascript
+      code: |
+        app.use(express.json())
+
+        app.post('/api/notes', (request, response) => {
+          const body = request.body
+          if (!body.content) {
+            return response.status(400).json({ error: 'content missing' })
+          }
+          response.json(body)
+        })
+    bug: |
+      `app.use(express.json())` is registered **after** the `POST` route handler, so `request.body` is still `undefined` when the route executes.
+    explanation: |
+      Always register `app.use(express.json())` at the top of the middleware chain, before any route handlers or logging middleware that inspect `request.body`.
+
+  - id: express-request-method-and-path
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::express
+      - topic::middleware
+    text: |
+      Inside an Express middleware like `requestLogger`, `request.{{c1::method::HTTP verb property}}` gives the HTTP verb (e.g., `'GET'`, `'POST'`), `request.{{c2::path::URL path property}}` gives the route path without the query string (e.g., `'/api/notes'`), and `request.{{c3::body::parsed JSON payload}}` holds the parsed request payload.
+
+  - id: npm-install-vs-update-comparison
+    type: comparison
+    tags:
+      - topic::npm
+    prompt: Compare **`npm install`**, **`npm install <pkg>`**, and **`npm update`** in a Node.js project.
+    items:
+      - '`npm install`'
+      - '`npm install <pkg>`'
+      - '`npm update`'
+    criteria:
+      - aspect: Primary Purpose
+        values:
+          - Install all existing dependencies listed in `package.json` (e.g., after cloning a repo)
+          - Add a new package to `node_modules` and record it in `package.json`
+          - Upgrade installed packages to the latest versions allowed by `package.json` semver ranges
+      - aspect: Modifies `package.json`?
+        values:
+          - "No"
+          - "Yes (adds dependency entry)"
+          - "No (updates `node_modules` and `package-lock.json` within declared ranges)"
+      - aspect: Typical Use Case
+        values:
+          - Setting up a freshly cloned repository
+          - Adding `express` or `morgan` to the project
+          - Pulling backwards-compatible minor/patch fixes (e.g., `^5.1.0` -> `5.2.0`)
+    explanation: |
+      Use `npm install` to restore a project's dependencies, `npm install <pkg>` to add a new library, and `npm update` to fetch newer compatible releases within your semver constraints.
+
+  - id: curl-api-testing-cloze
+    type: cloze
+    tags:
+      - topic::api-testing
+    text: |
+      To send a JSON `POST` request from the terminal with `curl`, pass `{{c1::-X POST::HTTP method flag}}`, set the header with `{{c2::-H "Content-Type: application/json"::header flag}}`, and attach the payload using `{{c3::-d '{"content":"hello"}'::request body flag}}`.
+
+  - id: webstorm-http-client-basic
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::api-testing
+    front: |
+      What built-in API testing tool does JetBrains WebStorm provide as an alternative to Postman and the VS Code REST Client extension?
+    back: |
+      The **WebStorm HTTP Client**, which natively executes `.http` / `.rest` request files inside the IDE using the same plain-text HTTP syntax (including `###` separators) without requiring a separate plugin or external GUI app.
+
+  - id: trace-middleware-execution-order
+    type: code-output
+    difficulty: hard
+    tags:
+      - topic::middleware
+      - topic::express-routing
+    prompt: |
+      What is printed to the server console when the server receives `GET /api/notes` followed by `GET /api/missing`?
+    code:
+      lang: javascript
+      code: |
+        const requestLogger = (req, res, next) => {
+          console.log('LOG:', req.method, req.path)
+          next()
+        }
+
+        const unknownEndpoint = (req, res) => {
+          console.log('404:', req.path)
+          res.status(404).send({ error: 'unknown endpoint' })
+        }
+
+        app.use(requestLogger)
+
+        app.get('/api/notes', (req, res) => {
+          console.log('ROUTE: notes')
+          res.json([])
+        })
+
+        app.use(unknownEndpoint)
+    output: |
+      LOG: GET /api/notes
+      ROUTE: notes
+      LOG: GET /api/missing
+      404: /api/missing
+    explanation: |
+      For `GET /api/notes`, `requestLogger` runs and calls `next()`, then the matching route sends `res.json([])` and ends the cycle—so `unknownEndpoint` is never reached. For `GET /api/missing`, `requestLogger` calls `next()`, no route matches, and execution falls through to `unknownEndpoint`.
+    gotcha: |
+      Route handlers that send a response without calling `next()` terminate the middleware chain; `unknownEndpoint` only runs when no earlier route handles the request.
+
+  - id: express-route-order-first-match-mcq
+    type: mcq
+    tags:
+      - topic::express-routing
+      - topic::middleware
+    prompt: |
+      Two route handlers are registered in order: `app.get('/api/notes/:id', handlerA)` followed by `app.get('/api/notes/info', handlerB)`. Neither calls `next()`. What happens on `GET /api/notes/info`?
+    options:
+      - text: '`handlerA` runs with `request.params.id === ''info''`, and `handlerB` is never reached.'
+        correct: true
+        why: Express matches routes in registration order; the parameterized `:id` segment greedily matches `'info'`, and because `handlerA` does not call `next()`, `handlerB` never executes.
+      - text: Express always prioritizes literal paths over parameterized routes, so `handlerB` runs.
+        correct: false
+        why: Express evaluates routes strictly in the order they are registered, not by specificity.
+      - text: Both `handlerA` and `handlerB` run and merge their responses.
+        correct: false
+        why: Without `next()`, Express stops at the first matching handler that sends a response.
+      - text: Express throws a startup error because the two routes conflict.
+        correct: false
+        why: Express allows overlapping route patterns and silently resolves them by registration order.

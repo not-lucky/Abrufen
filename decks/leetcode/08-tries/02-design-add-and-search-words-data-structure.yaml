@@ -1,0 +1,741 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #211: Design Add and Search Words Data Structure (Tries #02).
+# Covers Trie + recursive wildcard DFS, iterative frontier search, dot-branching complexity, and short-circuit pitfalls.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0211
+  name: "02. Design Add and Search Words Data Structure"
+  summary: Support adding words and searching with '.' single-character wildcards using a Trie with recursive DFS branching in O(26^d * L) time.
+  problem:
+    number: 211
+    title: Design Add and Search Words Data Structure
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/design-add-and-search-words-data-structure/
+    statement: >-
+      Design a data structure that supports adding new words and finding if a string matches any
+      previously added string. Implement the WordDictionary class: WordDictionary() initializes
+      the object; addWord(word) adds word to the data structure; search(word) returns true if
+      there is any string in the data structure that matches word or false otherwise, where word
+      may contain dots '.' that can match any letter.
+      Constraints: 1 <= len(word) <= 25; word in addWord consists of lowercase English letters;
+      word in search consists of '.' or lowercase English letters; there will be at most 2 dots
+      in word for search queries; at most 10^4 calls in total will be made to addWord and search.
+    io_examples:
+      - input: 'addWord("bad"), addWord("dad"), addWord("mad"), search("pad"), search("bad"), search(".ad"), search("b..")'
+        output: "[False, True, True, True]"
+        explanation: '".ad" matches "bad"/"dad"/"mad", "b.." matches "bad", while "pad" has no match.'
+      - input: 'addWord("a"), search("."), search(".."), search("a.")'
+        output: "[True, False, False]"
+        explanation: Each dot must consume exactly one character; length must match and end at is_end.
+  tags:
+    - trie
+    - dfs
+    - backtracking
+    - design
+  sources:
+    - https://leetcode.com/problems/design-add-and-search-words-data-structure/
+  related:
+    - lc.tries.overview
+    - lc.0208
+    - lc.0212
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - trie
+      - dfs
+      - design
+    hint: Insert words into a standard Trie; in `search(word)`, run `dfs(i, node)` that follows `node.children[ch]` on a letter and tries `any(dfs(i + 1, child) for child in node.children.values())` on `'.'`.
+    intuition: |
+      Exact lookups take a single path down a Trie, while a `'.'` wildcard at position `i` means *"any existing child edge of `node` is valid."* Instead of scanning every stored word, DFS explores only the prefix paths that actually exist in the Trie.
+
+      **Constraints:** $1 \le L \le 25$, lowercase `'a'`–`'z'` plus `'.'`, **at most `2` dots per `search` query**, up to $10^4$ calls total.
+
+      **Core invariant:** `dfs(i, node)` returns `True` iff suffix `word[i:]` matches some complete word in the subtree rooted at `node`. At `i == len(word)`, return `node.is_end`. If `word[i] == "."`, return `True` as soon as **any** child `nxt in node.children.values()` satisfies `dfs(i + 1, nxt)`; otherwise follow `node.children[word[i]]` deterministically.
+    approaches:
+      - name: Length-Bucketed Word List + Linear Scan (Baseline)
+        time: O(1) addWord; O(N_L * L) search
+        space: O(total chars)
+        notes: Groups added words by length in a dict[int, list[str]]; avoids checking words of wrong length, but still scans all N_L words of length L on every search.
+        implementations:
+          - lang: python
+            title: Length-Bucketed Linear Scan
+            code: |
+              from collections import defaultdict
+
+
+              class WordDictionary:
+                  def __init__(self) -> None:
+                      self.by_len: defaultdict[int, list[str]] = defaultdict(list)
+
+                  def addWord(self, word: str) -> None:
+                      self.by_len[len(word)].append(word)
+
+                  def search(self, word: str) -> bool:
+                      for cand in self.by_len[len(word)]:
+                          if all(q == "." or q == c for q, c in zip(word, cand)):
+                              return True
+                      return False
+            notes: Fast to code and surprisingly competitive on small inputs, but degrades to O(N * L) when many words share the same length.
+      - name: Trie + Iterative Frontier BFS/Stack
+        time: O(L) addWord; O(26^d * L) search
+        space: O(total chars)
+        notes: Maintains the active list of candidate TrieNodes at depth i without recursion; O(L) without dots, O(26^d * L) with d dots.
+        implementations:
+          - lang: python
+            title: Iterative Frontier Wildcard Search
+            code: |
+              class TrieNode:
+                  __slots__ = ("children", "is_end")
+
+                  def __init__(self) -> None:
+                      self.children: dict[str, TrieNode] = {}
+                      self.is_end: bool = False
+
+
+              class WordDictionary:
+                  def __init__(self) -> None:
+                      self.root = TrieNode()
+
+                  def addWord(self, word: str) -> None:
+                      cur = self.root
+                      for ch in word:
+                          if ch not in cur.children:
+                              cur.children[ch] = TrieNode()
+                          cur = cur.children[ch]
+                      cur.is_end = True
+
+                  def search(self, word: str) -> bool:
+                      frontier = [self.root]
+                      for ch in word:
+                          next_frontier: list[TrieNode] = []
+                          if ch == ".":
+                              for node in frontier:
+                                  next_frontier.extend(node.children.values())
+                          else:
+                              for node in frontier:
+                                  if ch in node.children:
+                                      next_frontier.append(node.children[ch])
+                          if not next_frontier:
+                              return False
+                          frontier = next_frontier
+                      return any(node.is_end for node in frontier)
+            notes: Avoids recursion completely, though BFS explores all branches at depth i instead of short-circuiting on the first match.
+      - name: Trie + Recursive Wildcard DFS (Optimal)
+        time: O(L) addWord; O(26^d * L) search (d <= 2)
+        space: O(total chars) + O(L) stack
+        notes: Short-circuits immediately on the first matching path; O(L) for exact queries and bounded O(26^2 * L) for up to 2 dots.
+        implementations:
+          - lang: python
+            title: Trie with Recursive Wildcard DFS
+            code: |
+              class TrieNode:
+                  __slots__ = ("children", "is_end")
+
+                  def __init__(self) -> None:
+                      self.children: dict[str, TrieNode] = {}
+                      self.is_end: bool = False
+
+
+              class WordDictionary:
+                  def __init__(self) -> None:
+                      self.root = TrieNode()
+
+                  def addWord(self, word: str) -> None:
+                      cur = self.root
+                      for ch in word:
+                          if ch not in cur.children:
+                              cur.children[ch] = TrieNode()
+                          cur = cur.children[ch]
+                      cur.is_end = True
+
+                  def search(self, word: str) -> bool:
+                      n = len(word)
+
+                      def dfs(i: int, node: TrieNode) -> bool:
+                          cur = node
+                          for j in range(i, n):
+                              ch = word[j]
+                              if ch == ".":
+                                  for child in cur.children.values():
+                                      if dfs(j + 1, child):
+                                          return True
+                                  return False
+                              if ch not in cur.children:
+                                  return False
+                              cur = cur.children[ch]
+                          return cur.is_end
+
+                      return dfs(0, self.root)
+            notes: Iterates linearly over non-dot letters and only recurses on '.', keeping call-stack depth <= d <= 2!
+    edge_cases:
+      - 'All-dot query (e.g., search(".") or search("..")): must match exact length and end at is_end == True.'
+      - 'Dot at the very start (".ad") or very end ("ba."): must still check is_end after consuming the final dot.'
+      - 'Query longer than all stored words (addWord("a"), search("..")): dot on a node with empty children returns False.'
+      - 'Query shorter than stored words (addWord("bad"), search("..")): stops at depth 2 where is_end is False -> returns False.'
+      - 'Multiple words sharing a prefix where the first child branch fails (addWord("ab"), addWord("cd"), search(".d")): must continue trying siblings.'
+    pitfalls:
+      - Writing `return dfs(j + 1, child)` directly inside `for child in cur.children.values():` checks only the **first** child and prematurely returns `False` without trying remaining siblings!
+      - Returning `True` at `i == len(word)` without checking `cur.is_end` wrongly matches prefixes like `".."` against `"bad"`.
+      - Treating `'.'` as matching zero characters (skipping `ch == "."` without advancing to a child) breaks exact-length matching.
+      - Using `defaultdict(TrieNode)` on `cur.children[ch]` during `search` mutates the Trie with empty nodes.
+    follow_ups:
+      - 'Track `self.max_len`: return `False` in $O(1)$ whenever `len(word) > self.max_len`.'
+      - 'Multi-character wildcard `*` (matches 0 or more chars): add memoization `@lru_cache` on `(i, id(node))` so DFS stays polynomial $O(L \cdot \text{nodes})$.'
+      - 'Unbounded dots ($d$ up to $L$): worst-case Trie search is $O(\min(26^L, \text{nodes}))$ because DFS never visits more nodes than exist in the Trie!'
+    extra: |
+      **Subtle hybrid optimization:** Notice our optimal `dfs(i, node)` loops iteratively through regular letters and only recurses on `'.'`, so call-stack depth is at most $d \le 2$ (not even $L$)!
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Design Add and Search Words** (LeetCode #211), what do the constraints ($1 \le L \le 25$, **at most 2 dots** per search, $10^4$ calls) reveal about performance?
+    back: |
+      - **At most 2 dots (`d <= 2`):** Each dot branches into at most 26 children, bounding wildcard search to $26^2 \cdot L \le 676 \times 25 \approx 1.7 \times 10^4$ steps worst case—making Trie + DFS overwhelmingly fast.
+      - **$10^4$ calls with $L \le 25$:** A naive list scan of $N \le 10^4$ words per search can hit $10^4 \times 10^4 \times 25 = 2.5 \times 10^9$ ops (TLE), whereas Trie shares prefixes and prunes dead branches immediately.
+      - **Short word length ($L \le 25$):** Recursion depth is at most $L = 25$ (or $\le 2$ with the iterative-letter hybrid), so stack overflow is impossible.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does **Length-Bucketed Linear Scan** solve **Design Add and Search Words** (#211), and when does it fail?
+    back: |
+      **Approach:** Store added words in `by_len[len(word)]`. On `search(word)`, iterate over every stored candidate of the exact same length and check `all(q == "." or q == c for q, c in zip(word, cand))`.
+
+      - **Strength:** $O(1)$ `addWord` and skips all words of mismatched length.
+      - **Bottleneck:** If $N$ words all have the same length $L$ (e.g., 5,000 length-10 words), every `search` scans all $N$ candidates in **$O(N \cdot L)$** time—even for queries with **zero** dots where a Trie runs in $O(L)$!
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Length-bucketed linear scan takes {{c1::$O(1)$}} for `addWord` and {{c2::$O(N_L \cdot L)$}} for `search` (where $N_L$ is the number of stored words of length $L$), degrading to $O(N \cdot L)$ when all words share a length. A **Trie + Wildcard DFS** runs in {{c3::$O(L)$}} for exact queries and {{c4::$O(26^d \cdot L)$}} for queries with $d$ dots.
+    extra: |
+      Even with arbitrary dots, Trie DFS can never visit more nodes than exist in the Trie: $O(\min(26^d \cdot L, \text{total nodes}))$.
+
+  - id: approach-iterative-bfs-intuition
+    type: basic
+    front: |
+      How does **Trie + Iterative Frontier (BFS)** solve **Design Add and Search Words** (#211), and what is its trade-off vs. recursive DFS?
+    back: |
+      **Mechanism:** Start with `frontier = [self.root]`. For each `ch in word`:
+      - If `ch == "."`, expand `next_frontier` with `node.children.values()` for every `node in frontier`.
+      - Otherwise, keep `node.children[ch]` for every `node in frontier` having edge `ch`.
+      - Return `False` immediately if `next_frontier` is empty; at the end, return `any(n.is_end for n in frontier)`.
+
+      **Trade-off:** Avoids recursion completely, but explores the **entire** frontier at every depth instead of short-circuiting on the very first matching path like DFS.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain how the **hybrid iterative-letter + recursive-dot DFS** works in **Design Add and Search Words** (#211).
+    back: |
+      Inside `dfs(i, node)`:
+      - Walk regular (non-dot) characters `word[j]` **iteratively** (`cur = cur.children[ch]`), returning `False` immediately on any missing edge.
+      - Only when `word[j] == "."` do we recurse: loop over `child in cur.children.values()` and return `True` as soon as `dfs(j + 1, child)` returns `True` (else return `False`).
+      - After the loop finishes (`j == n`), return `cur.is_end`.
+
+      **Benefit:** Exact searches make **zero** recursive calls, and wildcard searches with $d \le 2$ dots have recursion depth at most $2$!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Derive the exact **time** and **space** complexity of `addWord` and `search` in **Trie + Wildcard DFS** (LeetCode #211).
+    back: |
+      - **`addWord(word)`:** Single $L$-step loop with $O(1)$ dict lookup/insert per char -> **$O(L)$ time**, $O(L)$ new nodes worst case.
+      - **`search(word)` with $d$ dots:**
+        - **$d = 0$ (no dots):** Deterministic single path -> **$O(L)$ time**, $O(1)$ aux space.
+        - **$d \ge 1$ dots:** Each dot branches at most $|\Sigma| = 26$ ways, while non-dot characters have branching factor `1`. Thus at most $26^d$ paths of length $\le L$ are explored (and never more than the total number of Trie nodes $M$) -> **$O(\min(26^d \cdot L, M))$ time**. Under LeetCode #211's constraint $d \le 2$, that is at most $676 \cdot L$.
+      - **Total space:** $O(M)$ for Trie nodes ($M = \sum |w_i|$), plus $O(d)$ (or $O(L)$) recursion stack during `search`.
+
+  - id: invariant-wildcard-dfs
+    type: cloze
+    text: |
+      In **Wildcard Trie DFS** (`#211`), when `word[j] == "."`:
+      - You must iterate over `child in cur.children.values()` and write {{c1::`if dfs(j + 1, child): return True`}}, returning `False` only {{c2::after the `for` loop finishes with no match}}.
+      - When the end of `word` is reached, you must return {{c3::`cur.is_end`}} (never hardcoded `True`).
+    extra: |
+      Writing `return dfs(j + 1, child)` inside the loop is the #1 bug in LeetCode #211 because it aborts after testing only the first child!
+
+  - id: formula-wildcard-branching
+    type: cloze
+    text: |
+      For a lowercase Trie ($|\Sigma| = 26$), a query of length $L$ containing $d$ wildcard dots explores at most {{c1::$26^d$}} branches, taking {{c2::$O(26^d \cdot L)$}} time (capped by total Trie nodes $M$). With LeetCode #211's guarantee {{c3::$d \le 2$}}, the branching factor is at most {{c4::$676$}}.
+    extra: |
+      Without the $d \le 2$ bound, a query like `"........................."` could traverse the entire Trie in $O(M)$ time.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity summary for **Design Add and Search Words** (LeetCode #211):
+      - **Length-Bucketed Scan:** `addWord` {{c1::$O(1)$}}, `search` {{c2::$O(N_L \cdot L)$}}.
+      - **Trie + Recursive Wildcard DFS (Optimal):** `addWord` {{c3::$O(L)$}}, `search` {{c4::$O(L)$ (no dots) / $O(26^d \cdot L)$ ($d$ dots)}}.
+    extra: |
+      The Trie also short-circuits as soon as a matching branch is found, making average-case wildcard search much faster than $676 \cdot L$.
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the `search` method of **WordDictionary** (`#211`):
+
+      ```python
+      def search(self, word: str) -> bool:
+          def dfs(i: int, node: TrieNode) -> bool:
+              cur = node
+              for j in range(i, len(word)):
+                  ch = word[j]
+                  if ch == ".":
+                      for child in {{c1::cur.children.values()}}:
+                          if {{c2::dfs(j + 1, child)}}:
+                              return True
+                      return False
+                  if ch not in cur.children:
+                      return False
+                  cur = cur.children[ch]
+              return {{c3::cur.is_end}}
+
+          return dfs(0, self.root)
+      ```
+    extra: |
+      Equivalently, the `'.'` block can be written in one line: `return any(dfs(j + 1, child) for child in cur.children.values())`.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace `WordDictionary` on the canonical example (`addWord("bad"), addWord("dad"), addWord("mad")`) plus queries `"pad"`, `"bad"`, `".ad"`, `"b.."`. What does it print?
+    code:
+      lang: python
+      code: |
+        class TrieNode:
+            def __init__(self) -> None:
+                self.children: dict[str, TrieNode] = {}
+                self.is_end: bool = False
+
+        class WordDictionary:
+            def __init__(self) -> None:
+                self.root = TrieNode()
+
+            def addWord(self, word: str) -> None:
+                cur = self.root
+                for ch in word:
+                    cur = cur.children.setdefault(ch, TrieNode())
+                cur.is_end = True
+
+            def search(self, word: str) -> bool:
+                def dfs(i: int, node: TrieNode) -> bool:
+                    cur = node
+                    for j in range(i, len(word)):
+                        ch = word[j]
+                        if ch == ".":
+                            return any(dfs(j + 1, c) for c in cur.children.values())
+                        if ch not in cur.children:
+                            return False
+                        cur = cur.children[ch]
+                    return cur.is_end
+
+                return dfs(0, self.root)
+
+        wd = WordDictionary()
+        for w in ["bad", "dad", "mad"]:
+            wd.addWord(w)
+        print([wd.search(q) for q in ["pad", "bad", ".ad", "b.."]])
+    output: "[False, True, True, True]"
+    explanation: |
+      - `"pad"`: `'p'` not in `{'b', 'd', 'm'}` -> `False`.
+      - `"bad"`: exact path `b->a->d` with `is_end=True` -> `True`.
+      - `".ad"`: `'.'` tries `'b'`, then `a->d` (`is_end=True`) -> `True`.
+      - `"b.."`: `'b'` -> `'.'` (`'a'`) -> `'.'` (`'d'`, `is_end=True`) -> `True`.
+    gotcha: |
+      Every dot consumes exactly one edge; `any(...)` stops at the first matching sibling.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace `WordDictionary` on tricky length and backtracking cases: `addWord("ab"), addWord("cd")`, then query `".d"`, `"."`, `".."`, `"..."`. What does it print?
+    code:
+      lang: python
+      code: |
+        class TrieNode:
+            def __init__(self) -> None:
+                self.children: dict[str, TrieNode] = {}
+                self.is_end: bool = False
+
+        class WordDictionary:
+            def __init__(self) -> None:
+                self.root = TrieNode()
+
+            def addWord(self, word: str) -> None:
+                cur = self.root
+                for ch in word:
+                    cur = cur.children.setdefault(ch, TrieNode())
+                cur.is_end = True
+
+            def search(self, word: str) -> bool:
+                def dfs(i: int, node: TrieNode) -> bool:
+                    cur = node
+                    for j in range(i, len(word)):
+                        ch = word[j]
+                        if ch == ".":
+                            return any(dfs(j + 1, c) for c in cur.children.values())
+                        if ch not in cur.children:
+                            return False
+                        cur = cur.children[ch]
+                    return cur.is_end
+
+                return dfs(0, self.root)
+
+        wd = WordDictionary()
+        wd.addWord("ab")
+        wd.addWord("cd")
+        print([wd.search(q) for q in [".d", ".", "..", "..."]])
+    output: "[True, False, True, False]"
+    explanation: |
+      - `".d"`: first child `'a'` fails on `'d'`, backtracks to sibling `'c'` which matches `'d'` -> `True`.
+      - `"."`: reaches `'a'`/`'c'` with `is_end == False` -> `False`.
+      - `".."`: matches `"ab"` (`is_end == True`) -> `True`.
+      - `"..."`: `'b'` and `'d'` have empty `children`, so third `'.'` returns `False`.
+    gotcha: |
+      `".d"` against `["ab", "cd"]` is the cleanest test for catching premature `return dfs(...)` bugs!
+
+  - id: bug-returning-on-first-child
+    type: bug-hunt
+    prompt: |
+      This `WordDictionary.search` passes `addWord("bad"), search(".ad")`, but wrongly returns `False` on `addWord("ab"), addWord("cd"), search(".d")`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        class TrieNode:
+            def __init__(self) -> None:
+                self.children: dict[str, TrieNode] = {}
+                self.is_end: bool = False
+
+        class WordDictionary:
+            def __init__(self) -> None:
+                self.root = TrieNode()
+
+            def addWord(self, word: str) -> None:
+                cur = self.root
+                for ch in word:
+                    cur = cur.children.setdefault(ch, TrieNode())
+                cur.is_end = True
+
+            def search(self, word: str) -> bool:
+                def dfs(i: int, node: TrieNode) -> bool:
+                    cur = node
+                    for j in range(i, len(word)):
+                        ch = word[j]
+                        if ch == ".":
+                            for child in cur.children.values():
+                                return dfs(j + 1, child)
+                            return False
+                        if ch not in cur.children:
+                            return False
+                        cur = cur.children[ch]
+                    return cur.is_end
+
+                return dfs(0, self.root)
+    good_code:
+      lang: python
+      code: |
+        class TrieNode:
+            def __init__(self) -> None:
+                self.children: dict[str, TrieNode] = {}
+                self.is_end: bool = False
+
+        class WordDictionary:
+            def __init__(self) -> None:
+                self.root = TrieNode()
+
+            def addWord(self, word: str) -> None:
+                cur = self.root
+                for ch in word:
+                    cur = cur.children.setdefault(ch, TrieNode())
+                cur.is_end = True
+
+            def search(self, word: str) -> bool:
+                def dfs(i: int, node: TrieNode) -> bool:
+                    cur = node
+                    for j in range(i, len(word)):
+                        ch = word[j]
+                        if ch == ".":
+                            for child in cur.children.values():
+                                if dfs(j + 1, child):
+                                    return True
+                            return False
+                        if ch not in cur.children:
+                            return False
+                        cur = cur.children[ch]
+                    return cur.is_end
+
+                return dfs(0, self.root)
+    bug: |
+      Writing `return dfs(j + 1, child)` directly inside the `for` loop exits immediately after testing only the **first** child (`'a'`), never trying sibling `'c'` for `".d"`.
+    explanation: |
+      Only return early when a child **succeeds** (`if dfs(j + 1, child): return True`); otherwise keep checking all remaining children before returning `False`.
+
+  - id: bug-missing-is-end-wildcard
+    type: bug-hunt
+    prompt: |
+      This `WordDictionary.search` returns `True` instead of `False` for `addWord("bad"), search("..")`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        class TrieNode:
+            def __init__(self) -> None:
+                self.children: dict[str, TrieNode] = {}
+                self.is_end: bool = False
+
+        class WordDictionary:
+            def __init__(self) -> None:
+                self.root = TrieNode()
+
+            def addWord(self, word: str) -> None:
+                cur = self.root
+                for ch in word:
+                    cur = cur.children.setdefault(ch, TrieNode())
+                cur.is_end = True
+
+            def search(self, word: str) -> bool:
+                def dfs(i: int, node: TrieNode) -> bool:
+                    if i == len(word):
+                        return True
+                    ch = word[i]
+                    if ch == ".":
+                        return any(dfs(i + 1, c) for c in node.children.values())
+                    return ch in node.children and dfs(i + 1, node.children[ch])
+
+                return dfs(0, self.root)
+    good_code:
+      lang: python
+      code: |
+        class TrieNode:
+            def __init__(self) -> None:
+                self.children: dict[str, TrieNode] = {}
+                self.is_end: bool = False
+
+        class WordDictionary:
+            def __init__(self) -> None:
+                self.root = TrieNode()
+
+            def addWord(self, word: str) -> None:
+                cur = self.root
+                for ch in word:
+                    cur = cur.children.setdefault(ch, TrieNode())
+                cur.is_end = True
+
+            def search(self, word: str) -> bool:
+                def dfs(i: int, node: TrieNode) -> bool:
+                    if i == len(word):
+                        return node.is_end
+                    ch = word[i]
+                    if ch == ".":
+                        return any(dfs(i + 1, c) for c in node.children.values())
+                    return ch in node.children and dfs(i + 1, node.children[ch])
+
+                return dfs(0, self.root)
+    bug: |
+      Returning hardcoded `True` at `i == len(word)` accepts any prefix of an added word (`".."` matches `"ba"` inside `"bad"` even though `"ba"` was never added).
+    explanation: |
+      Always return `node.is_end` at the base case `i == len(word)`.
+
+  - id: bug-dot-skips-without-child
+    type: bug-hunt
+    prompt: |
+      This `WordDictionary.search` tries to handle `'.'` by skipping the character without stepping into a child edge, wrongly returning `True` on `addWord("a"), search("..")`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        class TrieNode:
+            def __init__(self) -> None:
+                self.children: dict[str, TrieNode] = {}
+                self.is_end: bool = False
+
+        class WordDictionary:
+            def __init__(self) -> None:
+                self.root = TrieNode()
+
+            def addWord(self, word: str) -> None:
+                cur = self.root
+                for ch in word:
+                    cur = cur.children.setdefault(ch, TrieNode())
+                cur.is_end = True
+
+            def search(self, word: str) -> bool:
+                def dfs(i: int, node: TrieNode) -> bool:
+                    if i == len(word):
+                        return node.is_end
+                    ch = word[i]
+                    if ch == ".":
+                        if not node.children:
+                            return dfs(i + 1, node)
+                        return any(dfs(i + 1, c) for c in node.children.values())
+                    return ch in node.children and dfs(i + 1, node.children[ch])
+
+                return dfs(0, self.root)
+    good_code:
+      lang: python
+      code: |
+        class TrieNode:
+            def __init__(self) -> None:
+                self.children: dict[str, TrieNode] = {}
+                self.is_end: bool = False
+
+        class WordDictionary:
+            def __init__(self) -> None:
+                self.root = TrieNode()
+
+            def addWord(self, word: str) -> None:
+                cur = self.root
+                for ch in word:
+                    cur = cur.children.setdefault(ch, TrieNode())
+                cur.is_end = True
+
+            def search(self, word: str) -> bool:
+                def dfs(i: int, node: TrieNode) -> bool:
+                    if i == len(word):
+                        return node.is_end
+                    ch = word[i]
+                    if ch == ".":
+                        return any(dfs(i + 1, c) for c in node.children.values())
+                    return ch in node.children and dfs(i + 1, node.children[ch])
+
+                return dfs(0, self.root)
+    bug: |
+      When `not node.children`, calling `dfs(i + 1, node)` lets `'.'` match **zero** characters, so `".."` wrongly stays on `'a'` (`is_end == True`) and returns `True`.
+    explanation: |
+      Each `'.'` must match **exactly one** character; if `node.children` is empty, `any(...)` naturally returns `False`.
+
+  - id: api-any-generator-dfs
+    type: api
+    symbol: "any(dfs(i + 1, c) for c in node.children.values())"
+    signature: "any(iterable) -> bool (lazy short-circuiting)"
+    summary: Lazily evaluates a generator of recursive wildcard branches, returning `True` on the first match and `False` automatically when `node.children` is empty.
+    when_to_use:
+      - Wildcard Trie branching (`#211`) and existential backtracking queries (`#79`).
+    code_examples:
+      - lang: python
+        title: Short-Circuiting Generator Expression
+        code: |
+          visited: list[int] = []
+
+          def check(x: int) -> bool:
+              visited.append(x)
+              return x == 2
+
+          res = any(check(x) for x in [1, 2, 3, 4])
+          print(res, visited)
+    alternatives:
+      - name: "any([dfs(...) for c in ...]) (list comprehension)"
+        difference: "**Anti-pattern!** Square brackets eagerly evaluate ALL children before calling `any()`, destroying short-circuiting."
+    bidirectional: true
+    extra: |
+      Always omit square brackets inside `any(...)` so Python uses a lazy generator and short-circuits on the first `True`.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Design Add and Search Words (LeetCode #211).'
+    items:
+      - Length-Bucketed Scan
+      - Trie + Iterative Frontier
+      - Trie + Recursive DFS
+    criteria:
+      - aspect: addWord Time
+        values:
+          - '$O(1)$'
+          - '$O(L)$'
+          - '$O(L)$'
+      - aspect: search Time (Exact)
+        values:
+          - '$O(N_L \cdot L)$'
+          - '$O(L)$'
+          - '$O(L)$'
+      - aspect: search Time ($d$ dots)
+        values:
+          - '$O(N_L \cdot L)$'
+          - '$O(26^d \cdot L)$'
+          - '$O(26^d \cdot L)$ (short-circuits)'
+      - aspect: When to Pick
+        values:
+          - Tiny dictionaries only
+          - When avoiding recursion entirely
+          - Default optimal interview solution
+    explanation: |
+      **Trie + Recursive DFS** (especially the hybrid iterating over regular letters and recursing only on `'.'`) is both concise and fastest due to early short-circuiting.
+
+  - id: trap-dot-complexity-bound
+    type: mcq
+    prompt: |
+      In **Design Add and Search Words (`#211`)**, what is the tightest worst-case time bound for `search(word)` on a Trie with $M$ total nodes, word length $L \le 25$, and $d \le 2$ dots?
+    options:
+      - text: '$O(\min(26^d \cdot L, M))$ — at most $26^2 \cdot L$ under the $d \le 2$ constraint, and never exceeding the total Trie node count $M$.'
+        correct: true
+        why: Each dot branches into at most 26 children, while non-dot letters follow 1 edge, and DFS never visits the same Trie node twice for the same index `i`.
+      - text: '$O(L)$ for all queries, even with 2 dots.'
+        correct: false
+        why: Two dots can explore up to $26^2 = 676$ distinct paths of length $L$, which is $O(26^d \cdot L)$ (constant factor 676 when $d \le 2$, exponential if $d$ grows).
+      - text: '$O(2^L)$ because every character can be either a dot or a letter.'
+        correct: false
+        why: At each dot, the branching factor is the alphabet size (`26`), not `2`, and only $d \le 2$ positions are dots.
+      - text: '$O(N \cdot L)$ because Trie search must scan every word in the dictionary.'
+        correct: false
+        why: Prefix sharing avoids scanning unrelated words; exact queries take $O(L)$ independent of $N$.
+    explanation: |
+      State both the general formula $O(26^d \cdot L)$ and the constraint-bounded cap ($d \le 2 \implies 676 \cdot L$) in interviews.
+
+  - id: trap-return-first-branch
+    type: mcq
+    prompt: |
+      In `WordDictionary.search`, why is `any([dfs(i + 1, c) for c in node.children.values()])` (with square brackets) worse than `any(dfs(i + 1, c) for c in node.children.values())` (generator)?
+    options:
+      - text: Square brackets build the entire `list` of booleans eagerly before calling `any()`, exploring all 26 branches even when the very first child already matched!
+        correct: true
+        why: A generator expression evaluates lazily and halts immediately on the first `True`, whereas a list comprehension defeats short-circuiting.
+      - text: Square brackets raise a `SyntaxError` inside `any()` in Python 3.
+        correct: false
+        why: '`any([...])` is valid syntax—the issue is lost short-circuiting performance.'
+      - text: A generator expression cannot be used inside a recursive function.
+        correct: false
+        why: Generator expressions work cleanly inside recursive functions.
+      - text: Square brackets return `False` when only one child matches.
+        correct: false
+        why: Both return the exact same boolean result; only performance differs.
+    explanation: |
+      Always pass a generator expression (no `[...]`) to `any()` and `all()` for lazy short-circuiting.
+
+  - id: cue-wildcard-trie
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #211):** Dynamic word dictionary ($L \le 25$, $10^4$ ops) supporting `addWord(word)` and `search(word)` with up to `2` single-character `'.'` wildcards. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Trie + Recursive Wildcard DFS** — iterate through literal letters and branch over `cur.children.values()` on `'.'`, returning `cur.is_end` at the end.
+
+      **Complexity:** `addWord` $O(L)$; `search` $O(L)$ exact / $O(26^d \cdot L)$ with $d$ dots ($d \le 2$).
+    hint: Dictionary + '.' single-char wildcard -> Trie + recursive DFS branching on '.'.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-up extensions** for **Design Add and Search Words** (LeetCode #211)?
+    back: |
+      **Edge Cases:**
+      - `".d"` on `["ab", "cd"]` (first child fails, sibling succeeds).
+      - `".."` on `["bad"]` (prefix without `is_end` -> `False`).
+      - `".."` on `["a"]` (dot at empty `children` -> `False`).
+      - Queries on empty `WordDictionary` -> `False`.
+
+      **Follow-Ups:**
+      1. **`max_len` shortcut:** Track `self.max_len = max(self.max_len, len(word))` on `addWord` to reject overly long queries in $O(1)$.
+      2. **Multi-character glob `'*'` (0 or more chars):** Branch on consuming 0 chars (`dfs(i + 1, node)`) OR 1 char (`dfs(i, child)`) with memoization on `(i, id(node))` -> $O(L \cdot \text{nodes})$ time.
+      3. **Return all matching words:** Instead of short-circuiting on `True`, collect every `cur.word` into a result list.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Design Add and Search Words** (LeetCode #211): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Are added words strictly lowercase `'a'`–`'z'`? Does `'.'` match exactly one letter (not zero), and how many dots can appear per query?"* (Lowercase, exactly 1 letter, $\le 2$ dots, $L \le 25$.)
+      2. **Baseline:** *"Bucketing words by length and scanning linearly is $O(1)$ `addWord` but $O(N \cdot L)$ per `search`, which degrades when many words share a length."*
+      3. **Optimize:** *"I'll store words in a Trie (`addWord` in $O(L)$). For `search`, I'll run `dfs(i, node)`: follow literal characters iteratively, and on `'.'` short-circuit via `any(dfs(j + 1, child) for child in cur.children.values())`, returning `cur.is_end` at the end. Exact queries take $O(L)$, and wildcard queries take $O(26^d \cdot L)$ ($d \le 2$)."*
+      4. **Verify:** *"I'll trace `".d"` on `["ab", "cd"]` (proving backtracking across siblings) and `".."` on `["bad"]` (proving `is_end` check)."*

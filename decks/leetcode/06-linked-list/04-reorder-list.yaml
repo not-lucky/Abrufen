@@ -1,0 +1,781 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #143: Reorder List (Linked List #04).
+# Covers find-middle + reverse-second-half + alternating-merge in O(n) time and O(1) space.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0143
+  name: "04. Reorder List"
+  summary: Reorder a singly linked list L0 -> L1 -> ... -> Ln into L0 -> Ln -> L1 -> Ln-1 -> ... in O(n) time and O(1) auxiliary space via find-middle, in-place reverse, and alternating merge.
+  problem:
+    number: 143
+    title: Reorder List
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/reorder-list/
+    statement: >-
+      You are given the head of a singly linked list L0 -> L1 -> ... -> Ln-1 -> Ln. Reorder
+      the list in-place to L0 -> Ln -> L1 -> Ln-1 -> L2 -> Ln-2 -> ... You may not modify
+      the values in the list's nodes; only nodes themselves may be changed.
+      Constraints: 1 <= number of nodes <= 5 * 10^4, 1 <= Node.val <= 1000.
+    io_examples:
+      - input: "head = [1, 2, 3, 4]"
+        output: "[1, 4, 2, 3]"
+        explanation: Interleaves first half [1, 2] with reversed second half [4, 3].
+      - input: "head = [1, 2, 3, 4, 5]"
+        output: "[1, 5, 2, 4, 3]"
+        explanation: Odd length keeps middle node 3 at the end of the first half [1, 2, 3] merged with [5, 4].
+      - input: "head = [1]"
+        output: "[1]"
+        explanation: Single-node list requires no pointer changes.
+  tags:
+    - linked-list
+    - two-pointers
+    - fast-slow-pointers
+  sources:
+    - https://leetcode.com/problems/reorder-list/
+  related:
+    - lc.linked-list.overview
+    - lc.0206
+    - lc.0021
+    - lc.0141
+    - lc.0019
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - linked-list
+      - fast-slow-pointers
+      - in-place-reversal
+    hint: 'Split at the middle (`slow.next = None`), reverse the second half in-place, then interleave nodes alternately from both halves.'
+    intuition: |
+      We need to interleave nodes from the front (`L0, L1, ...`) with nodes from the back (`Ln, Ln-1, ...`), but a singly linked list cannot walk backward.
+
+      **Constraints:** $1 \le n \le 5 \times 10^4$, $1 \le \text{Node.val} \le 1000$, **in-place pointer rewiring only** (do not overwrite `node.val`).
+
+      **Core invariant:** Split the list into two halves at the midpoint (`first` has $\lceil n/2 \rceil$ nodes, `second` has $\lfloor n/2 \rfloor$ nodes) by setting `slow.next = None`. Reversing `second` aligns `Ln, Ln-1, ...` in forward order so a single alternating merge weaves `first` and `second` in $O(n)$ time and $O(1)$ auxiliary space.
+    approaches:
+      - name: Brute Force Repeated Tail Extraction
+        time: O(n^2)
+        space: O(1)
+        notes: For each front node, walks to the penultimate node to detach the current tail and splice it in; O(1) space but quadratic time.
+        implementations:
+          - lang: python
+            title: Repeated Tail Splice
+            code: |
+              from __future__ import annotations
+
+
+              class ListNode:
+                  def __init__(self, val: int = 0, next: ListNode | None = None) -> None:
+                      self.val = val
+                      self.next = next
+
+
+              def reorder_list(head: ListNode | None) -> None:
+                  curr = head
+                  while curr and curr.next and curr.next.next:
+                      prev = curr
+                      while prev.next and prev.next.next:
+                          prev = prev.next
+                      tail = prev.next
+                      prev.next = None
+                      tail.next = curr.next
+                      curr.next = tail
+                      curr = tail.next
+            notes: Demonstrates why lack of backward pointers causes O(n^2) repeated traversals.
+      - name: Array Node Buffer + Opposite-Ends Merge
+        time: O(n)
+        space: O(n)
+        notes: Stores all node references in a list for O(1) random access from both ends, then terminates the final node's next pointer.
+        implementations:
+          - lang: python
+            title: Node Array Two-Pointer Weave
+            code: |
+              from __future__ import annotations
+
+
+              class ListNode:
+                  def __init__(self, val: int = 0, next: ListNode | None = None) -> None:
+                      self.val = val
+                      self.next = next
+
+
+              def reorder_list(head: ListNode | None) -> None:
+                  if not head or not head.next:
+                      return
+                  nodes: list[ListNode] = []
+                  curr: ListNode | None = head
+                  while curr:
+                      nodes.append(curr)
+                      curr = curr.next
+                  left, right = 0, len(nodes) - 1
+                  while left < right:
+                      nodes[left].next = nodes[right]
+                      left += 1
+                      if left == right:
+                          break
+                      nodes[right].next = nodes[left]
+                      right -= 1
+                  nodes[left].next = None
+            notes: Fast and simple, but uses O(n) auxiliary space instead of O(1).
+      - name: Find Middle + Reverse Second Half + Alternating Merge (Optimal)
+        time: O(n)
+        space: O(1)
+        notes: Combines three classic O(1)-space primitives (Floyd's midpoint, iterative reversal, alternating merge) in three linear passes.
+        implementations:
+          - lang: python
+            title: Three-Phase In-Place Reorder
+            code: |
+              from __future__ import annotations
+
+
+              class ListNode:
+                  def __init__(self, val: int = 0, next: ListNode | None = None) -> None:
+                      self.val = val
+                      self.next = next
+
+
+              def reorder_list(head: ListNode | None) -> None:
+                  if not head or not head.next:
+                      return
+                  # 1. Find end of first half
+                  slow: ListNode = head
+                  fast: ListNode | None = head.next
+                  while fast and fast.next:
+                      assert slow.next is not None
+                      slow = slow.next
+                      fast = fast.next.next
+
+                  # 2. Split and reverse second half
+                  second: ListNode | None = slow.next
+                  slow.next = None
+                  prev: ListNode | None = None
+                  while second:
+                      nxt = second.next
+                      second.next = prev
+                      prev = second
+                      second = nxt
+
+                  # 3. Merge first half and reversed second half
+                  first: ListNode | None = head
+                  second = prev
+                  while second:
+                      assert first is not None
+                      t1, t2 = first.next, second.next
+                      first.next = second
+                      second.next = t1
+                      first, second = t1, t2
+            notes: Setting slow.next = None before reversing is mandatory to terminate the merged list without cycles.
+    edge_cases:
+      - Single-node list [1] returns immediately without dereferencing None.
+      - Two-node list [1, 2] stays [1, 2] (first half [1], second half [2]).
+      - Even-length list [1, 2, 3, 4] splits cleanly into [1, 2] and [4, 3].
+      - Odd-length list [1, 2, 3, 4, 5] splits into [1, 2, 3] and [5, 4] so middle node 3 ends the merged list.
+      - Duplicate values such as [1, 1, 1] must rewire pointers rather than comparing values.
+    pitfalls:
+      - Forgetting slow.next = None before reversing leaves the tail of the first half pointing into the second half, creating a cycle during merge.
+      - Overwriting first.next = second before saving first.next in a temporary variable loses the remainder of the first half.
+      - Initializing fast = head instead of fast = head.next works too if you split at slow.next, since len(first) >= len(second) still holds, but mixing conventions can swap which half is longer.
+      - Forgetting nodes[left].next = None in the array-buffer approach creates a cycle at the final node.
+    follow_ups:
+      - "Palindrome Linked List (LeetCode #234): uses the exact same find-middle + reverse-second-half template, then compares values instead of merging (and optionally restores the list)."
+      - "Reverse Linked List (LeetCode #206): the core Phase 2 subroutine."
+      - "Fold list by groups of k: combine reverse-k-group (#25) with midpoint splitting."
+    extra: |
+      **Why `while second:` is always safe in Phase 3:** Because `fast = head.next` stops `slow` at index $\lfloor (n - 1) / 2 \rfloor$, `len(first) = ceil(n / 2)` and `len(second) = floor(n / 2)`, so `len(first) >= len(second)` holds for every $n \ge 1$. Thus `first` is never `None` while `second` is non-empty.
+
+  - id: cue-reorder-list
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #143):** Singly linked list ($n \le 5 \times 10^4$); fold ends inward (`L0 -> Ln -> L1 -> Ln-1 -> ...`) **in-place** without modifying node values. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **3-Phase In-Place Composition** — (1) Fast/slow midpoint split (`slow.next = None`), (2) Iterative in-place reversal of second half, (3) Alternating pointer merge.
+
+      **Complexity:** $O(n)$ time, $O(1)$ auxiliary space.
+    hint: 'Fold singly linked list ends inward in O(1) space -> split middle + reverse second half + interleave.'
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Reorder List** (LeetCode #143), what do the constraints $1 \le n \le 5 \times 10^4$ and *"do not modify node values"* imply for algorithm design?
+    back: |
+      - **Time ceiling:** At $n = 5 \times 10^4$, repeated $O(n)$ tail scans take $O(n^2) \approx 1.25 \times 10^9$ pointer hops and **TLE**; we need **$O(n)$**.
+      - **Space target:** Storing nodes in an array hits $O(n)$ time with $O(n)$ space, whereas **find-middle + reverse + merge** achieves **$O(n)$ time and $O(1)$ auxiliary space**.
+      - **Pointer-only rule:** You must rewire `.next` links rather than copying `.val` fields from an array.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      Why does brute-force tail extraction take $O(n^2)$ time on **Reorder List** (LeetCode #143), and what redundant work motivates the optimal solution?
+    back: |
+      **Mechanism:** For each front node `curr`, traverse all the way to the penultimate node to detach the current tail and splice it after `curr`.
+
+      **Redundant work:** Every splice rescans the entire remaining suffix ($n - 2, n - 4, \dots$) just to find the tail because a singly linked list lacks `.prev` pointers. Reversing the second half **once** turns backward tail access into $O(1)$ forward `.next` traversal.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Repeatedly scanning to the tail of a singly linked list performs roughly {{c1::$\frac{n^2}{4}$}} pointer hops, giving {{c2::$O(n^2)$ time and $O(1)$ auxiliary space}}, which times out for $n = 5 \times 10^4$.
+
+  - id: approach-array-intuition
+    type: basic
+    front: |
+      How does the **Array Node Buffer** intermediate approach solve **Reorder List** (LeetCode #143), and what critical final line prevents a cycle?
+    back: |
+      **Mechanism:** Append every `ListNode` reference to a Python `list` (`nodes`), then place `left = 0, right = len(nodes) - 1`. In each step, wire `nodes[left].next = nodes[right]`, increment `left`, break if `left == right`, then wire `nodes[right].next = nodes[left]` and decrement `right`.
+
+      **Critical line:** After the loop exits, you **must** execute **`nodes[left].next = None`**; otherwise the final node retains its original `.next` pointer to an already-visited node, creating a cycle!
+
+  - id: approach-array-complexity
+    type: cloze
+    text: |
+      The **Array Node Buffer** approach for **Reorder List** runs in {{c1::$O(n)$ time}} and {{c2::$O(n)$ auxiliary space}} (storing $n$ node references), whereas the 3-phase in-place composition reduces auxiliary space to {{c3::$O(1)$}}.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the **3-phase architecture** of the optimal $O(1)$-space solution for **Reorder List** (LeetCode #143) and why `slow.next = None` is load-bearing.
+    back: |
+      1. **Find Middle:** Start `slow = head, fast = head.next` and loop `while fast and fast.next:`. When it finishes, `slow` is the tail of the first half (`len(first) = ceil(n / 2)`).
+      2. **Split & Reverse:** Set `second = slow.next`, then **`slow.next = None`** to sever the two halves, and iteratively reverse `second`.
+      3. **Alternating Merge:** While `second` is not `None`, save `t1, t2 = first.next, second.next`, wire `first.next = second; second.next = t1`, and advance `first, second = t1, t2`.
+
+      **Why `slow.next = None` is mandatory:** Without detaching the first half, the last node of `first` still points to the tail of the reversed `second` half, producing an infinite cycle on merge!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why `while second:` never dereferences `None` on `first` in **Reorder List** (LeetCode #143) and derive the exact time and space complexity.
+    back: |
+      **Length invariant:** With `slow = head, fast = head.next`, `slow` advances $\lfloor (n - 1) / 2 \rfloor$ times:
+      - **Even $n = 2k$:** `first` has $k$ nodes (`0..k-1`), `second` has $k$ nodes (`k..2k-1`).
+      - **Odd $n = 2k + 1$:** `first` has $k + 1$ nodes (`0..k`), `second` has $k$ nodes (`k+1..2k`).
+
+      In both cases `len(first) >= len(second)`, so whenever `second` is non-empty, `first` is guaranteed non-empty. When `second` exhausts, `first` either is `None` (even $n$, last node of `second` points to `None`) or points to the single remaining middle node whose `.next` is already `None` (odd $n$).
+
+      **Complexity:** Phase 1 visits $\le n/2$ slow steps + $n$ fast steps; Phase 2 visits $\lfloor n/2 \rfloor$ nodes; Phase 3 visits $\lfloor n/2 \rfloor$ pairs $\Rightarrow$ **$\Theta(n)$ time** and **$O(1)$ auxiliary space**.
+
+  - id: invariant-split-lengths
+    type: cloze
+    text: |
+      With `slow = head, fast = head.next` and `while fast and fast.next:`, detaching `second = slow.next; slow.next = None` guarantees `len(first) =` {{c1::$\lceil n / 2 \rceil$}} and `len(second) =` {{c2::$\lfloor n / 2 \rfloor$}}, so `len(first) >= len(second)` always holds and Phase 3 only needs to check {{c3::`while second:`}}.
+
+  - id: code-optimal-merge
+    type: cloze
+    text: |
+      Complete the alternating merge (Phase 3) of **Reorder List** (LeetCode #143):
+
+      ```python
+      first, second = head, prev
+      while second:
+          t1, t2 = {{c1::first.next, second.next}}
+          first.next = {{c2::second}}
+          second.next = {{c3::t1}}
+          first, second = t1, t2
+      ```
+    extra: |
+      Saving both `t1 = first.next` and `t2 = second.next` before mutating `.next` pointers prevents losing either suffix.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace the 3-phase `reorder_list` on odd-length `[1, 2, 3, 4, 5]`, printing the split halves (`first`, reversed `second`) and the final reordered list. What does it print?
+    code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class ListNode:
+            def __init__(self, val: int = 0, next: ListNode | None = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def to_list(head: ListNode | None) -> list[int]:
+            out: list[int] = []
+            while head:
+                out.append(head.val)
+                head = head.next
+            return out
+
+
+        def from_list(vals: list[int]) -> ListNode | None:
+            dummy = ListNode()
+            curr = dummy
+            for v in vals:
+                curr.next = ListNode(v)
+                curr = curr.next
+            return dummy.next
+
+
+        head = from_list([1, 2, 3, 4, 5])
+        assert head is not None
+        slow: ListNode = head
+        fast: ListNode | None = head.next
+        while fast and fast.next:
+            assert slow.next is not None
+            slow = slow.next
+            fast = fast.next.next
+
+        second = slow.next
+        slow.next = None
+        prev: ListNode | None = None
+        while second:
+            nxt = second.next
+            second.next = prev
+            prev = second
+            second = nxt
+
+        print("HALVES:", to_list(head), to_list(prev))
+        first: ListNode | None = head
+        second = prev
+        while second:
+            assert first is not None
+            t1, t2 = first.next, second.next
+            first.next = second
+            second.next = t1
+            first, second = t1, t2
+        print("MERGED:", to_list(head))
+    output: |
+      HALVES: [1, 2, 3] [5, 4]
+      MERGED: [1, 5, 2, 4, 3]
+    explanation: |
+      - Phase 1: `slow` stops at `3`, `fast` stops at `None` (`1->2->3`, `fast: 2->4->None`).
+      - Phase 2: `slow.next = None` leaves `first = [1, 2, 3]`; reversing `[4, 5]` gives `prev = [5, 4]`.
+      - Phase 3: Step 1 weaves `1 -> 5 -> 2`; Step 2 weaves `2 -> 4 -> 3`; `second` becomes `None` and `3.next` is already `None`.
+    gotcha: |
+      On odd length, the middle node `3` stays at the end of `first` and automatically terminates the merged list.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run the optimal 3-phase `reorder_list` on even-length `[1, 2, 3, 4]`, two-node `[1, 2]`, and single-node `[1]`. What does it print?
+    code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class ListNode:
+            def __init__(self, val: int = 0, next: ListNode | None = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def reorder_list(head: ListNode | None) -> None:
+            if not head or not head.next:
+                return
+            slow: ListNode = head
+            fast: ListNode | None = head.next
+            while fast and fast.next:
+                assert slow.next is not None
+                slow = slow.next
+                fast = fast.next.next
+            second = slow.next
+            slow.next = None
+            prev: ListNode | None = None
+            while second:
+                nxt = second.next
+                second.next = prev
+                prev = second
+                second = nxt
+            first: ListNode | None = head
+            second = prev
+            while second:
+                assert first is not None
+                t1, t2 = first.next, second.next
+                first.next = second
+                second.next = t1
+                first, second = t1, t2
+
+
+        def run(vals: list[int]) -> list[int]:
+            dummy = ListNode()
+            curr = dummy
+            for v in vals:
+                curr.next = ListNode(v)
+                curr = curr.next
+            reorder_list(dummy.next)
+            out: list[int] = []
+            node = dummy.next
+            while node:
+                out.append(node.val)
+                node = node.next
+            return out
+
+
+        print(run([1, 2, 3, 4]), run([1, 2]), run([1]))
+    output: "[1, 4, 2, 3] [1, 2] [1]"
+    explanation: |
+      - `[1, 2, 3, 4]`: splits into `[1, 2]` and reversed `[4, 3]` -> merges to `[1, 4, 2, 3]`.
+      - `[1, 2]`: splits into `[1]` and `[2]` -> merges to `[1, 2]`.
+      - `[1]`: early return on `not head.next` -> `[1]`.
+    gotcha: |
+      On even-length `[1, 2, 3, 4]`, the final step sets `3.next = t1 = None`, cleanly terminating the list.
+
+  - id: bug-forgot-split-none
+    type: bug-hunt
+    prompt: |
+      This 3-phase `reorder_list` omits `slow.next = None` before reversing the second half. On `[1, 2, 3, 4]`, traversing the resulting list loops infinitely in a cycle! Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class ListNode:
+            def __init__(self, val: int = 0, next: ListNode | None = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def reorder_list(head: ListNode | None) -> None:
+            if not head or not head.next:
+                return
+            slow: ListNode = head
+            fast: ListNode | None = head.next
+            while fast and fast.next:
+                assert slow.next is not None
+                slow = slow.next
+                fast = fast.next.next
+            second = slow.next
+            prev: ListNode | None = None
+            while second:
+                nxt = second.next
+                second.next = prev
+                prev = second
+                second = nxt
+            first: ListNode | None = head
+            second = prev
+            while second:
+                assert first is not None
+                t1, t2 = first.next, second.next
+                first.next = second
+                second.next = t1
+                first, second = t1, t2
+    good_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class ListNode:
+            def __init__(self, val: int = 0, next: ListNode | None = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def reorder_list(head: ListNode | None) -> None:
+            if not head or not head.next:
+                return
+            slow: ListNode = head
+            fast: ListNode | None = head.next
+            while fast and fast.next:
+                assert slow.next is not None
+                slow = slow.next
+                fast = fast.next.next
+            second = slow.next
+            slow.next = None
+            prev: ListNode | None = None
+            while second:
+                nxt = second.next
+                second.next = prev
+                prev = second
+                second = nxt
+            first: ListNode | None = head
+            second = prev
+            while second:
+                assert first is not None
+                t1, t2 = first.next, second.next
+                first.next = second
+                second.next = t1
+                first, second = t1, t2
+    bug: |
+      Omitting `slow.next = None` leaves node `2` pointing to node `3` even after `[3, 4]` is reversed to `4 -> 3 -> None`. During merge, step 2 wires `2 -> 3` and `3 -> t1 (= 3)`—a self-loop `3 -> 3`!
+    explanation: |
+      You must sever the link between the first half and second half (`slow.next = None`) before reversing and merging so the first half terminates cleanly at `None`.
+
+  - id: bug-overwrite-next-before-save
+    type: bug-hunt
+    prompt: |
+      This merge loop fails to save `first.next` before rewiring `first.next = second`. On `[1, 2, 3, 4]`, it loses nodes and produces a cycle! Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class ListNode:
+            def __init__(self, val: int = 0, next: ListNode | None = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def reorder_list(head: ListNode | None) -> None:
+            if not head or not head.next:
+                return
+            slow: ListNode = head
+            fast: ListNode | None = head.next
+            while fast and fast.next:
+                assert slow.next is not None
+                slow = slow.next
+                fast = fast.next.next
+            second = slow.next
+            slow.next = None
+            prev: ListNode | None = None
+            while second:
+                nxt = second.next
+                second.next = prev
+                prev = second
+                second = nxt
+            first: ListNode | None = head
+            second = prev
+            while second:
+                assert first is not None
+                t2 = second.next
+                first.next = second
+                second.next = first.next
+                first = first.next
+                second = t2
+    good_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class ListNode:
+            def __init__(self, val: int = 0, next: ListNode | None = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def reorder_list(head: ListNode | None) -> None:
+            if not head or not head.next:
+                return
+            slow: ListNode = head
+            fast: ListNode | None = head.next
+            while fast and fast.next:
+                assert slow.next is not None
+                slow = slow.next
+                fast = fast.next.next
+            second = slow.next
+            slow.next = None
+            prev: ListNode | None = None
+            while second:
+                nxt = second.next
+                second.next = prev
+                prev = second
+                second = nxt
+            first: ListNode | None = head
+            second = prev
+            while second:
+                assert first is not None
+                t1, t2 = first.next, second.next
+                first.next = second
+                second.next = t1
+                first, second = t1, t2
+    bug: |
+      Setting `first.next = second` before saving `t1 = first.next` overwrites the link to node `2`, so `second.next = first.next` sets `second.next = second` (a self-loop!) and drops node `2` entirely.
+    explanation: |
+      Always snapshot **both** successor pointers (`t1, t2 = first.next, second.next`) before mutating either `.next` pointer.
+
+  - id: bug-array-tail-cycle
+    type: bug-hunt
+    prompt: |
+      This array-buffer `reorder_list` wires all nodes from opposite ends, but forgets one line at the end, creating a cycle on `[1, 2, 3, 4]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class ListNode:
+            def __init__(self, val: int = 0, next: ListNode | None = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def reorder_list(head: ListNode | None) -> None:
+            if not head or not head.next:
+                return
+            nodes: list[ListNode] = []
+            curr: ListNode | None = head
+            while curr:
+                nodes.append(curr)
+                curr = curr.next
+            left, right = 0, len(nodes) - 1
+            while left < right:
+                nodes[left].next = nodes[right]
+                left += 1
+                if left == right:
+                    break
+                nodes[right].next = nodes[left]
+                right -= 1
+    good_code:
+      lang: python
+      code: |
+        from __future__ import annotations
+
+
+        class ListNode:
+            def __init__(self, val: int = 0, next: ListNode | None = None) -> None:
+                self.val = val
+                self.next = next
+
+
+        def reorder_list(head: ListNode | None) -> None:
+            if not head or not head.next:
+                return
+            nodes: list[ListNode] = []
+            curr: ListNode | None = head
+            while curr:
+                nodes.append(curr)
+                curr = curr.next
+            left, right = 0, len(nodes) - 1
+            while left < right:
+                nodes[left].next = nodes[right]
+                left += 1
+                if left == right:
+                    break
+                nodes[right].next = nodes[left]
+                right -= 1
+            nodes[left].next = None
+    bug: |
+      Omitting `nodes[left].next = None` after the loop leaves the last node (`3` on `[1, 2, 3, 4]`) pointing to `4`, which points to `2`, which points to `3`—creating a cycle `3 -> 4 -> 2 -> 3`!
+    explanation: |
+      When `left == right`, `nodes[left]` is the new tail of the reordered list; explicitly setting `nodes[left].next = None` breaks its stale link.
+
+  - id: api-tuple-unpacking-rewire
+    type: api
+    symbol: "Python simultaneous tuple assignment for pointer rewiring"
+    signature: "a, b = expr1, expr2"
+    summary: Evaluates all right-hand-side expressions before binding left-hand-side targets, making temporary pointer snapshots (`t1, t2 = first.next, second.next`) concise and bug-resistant.
+    when_to_use:
+      - Saving successor pointers before mutating `.next` links in linked-list reversal and alternating merges.
+      - Advancing two pointers simultaneously (`first, second = t1, t2`).
+    code_examples:
+      - lang: python
+        title: Safe Alternating Merge Step
+        code: |
+          from __future__ import annotations
+
+
+          class ListNode:
+              def __init__(self, val: int = 0, next: ListNode | None = None) -> None:
+                  self.val = val
+                  self.next = next
+
+
+          def merge_step(first: ListNode, second: ListNode) -> tuple[ListNode | None, ListNode | None]:
+              t1, t2 = first.next, second.next
+              first.next, second.next = second, t1
+              return t1, t2
+    alternatives:
+      - name: "Chained attribute mutation (curr.next, prev, curr = prev, curr, curr.next)"
+        difference: Easy to get wrong if target order mutates `curr` before `curr.next` is assigned! Prefer explicit `nxt = curr.next` snapshots in interviews.
+    bidirectional: true
+    extra: |
+      Caution: In Python, `a, b = x, y` evaluates `x, y` first, then assigns `a` **before** `b` left-to-right—so `curr, curr.next = curr.next, prev` mutates the *new* `curr`'s `.next`! Always save `nxt = curr.next` explicitly.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Reorder List (LeetCode #143).'
+    items:
+      - Brute Force Tail Extraction
+      - Array Node Buffer
+      - Find Middle + Reverse + Merge
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^2)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(1)$'
+          - '$O(n)$'
+          - '$O(1)$'
+      - aspect: Number of Passes
+        values:
+          - '$O(n)$ passes'
+          - 2 passes
+          - 3 linear passes
+      - aspect: Interview Pick
+        values:
+          - Baseline only (TLE)
+          - Good fallback if pressed for time
+          - Canonical optimal solution
+    explanation: |
+      **Find Middle + Reverse + Merge** achieves both optimal $O(n)$ time and $O(1)$ auxiliary space by composing three foundational linked-list primitives.
+
+  - id: trap-split-cycle
+    type: mcq
+    prompt: |
+      In the optimal 3-phase solution for **Reorder List** (LeetCode #143), what happens if you forget `slow.next = None` before reversing and merging `[1, 2, 3, 4]`?
+    options:
+      - text: The merged list contains a cycle because the tail of the first half (`2`) still points to the tail of the reversed second half (`3`), causing `3.next` to point to itself during merge.
+        correct: true
+        why: 'After reversing `[3, 4]` into `4 -> 3 -> None`, node `2.next` still points to `3`. On step 2 of merge, `t1 = first.next = 3`, so `second.next = t1` wires `3.next = 3`!'
+      - text: The list is silently truncated to `[1, 4, 2]`, dropping node `3`.
+        correct: false
+        why: Node `3` is not dropped; it becomes trapped in a self-cycle (`3 -> 3`), causing infinite loops or Memory/Time Limit Exceeded on judge verification.
+      - text: Nothing goes wrong because `while second:` stops as soon as `second` reaches `None`.
+        correct: false
+        why: Even though `while second:` terminates, the resulting linked list still has `3.next == 3`, which fails judge traversal.
+      - text: Python raises an `AttributeError` during Phase 2 reversal.
+        correct: false
+        why: Phase 2 only touches `second` (`3 -> 4`) and completes without raising any exception.
+    explanation: |
+      Severing `slow.next = None` is the single most common bug in LeetCode #143—always explicitly null-terminate the first half before reversing the second.
+
+  - id: trap-midpoint-parity
+    type: mcq
+    prompt: |
+      In **Reorder List** (LeetCode #143), when `n = 5` (`[1, 2, 3, 4, 5]`), why does starting `slow = head, fast = head.next` work cleanly with `while second:` in Phase 3?
+    options:
+      - text: It puts 3 nodes in `first` (`[1, 2, 3]`) and 2 nodes in `second` (`[5, 4]`), so `len(first) >= len(second)` holds for both odd and even `n` and `first` is never `None` while `second` is active.
+        correct: true
+        why: 'With `len(first) = ceil(n / 2)` and `len(second) = floor(n / 2)`, every node in `second` pairs with a valid node in `first`, and on odd `n` the leftover middle node `3` stays at the tail with `3.next = None`.'
+      - text: It guarantees `first` and `second` always have the exact same length even when `n` is odd.
+        correct: false
+        why: An odd-length list cannot be split into two equal halves; `first` has 1 more node than `second`.
+      - text: It reverses the first half instead of the second half.
+        correct: false
+        why: We reverse `second = slow.next`, keeping `head` as the start of the reordered list (`L0`).
+      - text: It avoids needing to reverse `second` at all.
+        correct: false
+        why: Reversal is still required to visit `Ln, Ln-1, ...` in $O(1)$ space.
+    explanation: |
+      Checking both even (`[1, 2, 3, 4]`) and odd (`[1, 2, 3, 4, 5]`) splits verifies that `len(first) >= len(second)` holds universally.
+
+  - id: edge-cases-checklist
+    type: basic
+    front: |
+      What are the 4 key edge cases to test for **Reorder List** (LeetCode #143)?
+    back: |
+      1. **Single node (`[1]`):** `head.next is None` -> return immediately.
+      2. **Two nodes (`[1, 2]`):** `first = [1]`, `second = [2]` -> remains `[1, 2]` with `2.next = None`.
+      3. **Even length (`[1, 2, 3, 4]`):** Equal halves `[1, 2]` and `[4, 3]` -> `[1, 4, 2, 3]`; check that `3.next is None` (no cycle!).
+      4. **Odd length (`[1, 2, 3, 4, 5]`):** `[1, 2, 3]` and `[5, 4]` -> `[1, 5, 2, 4, 3]`; check that middle node `3` ends at `None`.
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How does the **Find Middle + Reverse Second Half** pattern from **Reorder List** (LeetCode #143) transfer to related linked-list problems?
+    back: |
+      1. **Palindrome Linked List (LeetCode #234):** Find middle, reverse second half, compare `first.val == second.val` in $O(n)$ time / $O(1)$ space (optionally reverse second half back to leave input unmodified).
+      2. **Maximum Twin Sum of a Linked List (LeetCode #2130):** Find middle, reverse second half, take `max(first.val + second.val)` in $O(n)$ time / $O(1)$ space.
+      3. **Reverse Linked List II (LeetCode #92) & Reverse Nodes in k-Group (#25):** Apply the same in-place pointer reversal to arbitrary sub-ranges with saved boundary pointers.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a 45-second **interview narration script** for **Reorder List** (LeetCode #143): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"We must reorder in-place by rewiring `.next` pointers—not modifying node values—and `n >= 1`, correct?"*
+      2. **Baseline:** *"Repeatedly walking to the tail takes $O(n^2)$ time; buffering nodes in an array hits $O(n)$ time but costs $O(n)$ extra space."*
+      3. **Optimize:** *"We can get $O(n)$ time and $O(1)$ auxiliary space in three clean passes: (1) find the end of the first half with fast/slow pointers, (2) split with `slow.next = None` and reverse the second half in-place, and (3) interleave both halves while saving `t1, t2` before rewiring."*
+      4. **Verify:** *"I'll dry-run both even `[1, 2, 3, 4]` and odd `[1, 2, 3, 4, 5]` to confirm `slow.next = None` prevents cycles and the tail terminates at `None`, plus `[1]`."*

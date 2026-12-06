@@ -1,0 +1,456 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #338: Counting Bits (Bit Manipulation #03).
+# Covers O(n) Bit-DP recurrences dp[i >> 1] + (i & 1) and dp[i & (i - 1)] + 1, plus MSB offset DP.
+schema_version: 1
+defaults:
+  difficulty: easy
+topic:
+  id: lc.0338
+  name: "03. Counting Bits"
+  summary: Compute the number of 1-bits for every integer 0..n in O(n) time and O(1) auxiliary space using Bit-DP (dp[i] = dp[i >> 1] + (i & 1) or dp[i & (i - 1)] + 1).
+  problem:
+    number: 338
+    title: Counting Bits
+    difficulty: easy
+    platform: leetcode
+    url: https://leetcode.com/problems/counting-bits/
+    statement: >-
+      Given an integer n, return an array ans of length n + 1 such that for each i (0 <= i <= n),
+      ans[i] is the number of 1's in the binary representation of i.
+      Constraints: 0 <= n <= 10^5.
+      Follow-up: Can you do it in linear time O(n) in a single pass without using any built-in
+      popcount function?
+    io_examples:
+      - input: "n = 2"
+        output: "[0, 1, 1]"
+        explanation: "0 -> 0 (0), 1 -> 1 (1), 2 -> 10 (1)."
+      - input: "n = 5"
+        output: "[0, 1, 1, 2, 1, 2]"
+        explanation: "0->0, 1->1, 2->1, 3->2, 4->1, 5->2."
+      - input: "n = 0"
+        output: "[0]"
+        explanation: Output array always has length n + 1, so n = 0 returns [0].
+  tags:
+    - bit-manipulation
+    - dynamic-programming
+    - 1d-dp
+  sources:
+    - https://leetcode.com/problems/counting-bits/
+  related:
+    - lc.bit-manipulation.overview
+    - lc.0191
+    - lc.0190
+    - lc.1d-dp.overview
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - bit-manipulation
+      - bit-dp
+      - brian-kernighan
+    hint: Reuse previously computed counts in $O(1)$ per integer via either `dp[i] = dp[i >> 1] + (i & 1)` (drop LSB) or `dp[i] = dp[i & (i - 1)] + 1` (drop lowest set bit).
+    intuition: |
+      Computing `popcount(i)` independently for every `i` from `0` to `n` repeats work across shared prefixes ($O(n \log n)$). Every positive integer `i` shares all bits except one with a strictly smaller integer already in `dp`!
+
+      **Constraints:** $0 \le n \le 10^5$, output length is **`n + 1`**, and follow-up asks for **$O(n)$ single pass** without built-in popcount.
+
+      **Core invariant (two equivalent $O(1)$ transitions):**
+      1. **Drop LSB (Right Shift):** `i >> 1` has the exact same bits as `i` except the least significant bit `(i & 1)`, and `i >> 1 < i` is already computed $\implies$ **`dp[i] = dp[i >> 1] + (i & 1)`**.
+      2. **Drop Lowest Set Bit (Kernighan):** `i & (i - 1)` clears one `1`-bit from `i` and is strictly `< i` $\implies$ **`dp[i] = dp[i & (i - 1)] + 1`**.
+    approaches:
+      - name: Brute Force Per-Number Brian Kernighan
+        time: O(n log n)
+        space: O(1)
+        notes: Runs n &= n - 1 independently for each i in 0..n; O(n log n) total bit clears (does not meet the O(n) follow-up).
+        implementations:
+          - lang: python
+            title: Independent Popcount per Integer
+            code: |
+              def count_bits(n: int) -> list[int]:
+                  ans = [0] * (n + 1)
+                  for i in range(1, n + 1):
+                      x = i
+                      cnt = 0
+                      while x:
+                          x &= x - 1
+                          cnt += 1
+                      ans[i] = cnt
+                  return ans
+            notes: Clear baseline; motivates reusing previously computed smaller numbers in O(1).
+      - name: MSB Power-of-Two Offset DP
+        time: O(n)
+        space: O(1)
+        notes: Tracks the largest power of 2 offset <= i so dp[i] = 1 + dp[i - offset]; O(n) time and O(1) auxiliary space beyond output.
+        implementations:
+          - lang: python
+            title: Most-Significant-Bit Offset DP
+            code: |
+              def count_bits(n: int) -> list[int]:
+                  dp = [0] * (n + 1)
+                  offset = 1
+                  for i in range(1, n + 1):
+                      if offset * 2 == i:
+                          offset = i
+                      dp[i] = 1 + dp[i - offset]
+                  return dp
+            notes: Explicitly shows the repeating power-of-2 block structure [0], [1], [1, 2], [1, 2, 2, 3], ...
+      - name: Bit-DP (Drop LSB or Drop Lowest Set Bit) (Optimal)
+        time: O(n)
+        space: O(1)
+        notes: Single-pass O(n) time and O(1) auxiliary space (O(n) required output array) with a 1-line recurrence.
+        implementations:
+          - lang: python
+            title: Right-Shift LSB Recurrence
+            code: |
+              def count_bits(n: int) -> list[int]:
+                  dp = [0] * (n + 1)
+                  for i in range(1, n + 1):
+                      dp[i] = dp[i >> 1] + (i & 1)
+                  return dp
+            notes: Parentheses around (i & 1) are mandatory because + binds tighter than & in Python!
+          - lang: python
+            title: Kernighan Lowest-Set-Bit DP
+            code: |
+              def count_bits(n: int) -> list[int]:
+                  dp = [0] * (n + 1)
+                  for i in range(1, n + 1):
+                      dp[i] = dp[i & (i - 1)] + 1
+                  return dp
+            notes: 'Equally optimal O(n) time / O(1) aux space; directly lifts LC #191 into DP.'
+    edge_cases:
+      - n = 0 must return [0] (output length is always n + 1).
+      - Power-of-two boundaries (n = 1, 2, 4, 8) all have popcount 1.
+      - Just below a power of two (n = 3 -> 2, n = 7 -> 3, n = 15 -> 4).
+    pitfalls:
+      - Writing `dp[i >> 1] + i & 1` without parentheses parses as `(dp[i >> 1] + i) & 1` because `+` has higher precedence than `&`, corrupting all counts >= 2!
+      - Allocating `dp = [0] * n` instead of `dp = [0] * (n + 1)` returns length `n` instead of `n + 1` (fails on `n = 0` and drops `ans[n]`).
+      - In MSB offset DP, incrementing `offset += 1` instead of doubling `offset = i` (or `offset *= 2`) breaks every power-of-2 block starting at `i = 4`.
+    follow_ups:
+      - "Number of 1 Bits (LeetCode #191): single-integer query using `n &= n - 1` or precomputing `count_bits(255)` as the 8-bit lookup table!"
+      - "Total set bits in 0..n in O(log n) time (without returning the array): count how many numbers in 0..n have bit `b` set per bit position using periodicity `2^(b+1)`."
+    extra: |
+      **Auxiliary vs. output space:** The returned list `dp` of length `n + 1` is required output ($O(n)$ output space); no extra data structure is allocated beyond `dp`, so **auxiliary space is $O(1)$**.
+
+  - id: cue-counting-bits
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #338):** Integer $0 \le n \le 10^5$; return array `ans[0..n]` of set-bit counts in **$O(n)$ single-pass time** without built-in popcount. What are the two 1-line Bit-DP recurrences?
+    back: |
+      1. **Drop LSB:** `dp[i] = dp[i >> 1] + (i & 1)`
+      2. **Drop Lowest Set Bit:** `dp[i] = dp[i & (i - 1)] + 1`
+
+      **Complexity:** **$O(n)$ time**, **$O(1)$ auxiliary space** ($O(n)$ output array).
+    hint: 'Popcount for all 0..n in O(n) -> Bit-DP reusing dp[i >> 1] or dp[i & (i - 1)].'
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Counting Bits** (LeetCode #338), what do `0 <= n <= 10^5` and the $O(n)$ follow-up imply?
+    back: |
+      - **`n = 0` is valid:** Output length is `n + 1`, so `dp = [0] * (n + 1)` cleanly returns `[0]` when `n = 0`.
+      - **$O(n)$ follow-up:** Calling `popcount(i)` per number takes $\sum_{i=1}^{n} \text{popcount}(i) = \Theta(n \log n)$; Bit-DP reuses an already-computed strictly smaller index (`i >> 1` or `i & (i - 1)`) in $O(1)$ per `i` for strict **$\Theta(n)$ time**.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      Why is running Brian Kernighan on every `i` from `0` to `n` $\Theta(n \log n)$ instead of $O(n)$?
+    back: |
+      Across all integers `0..n`, roughly half of the $\lfloor \log_2 n \rfloor + 1$ bit positions are `1` in each number, so the average number of set bits per integer is $\approx \frac{1}{2} \log_2 n$. Summing over $n$ integers yields $\approx \frac{1}{2} n \log_2 n = \Theta(n \log n)$ bit clears!
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Running Brian Kernighan independently on `0..n` takes {{c1::$\Theta(n \log n)$ time}} (average $\frac{1}{2}\log_2 n$ set bits per integer), whereas Bit-DP (`dp[i >> 1] + (i & 1)`) runs in {{c2::$\Theta(n)$ time}} and {{c3::$O(1)$ auxiliary space}} ($O(n)$ output space).
+
+  - id: approach-offset-intuition
+    type: basic
+    front: |
+      How does the **MSB Power-of-Two Offset DP** (`dp[i] = 1 + dp[i - offset]`) work for **Counting Bits** (LeetCode #338)?
+    back: |
+      Every integer `i` in `[2^k, 2^(k+1) - 1]` has its most significant `1`-bit at `offset = 2^k`, and its remaining lower bits equal `i - offset` (which lies in `[0, 2^k - 1]` and is already computed!). Updating `if offset * 2 == i: offset = i` lets `dp[i] = 1 + dp[i - offset]` copy the previous power-of-2 block plus `1`.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Compare the two $O(n)$ Bit-DP recurrences for **Counting Bits** (`#338`): **Drop LSB** (`dp[i >> 1] + (i & 1)`) vs. **Drop Lowest Set Bit** (`dp[i & (i - 1)] + 1`).
+    back: |
+      - **Drop LSB (`dp[i >> 1] + (i & 1)`):** Strips bit `0` by shifting right; adds `1` if `i` is odd (`i & 1 == 1`), else `0`.
+      - **Drop Lowest Set Bit (`dp[i & (i - 1)] + 1`):** Uses Brian Kernighan to strip the rightmost `1`-bit; since `i >= 1` always has at least one `1`-bit, adds `1` unconditionally.
+      - Both read an index strictly `< i`, so left-to-right iteration `1..n` is valid and both run in **$O(n)$ time, $O(1)$ auxiliary space**.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why `dp[i] = dp[i >> 1] + (i & 1)` is exact for every $i \ge 1$ (5-step DP verification).
+    back: |
+      1. **State:** `dp[i]` = number of `1`-bits in binary representation of `i`.
+      2. **Base case:** `dp[0] = 0`.
+      3. **Inductive step:** Write $i = 2q + r$ where $q = \lfloor i / 2 \rfloor = \text{i >> 1}$ and $r = i \bmod 2 = \text{i \& 1} \in \{0, 1\}$. The binary representation of `i` is literally the binary representation of `q` followed by the single bit `r`. Since $0 \le q < i$, `dp[q]` is already exact by induction, so `dp[i] = dp[q] + r`.
+      4. **Complexity:** $n$ iterations $\times O(1)$ = **$\Theta(n)$ time**, **$O(1)$ auxiliary space** ($O(n)$ output).
+
+  - id: invariant-bit-dp-recurrences
+    type: cloze
+    text: |
+      Two equivalent $O(n)$ Bit-DP recurrences for **Counting Bits** (`#338`, with `dp[0] = 0`):
+      - **Drop LSB:** `dp[i] =` {{c1::`dp[i >> 1] + (i & 1)`}}
+      - **Drop Lowest Set Bit:** `dp[i] =` {{c2::`dp[i & (i - 1)] + 1`}}
+      - **Drop MSB (`offset = 2^k`):** `dp[i] =` {{c3::`1 + dp[i - offset]`}}
+
+  - id: code-optimal-bit-dp
+    type: cloze
+    text: |
+      Complete the optimal **Counting Bits** implementation:
+
+      ```python
+      def count_bits(n: int) -> list[int]:
+          dp = [0] * {{c1::(n + 1)}}
+          for i in range(1, n + 1):
+              dp[i] = dp[{{c2::i >> 1}}] + {{c3::(i & 1)}}
+          return dp
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace `dp[i] = dp[i >> 1] + (i & 1)` on `n = 5`, printing `(i, i >> 1, i & 1, dp[i])` for `i = 1..5` and the final array. What does it print?
+    code:
+      lang: python
+      code: |
+        n = 5
+        dp = [0] * (n + 1)
+        steps: list[tuple[int, int, int, int]] = []
+        for i in range(1, n + 1):
+            dp[i] = dp[i >> 1] + (i & 1)
+            steps.append((i, i >> 1, i & 1, dp[i]))
+        print("STEPS:", steps, "ANS:", dp)
+    output: "STEPS: [(1, 0, 1, 1), (2, 1, 0, 1), (3, 1, 1, 2), (4, 2, 0, 1), (5, 2, 1, 2)] ANS: [0, 1, 1, 2, 1, 2]"
+    explanation: |
+      - `i = 1 (0b1)`: `dp[0] + 1 = 1`.
+      - `i = 2 (0b10)`: `dp[1] + 0 = 1`.
+      - `i = 3 (0b11)`: `dp[1] + 1 = 2`.
+      - `i = 4 (0b100)`: `dp[2] + 0 = 1`.
+      - `i = 5 (0b101)`: `dp[2] + 1 = 2`.
+    gotcha: |
+      Every even `2k` copies `dp[k]` unchanged (`i & 1 == 0`), and every odd `2k + 1` adds `1` to `dp[k]`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run Kernighan Bit-DP `dp[i] = dp[i & (i - 1)] + 1` on `n = 0`, `n = 2`, and `n = 7`. What does it print?
+    code:
+      lang: python
+      code: |
+        def count_bits(n: int) -> list[int]:
+            dp = [0] * (n + 1)
+            for i in range(1, n + 1):
+                dp[i] = dp[i & (i - 1)] + 1
+            return dp
+
+
+        print(count_bits(0), count_bits(2), count_bits(7))
+    output: "[0] [0, 1, 1] [0, 1, 1, 2, 1, 2, 2, 3]"
+    explanation: |
+      - `n = 0`: loop doesn't run -> `[0]`.
+      - `n = 2`: `[0, 1, 1]`.
+      - `n = 7`: `dp[7] = dp[6] + 1 = (dp[4] + 1) + 1 = (dp[0] + 1) + 2 = 3`.
+    gotcha: |
+      Notice `dp[0] = 0` is the sole base case needed for all `i >= 1`.
+
+  - id: bug-precedence-plus-before-and
+    type: bug-hunt
+    prompt: |
+      This `count_bits` omits parentheses around `i & 1`, returning `[0, 1, 1, 0, 1, 0]` instead of `[0, 1, 1, 2, 1, 2]` on `n = 5`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def count_bits(n: int) -> list[int]:
+            dp = [0] * (n + 1)
+            for i in range(1, n + 1):
+                dp[i] = dp[i >> 1] + i & 1
+            return dp
+    good_code:
+      lang: python
+      code: |
+        def count_bits(n: int) -> list[int]:
+            dp = [0] * (n + 1)
+            for i in range(1, n + 1):
+                dp[i] = dp[i >> 1] + (i & 1)
+            return dp
+    bug: |
+      In Python, `+` has higher precedence than `&`, so `dp[i >> 1] + i & 1` evaluates `(dp[i >> 1] + i) & 1`, truncating every result to `0` or `1` (`dp[3] = (1 + 3) & 1 = 0` instead of `2`)!
+    explanation: |
+      Always write `dp[i >> 1] + (i & 1)` with parentheses around `(i & 1)`.
+
+  - id: bug-off-by-one-array-length
+    type: bug-hunt
+    prompt: |
+      This `count_bits` allocates `dp = [0] * n` instead of `n + 1`, returning `[]` instead of `[0]` on `n = 0` and `[0, 1, 1, 2, 1]` (missing `5`) on `n = 5`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def count_bits(n: int) -> list[int]:
+            dp = [0] * n
+            for i in range(1, n):
+                dp[i] = dp[i >> 1] + (i & 1)
+            return dp
+    good_code:
+      lang: python
+      code: |
+        def count_bits(n: int) -> list[int]:
+            dp = [0] * (n + 1)
+            for i in range(1, n + 1):
+                dp[i] = dp[i >> 1] + (i & 1)
+            return dp
+    bug: |
+      The output must include both `0` and `n` inclusive (`0 <= i <= n`), so its length is `n + 1`, not `n`.
+    explanation: |
+      Allocate `[0] * (n + 1)` and loop `range(1, n + 1)` so `dp[n]` is included and `n = 0` returns `[0]`.
+
+  - id: bug-offset-not-doubled
+    type: bug-hunt
+    prompt: |
+      This MSB-offset DP updates `offset += 1` instead of `offset = i` (doubling), wrongly returning `[0, 1, 1, 2, 2, 2]` instead of `[0, 1, 1, 2, 1, 2]` on `n = 5`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def count_bits(n: int) -> list[int]:
+            dp = [0] * (n + 1)
+            offset = 1
+            for i in range(1, n + 1):
+                if offset * 2 == i:
+                    offset += 1
+                dp[i] = 1 + dp[i - offset]
+            return dp
+    good_code:
+      lang: python
+      code: |
+        def count_bits(n: int) -> list[int]:
+            dp = [0] * (n + 1)
+            offset = 1
+            for i in range(1, n + 1):
+                if offset * 2 == i:
+                    offset = i
+                dp[i] = 1 + dp[i - offset]
+            return dp
+    bug: |
+      At `i = 4`, `offset` was `2`, so `offset += 1` sets `offset = 3` instead of `4`, making `dp[4] = 1 + dp[4 - 3] = 2` instead of `1`!
+    explanation: |
+      `offset` must track powers of two (`1, 2, 4, 8, ...`), so set `offset = i` (or `offset *= 2`) whenever `offset * 2 == i`.
+
+  - id: api-bit-shift-parity
+    type: api
+    symbol: "i >> 1 and (i & 1)"
+    signature: "i >> 1 == i // 2 (for i >= 0); (i & 1) == i % 2"
+    summary: Bitwise halving and parity extraction for non-negative integers—the building blocks of `dp[i] = dp[i >> 1] + (i & 1)`.
+    when_to_use:
+      - Bit-DP (`#338`), binary exponentiation (`#50`), and bit-level array indexing.
+    code_examples:
+      - lang: python
+        title: Halving and Parity Decomposition
+        code: |
+          print([(i, i >> 1, i & 1) for i in range(6)])
+    alternatives:
+      - name: "divmod(i, 2)"
+        difference: Returns `(i // 2, i % 2)` in one call, though `i >> 1` and `(i & 1)` are faster and make the bit structure explicit.
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Counting Bits (LeetCode #338).'
+    items:
+      - Per-Number Kernighan
+      - MSB Offset DP
+      - Bit-DP (`i >> 1` or `i & (i - 1)`)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n \log n)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Auxiliary Space (excl. output)
+        values:
+          - '$O(1)$'
+          - '$O(1)$'
+          - '$O(1)$'
+      - aspect: Meets O(n) Follow-Up?
+        values:
+          - "No"
+          - "Yes"
+          - "Yes"
+      - aspect: Interview Pick
+        values:
+          - Baseline only
+          - Good intuitive DP
+          - Shortest canonical optimal answer
+    explanation: |
+      **`dp[i] = dp[i >> 1] + (i & 1)`** (or **`dp[i & (i - 1)] + 1`**) achieves $O(n)$ time and $O(1)$ auxiliary space in just 5 lines.
+
+  - id: trap-aux-vs-output-space
+    type: mcq
+    prompt: |
+      What is the accurate **auxiliary space** vs. **total space** complexity of Bit-DP for **Counting Bits** (LeetCode #338)?
+    options:
+      - text: '$O(1)$ auxiliary space (no extra memory beyond the required output list `dp` of length `n + 1`) and $O(n)$ total space.'
+        correct: true
+        why: Because the problem requires returning the `(n + 1)`-element list `dp`, using `dp` itself as the DP table uses $O(1)$ extra auxiliary space.
+      - text: '$O(n \log n)$ total space because each integer stores its binary string.'
+        correct: false
+        why: Only integers (`0..17`) are stored in `dp`, never binary strings.
+      - text: '$O(1)$ total space.'
+        correct: false
+        why: Returning an array of length `n + 1` always requires $\Omega(n)$ output/total space.
+      - text: '$O(n^2)$ auxiliary space because DP uses a 2D table.'
+        correct: false
+        why: Counting Bits is 1D DP (`dp[0..n]`), not 2D DP.
+    explanation: |
+      Using the output array itself as the DP table gives **$O(1)$ auxiliary space** and **$O(n)$ total space**.
+
+  - id: trap-why-dp-subproblem-valid
+    type: mcq
+    prompt: |
+      Why is iterating `i` **ascending** (`1..n`) guaranteed to find `dp[i >> 1]` and `dp[i & (i - 1)]` already computed?
+    options:
+      - text: Because for every integer $i \ge 1$, both `i >> 1` ($\lfloor i / 2 \rfloor$) and `i & (i - 1)` are strictly less than `i` and $\ge 0$.
+        correct: true
+        why: Strict monotonicity (`0 <= sub < i`) ensures topological order is satisfied when filling `dp` from `1` up to `n`.
+      - text: Because `i >> 1` is always equal to `i - 1`.
+        correct: false
+        why: '`i >> 1` equals `i // 2` (e.g., `5 >> 1 == 2`, not `4`).'
+      - text: Because `i & (i - 1)` is always equal to `0`.
+        correct: false
+        why: '`i & (i - 1) == 0` holds only when `i` is a power of 2 (e.g., `6 & 5 == 4`).'
+      - text: Because `dp` is initialized to all `1`s before the loop.
+        correct: false
+        why: '`dp` is initialized to all `0`s (`dp[0] = 0`).'
+    explanation: |
+      Both `i >> 1 < i` and `i & (i - 1) < i` satisfy the bottom-up DP topological-order requirement automatically.
+
+  - id: edge-cases-counting-bits
+    type: basic
+    front: |
+      List the 4 must-test edge cases for **Counting Bits** (LeetCode #338).
+    back: |
+      1. **`n = 0`:** Returns `[0]` (catches `[0] * n` off-by-one bug).
+      2. **`n = 1`:** Returns `[0, 1]`.
+      3. **`n = 5`:** Returns `[0, 1, 1, 2, 1, 2]` (catches `+` vs `&` precedence bug and MSB offset bug).
+      4. **Power of 2 (`n = 8`):** `dp[8] == 1` (`dp[4] + 0` or `dp[0] + 1`).
+
+  - id: followup-counting-bits
+    type: basic
+    front: |
+      **Follow-Up:** How could you compute the **sum** of all set bits from `0` to `n` (`sum(count_bits(n))`) in **$O(\log n)$ time** without building the array?
+    back: |
+      Count each bit position $b = 0, 1, \dots, \lfloor \log_2 n \rfloor$ independently over `[0..n]` ($N = n + 1$ numbers):
+      - Bit $b$ repeats in cycles of length $2^{b + 1}$ ($2^b$ zeros followed by $2^b$ ones).
+      - Full cycles contribute `(N // (1 << (b + 1))) * (1 << b)` ones; the partial trailing cycle contributes `max(0, (N % (1 << (b + 1))) - (1 << b))` ones.
+      - Summing across $\le \log_2 n + 1$ bit positions takes **$O(\log n)$ time and $O(1)$ space**!
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a 45-second **interview narration script** for **Counting Bits** (LeetCode #338): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Can `n` be `0` (meaning output length is always `n + 1`), and should I solve it in $O(n)$ without built-in popcount?"*
+      2. **Baseline:** *"Running Brian Kernighan `x &= x - 1` on every `i` in `0..n` takes $O(n \log n)$ time because each number averages $\frac{1}{2}\log_2 n$ set bits."*
+      3. **Optimize:** *"Every positive `i` shares all bits except its LSB with `i >> 1`, which is strictly smaller and already computed. Filling `dp = [0] * (n + 1)` with `dp[i] = dp[i >> 1] + (i & 1)` (parenthesizing `(i & 1)` for precedence!) runs in $O(n)$ time and $O(1)$ auxiliary space."*
+      4. **Verify:** *"I'll dry-run `n = 0` (`[0]`) and `n = 5` (`[0, 1, 1, 2, 1, 2]`)."*

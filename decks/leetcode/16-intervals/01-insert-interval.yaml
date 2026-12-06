@@ -1,0 +1,544 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #57: Insert Interval (Intervals #01).
+# Covers 3-phase O(n) single-pass insertion/merge, touching-endpoint rules, and empty/boundary traps.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0057
+  name: "01. Insert Interval"
+  summary: Insert a new interval into a sorted non-overlapping interval list and merge any overlaps in O(n) time and O(1) auxiliary space using a 3-phase linear scan.
+  problem:
+    number: 57
+    title: Insert Interval
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/insert-interval/
+    statement: >-
+      You are given an array of non-overlapping intervals where intervals[i] = [start_i, end_i]
+      represent the start and the end of the i-th interval and intervals is sorted in ascending
+      order by start_i. You are also given an interval newInterval = [start, end]. Insert
+      newInterval into intervals such that intervals is still sorted in ascending order by
+      start_i and intervals still does not have any overlapping intervals (merge overlapping
+      intervals if necessary). Return intervals after the insertion.
+      Constraints: 0 <= len(intervals) <= 10^4, 0 <= start_i <= end_i <= 10^5,
+      intervals is sorted by start_i in ascending order, 0 <= start <= end <= 10^5.
+    io_examples:
+      - input: "intervals = [[1, 3], [6, 9]], newInterval = [2, 5]"
+        output: "[[1, 5], [6, 9]]"
+        explanation: "[2, 5] overlaps [1, 3] and merges into [1, 5], leaving [6, 9] untouched."
+      - input: "intervals = [[1, 2], [3, 5], [6, 7], [8, 10], [12, 16]], newInterval = [4, 8]"
+        output: "[[1, 2], [3, 10], [12, 16]]"
+        explanation: "[4, 8] overlaps [3, 5], [6, 7], and [8, 10], merging all four into [3, 10]."
+      - input: "intervals = [], newInterval = [5, 7]"
+        output: "[[5, 7]]"
+        explanation: Empty input list cleanly returns [[5, 7]].
+  tags:
+    - intervals
+    - array
+    - greedy
+  sources:
+    - https://leetcode.com/problems/insert-interval/
+  related:
+    - lc.intervals.overview
+    - lc.0056
+    - lc.0435
+    - lc.0252
+    - lc.0253
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - intervals
+      - linear-scan
+      - three-phase-merge
+    hint: 'Because `intervals` is already sorted and non-overlapping, split into 3 linear phases: (1) append intervals strictly before (`e < ns`), (2) merge all overlapping (`s <= ne`), (3) append intervals strictly after.'
+    intuition: |
+      Every existing interval falls into exactly one of three disjoint regions relative to `newInterval = [ns, ne]`: **strictly left** (`e < ns`), **overlapping/touching** (`s <= ne` and `e >= ns`), or **strictly right** (`s > ne`).
+
+      **Constraints:** $0 \le n \le 10^4$, already **sorted & non-overlapping**, empty `intervals = []` is valid, and touching endpoints (`[1, 2]` + `[2, 3]`) **must merge**.
+
+      **Core invariant:** Walk a single index `i = 0..n - 1` through the 3 phases in order:
+      1. Copy all `intervals[i]` with `intervals[i][1] < ns` directly to `res`.
+      2. While `i < n and intervals[i][0] <= ne`, expand `ns = min(ns, intervals[i][0])` and `ne = max(ne, intervals[i][1])`; then append `[ns, ne]`.
+      3. Append the remaining `intervals[i:]` untouched. Total time is **$O(n)$** and auxiliary space is **$O(1)$** (excluding output).
+    approaches:
+      - name: "Append + Sort + Merge Intervals (Reduce to LC #56)"
+        time: O(n log n)
+        space: O(n)
+        notes: Appends newInterval, sorts all n + 1 intervals, and runs Merge Intervals; ignores the pre-sorted guarantee.
+        implementations:
+          - lang: python
+            title: Sort and Merge Fallback
+            code: |
+              def insert(intervals: list[list[int]], new_interval: list[int]) -> list[list[int]]:
+                  all_iv = sorted(intervals + [new_interval], key=lambda x: x[0])
+                  res = [all_iv[0][:]]
+                  for s, e in all_iv[1:]:
+                      if s <= res[-1][1]:
+                          res[-1][1] = max(res[-1][1], e)
+                      else:
+                          res.append([s, e])
+                  return res
+            notes: Easy correctness baseline, but O(n log n) instead of optimal O(n).
+      - name: Binary Search Insertion + Linear Merge
+        time: O(n)
+        space: O(n)
+        notes: Finds insertion index in O(log n) via bisect_left, then builds merged output in O(n); same O(n) asymptotic time as 3-phase scan.
+        implementations:
+          - lang: python
+            title: Bisect + Linear Merge
+            code: |
+              from bisect import bisect_left
+
+
+              def insert(intervals: list[list[int]], new_interval: list[int]) -> list[list[int]]:
+                  pos = bisect_left(intervals, new_interval[0], key=lambda x: x[0])
+                  combined = intervals[:pos] + [new_interval] + intervals[pos:]
+                  res = [combined[0][:]]
+                  for s, e in combined[1:]:
+                      if s <= res[-1][1]:
+                          res[-1][1] = max(res[-1][1], e)
+                      else:
+                          res.append([s, e])
+                  return res
+            notes: Still O(n) time because slicing/merging touches all n intervals; allocates an extra O(n) combined list.
+      - name: Three-Phase Single-Pass Linear Scan (Optimal)
+        time: O(n)
+        space: O(1)
+        notes: Exploits sorted + disjoint input directly in one O(n) pass with O(1) auxiliary space (O(n) output space).
+        implementations:
+          - lang: python
+            title: Three-Phase Linear Scan
+            code: |
+              def insert(intervals: list[list[int]], new_interval: list[int]) -> list[list[int]]:
+                  res: list[list[int]] = []
+                  ns, ne = new_interval
+                  i, n = 0, len(intervals)
+
+                  # Phase 1: strictly before new_interval
+                  while i < n and intervals[i][1] < ns:
+                      res.append(intervals[i])
+                      i += 1
+
+                  # Phase 2: overlapping or touching new_interval
+                  while i < n and intervals[i][0] <= ne:
+                      ns = min(ns, intervals[i][0])
+                      ne = max(ne, intervals[i][1])
+                      i += 1
+                  res.append([ns, ne])
+
+                  # Phase 3: strictly after new_interval
+                  while i < n:
+                      res.append(intervals[i])
+                      i += 1
+
+                  return res
+            notes: Cleanest optimal solution; handles empty list, insert-at-front, insert-at-back, and multi-interval bridging uniformly.
+    edge_cases:
+      - Empty list (intervals = [], newInterval = [5, 7] -> [[5, 7]]).
+      - Insert strictly before all intervals ([[3, 5]], [1, 2] -> [[1, 2], [3, 5]]).
+      - Insert strictly after all intervals ([[1, 2]], [4, 5] -> [[1, 2], [4, 5]]).
+      - Touching bridge merging two neighbors ([[1, 2], [3, 5]], [2, 3] -> [[1, 5]]).
+      - New interval completely nested inside an existing interval ([[1, 10]], [3, 5] -> [[1, 10]]).
+      - New interval swallows all existing intervals ([[2, 3], [5, 7]], [1, 10] -> [[1, 10]]).
+    pitfalls:
+      - Using strict `intervals[i][0] < ne` instead of `<=` fails to merge touching endpoints like [[1, 2], [3, 5]] with [2, 3].
+      - In a single-loop variant, forgetting to append `[ns, ne]` after the loop drops `newInterval` when it belongs at the very end (or when `intervals` is empty).
+      - Updating `ne = max(ne, e)` without `ns = min(ns, s)` loses the earlier start of the first overlapping interval.
+      - Re-sorting `intervals + [newInterval]` degrades O(n) to O(n log n).
+    follow_ups:
+      - "Merge Intervals (LeetCode #56): when the input is unsorted and may already have overlaps, sort by start first in O(n log n)."
+      - "Summary Ranges / Data Stream as Disjoint Intervals (LeetCode #352): repeated online insertions -> maintain intervals in a balanced BST (SortedList) for O(log n) per merge instead of O(n)."
+    extra: |
+      **Why Phase 2 only checks `intervals[i][0] <= ne`:** Because Phase 1 already consumed every interval with `intervals[i][1] < ns`, any remaining interval at index `i` automatically satisfies `intervals[i][1] >= ns`. Therefore `intervals[i][0] <= ne` is both necessary and sufficient for overlap!
+
+  - id: cue-insert-interval
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #57):** **Already-sorted, non-overlapping** intervals ($n \le 10^4$) plus one `newInterval`; insert and merge overlaps. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **3-Phase Single-Pass Linear Scan** — (1) append `e < ns`, (2) merge all `s <= ne` via `min(ns, s)` / `max(ne, e)` and append `[ns, ne]`, (3) append remaining `intervals[i:]`.
+
+      **Complexity:** **$O(n)$ time**, **$O(1)$ auxiliary space** ($O(n)$ output space).
+    hint: 'Pre-sorted disjoint intervals + 1 new interval -> 3-phase O(n) linear scan (no re-sorting!).'
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Insert Interval** (LeetCode #57), why is $O(n)$ the optimal time complexity (and why can't binary search achieve $O(\log n)$ total time)?
+    back: |
+      - **Pre-sorted input (`0 <= n <= 10^4`):** Eliminates the $O(n \log n)$ sort needed in Merge Intervals (`#56`).
+      - **Output lower bound:** Even if binary search locates the insertion point in $O(\log n)$, constructing and returning the output array of up to $n + 1$ intervals takes $\Omega(n)$ time. Thus a 3-phase single-pass linear scan is asymptotically optimal **$O(n)$**.
+      - **Empty input (`n == 0`):** Valid per `0 <= len(intervals) <= 10^4` -> must return `[newInterval]`.
+
+  - id: approach-sort-intuition
+    type: basic
+    front: |
+      Why is the **Append + Sort + Merge** approach suboptimal for **Insert Interval** (LeetCode #57)?
+    back: |
+      Appending `newInterval` and calling `sorted(...)` runs in **$O(n \log n)$** time, throwing away the problem's strongest guarantee: that `intervals` is **already sorted and non-overlapping**. Using a 3-phase linear scan achieves **$O(n)$** time and **$O(1)$ auxiliary space** (excluding output).
+
+  - id: approach-sort-complexity
+    type: cloze
+    text: |
+      Appending `newInterval` and re-sorting takes {{c1::$O(n \log n)$ time}}, whereas the **3-Phase Linear Scan** exploits the pre-sorted guarantee for {{c2::$O(n)$ time}} and {{c3::$O(1)$ auxiliary space}} ($O(n)$ output space).
+
+  - id: approach-bisect-intuition
+    type: basic
+    front: |
+      How does the **Binary Search + Linear Merge** intermediate approach work for **Insert Interval** (LeetCode #57), and why doesn't it beat the 3-phase scan?
+    back: |
+      `bisect_left(intervals, new_interval[0], key=lambda x: x[0])` locates the sorted insertion index in $O(\log n)$, then merges adjacent intervals in a linear pass. Because splicing into a Python list and returning up to $n + 1$ intervals still costs $\Theta(n)$ time (and allocates an extra combined copy), the **3-Phase Linear Scan** is simpler, faster in practice, and uses $O(1)$ auxiliary space.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Why does Phase 2 of **Insert Interval** (`while i < n and intervals[i][0] <= ne:`) only need to check ONE inequality instead of `s <= ne and e >= ns`?
+    back: |
+      Phase 1 (`while i < n and intervals[i][1] < ns:`) has **already** advanced `i` past every interval whose end is `< ns`. Because `intervals` is sorted and non-overlapping, every remaining interval `j >= i` is guaranteed to satisfy `intervals[j][1] >= ns`. Thus `intervals[i][0] <= ne` alone is an exact overlap test!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why the 3-phase linear scan for **Insert Interval** (LeetCode #57) is correct for all boundary placements (empty, front, middle, back, full swallow) and runs in $\Theta(n)$ time.
+    back: |
+      - **Exhaustive partition:** Every interval `intervals[k]` satisfies exactly one of: (a) `e < ns` (Phase 1), (b) `e >= ns and s <= ne` (Phase 2), or (c) `s > ne` (Phase 3).
+      - **No skipped or duplicate `newInterval`:** Phase 2 executes `res.append([ns, ne])` **unconditionally once** right after the merge loop—so if `intervals` is empty or `newInterval` sits at the front/back with 0 overlaps, the Phase 2 `while` runs 0 times and `[ns, ne]` is still inserted in exact sorted position!
+      - **Time & Space:** Index `i` increments monotonically from `0` to `n` $\implies$ **$\Theta(n)$ time**, **$O(1)$ auxiliary space** ($O(n)$ output space).
+
+  - id: invariant-three-phases
+    type: cloze
+    text: |
+      In the 3-phase scan for **Insert Interval** (`ns, ne = new_interval`):
+      1. Strictly before: `while i < n and {{c1::intervals[i][1] < ns}}:` append `intervals[i]`.
+      2. Overlapping/touching: `while i < n and {{c2::intervals[i][0] <= ne}}:` update `ns = min(ns, s)` and `ne = max(ne, e)`, then append `[ns, ne]`.
+      3. Strictly after: append remaining {{c3::`intervals[i:]`}}.
+
+  - id: code-optimal-scan
+    type: cloze
+    text: |
+      Complete the optimal 3-phase scan for **Insert Interval** (LeetCode #57):
+
+      ```python
+      while i < n and {{c1::intervals[i][1] < ns}}:
+          res.append(intervals[i])
+          i += 1
+      while i < n and {{c2::intervals[i][0] <= ne}}:
+          ns = min(ns, intervals[i][0])
+          ne = {{c3::max(ne, intervals[i][1])}}
+          i += 1
+      res.append([ns, ne])
+      res.extend(intervals[i:])
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace 3-phase `insert` on `intervals = [[1, 2], [3, 5], [6, 7], [8, 10], [12, 16]], newInterval = [4, 8]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def insert(intervals: list[list[int]], new_interval: list[int]) -> list[list[int]]:
+            res: list[list[int]] = []
+            ns, ne = new_interval
+            i, n = 0, len(intervals)
+            while i < n and intervals[i][1] < ns:
+                res.append(intervals[i])
+                i += 1
+            while i < n and intervals[i][0] <= ne:
+                ns = min(ns, intervals[i][0])
+                ne = max(ne, intervals[i][1])
+                i += 1
+            res.append([ns, ne])
+            res.extend(intervals[i:])
+            return res
+
+
+        print(insert([[1, 2], [3, 5], [6, 7], [8, 10], [12, 16]], [4, 8]))
+    output: "[[1, 2], [3, 10], [12, 16]]"
+    explanation: |
+      - Phase 1: `[1, 2]` has `2 < 4` -> `res = [[1, 2]]`.
+      - Phase 2: `[3, 5]` (`3 <= 8`) -> `[3, 8]`; `[6, 7]` (`6 <= 8`) -> `[3, 8]`; `[8, 10]` (`8 <= 8`, touching!) -> `[3, 10]`; `[12, 16]` (`12 > 10`) stops Phase 2. Append `[3, 10]`.
+      - Phase 3: Append `[12, 16]` -> `[[1, 2], [3, 10], [12, 16]]`.
+    gotcha: |
+      Notice `[8, 10]` touches `ne = 8` (`8 <= 8`), so `<=` is essential to merge it into `[3, 10]`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run 3-phase `insert` on empty `([], [5, 7])`, touching bridge `([[1, 2], [3, 5]], [2, 3])`, and insert-at-front `([[4, 6]], [1, 2])`. What does it print?
+    code:
+      lang: python
+      code: |
+        def insert(intervals: list[list[int]], new_interval: list[int]) -> list[list[int]]:
+            res: list[list[int]] = []
+            ns, ne = new_interval
+            i, n = 0, len(intervals)
+            while i < n and intervals[i][1] < ns:
+                res.append(intervals[i])
+                i += 1
+            while i < n and intervals[i][0] <= ne:
+                ns = min(ns, intervals[i][0])
+                ne = max(ne, intervals[i][1])
+                i += 1
+            res.append([ns, ne])
+            res.extend(intervals[i:])
+            return res
+
+
+        print(insert([], [5, 7]), insert([[1, 2], [3, 5]], [2, 3]), insert([[4, 6]], [1, 2]))
+    output: "[[5, 7]] [[1, 5]] [[1, 2], [4, 6]]"
+    explanation: |
+      - `([], [5, 7])`: Phases 1 & 2 run 0 times; `res.append([5, 7])` -> `[[5, 7]]`.
+      - `([[1, 2], [3, 5]], [2, 3])`: `[1, 2]` (`2 < 2` is False) enters Phase 2 (`[1, 3]`), then `[3, 5]` (`3 <= 3`) merges to `[1, 5]`.
+      - `([[4, 6]], [1, 2])`: Phase 1 & 2 run 0 times -> appends `[1, 2]`, Phase 3 appends `[4, 6]`.
+    gotcha: |
+      All three edge cases pass without a single special-case `if` branch!
+
+  - id: bug-strict-touching-merge
+    type: bug-hunt
+    prompt: |
+      This `insert` uses strict `<` instead of `<=` in Phase 2 (`intervals[i][0] < ne`) and fails on `([[1, 2], [3, 5]], [2, 3])`, returning `[[1, 3], [3, 5]]` instead of `[[1, 5]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def insert(intervals: list[list[int]], new_interval: list[int]) -> list[list[int]]:
+            res: list[list[int]] = []
+            ns, ne = new_interval
+            i, n = 0, len(intervals)
+            while i < n and intervals[i][1] < ns:
+                res.append(intervals[i])
+                i += 1
+            while i < n and intervals[i][0] < ne:
+                ns = min(ns, intervals[i][0])
+                ne = max(ne, intervals[i][1])
+                i += 1
+            res.append([ns, ne])
+            res.extend(intervals[i:])
+            return res
+    good_code:
+      lang: python
+      code: |
+        def insert(intervals: list[list[int]], new_interval: list[int]) -> list[list[int]]:
+            res: list[list[int]] = []
+            ns, ne = new_interval
+            i, n = 0, len(intervals)
+            while i < n and intervals[i][1] < ns:
+                res.append(intervals[i])
+                i += 1
+            while i < n and intervals[i][0] <= ne:
+                ns = min(ns, intervals[i][0])
+                ne = max(ne, intervals[i][1])
+                i += 1
+            res.append([ns, ne])
+            res.extend(intervals[i:])
+            return res
+    bug: |
+      Using strict `intervals[i][0] < ne` leaves touching intervals `[1, 3]` and `[3, 5]` unmerged!
+    explanation: |
+      In LeetCode #57, intervals sharing an endpoint (`s == ne` or `e == ns`) must merge—use `intervals[i][1] < ns` in Phase 1 and `intervals[i][0] <= ne` in Phase 2.
+
+  - id: bug-forgot-append-new-at-end
+    type: bug-hunt
+    prompt: |
+      This single-loop `insert` forgets to append `new_interval` after the loop ends, wrongly returning `[]` on `([], [5, 7])` and `[[1, 2]]` on `([[1, 2]], [4, 5])`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def insert(intervals: list[list[int]], new_interval: list[int]) -> list[list[int]]:
+            res: list[list[int]] = []
+            ns, ne = new_interval
+            for i, (s, e) in enumerate(intervals):
+                if ne < s:
+                    res.append([ns, ne])
+                    return res + intervals[i:]
+                if e < ns:
+                    res.append([s, e])
+                else:
+                    ns = min(ns, s)
+                    ne = max(ne, e)
+            return res
+    good_code:
+      lang: python
+      code: |
+        def insert(intervals: list[list[int]], new_interval: list[int]) -> list[list[int]]:
+            res: list[list[int]] = []
+            ns, ne = new_interval
+            for i, (s, e) in enumerate(intervals):
+                if ne < s:
+                    res.append([ns, ne])
+                    return res + intervals[i:]
+                if e < ns:
+                    res.append([s, e])
+                else:
+                    ns = min(ns, s)
+                    ne = max(ne, e)
+            res.append([ns, ne])
+            return res
+    bug: |
+      If `new_interval` never encounters an interval strictly to its right (`ne < s`), the `for` loop exits without ever appending `[ns, ne]`!
+    explanation: |
+      Always append `[ns, ne]` after the loop finishes (covering empty `intervals`, insert-at-end, and merging through the last interval).
+
+  - id: bug-overwrite-new-start-without-min
+    type: bug-hunt
+    prompt: |
+      This `insert` forgets `ns = min(ns, intervals[i][0])` during Phase 2, returning `[[2, 5], [6, 9]]` instead of `[[1, 5], [6, 9]]` on `([[1, 3], [6, 9]], [2, 5])`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def insert(intervals: list[list[int]], new_interval: list[int]) -> list[list[int]]:
+            res: list[list[int]] = []
+            ns, ne = new_interval
+            i, n = 0, len(intervals)
+            while i < n and intervals[i][1] < ns:
+                res.append(intervals[i])
+                i += 1
+            while i < n and intervals[i][0] <= ne:
+                ne = max(ne, intervals[i][1])
+                i += 1
+            res.append([ns, ne])
+            res.extend(intervals[i:])
+            return res
+    good_code:
+      lang: python
+      code: |
+        def insert(intervals: list[list[int]], new_interval: list[int]) -> list[list[int]]:
+            res: list[list[int]] = []
+            ns, ne = new_interval
+            i, n = 0, len(intervals)
+            while i < n and intervals[i][1] < ns:
+                res.append(intervals[i])
+                i += 1
+            while i < n and intervals[i][0] <= ne:
+                ns = min(ns, intervals[i][0])
+                ne = max(ne, intervals[i][1])
+                i += 1
+            res.append([ns, ne])
+            res.extend(intervals[i:])
+            return res
+    bug: |
+      Omitting `ns = min(ns, intervals[i][0])` drops the start `1` of `[1, 3]` when merging with `[2, 5]`, wrongly outputting `[2, 5]` instead of `[1, 5]`.
+    explanation: |
+      A merged span must cover both the earliest start (`min`) and the latest end (`max`) of all overlapping intervals.
+
+  - id: api-list-extend-tail
+    type: api
+    symbol: "list.extend(intervals[i:])"
+    signature: "res.extend(intervals[i:]) -> None"
+    summary: Appends all remaining strictly-after intervals in Phase 3 of Insert Interval concisely in $O(n - i)$ time.
+    when_to_use:
+      - Finishing Phase 3 of 3-phase interval insertion once no further overlaps are possible.
+      - Avoiding a third explicit `while i < n:` loop when readability is preferred.
+    code_examples:
+      - lang: python
+        title: Phase 3 Tail Extension
+        code: |
+          res = [[1, 5]]
+          intervals = [[1, 3], [6, 9], [11, 12]]
+          res.extend(intervals[1:])
+          print(res)
+    alternatives:
+      - name: "while i < n: res.append(intervals[i]); i += 1"
+        difference: Avoids allocating the temporary slice `intervals[i:]`, keeping auxiliary space strictly $O(1)$ beyond the returned `res`.
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Insert Interval (LeetCode #57).'
+    items:
+      - Append + Sort + Merge
+      - Bisect + Linear Merge
+      - 3-Phase Linear Scan (Optimal)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n \log n)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Auxiliary Space (excl. output)
+        values:
+          - '$O(n)$'
+          - '$O(n)$ (combined copy)'
+          - '$O(1)$'
+      - aspect: Uses Pre-Sorted Guarantee?
+        values:
+          - "No"
+          - "Yes"
+          - "Yes"
+      - aspect: Interview Pick
+        values:
+          - Fallback only
+          - Overengineered for 1 insert
+          - Canonical optimal answer
+    explanation: |
+      **3-Phase Linear Scan** achieves optimal $O(n)$ time and $O(1)$ auxiliary space with zero sorting and clean boundary handling.
+
+  - id: trap-binary-search-time
+    type: mcq
+    prompt: |
+      Can using **binary search** (`bisect_left`) reduce the **overall time complexity** of **Insert Interval** (LeetCode #57) from $O(n)$ to $O(\log n)$?
+    options:
+      - text: No — locating the insertion index takes $O(\log n)$, but constructing and returning the output array (or shifting elements in-place) still takes $\Theta(n)$ time.
+        correct: true
+        why: Because the function must return a Python `list` of up to $n + 1$ intervals, copying/shifting takes $\Omega(n)$ time regardless of how fast you find the insertion point.
+      - text: Yes — binary search makes the entire function run in $O(\log n)$ worst-case time.
+        correct: false
+        why: Inserting into a contiguous array or building a new output list is $\Omega(n)$.
+      - text: 'No — because `intervals` is not sorted in LeetCode #57.'
+        correct: false
+        why: '`intervals` IS sorted in ascending order by `start_i` in LeetCode #57.'
+      - text: Yes — if `newInterval` overlaps all `n` intervals, binary search merges them in $O(1)$.
+        correct: false
+        why: Merging still requires locating both endpoints and building the result; worst-case (e.g., inserting at index `0` with no overlaps) must copy all $n$ intervals.
+    explanation: |
+      For repeated **online** insertions without returning the whole array each time (LeetCode #352), a balanced BST (`SortedList`) gives $O(\log n)$ amortized per insert—but for a single array-returning call (`#57`), $O(n)$ is optimal!
+
+  - id: trap-phase2-condition
+    type: mcq
+    prompt: |
+      In the 3-phase linear scan for **Insert Interval** (LeetCode #57), after Phase 1 (`while i < n and intervals[i][1] < ns:`), why is `intervals[i][0] <= ne` sufficient to detect overlap in Phase 2?
+    options:
+      - text: Because Phase 1 already skipped every interval ending before `ns`, so every remaining interval automatically satisfies `intervals[i][1] >= ns`; thus `intervals[i][0] <= ne` completes the exact overlap test.
+        correct: true
+        why: Two closed intervals `[s, e]` and `[ns, ne]` overlap iff `e >= ns and s <= ne`. Phase 1 guarantees `e >= ns` for all remaining `i`.
+      - text: Because `intervals[i][0]` is always `>= ns` after Phase 1.
+        correct: false
+        why: On `([[1, 3], [6, 9]], [2, 5])`, Phase 1 stops at `[1, 3]` where `s = 1 < ns = 2`!
+      - text: Because `newInterval` can overlap at most one existing interval.
+        correct: false
+        why: '`newInterval` can overlap any number of intervals (e.g., all `n` of them).'
+      - text: 'Because touching endpoints do not overlap in LeetCode #57.'
+        correct: false
+        why: 'Touching endpoints DO overlap in LeetCode #57, which is why `<=` (not `<`) is required.'
+    explanation: |
+      Understanding *why* Phase 1's loop invariant simplifies Phase 2 to a single inequality makes the 3-phase scan effortless to write bug-free.
+
+  - id: edge-cases-checklist
+    type: basic
+    front: |
+      List the 5 must-test edge cases for **Insert Interval** (LeetCode #57).
+    back: |
+      1. **Empty input (`[], [5, 7]`):** Returns `[[5, 7]]`.
+      2. **Insert at front (`[[4, 6]], [1, 2]`):** Returns `[[1, 2], [4, 6]]`.
+      3. **Insert at back (`[[1, 2]], [4, 5]`):** Returns `[[1, 2], [4, 5]]`.
+      4. **Touching bridge (`[[1, 2], [3, 5]], [2, 3]`):** Returns `[[1, 5]]` (catches `<` vs `<=`).
+      5. **Nested inside existing (`[[1, 10]], [3, 5]`):** Returns `[[1, 10]]` (catches missing `min`/`max`).
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How do you optimize **repeated online interval insertions** (Data Stream as Disjoint Intervals, LeetCode #352) compared to a single call of LeetCode #57?
+    back: |
+      Running LeetCode #57's $O(n)$ scan on $k$ streaming insertions costs $O(k^2)$ total. Instead, store disjoint intervals in a **balanced BST** (e.g., `TreeMap` in Java / `std::map` in C++ / `SortedDict` in Python): locate neighboring intervals in $O(\log n)$ and merge any touched intervals. Since each inserted interval is merged/deleted at most once, $k$ insertions take **$O(k \log k)$ amortized time**.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a 45-second **interview narration script** for **Insert Interval** (LeetCode #57): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Intervals are already sorted and non-overlapping, `intervals` can be empty, and touching endpoints like `[1, 2]` and `[2, 3]` should merge into `[1, 3]`, right?"*
+      2. **Baseline:** *"Appending `newInterval` and sorting + merging works in $O(n \log n)$, but wastes the pre-sorted guarantee."*
+      3. **Optimize:** *"I'll run a 3-phase single-pass $O(n)$ scan: (1) append all intervals with `e < ns`, (2) while `s <= ne`, expand `ns = min(ns, s)` and `ne = max(ne, e)`, then append `[ns, ne]`, and (3) append all remaining intervals. That runs in $O(n)$ time and $O(1)$ auxiliary space."*
+      4. **Verify:** *"I'll dry-run `([], [5, 7])`, `([[1, 2], [3, 5]], [2, 3])` (touching bridge -> `[[1, 5]]`), and `([[1, 3], [6, 9]], [2, 5])` (`[[1, 5], [6, 9]]`)."*

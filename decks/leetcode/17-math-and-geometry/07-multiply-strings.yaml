@@ -1,0 +1,597 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #43: Multiply Strings (Math & Geometry #07).
+# Covers grade-school digit multiplication into pos[i + j] / pos[i + j + 1], carry propagation, and zero-product handling without int() conversion.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0043
+  name: "07. Multiply Strings"
+  summary: Multiply two non-negative integer strings without converting to integers in O(m * n) time using a length-(m + n) position array pos[i + j] / pos[i + j + 1].
+  problem:
+    number: 43
+    title: Multiply Strings
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/multiply-strings/
+    statement: >-
+      Given two non-negative integers num1 and num2 represented as strings, return the product of
+      num1 and num2, also represented as a string. Note: You must not use any built-in BigInteger
+      library or convert the inputs to integer directly.
+      Constraints: 1 <= num1.length, num2.length <= 200, num1 and num2 consist of digits only,
+      and both num1 and num2 do not contain any leading zero except the number "0" itself.
+    io_examples:
+      - input: 'num1 = "2", num2 = "3"'
+        output: '"6"'
+        explanation: Single-digit product 2 * 3 = 6; leading zero in length-2 pos array [0, 6] is stripped.
+      - input: 'num1 = "123", num2 = "456"'
+        output: '"56088"'
+        explanation: Grade-school digit multiplication produces 56088 without converting strings to int.
+      - input: 'num1 = "9133", num2 = "0"'
+        output: '"0"'
+        explanation: Multiplying by "0" must return "0", never "" or "00000".
+  tags:
+    - math
+    - string
+    - simulation
+    - big-integer
+  sources:
+    - https://leetcode.com/problems/multiply-strings/
+  related:
+    - lc.math-and-geometry.overview
+    - lc.0066
+    - lc.0050
+    - lc.0002
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - math
+      - simulation
+      - big-integer
+    hint: An $m$-digit number times an $n$-digit number has at most **$m + n$ digits**; multiplying `num1[i]` and `num2[j]` lands its ones digit at **`pos[i + j + 1]`** and its carry at **`pos[i + j]`**.
+    intuition: |
+      The product of an $m$-digit integer and an $n$-digit integer has **at most $m + n$ digits** (since $(10^m - 1)(10^n - 1) < 10^{m+n}$). Rather than building $n$ separate partial-product strings and adding them, accumulate every digit pair `(i, j)` directly into one `pos = [0] * (m + n)` array!
+
+      **Constraints:** $1 \le m, n \le 200$ ($m \cdot n \le 40{,}000$), digits `'0'`–`'9'`, no leading zeros except `"0"`, **no `int(num1)` / BigInteger conversion**.
+
+      **Core invariant (the `i + j` / `i + j + 1` position rule):**
+      - In 0-based string indexing (most-significant digit at `0`), `num1[i]` has place value $10^{m - 1 - i}$ and `num2[j]` has place value $10^{n - 1 - j}$.
+      - Their product has place value $10^{(m + n - 1) - (i + j + 1)}$, which is **exact index `i + j + 1`** in a length-`(m + n)` array!
+      - Iterating `i` from `m - 1` down to `0` and `j` from `n - 1` down to `0`:
+        - `total = d1 * d2 + pos[i + j + 1]`
+        - `pos[i + j + 1] = total % 10`
+        - `pos[i + j] += total // 10` (note `+=`, never `=`!).
+    approaches:
+      - name: Partial Product Strings + String Addition
+        time: O(m * n + n^2)
+        space: O(m + n)
+        notes: Multiplies num1 by each digit of num2 with trailing zeros, then adds each partial product string to a running total; verbose and slower than direct position accumulation.
+        implementations:
+          - lang: python
+            title: Partial Products and String Addition
+            code: |
+              def multiply(num1: str, num2: str) -> str:
+                  if num1 == "0" or num2 == "0":
+                      return "0"
+
+                  def add_strings(a: str, b: str) -> str:
+                      i, j, carry = len(a) - 1, len(b) - 1, 0
+                      out: list[str] = []
+                      while i >= 0 or j >= 0 or carry:
+                          da = ord(a[i]) - 48 if i >= 0 else 0
+                          db = ord(b[j]) - 48 if j >= 0 else 0
+                          s = da + db + carry
+                          out.append(chr(48 + s % 10))
+                          carry = s // 10
+                          i -= 1
+                          j -= 1
+                      return "".join(reversed(out))
+
+                  total = "0"
+                  for idx, ch in enumerate(reversed(num2)):
+                      d2 = ord(ch) - 48
+                      carry = 0
+                      part: list[str] = ["0"] * idx
+                      for ch1 in reversed(num1):
+                          prod = (ord(ch1) - 48) * d2 + carry
+                          part.append(chr(48 + prod % 10))
+                          carry = prod // 10
+                      if carry:
+                          part.append(chr(48 + carry))
+                      total = add_strings(total, "".join(reversed(part)))
+                  return total
+            notes: Direct simulation of paper-and-pencil multiplication; motivates collapsing all partial products into one pos[m + n] array.
+      - name: Two-Pass Position Array (Accumulate Then Carry)
+        time: O(m * n)
+        space: O(m + n)
+        notes: Accumulates raw digit products into pos[i + j + 1] first, then propagates all carries in one right-to-left sweep.
+        implementations:
+          - lang: python
+            title: Two-Pass Accumulate and Carry
+            code: |
+              def multiply(num1: str, num2: str) -> str:
+                  if num1 == "0" or num2 == "0":
+                      return "0"
+                  m, n = len(num1), len(num2)
+                  pos = [0] * (m + n)
+                  for i in range(m):
+                      d1 = ord(num1[i]) - 48
+                      for j in range(n):
+                          pos[i + j + 1] += d1 * (ord(num2[j]) - 48)
+                  for k in range(m + n - 1, 0, -1):
+                      pos[k - 1] += pos[k] // 10
+                      pos[k] %= 10
+                  start = 0
+                  while start < len(pos) - 1 and pos[start] == 0:
+                      start += 1
+                  return "".join(chr(48 + d) for d in pos[start:])
+            notes: Clean separation of convolution (pass 1) and carry normalization (pass 2); safe since max raw bucket <= 200 * 81 = 16,200.
+      - name: Single-Pass Grade-School Position Array (Optimal)
+        time: O(m * n)
+        space: O(m + n)
+        notes: Propagates carries immediately into pos[i + j] while filling pos[i + j + 1] right-to-left; O(m * n) time, O(m + n) space.
+        implementations:
+          - lang: python
+            title: In-Place Grade-School Position Array
+            code: |
+              def multiply(num1: str, num2: str) -> str:
+                  if num1 == "0" or num2 == "0":
+                      return "0"
+                  m, n = len(num1), len(num2)
+                  pos = [0] * (m + n)
+                  for i in range(m - 1, -1, -1):
+                      d1 = ord(num1[i]) - 48
+                      for j in range(n - 1, -1, -1):
+                          total = d1 * (ord(num2[j]) - 48) + pos[i + j + 1]
+                          pos[i + j + 1] = total % 10
+                          pos[i + j] += total // 10
+                  start = 0
+                  while start < len(pos) - 1 and pos[start] == 0:
+                      start += 1
+                  return "".join(chr(48 + d) for d in pos[start:])
+            notes: Canonical interview solution; note pos[i + j] can temporarily hold >= 10, which is normalized cleanly when earlier (i, j) pairs read it as pos[i' + j' + 1].
+    edge_cases:
+      - Zero operand ("0" * "0" or "9133" * "0") must return "0", never "" or "00000".
+      - Single-digit without carry ("2" * "3" -> pos = [0, 6] -> strip leading 0 -> "6").
+      - Single-digit with carry ("9" * "9" -> pos = [8, 1] -> no leading 0 -> "81").
+      - Maximum carry cascade ("999" * "999" -> "998001", filling all m + n = 6 digits).
+      - Very asymmetric lengths ("999999999" * "1" -> "999999999").
+    pitfalls:
+      - Writing `pos[i + j] = total // 10` instead of `+=` overwrites previously accumulated digits at `pos[i + j]`.
+      - Using `lstrip("0")` without `or "0"` (or early zero guard) returns `""` on `"0" * "0"`.
+      - Indexing `pos[i + j]` for the ones digit and `pos[i + j - 1]` for the carry wraps around to `pos[-1]` in Python when `i = j = 0`!
+      - Converting `int(num1) * int(num2)` directly violates the explicit problem constraint.
+    follow_ups:
+      - "Add Strings (LeetCode #415) & Plus One (LeetCode #66): single-pass right-to-left carry loop in O(max(m, n)) time."
+      - "Sub-quadratic multiplication for huge n (e.g., n = 10^5 digits): Karatsuba algorithm runs in O(n^1.585), and FFT / Schönhage–Strassen runs in O(n log n)!"
+      - "Signed string multiplication: strip leading '-' signs, track `neg = (sign1 != sign2)`, multiply magnitudes, prepend '-' unless result is '0'."
+    extra: |
+      **Why `pos[i + j]` never overflows single-digit output:** Even though `pos[i + j] += total // 10` can temporarily make `pos[i + j]` equal to `10..18`, every interior slot `k` is later visited as `pos[i' + j' + 1]` (or sits at `k = 0` where max carry from `9*9 + 18 = 99` is `<= 9`), so every final digit in `pos` is strictly in `0..9`!
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #43):** Multiply two non-negative integer strings of length up to 200 **without using `int()` or BigInteger**. What is the optimal pattern and index mapping?
+    back: |
+      **Pattern:** **Grade-School Position Array** `pos = [0] * (m + n)` iterating `i` and `j` right-to-left:
+      `total = d1 * d2 + pos[i + j + 1]`, `pos[i + j + 1] = total % 10`, `pos[i + j] += total // 10`, then strip leading zeros (guarding `"0"`).
+
+      **Complexity:** $O(m \cdot n)$ time and $O(m + n)$ space.
+    hint: String multiplication without BigInteger -> length-(m + n) array with ones at `i + j + 1` and carry `+=` at `i + j`.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Multiply Strings** (LeetCode #43), what do `1 <= m, n <= 200` and the "no BigInteger" rule imply about output length and complexity?
+    back: |
+      **Constraints:** $1 \le m, n \le 200$, digits only, no leading zeros except `"0"`, **no built-in `int()` / BigInteger conversion**.
+
+      - **Output size:** Product can have up to $200 + 200 = 400$ digits—far beyond 64-bit `uint64` ($\approx 1.8 \times 10^{19}$, 20 digits), which is why direct integer conversion is forbidden.
+      - **Target complexity:** $m \cdot n \le 40{,}000$ digit multiplications -> **$O(m \cdot n)$** time and **$O(m + n)$** space passes effortlessly.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does the baseline **Partial Product Strings + String Addition** approach solve **Multiply Strings** (#43), and why is the position-array approach better?
+    back: |
+      **Approach:** For each digit of `num2` from right to left (at offset `idx`), multiply `num1` by that single digit, append `idx` trailing `'0'`s, and add the partial product string to a running `total` string.
+
+      - **Why `pos[m + n]` is better:** Partial-product addition allocates $n$ intermediate strings and re-scans the growing `total` string $n$ times ($O(n(m + n))$), whereas `pos[i + j + 1]` accumulates everything in place in one length-`(m + n)` array in clean $O(m \cdot n)$ time.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Computing $n$ partial-product strings and adding them sequentially takes {{c1::$O(n(m + n))$}} time and {{c2::$O(m + n)$}} space, whereas writing directly into `pos = [0] * (m + n)` simplifies both code and runtime to {{c3::$O(m \cdot n)$}} time.
+    extra: |
+      The `pos` array is literally a 1D discrete convolution of the two digit arrays followed by base-10 carry normalization!
+
+  - id: approach-twopass-intuition
+    type: basic
+    front: |
+      Explain the **Two-Pass (Convolve Then Carry)** variant of **Multiply Strings** (#43) and verify that `pos[k]` cannot overflow a 32-bit int during Pass 1.
+    back: |
+      - **Pass 1 (Convolution):** For every `i in 0..m-1` and `j in 0..n-1`, simply do `pos[i + j + 1] += d1 * d2` (any loop order works!).
+      - **Pass 2 (Carry Sweep):** Sweep `k` from `m + n - 1` down to `1`: `pos[k - 1] += pos[k] // 10; pos[k] %= 10`.
+      - **Overflow check:** At most $\min(m, n) \le 200$ pairs share the same `i + j + 1`, each contributing at most $9 \times 9 = 81$, so max unnormalized bucket is $200 \times 81 = 16{,}200 \ll 2^{31} - 1$.
+
+  - id: approach-twopass-complexity
+    type: cloze
+    text: |
+      In the Two-Pass **Multiply Strings** approach, Pass 1 accumulates at most {{c1::$\min(m, n) \times 81 \le 16{,}200$}} per bucket in {{c2::$O(m \cdot n)$}} time, and Pass 2 normalizes all carries right-to-left in {{c3::$O(m + n)$}} time.
+    extra: |
+      Separating convolution from carry propagation makes it obvious why `pos` has length `m + n` and why `pos[i + j + 1]` is the exact bucket!
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Derive why the product of `num1[i]` and `num2[j]` maps to exact indices **`pos[i + j + 1]`** (ones) and **`pos[i + j]`** (carry) in a length-`(m + n)` array.
+    back: |
+      - `num1` has length `m`, so `num1[i]` represents $d_1 \cdot 10^{m - 1 - i}$.
+      - `num2` has length `n`, so `num2[j]` represents $d_2 \cdot 10^{n - 1 - j}$.
+      - Their product represents $(d_1 d_2) \cdot 10^{(m - 1 - i) + (n - 1 - j)} = (d_1 d_2) \cdot 10^{(m + n - 1) - (i + j + 1)}$.
+      - In a length-`(m + n)` array where index `k` represents $10^{(m + n - 1) - k}$, the exponent matches **`k = i + j + 1`**!
+      - The tens digit (carry) is one power of 10 higher, sitting at **`k - 1 = i + j`**!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why `pos[i + j]` can temporarily exceed `9` during the single-pass loop of **Multiply Strings** (#43), yet **every** final entry of `pos` is guaranteed to be a single digit `0..9`.
+    back: |
+      Because `i` and `j` iterate **right-to-left**:
+      - Whenever `pos[i + j] += total // 10` pushes `pos[i + j]` above `9` (say `10..18`), for every index `k >= 1`, `pos[k]` will be visited again as `pos[i' + j' + 1]` during a later iteration (when `j'` decreases by `1` or `i'` decreases by `1`), at which point `pos[k] = total % 10` normalizes it to `0..9` and propagates `total // 10` leftward to `pos[k - 1]`.
+      - For the very last pair `(i = 0, j = 0)`: `pos[0]` is still `0`, and `pos[1]` holds at most two carries (`<= 9` from `(1, 0)` plus `<= 9` from `(0, 1)`), so `pos[1] <= 18`. Thus `total = d1 * d2 + pos[1] <= 81 + 18 = 99`, so `total // 10 <= 9` and `pos[0]` stays in `0..9`!
+      - **Complexity:** $m \cdot n$ inner steps -> **$O(m \cdot n)$ time**, **$O(m + n)$ space**.
+
+  - id: invariant-position-indices
+    type: cloze
+    text: |
+      In grade-school **Multiply Strings** (#43) with `pos = [0] * (m + n)`:
+      - Multiplying `num1[i]` and `num2[j]` reads and updates the ones slot at {{c1::`pos[i + j + 1]`}} (`total % 10`).
+      - The carry is added to {{c2::`pos[i + j]`}} using {{c3::`+= total // 10`}} (never `=`).
+      - Both loops must iterate {{c4::right-to-left (`m - 1 .. 0`, `n - 1 .. 0`)}} so carries propagate cleanly into higher-order positions.
+    extra: |
+      Quick sanity check: for `m = 1, n = 1` (`"9" * "9"`), `i = 0, j = 0` writes ones `1` to `pos[1]` and carry `8` to `pos[0]` -> `[8, 1]` -> `"81"`!
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      For **Multiply Strings** (LeetCode #43) with string lengths $m$ and $n$:
+      - **Max output digits:** {{c1::$m + n$}}
+      - **Grade-School Position Array (Optimal):** {{c2::$O(m \cdot n)$ time, $O(m + n)$ space}}
+    extra: |
+      Note that $O(m + n)$ is also the output size, so auxiliary space beyond the output array is $O(1)$!
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the optimal **Multiply Strings** implementation:
+
+      ```python
+      def multiply(num1: str, num2: str) -> str:
+          if {{c1::num1 == "0" or num2 == "0"}}:
+              return "0"
+          m, n = len(num1), len(num2)
+          pos = [0] * (m + n)
+          for i in range(m - 1, -1, -1):
+              d1 = ord(num1[i]) - 48
+              for j in range(n - 1, -1, -1):
+                  total = d1 * (ord(num2[j]) - 48) + {{c2::pos[i + j + 1]}}
+                  pos[i + j + 1] = {{c3::total % 10}}
+                  pos[i + j] += {{c4::total // 10}}
+          start = 1 if pos[0] == 0 else 0
+          return "".join(chr(48 + d) for d in pos[start:])
+      ```
+    extra: |
+      Because both `num1` and `num2` are non-zero (no leading zeros), the product has either `m + n` or `m + n - 1` digits—so at most ONE leading zero (`pos[0] == 0`) can ever exist!
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace optimal `multiply("12", "34")`, logging `pos` after each outer digit `i` and the final string. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_multiply(num1: str, num2: str) -> str:
+            if num1 == "0" or num2 == "0":
+                return "0"
+            m, n = len(num1), len(num2)
+            pos = [0] * (m + n)
+            snaps: list[list[int]] = []
+            for i in range(m - 1, -1, -1):
+                d1 = ord(num1[i]) - 48
+                for j in range(n - 1, -1, -1):
+                    total = d1 * (ord(num2[j]) - 48) + pos[i + j + 1]
+                    pos[i + j + 1] = total % 10
+                    pos[i + j] += total // 10
+                snaps.append(pos[:])
+            start = 1 if pos[0] == 0 else 0
+            ans = "".join(chr(48 + d) for d in pos[start:])
+            print("SNAPS:", snaps, "ANS:", ans)
+            return ans
+
+
+        trace_multiply("12", "34")
+    output: "SNAPS: [[0, 0, 6, 8], [0, 4, 0, 8]] ANS: 408"
+    explanation: |
+      - `i = 1 (d1 = 2)`:
+        - `j = 1 (d2 = 4)`: `total = 8`, `pos[3] = 8, pos[2] += 0`.
+        - `j = 0 (d2 = 3)`: `total = 6`, `pos[2] = 6, pos[1] += 0` -> `[0, 0, 6, 8]` (`2 * 34 = 68`).
+      - `i = 0 (d1 = 1)`:
+        - `j = 1 (d2 = 4)`: `total = 4 + 6 = 10`, `pos[2] = 0, pos[1] += 1`.
+        - `j = 0 (d2 = 3)`: `total = 3 + 1 = 4`, `pos[1] = 4, pos[0] += 0` -> `[0, 4, 0, 8]` (`408`).
+      - Strip single leading `0` -> `"408"`.
+    gotcha: |
+      Notice that after `i = 1`, `pos` holds `68`, and `i = 0` adds `10 * 34 = 340` directly into `pos[1..2]` with carry -> `408`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `multiply` on four boundary pairs: `("2", "3")`, `("9", "9")`, `("9133", "0")`, and `("999", "999")`. What does it print?
+    code:
+      lang: python
+      code: |
+        def multiply(num1: str, num2: str) -> str:
+            if num1 == "0" or num2 == "0":
+                return "0"
+            m, n = len(num1), len(num2)
+            pos = [0] * (m + n)
+            for i in range(m - 1, -1, -1):
+                d1 = ord(num1[i]) - 48
+                for j in range(n - 1, -1, -1):
+                    total = d1 * (ord(num2[j]) - 48) + pos[i + j + 1]
+                    pos[i + j + 1] = total % 10
+                    pos[i + j] += total // 10
+            start = 1 if pos[0] == 0 else 0
+            return "".join(chr(48 + d) for d in pos[start:])
+
+
+        print(multiply("2", "3"), multiply("9", "9"), multiply("9133", "0"), multiply("999", "999"))
+    output: "6 81 0 998001"
+    explanation: |
+      - `("2", "3")`: `pos = [0, 6]` -> strip `pos[0]` -> `"6"`.
+      - `("9", "9")`: `pos = [8, 1]` -> no leading `0` -> `"81"`.
+      - `("9133", "0")`: early zero guard -> `"0"`.
+      - `("999", "999")`: fills all `3 + 3 = 6` slots -> `"998001"`.
+    gotcha: |
+      Without the early `"0"` guard, `"9133" * "0"` would produce `[0, 0, 0, 0, 0]`—which has MORE than one leading zero!
+
+  - id: bug-overwriting-carry-instead-of-adding
+    type: bug-hunt
+    prompt: |
+      This `multiply` assigns `pos[i + j] = total // 10` instead of `+=`, returning `"45788"` instead of `"56088"` on `"123" * "456"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def multiply(num1: str, num2: str) -> str:
+            if num1 == "0" or num2 == "0":
+                return "0"
+            m, n = len(num1), len(num2)
+            pos = [0] * (m + n)
+            for i in range(m - 1, -1, -1):
+                d1 = ord(num1[i]) - 48
+                for j in range(n - 1, -1, -1):
+                    total = d1 * (ord(num2[j]) - 48) + pos[i + j + 1]
+                    pos[i + j + 1] = total % 10
+                    pos[i + j] = total // 10
+            start = 1 if pos[0] == 0 else 0
+            return "".join(chr(48 + d) for d in pos[start:])
+    good_code:
+      lang: python
+      code: |
+        def multiply(num1: str, num2: str) -> str:
+            if num1 == "0" or num2 == "0":
+                return "0"
+            m, n = len(num1), len(num2)
+            pos = [0] * (m + n)
+            for i in range(m - 1, -1, -1):
+                d1 = ord(num1[i]) - 48
+                for j in range(n - 1, -1, -1):
+                    total = d1 * (ord(num2[j]) - 48) + pos[i + j + 1]
+                    pos[i + j + 1] = total % 10
+                    pos[i + j] += total // 10
+            start = 1 if pos[0] == 0 else 0
+            return "".join(chr(48 + d) for d in pos[start:])
+    bug: |
+      Using `pos[i + j] = total // 10` overwrites digits already accumulated at `pos[i + j]` from previous outer iterations, corrupting `"123" * "456"` into `"45788"` instead of `"56088"`!
+    explanation: |
+      `pos[i + j]` already holds accumulated digits from earlier `(i + 1, j)` products, so carries must ALWAYS be added via `pos[i + j] += total // 10`.
+
+  - id: bug-forgetting-zero-product
+    type: bug-hunt
+    prompt: |
+      This `multiply` omits the `"0"` early check and strips leading zeros with `.lstrip("0")`, returning `""` instead of `"0"` on `"0" * "0"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def multiply(num1: str, num2: str) -> str:
+            m, n = len(num1), len(num2)
+            pos = [0] * (m + n)
+            for i in range(m - 1, -1, -1):
+                d1 = ord(num1[i]) - 48
+                for j in range(n - 1, -1, -1):
+                    total = d1 * (ord(num2[j]) - 48) + pos[i + j + 1]
+                    pos[i + j + 1] = total % 10
+                    pos[i + j] += total // 10
+            return "".join(chr(48 + d) for d in pos).lstrip("0")
+    good_code:
+      lang: python
+      code: |
+        def multiply(num1: str, num2: str) -> str:
+            if num1 == "0" or num2 == "0":
+                return "0"
+            m, n = len(num1), len(num2)
+            pos = [0] * (m + n)
+            for i in range(m - 1, -1, -1):
+                d1 = ord(num1[i]) - 48
+                for j in range(n - 1, -1, -1):
+                    total = d1 * (ord(num2[j]) - 48) + pos[i + j + 1]
+                    pos[i + j + 1] = total % 10
+                    pos[i + j] += total // 10
+            return "".join(chr(48 + d) for d in pos).lstrip("0") or "0"
+    bug: |
+      On `"0" * "0"`, `pos = [0, 0]` becomes `"00"`, and `"00".lstrip("0")` strips **every** zero and returns `""` instead of `"0"`.
+    explanation: |
+      Always guard `if num1 == "0" or num2 == "0": return "0"` up front (and/or fall back with `.lstrip("0") or "0"`).
+
+  - id: bug-wrong-position-index
+    type: bug-hunt
+    prompt: |
+      This `multiply` puts the ones digit at `pos[i + j]` and carry at `pos[i + j - 1]`, returning `"18"` instead of `"81"` on `"9" * "9"`! Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def multiply(num1: str, num2: str) -> str:
+            if num1 == "0" or num2 == "0":
+                return "0"
+            m, n = len(num1), len(num2)
+            pos = [0] * (m + n)
+            for i in range(m - 1, -1, -1):
+                d1 = ord(num1[i]) - 48
+                for j in range(n - 1, -1, -1):
+                    total = d1 * (ord(num2[j]) - 48) + pos[i + j]
+                    pos[i + j] = total % 10
+                    pos[i + j - 1] += total // 10
+            return "".join(chr(48 + d) for d in pos).lstrip("0") or "0"
+    good_code:
+      lang: python
+      code: |
+        def multiply(num1: str, num2: str) -> str:
+            if num1 == "0" or num2 == "0":
+                return "0"
+            m, n = len(num1), len(num2)
+            pos = [0] * (m + n)
+            for i in range(m - 1, -1, -1):
+                d1 = ord(num1[i]) - 48
+                for j in range(n - 1, -1, -1):
+                    total = d1 * (ord(num2[j]) - 48) + pos[i + j + 1]
+                    pos[i + j + 1] = total % 10
+                    pos[i + j] += total // 10
+            return "".join(chr(48 + d) for d in pos).lstrip("0") or "0"
+    bug: |
+      At `i = 0, j = 0`, `pos[i + j - 1]` evaluates to `pos[-1]`, which in Python silently wraps around to the **last** slot of `pos`! On `"9" * "9"`, it writes `1` to `pos[0]` and `8` to `pos[1]`, returning `"18"` instead of `"81"`.
+    explanation: |
+      The ones digit belongs at `pos[i + j + 1]` and the carry at `pos[i + j]`, keeping every index strictly in `[0, m + n - 1]`.
+
+  - id: api-ord-chr-digit-conversion
+    type: api
+    symbol: "ord(c) - 48  &  chr(48 + d)"
+    signature: "ord(char) - ord('0') -> int; chr(ord('0') + digit) -> str"
+    summary: Converts single ASCII digit characters `'0'`–`'9'` to/from integers `0..9` in $O(1)$ without calling `int()` on the full input strings.
+    when_to_use:
+      - "Digit-by-digit string arithmetic (Multiply Strings #43, Add Strings #415) when direct `int(s)` conversion is forbidden."
+      - Fast character-to-digit decoding inside nested loops (`ord('0') == 48`).
+    code_examples:
+      - lang: python
+        title: Single-Digit ASCII Conversion
+        code: |
+          d1, d2 = ord("7") - 48, ord("8") - 48
+          prod = d1 * d2
+          print(chr(48 + prod // 10) + chr(48 + prod % 10))
+    alternatives:
+      - name: "int(num1) * int(num2)"
+        difference: 'Explicitly forbidden by LeetCode #43 ("must not convert the inputs to integer directly").'
+    bidirectional: true
+    extra: |
+      Writing `ord(ch) - ord("0")` is even more self-documenting than `ord(ch) - 48` (both are $O(1)$).
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Multiply Strings (LeetCode #43), with lengths $m$ and $n$.'
+    items:
+      - Partial Products + String Add
+      - Two-Pass Convolve + Carry
+      - Single-Pass Position Array
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n(m + n))$'
+          - '$O(m \cdot n)$'
+          - '$O(m \cdot n)$'
+      - aspect: Space Complexity
+        values:
+          - '$O(m + n)$'
+          - '$O(m + n)$'
+          - '$O(m + n)$'
+      - aspect: Code Simplicity
+        values:
+          - Verbose (needs `add_strings`)
+          - Very clean (2 short loops)
+          - Cleanest canonical solution
+      - aspect: Avoids `int()` Conversion?
+        values:
+          - "Yes"
+          - "Yes"
+          - "Yes"
+    explanation: |
+      Both position-array approaches achieve optimal $O(m \cdot n)$ time and $O(m + n)$ space; the single-pass `pos[i + j]` / `pos[i + j + 1]` version is the classic interview standard.
+
+  - id: trap-max-product-digits
+    type: mcq
+    prompt: |
+      What is the exact maximum number of digits in the product of a non-zero $m$-digit integer and a non-zero $n$-digit integer, and why can at most **one** leading zero appear in `pos`?
+    options:
+      - text: 'At most $m + n$ digits (and at least $m + n - 1$ digits), because $10^{m-1} \cdot 10^{n-1} = 10^{m+n-2}$ ($m+n-1$ digits) and $(10^m - 1)(10^n - 1) < 10^{m+n}$ ($m+n$ digits).'
+        correct: true
+        why: 'When both inputs are non-zero (no leading zeros), the product is guaranteed to have either $m + n - 1$ or $m + n$ digits—so only `pos[0]` can ever be a leading zero.'
+      - text: 'At most $m \cdot n$ digits.'
+        correct: false
+        why: 'Digit lengths **add** under multiplication ($\log_{10}(ab) = \log_{10} a + \log_{10} b$), they do not multiply!'
+      - text: 'Always exactly $m + n$ digits with no leading zeros.'
+        correct: false
+        why: 'Counterexample `"2" * "3" = "6"` has `1 = m + n - 1` digit, leaving `pos = [0, 6]` with 1 leading zero.'
+      - text: 'At most $\max(m, n) + 1$ digits.'
+        correct: false
+        why: 'That is the bound for **addition**, not multiplication (`"99" * "99" = "9801"` has 4 digits, not 3).'
+    explanation: |
+      Always allocate `pos = [0] * (m + n)` and guard `"0"` early!
+
+  - id: trap-karatsuba-followup
+    type: mcq
+    prompt: |
+      If `num1` and `num2` had **$n = 10^5$ digits** (making $O(n^2)$ grade-school multiplication TLE), which algorithm multiplies them faster asymptotically?
+    options:
+      - text: '**Karatsuba** divide-and-conquer ($O(n^{\log_2 3}) \approx O(n^{1.585})$) or **FFT / NTT** polynomial multiplication ($O(n \log n)$).'
+        correct: true
+        why: 'Karatsuba reduces 4 half-size multiplications to 3 (`T(n) = 3T(n/2) + O(n)`), and FFT computes the digit convolution in $O(n \log n)$.'
+      - text: 'Binary exponentiation in $O(\log n)$ time.'
+        correct: false
+        why: 'Binary exponentiation computes $x^n$ (repeated squaring), not multiplying two arbitrary $n$-digit numbers.'
+      - text: 'Sorting the digits of both strings first in $O(n \log n)$ time.'
+        correct: false
+        why: 'Sorting digits destroys place values completely.'
+      - text: 'Two pointers from both ends in $O(n)$ time.'
+        correct: false
+        why: 'Every digit of `num1` interacts with every digit of `num2` (convolution), so simple two pointers cannot compute the product.'
+    explanation: |
+      Recognizing `pos[i + j + 1] += d1 * d2` as a **polynomial convolution** immediately explains why FFT accelerates big-integer multiplication to $O(n \log n)$!
+
+  - id: edge-cases-multiply
+    type: basic
+    front: |
+      List the **5 key edge cases** for **Multiply Strings** (LeetCode #43).
+    back: |
+      1. **`"0"` operand (`"0" * "0"`, `"9133" * "0"`):** Must return `"0"`, never `""` or `"00000"`.
+      2. **Single-digit with no carry (`"2" * "3"`):** `pos = [0, 6]` -> strip leading zero -> `"6"`.
+      3. **Single-digit with carry (`"9" * "9"`):** `pos = [8, 1]` -> `"81"` (catches `pos[i + j - 1]` wrap bug).
+      4. **Max carry cascade (`"999" * "999"`):** Fills all `m + n = 6` slots -> `"998001"`.
+      5. **Unequal lengths (`"12345" * "9"`):** Verifies `m` and `n` aren't swapped in loop bounds.
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How does **Multiply Strings (#43)** relate to **Add Strings (#415)**, **signed big-integer multiplication**, and **Karatsuba / FFT**?
+    back: |
+      1. **Add Strings (LeetCode #415):** Single-pass right-to-left loop `while i >= 0 or j >= 0 or carry:` in $O(\max(m, n))$ time.
+      2. **Signed big integers:** Strip optional leading `'-'`, compute `is_neg = (neg1 != neg2)`, run unsigned `multiply`, and prepend `'-'` iff `is_neg and res != "0"` (never return `"-0"`!).
+      3. **Huge $n$-digit multiplication:** Karatsuba ($O(n^{1.585})$ via 3 half-size products) or FFT convolution + carry sweep ($O(n \log n)$).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Multiply Strings** (LeetCode #43): clarify -> baseline -> optimize -> verify.
+    back: |
+      1. **Clarify:** *"Are inputs always non-negative with no leading zeros except `"0"`? Confirming I cannot call `int(num1)` directly?"* (Yes, $1 \le m, n \le 200$, no `int()` conversion.)
+      2. **Baseline:** *"Computing $n$ partial-product strings and adding them sequentially is verbose and takes $O(n(m + n))$."*
+      3. **Optimize:** *"An $m$-digit times $n$-digit product has at most $m + n$ digits. Guard `"0"` early, allocate `pos = [0] * (m + n)`, and iterate `i` and `j` right-to-left: `total = d1 * d2 + pos[i + j + 1]`, set `pos[i + j + 1] = total % 10`, and **add** `pos[i + j] += total // 10`. Skip `pos[0]` if `0` and join into a string. Time is $O(m \cdot n)$, space is $O(m + n)$."*
+      4. **Verify:** *"Dry-run `"12" * "34" -> "408"`, `"9" * "9" -> "81"` (carry into `pos[0]`), and `"9133" * "0" -> "0"`."*

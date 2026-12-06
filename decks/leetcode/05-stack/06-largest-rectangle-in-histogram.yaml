@@ -1,0 +1,588 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #84: Largest Rectangle in Histogram (Stack #06).
+# Covers pairwise running min, two-pass NSL/NSR arrays, and single-pass monotonic increasing stack with sentinel.
+schema_version: 1
+defaults:
+  difficulty: hard
+topic:
+  id: lc.0084
+  name: "06. Largest Rectangle in Histogram"
+  summary: Find the largest rectangle area in a histogram in O(n) time and O(n) space using a monotonic increasing stack with a trailing zero sentinel.
+  problem:
+    number: 84
+    title: Largest Rectangle in Histogram
+    difficulty: hard
+    platform: leetcode
+    url: https://leetcode.com/problems/largest-rectangle-in-histogram/
+    statement: >-
+      Given an array of integers heights representing the histogram's bar height where the width of
+      each bar is 1, return the area of the largest rectangle in the histogram.
+      Constraints: 1 <= len(heights) <= 10^5, 0 <= heights[i] <= 10^4.
+    io_examples:
+      - input: "heights = [2, 1, 5, 6, 2, 3]"
+        output: "10"
+        explanation: Bars at indices 2 and 3 (heights 5 and 6) form a rectangle of height 5 and width 2 -> area 10.
+      - input: "heights = [2, 4]"
+        output: "4"
+        explanation: Either bar 0+1 at height 2 (2 * 2 = 4) or bar 1 alone at height 4 (4 * 1 = 4) gives max area 4.
+      - input: "heights = [2, 1, 2]"
+        output: "3"
+        explanation: Bar 1 (height 1) extends across all 3 bars (indices 0..2), giving 1 * 3 = 3.
+  tags:
+    - monotonic-stack
+    - stack
+    - histogram
+  sources:
+    - https://leetcode.com/problems/largest-rectangle-in-histogram/
+  related:
+    - lc.stack.overview
+    - lc.0739
+    - lc.0853
+    - lc.0011
+    - lc.0042
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - monotonic-stack
+      - histogram
+    hint: Maintain a monotonic **increasing** stack of bar indices with a virtual trailing `0` sentinel; popping bar `k` at index `i` fixes its right bound `i` and left bound `stack[-1]` (or `-1`), giving width `i - left - 1`.
+    intuition: |
+      Every maximal rectangle in a histogram is **height-limited by at least one bar `k`** inside it, spanning horizontally from the nearest strictly shorter bar on its left (`nsl[k]`) to the nearest strictly shorter bar on its right (`nsr[k]`) for width `nsr[k] - nsl[k] - 1`.
+
+      **Constraints:** $1 \le n \le 10^5$, $0 \le \text{heights}[i] \le 10^4$, so $O(n^2)$ pairwise scanning times out and we need $O(n)$ time.
+
+      **Core invariant:** Maintain a **monotonic increasing** stack of bar indices. When a shorter bar at index `i` arrives (`curr_h < heights[stack[-1]]`), the popped bar `k` has just discovered its exact right boundary `i`—and the new `stack[-1]` (or `-1` if the stack becomes empty) is its exact left boundary! Iterating to `i = n` with virtual sentinel height `0` flushes all remaining bars without mutating `heights`.
+    approaches:
+      - name: Brute Force Pairwise Running Minimum
+        time: O(n^2)
+        space: O(1)
+        notes: Tests every subarray [l..r] while maintaining its running minimum height; times out for n = 10^5.
+        implementations:
+          - lang: python
+            title: Pairwise Subarray Scan
+            code: |
+              def largest_rectangle_area(heights: list[int]) -> int:
+                  n = len(heights)
+                  best = 0
+                  for l in range(n):
+                      min_h = heights[l]
+                      for r in range(l, n):
+                          if heights[r] < min_h:
+                              min_h = heights[r]
+                          area = min_h * (r - l + 1)
+                          if area > best:
+                              best = area
+                  return best
+            notes: Establishes the exact problem definition and motivates precomputing nearest smaller boundaries.
+      - name: Two-Pass Nearest Smaller Left & Right Arrays (NSL / NSR)
+        time: O(n)
+        space: O(n)
+        notes: Explicitly computes nsl[i] and nsr[i] using two monotonic increasing stack passes, then takes max(heights[i] * (nsr[i] - nsl[i] - 1)).
+        implementations:
+          - lang: python
+            title: Explicit NSL and NSR Passes
+            code: |
+              def largest_rectangle_area(heights: list[int]) -> int:
+                  n = len(heights)
+                  nsl = [-1] * n
+                  nsr = [n] * n
+                  stack: list[int] = []
+                  for i, h in enumerate(heights):
+                      while stack and heights[stack[-1]] >= h:
+                          stack.pop()
+                      nsl[i] = stack[-1] if stack else -1
+                      stack.append(i)
+                  stack.clear()
+                  for i in range(n - 1, -1, -1):
+                      h = heights[i]
+                      while stack and heights[stack[-1]] >= h:
+                          stack.pop()
+                      nsr[i] = stack[-1] if stack else n
+                      stack.append(i)
+                  best = 0
+                  for i, h in enumerate(heights):
+                      area = h * (nsr[i] - nsl[i] - 1)
+                      if area > best:
+                          best = area
+                  return best
+            notes: Very intuitive stepping stone before fusing both boundaries into a single pass.
+      - name: Single-Pass Monotonic Increasing Stack with Virtual Sentinel (Optimal)
+        time: O(n) amortized
+        space: O(n)
+        notes: Computes both left and right boundaries on pop in one pass; virtual sentinel 0 at i = n flushes all remaining bars without mutating heights.
+        implementations:
+          - lang: python
+            title: Single-Pass Monotonic Increasing Stack
+            code: |
+              def largest_rectangle_area(heights: list[int]) -> int:
+                  n = len(heights)
+                  stack: list[int] = []
+                  best = 0
+                  for i in range(n + 1):
+                      curr_h = heights[i] if i < n else 0
+                      while stack and heights[stack[-1]] > curr_h:
+                          h = heights[stack.pop()]
+                          left = stack[-1] if stack else -1
+                          width = i - left - 1
+                          area = h * width
+                          if area > best:
+                              best = area
+                      stack.append(i)
+                  return best
+            notes: Each index 0..n is pushed once and popped at most once -> <= 2(n + 1) stack ops, zero input mutation.
+    edge_cases:
+      - Single bar such as [5] -> 5 or [0] -> 0.
+      - Strictly increasing bars such as [1, 2, 3, 4, 5] -> 9 (tests trailing sentinel flush; without it, loop never pops!).
+      - Strictly decreasing bars such as [5, 4, 3, 2, 1] -> 9 (tests empty-stack left = -1 boundary).
+      - Valley bar extending left across taller popped bars such as [2, 1, 2] -> 3 (catches i - popped_idx bugs).
+      - Zero-height bar splitting the histogram such as [2, 0, 2, 2] -> 4.
+      - All identical bars such as [4, 4, 4, 4] -> 16.
+    pitfalls:
+      - Forgetting the trailing sentinel 0 (or post-loop flush) leaves bars on the stack at the end and returns 0 on strictly increasing arrays like [1, 2, 3, 4, 5].
+      - Computing width as i - popped_idx instead of i - (stack[-1] if stack else -1) - 1 misses bars to the left that were taller and already popped (fails on [2, 1, 2]).
+      - Using left = 0 instead of left = -1 when the stack is empty undercounts width by 1 for bars that extend all the way to index 0.
+      - Mutating the caller's list via heights.append(0) without popping it back after the loop.
+    follow_ups:
+      - "Maximal Rectangle in a 2D Binary Matrix (LeetCode 85): maintain a column-height histogram row by row (heights[c] = heights[c] + 1 if cell == '1' else 0) and run #84 on each row in O(R * C) time and O(C) space."
+      - "Maximum Score of a Good Subarray (LeetCode 1793): same NSL/NSR or greedy two-pointer expansion from index k."
+      - "Compare with Container With Most Water (#11) and Trapping Rain Water (#42): #11 ignores interior bars (O(1) space), #42 sums water above every bar (O(1) space), while #84 requires every interior bar >= rectangle height (monotonic stack, O(n) space)."
+    extra: |
+      **Constraints to remember:** $1 \le n \le 10^5$, $0 \le \text{heights}[i] \le 10^4$, max possible area $\le 10^5 \times 10^4 = 10^9$ (fits in 32-bit signed int).
+
+      **Why `left = stack[-1]` after `stack.pop()` works:** Any bar between `stack[-1]` and the popped index `k` was already popped earlier—which only happens if it was **taller** than `heights[k]`! Thus every bar in `(stack[-1], i)` has height `>= heights[k]`.
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Largest Rectangle in Histogram** (LeetCode #84), what do the constraints ($1 \le n \le 10^5$, $0 \le \text{heights}[i] \le 10^4$) tell you about target complexity, integer overflow, and edge cases?
+    back: |
+      - **$n \le 10^5$:** Rules out $O(n^2)$ pairwise subarray scanning ($\approx 5 \times 10^9$ pairs -> TLE) and targets **$O(n)$** (or $O(n \log n)$ divide-and-conquer, though $O(n)$ monotonic stack is optimal).
+      - **Overflow check:** Maximum possible area is $10^5 \times 10^4 = 10^9 < 2^{31} - 1$, fitting safely in a 32-bit signed integer.
+      - **`heights[i] == 0` allowed:** Zero-height bars split the histogram into independent segments and confirm that `0` is a valid trailing flush sentinel (since no bar has height `< 0`).
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does the **Brute Force Running Minimum** approach solve **Largest Rectangle in Histogram** (LeetCode #84), and why does it bottleneck?
+    back: |
+      **Approach:** For every left boundary `l` from `0` to `n - 1`, sweep `r` from `l` to `n - 1` while maintaining `min_h = min(min_h, heights[r])`, and update `best = max(best, min_h * (r - l + 1))`.
+
+      - **Why it is correct:** Evaluates every contiguous bar interval `[l..r]` at its exact maximum feasible height `min(heights[l..r])`.
+      - **Bottleneck:** Examines all $\Theta(n^2)$ intervals even though at most $n$ **bar-anchored maximal rectangles** (one per bar `k` spanning `(nsl[k], nsr[k])`) can ever be the global optimum.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Brute-force **Largest Rectangle in Histogram** checks all {{c1::$\frac{n(n + 1)}{2} = \Theta(n^2)$}} contiguous bar ranges in {{c2::$O(1)$}} auxiliary space, which times out for $n = 10^5$. Focusing only on each bar's nearest smaller boundaries reduces the candidate count to {{c3::$n$ rectangles in $O(n)$ time}}.
+    extra: |
+      Every optimal rectangle must touch the top of at least one bar `k`; otherwise you could raise its top edge by 1 and strictly increase its area!
+
+  - id: approach-two-pass-intuition
+    type: basic
+    front: |
+      Explain the **Two-Pass NSL / NSR** (Nearest Smaller Left & Right) approach to **Largest Rectangle in Histogram** (LeetCode #84).
+    back: |
+      **Key observation:** If bar `k` is the shortest bar in a maximal rectangle, that rectangle extends as far left as possible without hitting a bar `< heights[k]` (stopping at `nsl[k]`, or `-1` if none) and as far right as possible without hitting a bar `< heights[k]` (stopping at `nsr[k]`, or `n` if none).
+
+      - **Pass 1 (left -> right):** Monotonic strictly increasing stack computes `nsl[i]` for every `i`.
+      - **Pass 2 (right -> left):** Monotonic strictly increasing stack computes `nsr[i]` for every `i`.
+      - **Pass 3:** Compute `max(heights[i] * (nsr[i] - nsl[i] - 1))` across all `i`.
+
+  - id: approach-two-pass-complexity
+    type: cloze
+    text: |
+      The **Two-Pass NSL / NSR** approach to **Largest Rectangle in Histogram** runs in {{c1::$O(n)$}} time and {{c2::$O(n)$}} auxiliary space (storing `nsl`, `nsr`, and `stack`). For each bar `i`, its maximal rectangle width is {{c3::`nsr[i] - nsl[i] - 1`}}.
+    extra: |
+      The single-pass optimal solution eliminates the `nsl` and `nsr` arrays completely by computing `width = i - left - 1` at the exact moment bar `k` is popped.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      How does the **Single-Pass Monotonic Increasing Stack** fuse both `nsl` and `nsr` into one pass for **Largest Rectangle in Histogram** (LeetCode #84)?
+    back: |
+      Maintain a monotonic non-decreasing stack of bar indices while iterating `i` from `0` to `n` (with virtual sentinel `curr_h = 0` at `i = n`):
+      - Whenever `heights[stack[-1]] > curr_h`, pop `k = stack.pop()`.
+      - **Right boundary:** `i` is the **first** bar to the right strictly shorter than `heights[k]`.
+      - **Left boundary:** The new top of stack `left = stack[-1]` (or `-1` if the stack is now empty) is the nearest bar to the left with height $\le \text{heights}[k]$—every bar strictly between `left` and `k` was taller than `heights[k]` and already popped!
+      - Therefore, bar `k`'s maximal rectangle spans indices `[left + 1 .. i - 1]` with width **`i - left - 1`** and area **`heights[k] * (i - left - 1)`**.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove both **correctness** (even with duplicate heights) and **amortized $O(n)$ time** for the single-pass monotonic increasing stack on **Largest Rectangle in Histogram** (LeetCode #84).
+    back: |
+      **Correctness:**
+      1. Every optimal rectangle has height equal to `heights[k]` for at least one bar `k` inside it (otherwise its height could increase by 1). Let `k` be the **rightmost** minimum-height bar inside an optimal rectangle `[L + 1 .. R - 1]`.
+      2. Because all bars in `[L + 1 .. R - 1]` have height `>= heights[k]` and `heights[R] < heights[k]`, bar `k` stays on the stack until `i = R` (or `n` via the `0` sentinel), when `curr_h < heights[k]` pops `k`.
+      3. When `k` pops at `i = R`, every bar in `[L + 1 .. k - 1]` taller than `heights[k]` was already popped; if any bar in `[L + 1 .. k - 1]` had equal height `heights[k]`, wait—it stayed on the stack if we pop only on `>`, giving a smaller width for `k`, while the **leftmost** equal-height bar in `[L + 1 .. R - 1]` ALSO pops at `i = R` with `stack[-1] == L` and achieves the exact full width `R - L - 1`!
+      4. Thus at least one minimum-height bar of every optimal rectangle is evaluated with its exact full width `R - L - 1`.
+
+      **Amortized $O(n)$ time:** Each of the $n + 1$ indices `0..n` is pushed once and popped at most once -> $\le 2(n + 1) = \Theta(n)$ stack operations and $O(n)$ space.
+
+  - id: invariant-monotonic-increasing
+    type: cloze
+    text: |
+      In single-pass **Largest Rectangle in Histogram**, the stack maintains indices of monotonically {{c1::non-decreasing}} bar heights. When `curr_h < heights[stack[-1]]`, popping `k = stack.pop()` gives right boundary `i` and left boundary {{c2::`stack[-1] if stack else -1`}}, yielding width {{c3::`i - left - 1`}}. A virtual sentinel {{c4::`curr_h = 0` at `i = n`}} flushes all remaining bars.
+    extra: |
+      Because indices between `left` and `i` are strictly exclusive of both boundaries, the count of bars in `(left, i)` is `(i - 1) - (left + 1) + 1 = i - left - 1`.
+
+  - id: formula-width-and-complexity
+    type: cloze
+    text: |
+      For bar `k` bounded by nearest smaller left index `L` (`-1` if none) and nearest smaller right index `R` (`n` if none):
+      - Inclusive span of bars: `[L + 1 .. R - 1]` -> width = {{c1::`R - L - 1`}}
+      - Single-pass monotonic stack time: {{c2::$O(n)$ amortized ($\le 2n + 2$ stack ops)}}
+      - Auxiliary space: {{c3::$O(n)$}} (worst case on strictly increasing bars)
+    extra: |
+      Check the boundary case `L = -1, R = n`: `width = n - (-1) - 1 = n`, covering the entire histogram!
+
+  - id: code-optimal-histogram
+    type: cloze
+    text: |
+      Complete the single-pass **Largest Rectangle in Histogram** solution:
+
+      ```python
+      def largest_rectangle_area(heights: list[int]) -> int:
+          n = len(heights)
+          stack: list[int] = []
+          best = 0
+          for i in range(n + 1):
+              curr_h = {{c1::heights[i] if i < n else 0}}
+              while stack and heights[stack[-1]] > curr_h:
+                  h = heights[stack.pop()]
+                  left = {{c2::stack[-1] if stack else -1}}
+                  best = max(best, h * ({{c3::i - left - 1}}))
+              stack.append(i)
+          return best
+      ```
+    extra: |
+      Using `range(n + 1)` with `curr_h = heights[i] if i < n else 0` avoids mutating the caller's `heights` list.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace the single-pass monotonic stack on `heights = [2, 1, 5, 6, 2, 3]`, printing each popped `(h, width, area)` and the final `best`. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_histogram(heights: list[int]) -> int:
+            n = len(heights)
+            stack: list[int] = []
+            best = 0
+            pops: list[tuple[int, int, int]] = []
+            for i in range(n + 1):
+                curr_h = heights[i] if i < n else 0
+                while stack and heights[stack[-1]] > curr_h:
+                    h = heights[stack.pop()]
+                    left = stack[-1] if stack else -1
+                    w = i - left - 1
+                    pops.append((h, w, h * w))
+                    if h * w > best:
+                        best = h * w
+                stack.append(i)
+            print("POPS:", pops, "BEST:", best)
+            return best
+
+        trace_histogram([2, 1, 5, 6, 2, 3])
+    output: "POPS: [(2, 1, 2), (6, 1, 6), (5, 2, 10), (3, 1, 3), (2, 4, 8), (1, 6, 6)] BEST: 10"
+    explanation: |
+      - `i=0 (2)`: `stack=[0]`.
+      - `i=1 (1)`: pops `0 (h=2)`, `left=-1`, `w=1-(-1)-1=1 -> 2`; `stack=[1]`.
+      - `i=2 (5)`, `i=3 (6)`: `stack=[1, 2, 3]`.
+      - `i=4 (2)`: pops `3 (h=6, left=2, w=1 -> 6)`, pops `2 (h=5, left=1, w=2 -> 10)`; `stack=[1, 4]`.
+      - `i=5 (3)`: `stack=[1, 4, 5]`.
+      - `i=6 (sentinel 0)`: pops `5 (h=3, left=4, w=1 -> 3)`, pops `4 (h=2, left=1, w=4 -> 8)`, pops `1 (h=1, left=-1, w=6 -> 6)`.
+    gotcha: |
+      Notice at `i=6`, bar `4 (h=2)` gets `left=1` -> width `6 - 1 - 1 = 4` (spanning indices `2, 3, 4, 5`!) because taller bars `5` and `6` at indices `2, 3` were already popped.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace `largest_rectangle_area` on strictly increasing `[1, 2, 3, 4, 5]`, valley `[2, 1, 2]`, and zero-split `[2, 0, 2, 2]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def largest_rectangle_area(heights: list[int]) -> int:
+            n = len(heights)
+            stack: list[int] = []
+            best = 0
+            for i in range(n + 1):
+                curr_h = heights[i] if i < n else 0
+                while stack and heights[stack[-1]] > curr_h:
+                    h = heights[stack.pop()]
+                    left = stack[-1] if stack else -1
+                    best = max(best, h * (i - left - 1))
+                stack.append(i)
+            return best
+
+        print(
+            largest_rectangle_area([1, 2, 3, 4, 5]),
+            largest_rectangle_area([2, 1, 2]),
+            largest_rectangle_area([2, 0, 2, 2]),
+        )
+    output: "9 3 4"
+    explanation: |
+      1. `[1, 2, 3, 4, 5]`: no pops until sentinel `i=5`, which evaluates `5*1=5, 4*2=8, 3*3=9, 2*4=8, 1*5=5` -> `9`.
+      2. `[2, 1, 2]`: `i=1` pops `0 (2*1=2)`; sentinel `i=3` pops `2 (2*1=2)` then `1 (h=1, left=-1, w=3 -> 3)` -> `3`.
+      3. `[2, 0, 2, 2]`: `i=1 (0)` pops `0 (2*1=2)` and stays at `stack=[1]`; sentinel `i=4` pops `3` (`w=1`), `2` (`left=1`, `w=4-1-1=2 -> 4`) -> `4`.
+    gotcha: |
+      The `0` at index `1` in `[2, 0, 2, 2]` naturally acts as a left wall (`left = 1`), preventing the right-side bars from extending across the zero gap.
+
+  - id: bug-missing-sentinel-flush
+    type: bug-hunt
+    prompt: |
+      This single-pass `largest_rectangle_area` loops only over `range(n)` without a trailing `0` sentinel or post-loop flush. It fails on `[1, 2, 3, 4, 5]` and `[2, 4]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def largest_rectangle_area(heights: list[int]) -> int:
+            n = len(heights)
+            stack: list[int] = []
+            best = 0
+            for i in range(n):
+                curr_h = heights[i]
+                while stack and heights[stack[-1]] > curr_h:
+                    h = heights[stack.pop()]
+                    left = stack[-1] if stack else -1
+                    best = max(best, h * (i - left - 1))
+                stack.append(i)
+            return best
+    good_code:
+      lang: python
+      code: |
+        def largest_rectangle_area(heights: list[int]) -> int:
+            n = len(heights)
+            stack: list[int] = []
+            best = 0
+            for i in range(n + 1):
+                curr_h = heights[i] if i < n else 0
+                while stack and heights[stack[-1]] > curr_h:
+                    h = heights[stack.pop()]
+                    left = stack[-1] if stack else -1
+                    best = max(best, h * (i - left - 1))
+                stack.append(i)
+            return best
+    bug: |
+      Without a trailing `0` sentinel at `i = n` (or a post-loop drain), bars that never meet a shorter bar to their right are never popped or scored—wrongly returning `0` on `[1, 2, 3, 4, 5]` (expected `9`) and `0` on `[2, 4]` (expected `4`).
+    explanation: |
+      Every bar remaining on the stack at the end extends all the way to right boundary `n`. Running one extra iteration `i = n` with `curr_h = 0` flushes all positive-height bars with `right = n` cleanly.
+
+  - id: bug-wrong-width-popped-index
+    type: bug-hunt
+    prompt: |
+      This `largest_rectangle_area` computes width as `i - idx` (using the popped bar's own index) instead of `i - left - 1`. It passes `[2, 4]` but fails on `[2, 1, 2]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def largest_rectangle_area(heights: list[int]) -> int:
+            n = len(heights)
+            stack: list[int] = []
+            best = 0
+            for i in range(n + 1):
+                curr_h = heights[i] if i < n else 0
+                while stack and heights[stack[-1]] > curr_h:
+                    idx = stack.pop()
+                    best = max(best, heights[idx] * (i - idx))
+                stack.append(i)
+            return best
+    good_code:
+      lang: python
+      code: |
+        def largest_rectangle_area(heights: list[int]) -> int:
+            n = len(heights)
+            stack: list[int] = []
+            best = 0
+            for i in range(n + 1):
+                curr_h = heights[i] if i < n else 0
+                while stack and heights[stack[-1]] > curr_h:
+                    idx = stack.pop()
+                    left = stack[-1] if stack else -1
+                    best = max(best, heights[idx] * (i - left - 1))
+                stack.append(i)
+            return best
+    bug: |
+      Using `i - idx` ignores taller bars to the **left** of `idx` that were already popped! On `[2, 1, 2]`, bar `1` (at `idx = 1`) extends left to index `0` for width `3`, but `i - idx = 3 - 1 = 2` wrongly returns `2` instead of `3`.
+    explanation: |
+      The left boundary of `idx`'s maximal rectangle is NOT `idx`—it is `stack[-1] + 1` (after popping `idx`, or `0` if the stack is empty), giving width `i - left - 1`.
+
+  - id: bug-empty-stack-left-zero
+    type: bug-hunt
+    prompt: |
+      This `largest_rectangle_area` defaults `left = 0` instead of `left = -1` when `stack` becomes empty after popping. It passes `[2, 4]` but fails on `[4, 2]` (returning `2` instead of `4`) and `[5]` (returning `0` instead of `5`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def largest_rectangle_area(heights: list[int]) -> int:
+            n = len(heights)
+            stack: list[int] = []
+            best = 0
+            for i in range(n + 1):
+                curr_h = heights[i] if i < n else 0
+                while stack and heights[stack[-1]] > curr_h:
+                    h = heights[stack.pop()]
+                    left = stack[-1] if stack else 0
+                    best = max(best, h * (i - left - 1))
+                stack.append(i)
+            return best
+    good_code:
+      lang: python
+      code: |
+        def largest_rectangle_area(heights: list[int]) -> int:
+            n = len(heights)
+            stack: list[int] = []
+            best = 0
+            for i in range(n + 1):
+                curr_h = heights[i] if i < n else 0
+                while stack and heights[stack[-1]] > curr_h:
+                    h = heights[stack.pop()]
+                    left = stack[-1] if stack else -1
+                    best = max(best, h * (i - left - 1))
+                stack.append(i)
+            return best
+    bug: |
+      Setting `left = 0` treats index `0` as an **exclusive** blocking wall, shrinking width by `1` whenever a bar extends to the start of the array! On `[5]`, `i = 1, left = 0` gives `width = 1 - 0 - 1 = 0` (wrongly returning `0` instead of `5`).
+    explanation: |
+      Because `left` is the exclusive index strictly before the rectangle's leftmost included bar (`0`), an empty stack means no blocking bar exists on the left -> `left = -1` so `width = i - (-1) - 1 = i`.
+
+  - id: api-enumerate-sentinel
+    type: api
+    symbol: "Virtual sentinel loop: range(n + 1)"
+    signature: "for i in range(n + 1): curr_h = heights[i] if i < n else 0"
+    summary: Appends a virtual boundary value `0` at index `n` without mutating the caller's list (`heights.append(0)`) or allocating an $O(n)$ copy (`heights + [0]`).
+    when_to_use:
+      - 'Monotonic-stack flush problems (Largest Rectangle in Histogram #84, Maximal Rectangle #85) where remaining stack entries must drain at `i = n`.'
+      - Any algorithm needing a clean end-of-array trigger without side effects on the input list.
+    code_examples:
+      - lang: python
+        title: Non-Mutating Sentinel Flush
+        code: |
+          heights = [1, 2, 3]
+          n = len(heights)
+          seen = [heights[i] if i < n else 0 for i in range(n + 1)]
+          print(seen, heights)
+    alternatives:
+      - name: "heights + [0]"
+        difference: Allocates a brand-new $O(n)$ list copy; clean, but uses extra memory.
+      - name: "heights.append(0) ... heights.pop()"
+        difference: Avoids copying, but mutates the input list during execution and risks leaking the sentinel if an exception occurs before `pop()`.
+    bidirectional: true
+    extra: |
+      The virtual sentinel `curr_h = heights[i] if i < n else 0` is both $O(1)$ space and completely side-effect-free.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Largest Rectangle in Histogram (LeetCode #84).'
+    items:
+      - Brute Force Running Min
+      - Two-Pass NSL / NSR Arrays
+      - Single-Pass Monotonic Stack
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^2)$'
+          - '$O(n)$'
+          - '$O(n)$ amortized'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(1)$'
+          - '$O(n)$ (3 arrays)'
+          - '$O(n)$ (1 stack)'
+      - aspect: Passes Over Input
+        values:
+          - Nested ($O(n^2)$)
+          - '3 passes (NSL, NSR, area)'
+          - '1 pass (with sentinel `0`)'
+      - aspect: When to Pick
+        values:
+          - Baseline derivation only
+          - Great for explaining NSL/NSR intuition first
+          - Optimal production & interview solution
+    explanation: |
+      Explain the **NSL / NSR** concept verbally to make the width formula `R - L - 1` obvious, then implement the **Single-Pass Monotonic Increasing Stack** for optimal $O(n)$ time and minimal memory overhead.
+
+  - id: trap-left-extension-width
+    type: mcq
+    prompt: |
+      On `heights = [2, 1, 2]`, when bar `1` (at index `1`) is popped at sentinel `i = 3`, why is its width `3` (`i - (-1) - 1`) rather than `2` (`i - 1`)?
+    options:
+      - text: Because bar `0` (`height = 2`) was strictly taller than bar `1` and already popped, so bar `1`'s rectangle extends **leftward** across index `0` as well as rightward across index `2`.
+        correct: true
+        why: Every bar between the new `stack[-1]` (here `-1`, stack empty) and `i = 3` has height `>= 1`, giving full width `3 - (-1) - 1 = 3` and area `1 * 3 = 3`.
+      - text: Because `i = 3` is inclusive of the virtual sentinel bar `0`.
+        correct: false
+        why: The sentinel at `i = 3` is an **exclusive** right boundary; the 3 included bars are indices `0, 1, 2`.
+      - text: Because the algorithm always adds `+1` to `i - idx` to make widths 1-indexed.
+        correct: false
+        why: Adding `+1` blindly would overcount when a shorter bar sits immediately to the left of `idx` (e.g., on `[1, 2]`, bar `1` has width `1`, not `2`).
+      - text: Because bar `0` is still on the stack below bar `1`.
+        correct: false
+        why: Bar `0` (`height = 2`) was popped when bar `1` (`height = 1`) arrived, leaving the stack empty below bar `1`.
+    explanation: |
+      A bar's maximal rectangle extends **both** left and right until hitting a strictly shorter bar—which is why `left = stack[-1] if stack else -1` (not the popped index `idx`) defines the left boundary.
+
+  - id: trap-equal-heights-pop
+    type: mcq
+    prompt: |
+      In single-pass **Largest Rectangle in Histogram**, does changing `while stack and heights[stack[-1]] > curr_h:` to `>=` break correctness on duplicate heights like `[2, 2, 2]`?
+    options:
+      - text: 'No—both `>` and `>=` return the exact same maximum area, because at least one bar of every equal-height plateau is evaluated at the full plateau width.'
+        correct: true
+        why: With `>`, the leftmost `2` stays until the plateau ends and gets full width `3`; with `>=`, earlier `2`s pop early with partial widths while the rightmost `2` stays and inherits `left = -1` to get full width `3`!
+      - text: 'Yes—using `>=` fails on `[2, 2, 2]` by returning `2` instead of `6`.'
+        correct: false
+        why: On `[2, 2, 2]` with `>=`, indices `0` and `1` pop early, leaving only index `2` on the stack with `left = -1`; at sentinel `i = 3`, index `2` scores `2 * (3 - (-1) - 1) = 6`.
+      - text: 'Yes—using `>` causes an infinite loop whenever two adjacent bars have equal height.'
+        correct: false
+        why: With `>`, equal heights simply stop popping and push `i`, advancing the `for` loop normally.
+      - text: 'Yes—using `>=` degrades time complexity from $O(n)$ to $O(n^2)$.'
+        correct: false
+        why: Each index is still pushed once and popped at most once under both `>` and `>=`, keeping amortized $O(n)$ time.
+    explanation: |
+      Whether you pop on `>` or `>=`, the global maximum area is identical—the only difference is *which* copy of an equal-height bar (leftmost for `>`, rightmost for `>=`) spans the full maximal width.
+
+  - id: cue-largest-rectangle
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #84):** Non-negative bar heights ($n \le 10^5$); find the **largest axis-aligned rectangle** constrained by **every** intermediate bar (`min(heights[l..r]) * (r - l + 1)`). What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Single-Pass Monotonic Increasing Stack of Indices** with a virtual trailing `0` sentinel, computing `h * (i - left - 1)` on every pop (`left = stack[-1] if stack else -1`).
+
+      **Complexity:** $O(n)$ amortized time and $O(n)$ auxiliary space.
+    hint: Largest rectangle limited by every intermediate bar -> monotonic increasing stack + sentinel 0.
+
+  - id: edge-cases-84
+    type: basic
+    front: |
+      List the **6 must-test edge cases** for **Largest Rectangle in Histogram** (LeetCode #84) and the bug each one catches.
+    back: |
+      1. **`[5]` (single bar):** Catches `left = 0` instead of `left = -1` and missing sentinel flush -> `5`.
+      2. **`[1, 2, 3, 4, 5]` (strictly increasing):** Catches missing sentinel flush (no pops before `i = n`) -> `9`.
+      3. **`[5, 4, 3, 2, 1]` (strictly decreasing):** Catches empty-stack left boundary handling -> `9`.
+      4. **`[2, 1, 2]` (valley extending left):** Catches `width = i - idx` instead of `i - left - 1` -> `3`.
+      5. **`[2, 0, 2, 2]` (zero bar splitting histogram):** Verifies `0` acts as a hard wall (`left = 1`) -> `4`.
+      6. **`[0, 0, 0]` (all zeros):** Verifies `best` stays `0` without errors -> `0`.
+
+  - id: followup-maximal-rectangle-2d
+    type: basic
+    front: |
+      How does **Largest Rectangle in Histogram** (LeetCode #84) solve **Maximal Rectangle in a 2D Binary Matrix** (LeetCode #85), and how does #84 differ from #11 and #42?
+    back: |
+      1. **Maximal Rectangle (LeetCode #85):** Maintain a 1D array `heights = [0] * C`. For each row of the $R \times C$ matrix:
+         - Update `heights[c] = heights[c] + 1 if matrix[r][c] == "1" else 0`.
+         - Run `largest_rectangle_area(heights)` on the updated row histogram and take the global max.
+         - Runs in **$O(R \cdot C)$ time** and **$O(C)$ auxiliary space**.
+      2. **Contrast with #11 and #42:**
+         - **Container With Most Water (#11):** Ignores intermediate bars -> opposite-ends two pointers ($O(n)$ time, $O(1)$ space).
+         - **Trapping Rain Water (#42):** Sums water trapped *above* every bar -> two pointers with `left_max`/`right_max` ($O(n)$ time, $O(1)$ space).
+         - **Largest Rectangle (#84):** Every interior bar constrains the rectangle height -> monotonic increasing stack ($O(n)$ time, $O(n)$ space).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Largest Rectangle in Histogram** (LeetCode #84): clarify -> baseline -> optimize -> verify.
+    back: |
+      1. **Clarify:** *"Can bar heights be `0`? Is `len(heights) >= 1` guaranteed, and are all bar widths `1`?"* (Yes, `0 <= heights[i] <= 10^4`, $n \le 10^5$, width `1`.)
+      2. **Baseline:** *"Checking all $\binom{n + 1}{2}$ intervals with a running minimum takes $O(n^2)$ time and $O(1)$ space, which TLEs for $n = 10^5$."*
+      3. **Optimize:** *"Every optimal rectangle is bounded by some bar `k` spanning between its nearest strictly shorter bars on the left (`L`) and right (`R`) for width `R - L - 1`. A single-pass monotonic increasing stack of indices finds both boundaries at once: when `curr_h < heights[stack[-1]]`, pop `k`, set `left = stack[-1] if stack else -1`, and score `heights[k] * (i - left - 1)`. Using a virtual `0` sentinel at `i = n` flushes remaining bars without mutating `heights`, giving $O(n)$ amortized time and $O(n)$ space."*
+      4. **Verify:** *"I'll dry-run `[2, 1, 2]` (confirming `left = -1` extends bar `1` left across index `0` for area `3`) and `[1, 2, 3, 4, 5]` (confirming the virtual `0` sentinel flushes all bars for area `9`)."*

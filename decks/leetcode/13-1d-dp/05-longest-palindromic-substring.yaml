@@ -1,0 +1,555 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #5: Longest Palindromic Substring (1-D DP #05).
+# Covers 2D interval DP (dp[l][r]), Expand Around Center (2n - 1 centers) in O(n^2)/O(1), and boundary off-by-one traps.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0005
+  name: "05. Longest Palindromic Substring"
+  summary: Find the longest contiguous palindromic substring in O(n^2) time and O(1) auxiliary space by expanding around all 2n - 1 odd and even centers (or O(n^2) 2D interval DP).
+  problem:
+    number: 5
+    title: Longest Palindromic Substring
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/longest-palindromic-substring/
+    statement: >-
+      Given a string s, return the longest palindromic substring in s.
+      Constraints: 1 <= len(s) <= 1000, s consists of only digits and English letters.
+    io_examples:
+      - input: 's = "babad"'
+        output: '"bab"'
+        explanation: '"bab" (and "aba") are both valid longest palindromic substrings of length 3.'
+      - input: 's = "cbbd"'
+        output: '"bb"'
+        explanation: Even-length palindrome centered between indices 1 and 2.
+      - input: 's = "a"'
+        output: '"a"'
+        explanation: Single-character string is always a palindrome of length 1.
+  tags:
+    - dynamic-programming
+    - two-pointers
+    - string
+    - palindrome
+  sources:
+    - https://leetcode.com/problems/longest-palindromic-substring/
+  related:
+    - lc.1d-dp.overview
+    - lc.0647
+    - lc.0131
+    - lc.0125
+    - lc.0003
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - expand-around-center
+      - interval-dp
+      - two-pointers
+    hint: 'Every palindrome mirrors around one of `2n - 1` centers: single characters `(i, i)` for odd lengths and gaps `(i, i + 1)` for even lengths; expand outward in $O(n^2)$ time and $O(1)$ auxiliary space.'
+    intuition: |
+      A substring `s[l..r]` is a palindrome **if and only if** `s[l] == s[r]` and the inner substring `s[l + 1..r - 1]` is also a palindrome (optimal substructure!).
+
+      **Constraints:** $1 \le n \le 1000$, digits and English letters. $O(n^3)$ brute force ($\approx 10^9$) times out, while **$O(n^2)$** ($\le 5 \times 10^5$ comparisons) passes comfortably.
+
+      **Core invariant:** Rather than checking all $O(n^2)$ endpoints from the outside in, expand **outward from all $2n - 1$ possible centers**—odd `(i, i)` and even `(i, i + 1)`—while `l >= 0 and r < n and s[l] == s[r]`. After the `while` loop exits, the valid palindrome spans `[l + 1 .. r - 1]` with length `r - l - 1`. Record `(best_start, best_len)` and slice **once** at the end for $O(n^2)$ time and **$O(1)$ auxiliary space**.
+    approaches:
+      - name: Brute Force Substring Check
+        time: O(n^3)
+        space: O(1)
+        notes: Tests all O(n^2) substrings (l, r) in O(r - l) each; times out at n = 1000.
+        implementations:
+          - lang: python
+            title: Pairwise Substring Check
+            code: |
+              def longest_palindrome(s: str) -> str:
+                  n = len(s)
+                  best_start, best_len = 0, 1
+                  for l in range(n):
+                      for r in range(l + best_len, n):
+                          i, j = l, r
+                          while i < j and s[i] == s[j]:
+                              i += 1
+                              j -= 1
+                          if i >= j and (r - l + 1) > best_len:
+                              best_start, best_len = l, r - l + 1
+                  return s[best_start : best_start + best_len]
+            notes: Re-checks inner characters redundantly; motivates reusing inner palindrome results via DP or center expansion.
+      - name: 2D Interval DP (Bottom-Up)
+        time: O(n^2)
+        space: O(n^2)
+        notes: dp[l][r] is True iff s[l..r] is a palindrome; iterates l descending from n - 1 to 0 so dp[l + 1][r - 1] is always computed before dp[l][r].
+        implementations:
+          - lang: python
+            title: 2D Interval DP Table
+            code: |
+              def longest_palindrome(s: str) -> str:
+                  n = len(s)
+                  dp = [[False] * n for _ in range(n)]
+                  best_start, best_len = 0, 1
+                  for l in range(n - 1, -1, -1):
+                      for r in range(l, n):
+                          if s[l] == s[r] and (r - l <= 2 or dp[l + 1][r - 1]):
+                              dp[l][r] = True
+                              if r - l + 1 > best_len:
+                                  best_start, best_len = l, r - l + 1
+                  return s[best_start : best_start + best_len]
+            notes: Textbook interval DP; uses O(n^2) space (~10^6 booleans for n = 1000).
+      - name: Expand Around Center (Optimal O(1) Aux Space)
+        time: O(n^2)
+        space: O(1)
+        notes: Expands from all 2n - 1 odd/even centers and tracks only (best_start, best_len), slicing once at the end; O(1) auxiliary space.
+        implementations:
+          - lang: python
+            title: Expand Around Odd and Even Centers
+            code: |
+              def longest_palindrome(s: str) -> str:
+                  n = len(s)
+                  best_start, best_len = 0, 1
+
+                  def expand(l: int, r: int) -> None:
+                      nonlocal best_start, best_len
+                      while l >= 0 and r < n and s[l] == s[r]:
+                          l -= 1
+                          r += 1
+                      length = r - l - 1
+                      if length > best_len:
+                          best_start = l + 1
+                          best_len = length
+
+                  for i in range(n):
+                      expand(i, i)      # odd-length center
+                      expand(i, i + 1)  # even-length center
+
+                  return s[best_start : best_start + best_len]
+            notes: Canonical interview solution; avoids O(n^2) DP table and avoids slicing inside the inner loop.
+    edge_cases:
+      - Single character ("a" -> "a").
+      - Even-length palindrome ("cbbd" -> "bb", "abba" -> "abba").
+      - Entire string is a palindrome ("racecar" -> "racecar", "aaaa" -> "aaaa").
+      - All distinct characters ("abcd" -> any single char such as "a").
+      - Digits and mixed case ("1221" -> "1221", "aA" -> "a" since case-sensitive).
+    pitfalls:
+      - Expanding only odd centers (i, i) misses all even-length palindromes like "cbbd" -> "bb".
+      - 'In 2D DP, looping `for l in range(n): for r in range(l, n):` reads `dp[l + 1][r - 1]` BEFORE row `l + 1` is computed!'
+      - After the expand `while` loop exits, `l` and `r` are one step PAST the valid palindrome—valid bounds are `[l + 1 .. r - 1]` with length `r - l - 1`, NOT `r - l + 1`.
+      - Slicing `s[l:r+1]` inside the inner loop allocates O(n) strings per step (keep only `(best_start, best_len)` and slice once at return).
+    follow_ups:
+      - "Palindromic Substrings (LeetCode #647): identical expand-around-center loop, just increment `count += 1` on every valid step."
+      - "Manacher's Algorithm: achieves strict O(n) time and O(n) space by inserting `#` sentinels and mirroring known palindrome radii around the rightmost boundary."
+      - "Longest Palindromic Subsequence (LeetCode #516): non-contiguous -> cannot expand around centers; requires 2D interval DP `dp[l][r]` (or LCS of `s` and `s[::-1]`)."
+    extra: |
+      **Why there are `2n - 1` centers:** There are `n` single-character centers `(i, i)` for odd-length palindromes and `n - 1` between-character centers `(i, i + 1)` for even-length palindromes, totaling `2n - 1` centers. (Calling `expand(n - 1, n)` is a harmless O(1) no-op since `r < n` fails immediately.)
+
+  - id: cue-longest-palindromic-substring
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #5):** String of length $n \le 1000$; return the **longest contiguous palindromic substring**. What is the canonical interview pattern and complexity?
+    back: |
+      **Pattern:** **Expand Around Center** across all $2n - 1$ odd `(i, i)` and even `(i, i + 1)` centers, recording `(best_start, best_len)` and slicing once at the end (or 2D interval DP `dp[l][r]`).
+
+      **Complexity:** **$O(n^2)$ time**, **$O(1)$ auxiliary space** ($O(n^2)$ space for 2D DP; $O(n)$ time/space with Manacher's).
+    hint: 'Longest contiguous palindrome ($n \le 1000$) -> expand around $2n - 1$ odd/even centers in $O(n^2)/O(1)$.'
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Longest Palindromic Substring** (LeetCode #5), what does $1 \le n \le 1000$ tell you about feasible complexities?
+    back: |
+      - **$O(n^3)$ brute force ruled out:** $\frac{n^3}{6} \approx 1.6 \times 10^8$–$10^9$ character comparisons risks TLE in Python.
+      - **$O(n^2)$ optimal for interviews:** $\le n^2 / 2 \approx 5 \times 10^5$ comparisons runs in milliseconds.
+      - **Space win:** Expand Around Center drops auxiliary space from **$O(n^2)$** (2D DP table) down to **$O(1)$** (excluding the returned substring slice).
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      Why is brute-force substring checking $O(n^3)$ on **Longest Palindromic Substring** (LeetCode #5), and what redundant work does DP / center expansion eliminate?
+    back: |
+      **Brute force:** Enumerates all $\binom{n}{2} = O(n^2)$ `(l, r)` pairs and verifies each in $O(r - l)$ time -> $O(n^3)$ total.
+
+      **Redundant work:** Checking `"ababa"` re-verifies `"bab"` and `"a"` from scratch even though `"bab"` was already verified. Both 2D DP (`dp[l + 1][r - 1]`) and Expand Around Center reuse the inner palindrome in **$O(1)$ per step**, eliminating the extra $O(n)$ factor!
+
+  - id: approach-dp-intuition
+    type: basic
+    front: |
+      State the 5-step **2D Interval DP** formulation for **Longest Palindromic Substring** (LeetCode #5), emphasizing why **`l` must iterate descending** (or by increasing length).
+    back: |
+      1. **State:** `dp[l][r]` = `True` iff `s[l..r]` is a palindrome.
+      2. **Recurrence:** `dp[l][r] = (s[l] == s[r]) and (r - l <= 2 or dp[l + 1][r - 1])`.
+      3. **Base cases:** `r - l <= 2` handles length 1 (`l == r`), length 2 (`r == l + 1`), and length 3 (`r == l + 2`, single middle char) in one check!
+      4. **Evaluation order:** Because `dp[l][r]` reads **`dp[l + 1][r - 1]`** (one row **down**, one column **left**), iterate **`l` descending (`n - 1` down to `0`)** and `r` ascending (`l` to `n - 1`), OR iterate by outer length `L = 1..n`.
+      5. **Complexity:** $O(n^2)$ time, $O(n^2)$ space.
+
+  - id: approach-dp-complexity
+    type: cloze
+    text: |
+      In 2D interval DP for **Longest Palindromic Substring**, `dp[l][r]` reads {{c1::`dp[l + 1][r - 1]`}}, so `l` must iterate {{c2::descending from `n - 1` down to `0`}} (or by increasing substring length), giving {{c3::$O(n^2)$ time and $O(n^2)$ space}}.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      How does **Expand Around Center** solve **Longest Palindromic Substring** (LeetCode #5) in $O(1)$ auxiliary space, and why are the final valid indices `[l + 1 .. r - 1]`?
+    back: |
+      Every palindrome expands outward symmetrically from either a single character `(i, i)` (odd length) or an adjacent pair `(i, i + 1)` (even length).
+
+      **Post-loop index invariant:** The `while l >= 0 and r < n and s[l] == s[r]:` loop stops on the **first invalid pair** (either `l == -1`, `r == n`, or `s[l] != s[r]`). Therefore the last **valid** palindrome spans `l + 1` through `r - 1` inclusive, with exact length `(r - 1) - (l + 1) + 1 = r - l - 1`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Derive the exact worst-case time and auxiliary vs. total space of **Expand Around Center** for **Longest Palindromic Substring** (LeetCode #5).
+    back: |
+      - **Worst-case time:** There are $2n - 1$ centers; each center expands at most $n / 2$ steps (achieved when all characters are identical, e.g., `"aaaa...a"`). Total comparisons: $\approx 2 \sum_{k=1}^{n/2} 2k = \Theta(n^2)$.
+      - **Best-case time:** When all characters are distinct (`"abcdef..."`), every center fails in $O(1)$ $\implies$ **$\Omega(n)$** best case (unlike 2D DP, which is always $\Theta(n^2)$!).
+      - **Space:** **$O(1)$ auxiliary space** (tracking only `best_start, best_len`), and $O(n)$ total space including the returned substring slice.
+
+  - id: invariant-expand-bounds
+    type: cloze
+    text: |
+      After `while l >= 0 and r < n and s[l] == s[r]: l -= 1; r += 1` exits in **Longest Palindromic Substring**, the valid palindrome starts at {{c1::`l + 1`}}, ends at {{c2::`r - 1`}}, and has exact length {{c3::`r - l - 1`}}.
+
+  - id: code-optimal-expand
+    type: cloze
+    text: |
+      Complete the optimal **Expand Around Center** solution for **Longest Palindromic Substring** (LeetCode #5):
+
+      ```python
+      def expand(l: int, r: int) -> None:
+          nonlocal best_start, best_len
+          while {{c1::l >= 0 and r < n and s[l] == s[r]}}:
+              l -= 1
+              r += 1
+          if {{c2::r - l - 1 > best_len}}:
+              best_start = {{c3::l + 1}}
+              best_len = r - l - 1
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace Expand Around Center on `"babad"` and `"cbbd"`, printing `(best_start, best_len, result)`. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_lps(s: str) -> str:
+            n = len(s)
+            best_start, best_len = 0, 1
+
+            def expand(l: int, r: int) -> None:
+                nonlocal best_start, best_len
+                while l >= 0 and r < n and s[l] == s[r]:
+                    l -= 1
+                    r += 1
+                if r - l - 1 > best_len:
+                    best_start = l + 1
+                    best_len = r - l - 1
+
+            for i in range(n):
+                expand(i, i)
+                expand(i, i + 1)
+            ans = s[best_start : best_start + best_len]
+            print(s, "->", (best_start, best_len, ans))
+            return ans
+
+
+        trace_lps("babad")
+        trace_lps("cbbd")
+    output: |
+      babad -> (0, 3, 'bab')
+      cbbd -> (1, 2, 'bb')
+    explanation: |
+      - `"babad"`: at `i = 1`, `expand(1, 1)` matches `(1,1)` (`'a'`) and `(0,2)` (`'b'=='b'`), exits at `l = -1, r = 3` -> `start = 0, len = 3` (`"bab"`). At `i = 2`, `"aba"` also has length `3` (strict `>` keeps `"bab"`).
+      - `"cbbd"`: at `i = 1`, `expand(1, 2)` matches `(1,2)` (`'b'=='b'`), exits at `l = 0, r = 3` (`'c' != 'd'`) -> `start = 1, len = 2` (`"bb"`).
+    gotcha: |
+      On `"cbbd"`, all odd centers `(i, i)` have length 1; only the even center `(1, 2)` finds `"bb"`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run Expand Around Center on `"a"`, `"aaaa"`, and `"abcd"`. What does it print?
+    code:
+      lang: python
+      code: |
+        def lps_expand(s: str) -> str:
+            n = len(s)
+            best_start, best_len = 0, 1
+
+            def expand(l: int, r: int) -> None:
+                nonlocal best_start, best_len
+                while l >= 0 and r < n and s[l] == s[r]:
+                    l -= 1
+                    r += 1
+                if r - l - 1 > best_len:
+                    best_start, best_len = l + 1, r - l - 1
+
+            for i in range(n):
+                expand(i, i)
+                expand(i, i + 1)
+            return s[best_start : best_start + best_len]
+
+
+        print([lps_expand(x) for x in ("a", "aaaa", "abcd")])
+    output: "['a', 'aaaa', 'a']"
+    explanation: |
+      - `"a"`: `expand(0, 0)` -> `"a"`.
+      - `"aaaa"`: `expand(1, 2)` reaches `l = -1, r = 4` -> `"aaaa"` (length 4).
+      - `"abcd"`: every center has length 1 -> returns `"a"`.
+    gotcha: |
+      Notice `"aaaa"` (even length 4) requires `expand(1, 2)` to reach the full string.
+
+  - id: bug-odd-centers-only
+    type: bug-hunt
+    prompt: |
+      This `longest_palindrome` expands only single-character centers `(i, i)` and fails on `"cbbd"` (returns `"c"` instead of `"bb"`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def longest_palindrome(s: str) -> str:
+            n = len(s)
+            best_start, best_len = 0, 1
+
+            def expand(l: int, r: int) -> None:
+                nonlocal best_start, best_len
+                while l >= 0 and r < n and s[l] == s[r]:
+                    l -= 1
+                    r += 1
+                if r - l - 1 > best_len:
+                    best_start, best_len = l + 1, r - l - 1
+
+            for i in range(n):
+                expand(i, i)
+            return s[best_start : best_start + best_len]
+    good_code:
+      lang: python
+      code: |
+        def longest_palindrome(s: str) -> str:
+            n = len(s)
+            best_start, best_len = 0, 1
+
+            def expand(l: int, r: int) -> None:
+                nonlocal best_start, best_len
+                while l >= 0 and r < n and s[l] == s[r]:
+                    l -= 1
+                    r += 1
+                if r - l - 1 > best_len:
+                    best_start, best_len = l + 1, r - l - 1
+
+            for i in range(n):
+                expand(i, i)
+                expand(i, i + 1)
+            return s[best_start : best_start + best_len]
+    bug: |
+      Calling only `expand(i, i)` checks only odd-length palindromes, completely missing even-length palindromes like `"bb"` in `"cbbd"` (returning `"c"`).
+    explanation: |
+      Always expand from both odd centers `(i, i)` and even centers `(i, i + 1)`.
+
+  - id: bug-interval-dp-wrong-order
+    type: bug-hunt
+    prompt: |
+      This 2D DP `longest_palindrome` loops `l` ascending (`0..n - 1`) instead of descending, failing on `"ababa"` (returns `"aba"` instead of `"ababa"`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def longest_palindrome(s: str) -> str:
+            n = len(s)
+            dp = [[False] * n for _ in range(n)]
+            best_start, best_len = 0, 1
+            for l in range(n):
+                for r in range(l, n):
+                    if s[l] == s[r] and (r - l <= 2 or dp[l + 1][r - 1]):
+                        dp[l][r] = True
+                        if r - l + 1 > best_len:
+                            best_start, best_len = l, r - l + 1
+            return s[best_start : best_start + best_len]
+    good_code:
+      lang: python
+      code: |
+        def longest_palindrome(s: str) -> str:
+            n = len(s)
+            dp = [[False] * n for _ in range(n)]
+            best_start, best_len = 0, 1
+            for l in range(n - 1, -1, -1):
+                for r in range(l, n):
+                    if s[l] == s[r] and (r - l <= 2 or dp[l + 1][r - 1]):
+                        dp[l][r] = True
+                        if r - l + 1 > best_len:
+                            best_start, best_len = l, r - l + 1
+            return s[best_start : best_start + best_len]
+    bug: |
+      Looping `l` ascending evaluates `dp[0][4]` (`"ababa"`) when `dp[1][3]` (`"bab"`) is still its uninitialized default `False`! Thus no palindrome of length $\ge 4$ is ever found.
+    explanation: |
+      Because `dp[l][r]` depends on `dp[l + 1][r - 1]`, `l` must iterate **descending** (`range(n - 1, -1, -1)`) or by increasing interval length `L = 1..n`.
+
+  - id: bug-off-by-one-after-expand
+    type: bug-hunt
+    prompt: |
+      This `longest_palindrome` forgets that `l` and `r` overshoot by 1 when the `while` loop exits, returning `"cbbd"` instead of `"bb"` on `"cbbd"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def longest_palindrome(s: str) -> str:
+            n = len(s)
+            best = ""
+
+            def expand(l: int, r: int) -> None:
+                nonlocal best
+                while l >= 0 and r < n and s[l] == s[r]:
+                    l -= 1
+                    r += 1
+                if r - l + 1 > len(best):
+                    best = s[max(0, l) : r + 1]
+
+            for i in range(n):
+                expand(i, i)
+                expand(i, i + 1)
+            return best
+    good_code:
+      lang: python
+      code: |
+        def longest_palindrome(s: str) -> str:
+            n = len(s)
+            best_start, best_len = 0, 1
+
+            def expand(l: int, r: int) -> None:
+                nonlocal best_start, best_len
+                while l >= 0 and r < n and s[l] == s[r]:
+                    l -= 1
+                    r += 1
+                if r - l - 1 > best_len:
+                    best_start, best_len = l + 1, r - l - 1
+
+            for i in range(n):
+                expand(i, i)
+                expand(i, i + 1)
+            return s[best_start : best_start + best_len]
+    bug: |
+      When `while l >= 0 and r < n and s[l] == s[r]:` terminates, `l` was already decremented once too far and `r` incremented once too far. Slicing `s[l : r + 1]` includes the mismatched outer characters (`'c'` and `'d'` in `"cbbd"`).
+    explanation: |
+      The valid palindrome after loop exit is strictly `s[l + 1 : r]` with length `r - l - 1`.
+
+  - id: api-deferred-slice
+    type: api
+    symbol: "Deferred index slicing (`s[best_start : best_start + best_len]`)"
+    signature: "best_start, best_len = 0, 1; ...; return s[best_start : best_start + best_len]"
+    summary: Tracks only two integers during $O(n^2)$ search and performs a single $O(n)$ string slice at the end, avoiding $O(n^2)$ intermediate string allocations.
+    when_to_use:
+      - 'Longest substring problems (`#5` Longest Palindromic Substring, `#3` Longest Substring Without Repeating, `#76` Minimum Window Substring).'
+      - Keeping Expand Around Center strictly $O(1)$ auxiliary space.
+    code_examples:
+      - lang: python
+        title: Zero-Allocation Best Substring Tracking
+        code: |
+          s = "babad"
+          best_start, best_len = 0, 3
+          print(s[best_start : best_start + best_len])
+    alternatives:
+      - name: "Slicing `s[l + 1 : r]` inside the loop"
+        difference: Allocates a new string copy every time `best` improves (worse constant factor and extra memory churn).
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the four approaches for Longest Palindromic Substring (LeetCode #5).'
+    items:
+      - Brute Force
+      - 2D Interval DP
+      - Expand Around Center
+      - Manacher's Algorithm
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^3)$'
+          - '$O(n^2)$ (always $\Theta(n^2)$)'
+          - '$O(n^2)$ ($\Omega(n)$ best case)'
+          - '$O(n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(1)$'
+          - '$O(n^2)$'
+          - '$O(1)$'
+          - '$O(n)$'
+      - aspect: Implementation Complexity
+        values:
+          - Simple (TLE)
+          - Moderate (watch `l` order!)
+          - Very clean (~15 lines)
+          - Complex (sentinel + mirror radius)
+      - aspect: Interview Pick
+        values:
+          - Baseline only
+          - Good DP alternative
+          - Canonical optimal answer
+          - Bonus mention only
+    explanation: |
+      **Expand Around Center** dominates 2D DP in both auxiliary space ($O(1)$ vs. $O(n^2)$) and practical speed (early mismatch stops in $O(1)$), while staying far simpler than Manacher's.
+
+  - id: trap-substring-vs-subsequence
+    type: mcq
+    prompt: |
+      Why does **Expand Around Center** solve **Longest Palindromic Substring (`#5`)** in $O(1)$ space, whereas **Longest Palindromic Subsequence (`#516`)** cannot use Expand Around Center?
+    options:
+      - text: Because substrings are **contiguous** (so every palindrome expands symmetrically by 1 index at a time around a center), whereas subsequences can skip arbitrary characters and require 2D DP.
+        correct: true
+        why: Non-contiguous subsequences have no fixed center mirror—e.g., `"bbbab"` has palindromic subsequence `"bbbb"` skipping `'a'`, requiring `dp[l][r] = max(dp[l+1][r], dp[l][r-1])` on mismatch.
+      - text: Because subsequences are always shorter than substrings.
+        correct: false
+        why: The longest palindromic subsequence is always **at least as long** as the longest palindromic substring.
+      - text: Because Expand Around Center only works on strings of length $\le 100$.
+        correct: false
+        why: Expand Around Center easily handles $n = 1000$ in $O(n^2)$ time.
+      - text: Because subsequences cannot have even length.
+        correct: false
+        why: Subsequences can have any length (e.g., `"bbbb"` has length 4).
+    explanation: |
+      Always check whether the prompt says **substring** (contiguous -> center expansion / sliding window) or **subsequence** (non-contiguous -> 2D DP).
+
+  - id: trap-dp-loop-order
+    type: mcq
+    prompt: |
+      In bottom-up 2D DP for **Longest Palindromic Substring** (`dp[l][r] = (s[l] == s[r]) and (r - l <= 2 or dp[l + 1][r - 1])`), which loop order is **valid**?
+    options:
+      - text: '`for l in range(n - 1, -1, -1): for r in range(l, n):` (or outer loop by length `L = 1..n`), so `dp[l + 1][r - 1]` is already computed before `dp[l][r]`.'
+        correct: true
+        why: Moving `l` downward ensures row `l + 1` is finished before row `l` reads it.
+      - text: '`for l in range(n): for r in range(l, n):` (both ascending).'
+        correct: false
+        why: When `l = 0, r = 4`, row `l + 1 = 1` has not been computed yet, so `dp[1][3]` is still `False`.
+      - text: '`for l in range(n): for r in range(n - 1, l - 1, -1):` (`l` ascending, `r` descending).'
+        correct: false
+        why: Row `l + 1` is still uncomputed whenever `l` runs ascending!
+      - text: Any loop order works because `dp` is symmetric.
+        correct: false
+        why: '`dp[l][r]` is only defined for `l <= r` and strictly depends on the shorter inner interval `[l + 1, r - 1]`.'
+    explanation: |
+      Interval DP **always** evaluates shorter intervals before longer intervals (`l` descending or `length` ascending).
+
+  - id: edge-cases-checklist
+    type: basic
+    front: |
+      List the 5 must-test edge cases for **Longest Palindromic Substring** (LeetCode #5).
+    back: |
+      1. **Single char (`"a"`):** Returns `"a"`.
+      2. **Even palindrome (`"cbbd"`):** Returns `"bb"` (catches missing `(i, i + 1)` center).
+      3. **Full-string palindrome (`"ababa"`, `"aaaa"`):** Returns full string (catches ascending-`l` DP bug and boundary `l == -1` / `r == n` off-by-one).
+      4. **All distinct (`"abcd"`):** Returns single char `"a"`.
+      5. **Mixed case / digits (`"aA"`, `"1221"`):** Case-sensitive (`"aA"` -> `"a"`, `"1221"` -> `"1221"`).
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How does **Longest Palindromic Substring** (`#5`) connect to **Palindromic Substrings (`#647`)**, **Manacher's Algorithm**, and **Longest Palindromic Subsequence (`#516`)**?
+    back: |
+      1. **Palindromic Substrings (`#647`):** Same $2n - 1$ center-expansion loop; increment `count += 1` on every matching step instead of tracking max length.
+      2. **Manacher's Algorithm ($O(n)$ time / $O(n)$ space):** Transform `"aba"` -> `"^#a#b#a#$"` to unify odd/even centers, maintain rightmost palindrome `(C, R)`, initialize `P[i] = min(R - i, P[2*C - i])`, and expand only beyond `R`.
+      3. **Longest Palindromic Subsequence (`#516`):** Non-contiguous -> 2D DP `dp[l][r] = 2 + dp[l+1][r-1]` if `s[l] == s[r]` else `max(dp[l+1][r], dp[l][r-1])`.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a 45-second **interview narration script** for **Longest Palindromic Substring** (LeetCode #5): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"If multiple palindromes tie for max length, can I return any one? Are comparisons case-sensitive?"* (Any one, case-sensitive, `1 <= n <= 1000`.)
+      2. **Baseline:** *"Checking every `(l, r)` pair in $O(r - l)$ takes $O(n^3)$ and times out; 2D interval DP (`dp[l][r]` reading `dp[l + 1][r - 1]` with `l` descending) improves time to $O(n^2)$ but uses $O(n^2)$ space."*
+      3. **Optimize:** *"Expanding outward from all $2n - 1$ odd `(i, i)` and even `(i, i + 1)` centers keeps $O(n^2)$ time ($\Omega(n)$ best case) while dropping auxiliary space to $O(1)$. I'll store only `(best_start, best_len)` using post-loop length `r - l - 1` and slice once at the end."*
+      4. **Verify:** *"I'll dry-run `"babad"` (`"bab"`), `"cbbd"` (even center -> `"bb"`), and `"a"` (`"a"`)."*

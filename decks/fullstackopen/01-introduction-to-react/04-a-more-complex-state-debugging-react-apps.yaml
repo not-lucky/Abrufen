@@ -1,0 +1,1248 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Full Stack Open — Part 1d: A More Complex State, Debugging React Apps.
+# Covers complex object/array state, spread syntax, immutability, async state updates, conditional rendering, Rules of Hooks, React debugging tools, curried event handlers, and top-level component definitions.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: fso.01.complex-state-debugging
+  name: "1d. A More Complex State, Debugging React Apps"
+  summary: Complex state modeling, immutability, asynchronous state updates, conditional rendering, React debugging workflow, Rules of Hooks, curried event handlers, and component-nesting anti-patterns from Full Stack Open Part 1d.
+  tags:
+    - subpart::1d
+    - state
+    - hooks
+    - debugging
+    - events
+  sources:
+    - https://fullstackopen.com/en/part1
+    - https://fullstackopen.com/en/part1/a_more_complex_state_debugging_react_apps
+  related:
+    - fso.01.component-state-event-handlers
+cards:
+  # ---------------------------------------------------------------------------
+  # Complex State, Spread Syntax & Immutability (14 cards)
+  # ---------------------------------------------------------------------------
+  - id: multiple-usestate-vs-single-object
+    type: comparison
+    tags:
+      - topic::state
+    prompt: Compare multiple independent `useState` hooks vs. a single object `useState` in React (Full Stack Open Part 1d).
+    items:
+      - Multiple `useState` hooks
+      - Single Object `useState`
+    criteria:
+      - aspect: Update Syntax
+        values:
+          - '`setLeft(left + 1)` — direct and concise'
+          - '`setClicks({ ...clicks, left: clicks.left + 1 })` — must copy untouched keys'
+      - aspect: Risk of Dropping Fields
+        values:
+          - None (each piece of state updates independently)
+          - High if you omit `...clicks` when calling `setClicks`
+      - aspect: When Preferred
+        values:
+          - Default choice for independent values (`left`, `right`, `allClicks`)
+          - Only when properties logically belong together and change together
+    explanation: |
+      For independent counters like `left` and `right`, separate `useState(0)` hooks are cleaner and avoid unnecessary object-copying boilerplate.
+
+  - id: object-spread-update-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::state
+    text: |
+      Using ES2018 object spread syntax to immutably increment `left` in `clicks`, write `setClicks({ {{c1::...clicks::copy existing keys}}, {{c2::left: clicks.left + 1::override target key}} })`, which creates a **new object** with all untouched properties copied over.
+
+  - id: trace-object-spread-override-order
+    type: code-output
+    tags:
+      - topic::state
+    prompt: What does this snippet print regarding property override order with ES2018 object spread syntax?
+    code:
+      lang: javascript
+      code: |
+        const clicks = { left: 2, right: 5 }
+        const correct = { ...clicks, left: clicks.left + 1 }
+        const wrongOrder = { left: clicks.left + 1, ...clicks }
+        console.log('original:', clicks.left, clicks.right)
+        console.log('correct:', correct.left, correct.right)
+        console.log('wrongOrder:', wrongOrder.left, wrongOrder.right)
+    output: |
+      original: 2 5
+      correct: 3 5
+      wrongOrder: 2 5
+    explanation: |
+      Object spread copies properties left-to-right, so later keys overwrite earlier keys. Placing `...clicks` first preserves `right: 5` and overrides `left` to `3`; placing `...clicks` last silently overwrites `left: 3` back to `2`.
+    gotcha: |
+      Always put `...prevObj` **first**, before any properties you want to update.
+
+  - id: bug-forgetting-spread-drops-sibling-keys
+    type: bug-hunt
+    tags:
+      - topic::state
+    prompt: |
+      In a single-object state `{ left: 0, right: 0 }`, clicking the left button causes `clicks.right` to become `undefined`. Find the bug and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const handleLeftClick = () => {
+          setClicks({ left: clicks.left + 1 })
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const handleLeftClick = () => {
+          setClicks({ ...clicks, left: clicks.left + 1 })
+        }
+    bug: |
+      `useState` setters **replace** the entire state object rather than merging keys. Passing `{ left: clicks.left + 1 }` deletes `right` from the new state object.
+    explanation: |
+      Always spread existing properties (`...clicks`) before overriding the updated property.
+
+  - id: bug-direct-object-state-mutation
+    type: bug-hunt
+    tags:
+      - topic::state
+    prompt: |
+      This click handler mutates `clicks.left` directly before calling `setClicks(clicks)`. Why is this forbidden in React, and how do you fix it?
+    bad_code:
+      lang: javascript
+      code: |
+        const handleLeftClick = () => {
+          clicks.left++
+          setClicks(clicks)
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const handleLeftClick = () => {
+          setClicks({ ...clicks, left: clicks.left + 1 })
+        }
+    bug: |
+      `clicks.left++` mutates React state directly and passes the **same object reference** back to `setClicks`. Direct state mutation can skip re-renders or cause subtle, hard-to-debug side effects.
+    explanation: |
+      State updates must always supply a **brand-new object reference** with unchanged fields copied over.
+
+  - id: immutable-vote-object-and-array-copy
+    type: cloze
+    tags:
+      - topic::state
+    text: |
+      In Exercise 1.13 (Anecdotes voting), update a single slot immutably by copying first: for an object `const copy = {{c1::{ ...votes }::object shallow copy}}; copy[selected] += 1; setVotes(copy)`, or for an array `const copy = {{c2::[...votes]::array shallow copy}}; copy[selected] += 1; setVotes(copy)`.
+
+  - id: trace-array-copy-vote-increment
+    type: code-output
+    difficulty: easy
+    tags:
+      - topic::state
+    prompt: What does this immutable array-copy voting snippet (Exercise 1.13 pattern) print?
+    code:
+      lang: javascript
+      code: |
+        const votes = [0, 0, 0, 0]
+        const copy = [...votes]
+        copy[2] += 1
+        console.log('original:', votes)
+        console.log('copy:', copy)
+        console.log('same ref:', votes === copy)
+    output: |
+      original: [ 0, 0, 0, 0 ]
+      copy: [ 0, 0, 1, 0 ]
+      same ref: false
+    explanation: |
+      `[...votes]` creates a fresh array reference so mutating `copy[2] += 1` leaves the original `votes` state array completely untouched (`votes === copy` is `false`).
+
+  - id: bug-array-push-state-mutation
+    type: bug-hunt
+    tags:
+      - topic::state
+    prompt: |
+      This handler records click history via `allClicks.push('L')`. Explain why it is forbidden even though the screen appears to update, and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const handleLeftClick = () => {
+          allClicks.push('L')
+          setAll(allClicks)
+          setLeft(left + 1)
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const handleLeftClick = () => {
+          setAll(allClicks.concat('L'))
+          setLeft(left + 1)
+        }
+    bug: |
+      `allClicks.push('L')` mutates the state array in place. It only *appears* to work because `setLeft(left + 1)` happens to trigger a re-render—mutating state directly is strictly forbidden in React.
+    explanation: |
+      `allClicks.concat('L')` returns a **new array** without modifying `allClicks`, preserving React's immutability invariant.
+
+  - id: rendering-array-with-join
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::state
+    text: |
+      To render the click-history array `['L', 'R', 'L']` as a single space-separated string `'L R L'` inside JSX, write `<p>{ allClicks.{{c1::join(' ')::array-to-string method}} }</p>`.
+
+  - id: trace-array-join-output
+    type: code-output
+    difficulty: easy
+    tags:
+      - topic::state
+    prompt: What does `allClicks.join(' ')` return for an empty array vs. a populated click history?
+    code:
+      lang: javascript
+      code: |
+        console.log(JSON.stringify([].join(' ')))
+        console.log(JSON.stringify(['L', 'R', 'L'].join(' ')))
+    output: |
+      ""
+      "L R L"
+    explanation: |
+      `join(' ')` concatenates all array items with a single space between them and returns an empty string `""` when the array is empty.
+
+  - id: why-spread-is-shallow-copy
+    type: basic
+    tags:
+      - topic::state
+    front: |
+      Is `{ ...obj }` or `[...arr]` a **shallow** copy or a **deep** copy, and why is it sufficient for Part 1d's `{ left: 0, right: 0 }` and `[0, 0, 0]` states?
+    back: |
+      Spread syntax creates a **shallow copy** (top-level keys/elements are copied by value/reference). Because Part 1d's states contain only flat primitive numbers (`0`), a shallow copy produces a completely independent new state object/array.
+
+  - id: es2018-object-spread-origin
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::state
+    front: |
+      Which ECMAScript edition officially standardized **object spread syntax** (`{ ...clicks, left: clicks.left + 1 }`)?
+    back: |
+      **ES2018** (while array spread `[...arr]` was introduced earlier in ES6 / 2015).
+
+  - id: why-direct-mutation-appears-to-work-mcq
+    type: mcq
+    tags:
+      - topic::state
+    prompt: |
+      In Part 1d, why did `allClicks.push('L'); setAll(allClicks); setLeft(left + 1)` *appear* to work in the browser despite violating React's immutability rule?
+    options:
+      - text: Because `setLeft(left + 1)` changed a separate primitive state and forced a re-render, masking the fact that `allClicks` was illegally mutated in place.
+        correct: true
+        why: Without another state change triggering a re-render, passing the same mutated array reference to `setAll` can cause React to skip re-rendering entirely.
+      - text: Because `Array.prototype.push` returns a new copy of the array in React 18+.
+        correct: false
+        why: '`push` always mutates the array in place and returns its new length.'
+      - text: Because React automatically deep-clones arrays whenever `push` is called.
+        correct: false
+        why: React has no way to intercept `.push()` calls on plain JS arrays.
+      - text: Because `useState` permits direct mutation for arrays, forbidding it only for objects.
+        correct: false
+        why: Direct mutation is strictly forbidden for **both** objects and arrays in React state.
+
+  - id: choosing-state-structure-guideline
+    type: basic
+    tags:
+      - topic::state
+    front: |
+      According to Part 1d (and React's *Choosing the State Structure* guide), when should you group values into a single state object vs. keep them as separate `useState` calls?
+    back: |
+      Default to **separate `useState` hooks** for values that change independently (`left`, `right`, `allClicks`). Group fields into a single object only when they always belong together and update as one cohesive unit (e.g., `{ x, y }` cursor coordinates).
+
+  # ---------------------------------------------------------------------------
+  # Asynchronous State Updates & Conditional Rendering (10 cards)
+  # ---------------------------------------------------------------------------
+  - id: async-state-updates-mental-model
+    type: basic
+    tags:
+      - topic::state
+    front: |
+      Why does calling `console.log('left after', left)` immediately on the line after `setLeft(left + 1)` still print the **old** value of `left`?
+    back: |
+      State updates in React are **asynchronous**—calling `setLeft(left + 1)` does **not** mutate `left` immediately. It queues the new value to take effect *after* the current event handler finishes, on the **next render**.
+
+  - id: bug-async-state-off-by-one-total
+    type: bug-hunt
+    tags:
+      - topic::state
+    prompt: |
+      In this click handler, `total` is always **1 less** than `left + right`. Explain why and fix it using a local variable.
+    bad_code:
+      lang: javascript
+      code: |
+        const handleLeftClick = () => {
+          setAll(allClicks.concat('L'))
+          setLeft(left + 1)
+          setTotal(left + right)
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const handleLeftClick = () => {
+          setAll(allClicks.concat('L'))
+          const updatedLeft = left + 1
+          setLeft(updatedLeft)
+          setTotal(updatedLeft + right)
+        }
+    bug: |
+      Because `setLeft(left + 1)` updates state asynchronously (before the next render), `left` still holds its stale pre-click value when `setTotal(left + right)` executes.
+    explanation: |
+      Compute `const updatedLeft = left + 1` in a local variable first, pass `updatedLeft` to `setLeft`, and compute `setTotal(updatedLeft + right)` from that local variable.
+
+  - id: derived-total-without-extra-state
+    type: basic
+    tags:
+      - topic::state
+    front: |
+      Beyond storing `updatedLeft` in a local variable, how can you avoid the stale `total` bug altogether in a real React app?
+    back: |
+      Don't store `total` in `useState` at all—compute `const total = left + right` (or `allClicks.length`) directly during render as a **derived value** so it can never fall out of sync with `left` and `right`.
+
+  - id: trace-async-state-simulation
+    type: code-output
+    tags:
+      - topic::state
+    prompt: This plain-JS model simulates React's queued/asynchronous `setLeft`. What does it print?
+    code:
+      lang: javascript
+      code: |
+        let queuedLeft = 0
+        const setLeft = (next) => { queuedLeft = next }
+
+        // Inside render where `left` is frozen at 0:
+        const left = 0
+        const right = 2
+        setLeft(left + 1)
+        console.log('stale left:', left, 'stale sum:', left + right)
+        const updatedLeft = left + 1
+        console.log('updatedLeft:', updatedLeft, 'correct sum:', updatedLeft + right, 'queued:', queuedLeft)
+    output: |
+      stale left: 0 stale sum: 2
+      updatedLeft: 1 correct sum: 3 queued: 1
+    explanation: |
+      Within the current render's closure, `const left` stays `0` even after `setLeft(1)` queues `1` for the next render. Using `updatedLeft` gives the accurate sum (`3`).
+
+  - id: conditional-rendering-history-component
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::react-basics
+    front: |
+      How does Part 1d's `History` component implement **conditional rendering** based on `props.allClicks`?
+    back: |
+      It checks `if (props.allClicks.length === 0)` and returns an early placeholder `<div>the app is used by pressing the buttons</div>`; otherwise it returns `<div>button press history: {props.allClicks.join(' ')}</div>`.
+
+  - id: conditional-rendering-definition
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::react-basics
+    front: |
+      What is the React technique where a component returns completely different JSX elements depending on current state or props?
+    back: |
+      **Conditional rendering** (e.g., returning an empty-state message when `allClicks.length === 0` or `total === 0` in Unicafe `Statistics`, and rendering data otherwise).
+
+  - id: old-react-hooks-version-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::hooks
+    text: |
+      React Hooks (`useState`) were introduced in React version {{c1::16.8.0::React version}}; before that release, functional components could not have state and stateful components had to be written as ES6 {{c2::class components::legacy component type}}.
+
+  - id: old-react-class-components-relevance
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::hooks
+    front: |
+      Why does Part 1d briefly mention pre-16.8 React **class components** even though Full Stack Open uses Hooks exclusively from day one?
+    back: |
+      Because billions of lines of production React code and older tutorials/Stack Overflow answers still use class components—recognizing them helps you read legacy docs and maintain existing codebases.
+
+  - id: async-state-console-log-mcq
+    type: mcq
+    tags:
+      - topic::state
+    prompt: |
+      In a component where `left` is currently `0`, a click handler runs `console.log('before', left); setLeft(left + 1); console.log('after', left)`. What appears in the console during that click?
+    options:
+      - text: '`before 0` followed immediately by `after 0` (the new value `1` appears on the next render).'
+        correct: true
+        why: '`setLeft` schedules an asynchronous state update for the next render; the `left` binding in the current render remains `0`.'
+      - text: '`before 0` followed by `after 1`.'
+        correct: false
+        why: '`setLeft` does not synchronously mutate `left`.'
+      - text: '`before 1` followed by `after 1`.'
+        correct: false
+        why: '`left` is `0` throughout the entire click handler execution.'
+      - text: '`before 0` followed by `after undefined`.'
+        correct: false
+        why: '`left` remains `0`, never `undefined`.'
+
+  - id: unicafe-conditional-statistics-pattern
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::react-basics
+    front: |
+      In Part 1d's Unicafe feedback app, why should `Statistics` conditionally render `"No feedback given"` when `total === 0`?
+    back: |
+      Besides giving cleaner UX before any votes exist, guarding `total === 0` prevents dividing by zero (`0 / 0` → `NaN%`) when computing average and positive feedback percentages.
+
+  # ---------------------------------------------------------------------------
+  # Debugging React Apps & Rules of Hooks (12 cards)
+  # ---------------------------------------------------------------------------
+  - id: debugging-first-rule-console-tab
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::debugging
+    text: |
+      Part 1d's First Rule of Web Development: keep the browser's developer console open at all times—specifically the {{c1::Console::primary DevTools tab}} tab—and **never write more code** when your app fails to compile; fix the error or {{c2::roll back to a working state::recovery habit}} immediately.
+
+  - id: trace-console-log-comma-vs-plus
+    type: code-output
+    difficulty: easy
+    tags:
+      - topic::debugging
+    prompt: What does this snippet print, and why does Part 1d warn against using `+` to log `props`?
+    code:
+      lang: javascript
+      code: |
+        const props = { text: 'plus', count: 3 }
+        console.log('props value is ' + props)
+        console.log('props value is', props)
+    output: |
+      props value is [object Object]
+      props value is { text: 'plus', count: 3 }
+    explanation: |
+      String concatenation with `+` coerces `props` to `'[object Object]'`. Separating arguments with a **comma** (`console.log('props value is', props)`) prints the full, expandable object in DevTools.
+    gotcha: |
+      Java developers often write `'msg ' + obj` out of habit; in JavaScript, always use commas when logging objects or arrays.
+
+  - id: expanding-compact-component-to-debug-props
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::debugging
+    front: |
+      How does Part 1d recommend inspecting `props` inside a one-line destructured component like `const Button = ({ onClick, text }) => <button onClick={onClick}>{text}</button>`?
+    back: |
+      Temporarily expand it to receive `props`, log `console.log(props)` at the top of the body, and destructure inside (`const { onClick, text } = props`) so you can inspect the entire received object and catch misspelled prop names.
+
+  - id: debugger-keyword-workflow
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::debugging
+    front: |
+      What happens when you place the JavaScript **`debugger`** statement inside a React component or event handler while Chrome DevTools is open?
+    back: |
+      Execution automatically **pauses** at that line in DevTools' **Sources** tab, allowing you to inspect live variable values in the **Scope** panel or **Console** and step through code line-by-line (breakpoints can also be clicked directly in **Sources**).
+
+  - id: react-devtools-components-tab
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::debugging
+    text: |
+      The **React Developer Tools** browser extension adds a {{c1::Components::DevTools tab}} tab showing the live React component hierarchy, each component's props, and its `useState` hooks displayed in the {{c2::exact order they are defined::hook ordering detail}} in the component.
+
+  - id: rules-of-hooks-three-forbidden-places
+    type: cloze
+    tags:
+      - topic::hooks
+    text: |
+      Under React's **Rules of Hooks**, `useState` (and `useEffect`) must only be called at the **top level** of a React component function—never inside (1) {{c1::conditional expressions (`if`)::forbidden 1}}, (2) {{c2::loops (`for`/`while`)::forbidden 2}}, or (3) {{c3::nested / helper functions::forbidden 3}}.
+
+  - id: rules-of-hooks-why-call-order
+    type: basic
+    tags:
+      - topic::hooks
+    front: |
+      **Why** does React strictly require every hook (`useState`, `useEffect`) to be called in the exact same order on every render?
+    back: |
+      React does not track hooks by variable name—it associates each hook's stored state slot strictly by its **call order (index)** across renders. If a conditional or loop skips or adds a hook on a re-render, subsequent hooks read the wrong state slots and the app behaves erratically.
+
+  - id: bug-hook-inside-conditional
+    type: bug-hunt
+    tags:
+      - topic::hooks
+    prompt: |
+      This component violates React's Rules of Hooks in three different ways. Identify all violations and explain how to fix them.
+    bad_code:
+      lang: javascript
+      code: |
+        const App = () => {
+          const [age, setAge] = useState(0)
+          if (age > 10) {
+            const [foobar, setFoobar] = useState(null)
+          }
+          for (let i = 0; i < age; i++) {
+            const [flag, setFlag] = useState(false)
+          }
+          const helper = () => {
+            const [x, setX] = useState(-1000)
+          }
+          return <div>{age}</div>
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const App = () => {
+          const [age, setAge] = useState(0)
+          const [foobar, setFoobar] = useState(null)
+          const [flags, setFlags] = useState([])
+          const [x, setX] = useState(-1000)
+          return <div>{age}</div>
+        }
+    bug: |
+      `useState` is illegally called inside an `if` branch, inside a `for` loop, and inside a nested `helper` function—breaking React's call-order invariant across renders.
+    explanation: |
+      Hoist all `useState` calls unconditionally to the top level of the component function (and represent variable-length collections with a single array state `useState([])`).
+
+  - id: rules-of-hooks-mcq
+    type: mcq
+    tags:
+      - topic::hooks
+    prompt: |
+      Which placement of `useState` obeys React's **Rules of Hooks**?
+    options:
+      - text: Calling `useState` unconditionally at the top level of a React component function before any early `return` statements.
+        correct: true
+        why: Unconditional top-level calls guarantee the exact same hook call order on every render.
+      - text: Calling `useState` after an `if (props.hidden) return null` early return.
+        correct: false
+        why: Returning early before a hook means that hook is skipped on some renders, violating call-order consistency.
+      - text: Calling `useState` inside a `for` loop to create `n` separate counters.
+        correct: false
+        why: Calling hooks inside loops violates the Rules of Hooks; store an array in a single `useState` instead.
+      - text: Calling `useState` inside an `onClick` handler function.
+        correct: false
+        why: Event handlers are nested functions invoked asynchronously, never valid places for hook calls.
+
+  - id: react-devtools-hook-order-clue
+    type: basic
+    tags:
+      - topic::debugging
+      - topic::hooks
+    front: |
+      When you inspect a component with three `useState` calls in React Developer Tools, how are those hooks labeled in the **Components** panel?
+    back: |
+      They appear as a numbered/ordered list of `State` entries in the **exact top-to-bottom order** the `useState` calls appear in the component function—visually reflecting how React tracks hooks by call order.
+
+  - id: bug-early-return-before-usestate
+    type: bug-hunt
+    tags:
+      - topic::hooks
+    prompt: |
+      This component crashes with `Rendered more hooks than during the previous render` when `show` flips from `false` to `true`. Find the bug and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const Panel = ({ show }) => {
+          if (!show) {
+            return null
+          }
+          const [count, setCount] = useState(0)
+          return <button onClick={() => setCount(count + 1)}>{count}</button>
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const Panel = ({ show }) => {
+          const [count, setCount] = useState(0)
+          if (!show) {
+            return null
+          }
+          return <button onClick={() => setCount(count + 1)}>{count}</button>
+        }
+    bug: |
+      Placing `useState(0)` **after** a conditional `if (!show) return null` makes the hook conditional—skipped when `show` is `false` and called when `show` is `true`.
+    explanation: |
+      Always declare all hooks at the very top of the component **before** any conditional early returns.
+
+  - id: stop-and-fix-compilation-rule
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::debugging
+    front: |
+      Why does Full Stack Open Part 1d stress never writing additional code while your React app has a compilation or runtime error?
+    back: |
+      Stacking new changes on top of a broken build compounds multiple independent errors at once, making root-cause diagnosis dramatically harder. Fix the single error immediately or roll back to the last working state.
+
+  # ---------------------------------------------------------------------------
+  # Event Handling Revisited, Currying & Component-in-Component Anti-Pattern (14 cards)
+  # ---------------------------------------------------------------------------
+  - id: broken-onclick-five-patterns-comparison
+    type: comparison
+    tags:
+      - topic::events
+    prompt: Compare four broken `onClick` patterns analyzed in Full Stack Open Part 1d by what `onClick` receives and what happens at runtime.
+    items:
+      - '`onClick="crap..."`'
+      - '`onClick={value + 1}`'
+      - '`onClick={console.log(''hi'')}`'
+      - '`onClick={setValue(0)}`'
+    criteria:
+      - aspect: Value Passed to `onClick`
+        values:
+          - A `string`
+          - A `number`
+          - '`undefined` (return of `console.log`)'
+          - '`undefined` after calling `setValue(0)`'
+      - aspect: Runtime Behavior
+        values:
+          - React warning; clicks do nothing
+          - React warning; clicks do nothing
+          - Logs once on render; clicks do nothing
+          - Infinite re-render loop / crash on render
+      - aspect: Fix
+        values:
+          - Pass a function reference
+          - '`onClick={() => setValue(value + 1)}`'
+          - '`onClick={() => console.log(''hi'')}`'
+          - '`onClick={() => setValue(0)}`'
+    explanation: |
+      `onClick` must always receive a **function**—strings, numbers, assignments (`value = 0`), and direct calls all break event handling.
+
+  - id: bug-onclick-direct-state-assignment
+    type: bug-hunt
+    tags:
+      - topic::events
+    prompt: |
+      What two distinct bugs exist in `<button onClick={value = 0}>reset</button>`, and how do you fix it?
+    bad_code:
+      lang: javascript
+      code: |
+        const App = () => {
+          const [value, setValue] = useState(10)
+          return <button onClick={value = 0}>reset</button>
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const App = () => {
+          const [value, setValue] = useState(10)
+          return <button onClick={() => setValue(0)}>reset</button>
+        }
+    bug: |
+      1. `value = 0` is an assignment expression evaluating to `0` (not a function), causing a React warning. 2. It attempts to mutate/reassign a `const` React state variable directly instead of calling `setValue(0)`.
+    explanation: |
+      Always update state via an event handler function calling the setter: `onClick={() => setValue(0)}`.
+
+  - id: curried-handler-why-call-works
+    type: basic
+    tags:
+      - topic::events
+    front: |
+      Earlier we learned `onClick={fn()}` is usually a bug. Why does `<button onClick={hello('world')}>` **work properly** when `const hello = (who) => () => console.log('hello', who)`?
+    back: |
+      Because `hello` is a **function that returns a function** (a handler factory / curried function). During render, `hello('world')` executes and **returns a new inner arrow function** `() => console.log('hello', 'world')`, which is what gets assigned to `onClick` and runs only when clicked.
+
+  - id: curried-handler-simplification-cloze
+    type: cloze
+    tags:
+      - topic::events
+    text: |
+      The verbose handler factory `const hello = (who) => { const handler = () => { console.log('hello', who) }; return handler }` simplifies with double arrow syntax to `const hello = {{c1::(who) => () => { console.log('hello', who) }::curried arrow function}}`.
+
+  - id: trace-function-returning-function
+    type: code-output
+    tags:
+      - topic::events
+    prompt: What does this curried handler factory snippet print when called once vs. twice?
+    code:
+      lang: javascript
+      code: |
+        const hello = (who) => () => {
+          console.log('hello', who)
+        }
+        const handler = hello('react')
+        console.log(typeof handler)
+        handler()
+    output: |
+      function
+      hello react
+    explanation: |
+      Calling `hello('react')` does **not** log anything yet—it returns a `function` closing over `who = 'react'`. Invoking `handler()` later (just like clicking a button) prints `hello react`.
+
+  - id: curried-vs-inline-arrow-parameterized-setter
+    type: comparison
+    tags:
+      - topic::events
+    prompt: Compare the two valid parameterized event-handler patterns shown in Full Stack Open Part 1d (`setToValue`).
+    items:
+      - Curried Factory (`(newValue) => () => ...`)
+      - Regular Function + Inline Arrow
+    criteria:
+      - aspect: Handler Definition
+        values:
+          - '`const setToValue = (newValue) => () => setValue(newValue)`'
+          - '`const setToValue = (newValue) => { setValue(newValue) }`'
+      - aspect: JSX Usage
+        values:
+          - '`<button onClick={setToValue(1000)}>thousand</button>`'
+          - '`<button onClick={() => setToValue(1000)}>thousand</button>`'
+      - aspect: Course Verdict
+        values:
+          - Clean JSX call sites; choice is mostly a matter of taste
+          - Simpler function definition; choice is mostly a matter of taste
+    explanation: |
+      Both approaches pass a function to `onClick` that calls `setValue(1000)` only upon click—Part 1d notes choosing between them is mostly a matter of taste.
+
+  - id: bug-curried-handler-forgot-second-arrow
+    type: bug-hunt
+    tags:
+      - topic::events
+    prompt: |
+      A student uses `<button onClick={setToValue(0)}>reset</button>` intending a curried handler, but the app crashes in an infinite loop. Find the missing syntax and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const setToValue = (newValue) => {
+          setValue(newValue)
+        }
+        // JSX: <button onClick={setToValue(0)}>reset</button>
+    good_code:
+      lang: javascript
+      code: |
+        const setToValue = (newValue) => () => {
+          setValue(newValue)
+        }
+        // JSX: <button onClick={setToValue(0)}>reset</button>
+    bug: |
+      Without the second `() =>`, `setToValue(0)` executes `setValue(0)` immediately during render instead of returning a callback function, causing an infinite re-render loop.
+    explanation: |
+      Either make `setToValue` return a function (`(newValue) => () => ...`) OR wrap the call at the JSX site (`onClick={() => setToValue(0)}`).
+
+  - id: passing-parameterized-handlers-to-child-button
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::events
+      - topic::props
+    front: |
+      How do you pass a parameterized state update to a reusable child `<Button>` component in Part 1d?
+    back: |
+      Pass an arrow callback (or curried handler result) via the `onClick` prop:
+      ```js
+      <Button onClick={() => setToValue(1000)} text="thousand" />
+      <Button onClick={() => setToValue(0)} text="reset" />
+      <Button onClick={() => setToValue(value + 1)} text="increment" />
+      ```
+
+  - id: bug-component-defined-inside-component
+    type: bug-hunt
+    tags:
+      - topic::react-basics
+    prompt: |
+      `App` defines `Display` inside `App`'s function body. Explain why this is a serious React anti-pattern and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const App = () => {
+          const [value, setValue] = useState(10)
+
+          const Display = (props) => <div>{props.value}</div>
+
+          return (
+            <div>
+              <Display value={value} />
+              <button onClick={() => setValue(value + 1)}>increment</button>
+            </div>
+          )
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const Display = (props) => <div>{props.value}</div>
+
+        const App = () => {
+          const [value, setValue] = useState(10)
+
+          return (
+            <div>
+              <Display value={value} />
+              <button onClick={() => setValue(value + 1)}>increment</button>
+            </div>
+          )
+        }
+    bug: |
+      Defining `Display` inside `App` creates a **brand-new component function on every render of `App`**, making React treat it as a completely different component type each time—preventing optimization and unmounting/remounting it (wiping any internal state it holds).
+    explanation: |
+      Always define React components (`Display`, `Button`, `Statistics`) at the **top level** of the file, never nested inside another component.
+
+  - id: component-inside-component-consequence-mcq
+    type: mcq
+    tags:
+      - topic::react-basics
+    prompt: |
+      What happens when a child component `Child` is defined **inside** a parent component `Parent`'s function body and `Parent` re-renders?
+    options:
+      - text: React treats `Child` as a brand-new component type on every render, preventing optimization and unmounting/remounting `Child` (destroying its local state and DOM focus).
+        correct: true
+        why: Because `const Child = ...` creates a new function identity on every `Parent` render, React cannot match it to the previous render's `Child`.
+      - text: React automatically hoists `Child` to module scope during JSX compilation.
+        correct: false
+        why: Neither Babel nor React hoists nested component definitions out of parent functions.
+      - text: '`Child` fails to compile with a JavaScript `SyntaxError`.'
+        correct: false
+        why: Nested functions are valid JS syntax, which is why the anti-pattern compiles and *appears* to work until state resets or performance degrades.
+      - text: '`Child` shares `Parent`''s `useState` hooks automatically without props.'
+        correct: false
+        why: Nested component definitions are an anti-pattern; pass needed data explicitly via props to a top-level component.
+
+  - id: helper-function-vs-nested-component
+    type: comparison
+    tags:
+      - topic::react-basics
+    prompt: Compare defining a plain **helper function** (`bornYear`) inside a component vs. defining a **React component** (`Display`) inside another component.
+    items:
+      - Helper Function (`const bornYear = () => ...`)
+      - Nested Component (`const Display = (props) => ...`)
+    criteria:
+      - aspect: Allowed in React?
+        values:
+          - Yes (idiomatic in Part 1c)
+          - No (strict anti-pattern in Part 1d)
+      - aspect: How Invoked in JSX
+        values:
+          - Called as a JS function (`{bornYear()}`) returning a value
+          - Mounted as a JSX component (`<Display value={v} />`)
+      - aspect: Re-render Impact
+        values:
+          - Cheaply recomputes a derived value with no component identity
+          - New function identity forces unmount/remount and wipes child state
+    explanation: |
+      Plain helper functions inside components are fine, but anything rendered as `<MyComponent />` must **always** be defined at top level.
+
+  - id: curried-handler-closure-retention
+    type: basic
+    tags:
+      - topic::events
+    front: |
+      In `const hello = (who) => () => console.log('hello', who)`, how does the returned inner function still remember `who` when the user clicks the button seconds later?
+    back: |
+      Through a **JavaScript closure**: the inner arrow function captures the lexical environment containing `who` from the outer `hello(who)` call even after `hello` has finished returning.
+
+  - id: debugging-props-typo-symptom
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::debugging
+    front: |
+      If a `<Button onClick={...} text="reset" />` renders an empty button or ignores clicks with zero console errors, what is the most likely cause?
+    back: |
+      A **prop name mismatch** between parent and child (e.g., passing `handleClick` while `Button` reads `props.onClick`, or passing `label` while `Button` reads `props.text`). Adding `console.log(props)` inside `Button` reveals the exact received keys immediately.
+
+  - id: part-1d-summary-invariants-cloze
+    type: cloze
+    tags:
+      - topic::state
+      - topic::hooks
+    text: |
+      Four core Part 1d React invariants: (1) never {{c1::mutate state directly::immutability rule}} (use spread `{ ...obj }` or `concat`), (2) treat state updates as {{c2::asynchronous::update timing}} (compute derived values from local variables), (3) call hooks only at the {{c3::top level::Rules of Hooks}} of a component, and (4) never define {{c4::components inside components::nesting rule}}.
+
+  # ---------------------------------------------------------------------------
+  # Unicafe (1.6–1.11*), Anecdotes (1.12*–1.14*), Shallow Copy & Oath (19 cards)
+  # ---------------------------------------------------------------------------
+  - id: unicafe-separate-states-and-formulas-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::state
+    text: |
+      In Unicafe (Exercises 1.6–1.7), track feedback in three separate `useState(0)` hooks (`good`, `neutral`, `bad`), compute `total = good + neutral + bad`, weighted average (good `+1`, neutral `0`, bad `-1`) as `{{c1::(good - bad) / total::weighted average formula}}`, and positive percentage as `{{c2::(good / total) * 100::positive percentage formula}}`.
+
+  - id: trace-unicafe-statistics-formulas
+    type: code-output
+    difficulty: easy
+    tags:
+      - topic::state
+    prompt: |
+      With `good = 6`, `neutral = 2`, and `bad = 1`, what does this Unicafe statistics calculation print?
+    code:
+      lang: javascript
+      code: |
+        const good = 6
+        const neutral = 2
+        const bad = 1
+        const total = good + neutral + bad
+        const average = (good - bad) / total
+        const positive = (good / total) * 100
+
+        console.log('all:', total)
+        console.log('average:', average.toFixed(2))
+        console.log('positive:', `${positive.toFixed(2)} %`)
+    output: |
+      all: 9
+      average: 0.56
+      positive: 66.67 %
+    explanation: |
+      Total is `6 + 2 + 1 = 9`, weighted average is `(6 - 1) / 9 ≈ 0.5556`, and positive share is `(6 / 9) * 100 ≈ 66.67%`.
+    gotcha: |
+      When `total === 0`, dividing by `total` produces `NaN`—guard with conditional rendering (`if (total === 0) return <p>No feedback given</p>`) before computing averages.
+
+  - id: unicafe-component-hierarchy
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::react-basics
+      - topic::props
+    front: |
+      What is the recommended component hierarchy after refactoring Unicafe through Exercises 1.8–1.10?
+    back: |
+      **`App`** owns the `good`, `neutral`, and `bad` state and passes click handlers to reusable **`Button`** components and the three counts to **`Statistics`**, which renders individual rows via **`<StatisticLine text="..." value={...} />`**.
+
+  - id: unicafe-statisticline-props-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::props
+    text: |
+      In Exercise 1.10 (Unicafe), `Statistics` delegates each metric row to `<StatisticLine {{c1::text::label prop}}="good" {{c2::value::metric prop}}={good} />`, keeping `StatisticLine` reusable for every statistic.
+
+  - id: bug-unicafe-table-missing-tbody-or-div
+    type: bug-hunt
+    tags:
+      - topic::jsx
+      - topic::debugging
+    prompt: |
+      In Exercise 1.11* (Unicafe HTML table), the browser console prints a `validateDOMNesting` warning (`<tr> cannot appear as a child of <table>` / `<div> cannot appear as a child of <tbody>`). Identify both structural bugs and fix them.
+    bad_code:
+      lang: javascript
+      code: |
+        const StatisticLine = ({ text, value }) => (
+          <div>
+            <tr>
+              <td>{text}</td>
+              <td>{value}</td>
+            </tr>
+          </div>
+        )
+
+        const Statistics = ({ good, neutral, bad }) => (
+          <table>
+            <StatisticLine text="good" value={good} />
+            <StatisticLine text="neutral" value={neutral} />
+            <StatisticLine text="bad" value={bad} />
+          </table>
+        )
+    good_code:
+      lang: javascript
+      code: |
+        const StatisticLine = ({ text, value }) => (
+          <tr>
+            <td>{text}</td>
+            <td>{value}</td>
+          </tr>
+        )
+
+        const Statistics = ({ good, neutral, bad }) => (
+          <table>
+            <tbody>
+              <StatisticLine text="good" value={good} />
+              <StatisticLine text="neutral" value={neutral} />
+              <StatisticLine text="bad" value={bad} />
+            </tbody>
+          </table>
+        )
+    bug: |
+      (1) `<table>` contains `<tr>` rows directly without a `<tbody>` wrapper, and (2) `StatisticLine` wraps `<tr>` inside an invalid `<div>`.
+    explanation: |
+      HTML requires `<tr>` elements to sit directly inside `<tbody>` (or `<thead>`/`<tfoot>`) with no `<div>` between them, so `StatisticLine` should return `<tr><td>...</td><td>...</td></tr>` directly.
+
+  - id: unicafe-valid-table-structure-cloze
+    type: cloze
+    tags:
+      - topic::jsx
+    text: |
+      To avoid React's `validateDOMNesting` console warning in Unicafe Exercise 1.11*, wrap rows inside `<table>{{c1::<tbody>::table body tag}}...</tbody></table>` and have each `StatisticLine` return `{{c2::<tr>::row tag}}{{c3::<td>::cell tag}}{text}</td><td>{value}</td></tr>` with no surrounding `<div>`.
+
+  - id: chrome-extension-runtime-lasterror-note
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::debugging
+    front: |
+      In Part 1d's Unicafe notes, what causes `Unchecked runtime.lastError: The message port closed before a response was received` in the Chrome console?
+    back: |
+      It is emitted by an installed **Chrome browser extension**, **not** by your React code. You can safely ignore it—or open the app in an Incognito window with extensions disabled for a clean console.
+
+  - id: anecdotes-random-index-formula-cloze
+    type: cloze
+    tags:
+      - topic::state
+    text: |
+      In Exercise 1.12* (Anecdotes), pick a uniformly random valid index from `anecdotes` with `Math.{{c1::floor::rounding method}}(Math.{{c2::random()::random generator}} * anecdotes.{{c3::length::array size}})`.
+
+  - id: bug-anecdotes-math-round-out-of-bounds
+    type: bug-hunt
+    tags:
+      - topic::debugging
+    prompt: |
+      Clicking "next anecdote" occasionally renders nothing because `anecdotes[selected]` evaluates to `undefined`. Identify the bug in the random index generator and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const nextAnecdote = () => {
+          const idx = Math.round(Math.random() * anecdotes.length)
+          setSelected(idx)
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const nextAnecdote = () => {
+          const idx = Math.floor(Math.random() * anecdotes.length)
+          setSelected(idx)
+        }
+    bug: |
+      `Math.round(Math.random() * anecdotes.length)` (like `Math.ceil`) can return `anecdotes.length`, which is one past the last valid index (`anecdotes.length - 1`), yielding `undefined` (and skewing endpoint probabilities).
+    explanation: |
+      Because `Math.random()` returns a float in `[0, 1)`, multiplying by `anecdotes.length` and applying `Math.floor` always yields an integer uniformly in `[0, anecdotes.length - 1]`.
+
+  - id: anecdotes-zero-filled-votes-array-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::state
+    text: |
+      In Exercise 1.13* (Anecdotes), initialize a zero-filled votes array matching `anecdotes.length` with `const [votes, setVotes] = useState(new {{c1::Array::constructor}}(anecdotes.length).{{c2::fill(0)::fill call}})`.
+
+  - id: bug-array-fill-object-aliasing
+    type: bug-hunt
+    tags:
+      - topic::state
+      - topic::debugging
+    prompt: |
+      Incrementing `copy[0].count` unexpectedly increments **every** entry in the array at once. Identify the bug and fix the initialization.
+    bad_code:
+      lang: javascript
+      code: |
+        const [items, setItems] = useState(
+          new Array(3).fill({ count: 0 })
+        )
+    good_code:
+      lang: javascript
+      code: |
+        const [items, setItems] = useState(
+          Array.from({ length: 3 }, () => ({ count: 0 }))
+        )
+    bug: |
+      `Array.prototype.fill({ count: 0 })` inserts the **exact same object reference** into every slot, so all elements alias one shared object.
+    explanation: |
+      `fill(0)` is safe for **primitives** (numbers, strings, booleans) because primitives are copied by value, whereas objects/arrays require creating a fresh instance per slot with `Array.from({ length: n }, () => ({ ... }))`.
+
+  - id: array-fill-primitives-vs-objects-mcq
+    type: mcq
+    tags:
+      - topic::state
+    prompt: |
+      Why is `new Array(anecdotes.length).fill(0)` safe for Exercise 1.13* votes, while `new Array(anecdotes.length).fill({})` causes subtle aliasing bugs?
+    options:
+      - text: Numbers are immutable primitives copied by value, whereas `fill({})` copies the same object reference into every index so mutating one slot mutates all slots.
+        correct: true
+        why: '`fill(val)` assigns the exact `val` argument to every element; for objects, every slot points to the same heap object.'
+      - text: '`Array.prototype.fill` throws a `TypeError` whenever passed an object argument.'
+        correct: false
+        why: '`fill({})` succeeds silently without throwing, which is why the shared-reference bug is so easy to miss.'
+      - text: '`new Array(n).fill(0)` creates a frozen immutable array that cannot be updated.'
+        correct: false
+        why: The array itself is a normal mutable JS array (you still copy it with `[...votes]` before updating in React).
+      - text: '`fill({})` creates an empty sparse array with length `0`.'
+        correct: false
+        why: It populates all `n` slots—each holding a reference to the single object literal passed to `fill`.'
+
+  - id: trace-anecdotes-top-voted-derived
+    type: code-output
+    tags:
+      - topic::state
+    prompt: |
+      In Exercise 1.14* (Anecdotes), what does this derived top-voted calculation print for (1) a tie `[2, 5, 5, 1]` and (2) initial zero votes `[0, 0, 0]`?
+    code:
+      lang: javascript
+      code: |
+        const topInfo = (votes) => {
+          const maxVotes = Math.max(...votes)
+          const topIndex = votes.indexOf(maxVotes)
+          return `${topIndex}:${maxVotes}`
+        }
+
+        console.log(topInfo([2, 5, 5, 1]))
+        console.log(topInfo([0, 0, 0]))
+    output: |
+      1:5
+      0:0
+    explanation: |
+      `Math.max(...votes)` spreads the array into arguments to find the highest vote count, and `votes.indexOf(maxVotes)` returns the **first** index matching `maxVotes`—so ties pick the earliest tied anecdote (`1`) and all-zero votes select index `0` with `0` votes.
+
+  - id: anecdotes-derived-top-voted-no-extra-state
+    type: basic
+    tags:
+      - topic::state
+    front: |
+      In Exercise 1.14* (Anecdotes), why should the "anecdote with most votes" be **derived during render** from `votes` instead of stored in a separate `useState` variable?
+    back: |
+      Because the top-voted anecdote is completely determined by `votes` (`const maxVotes = Math.max(...votes); const topIndex = votes.indexOf(maxVotes)`). Storing it in separate state duplicates data and risks synchronization bugs if `votes` updates without updating `mostVoted`.
+
+  - id: bug-shallow-copy-nested-object-mutation
+    type: bug-hunt
+    tags:
+      - topic::state
+    prompt: |
+      Even though `{ ...user }` creates a new top-level object, this handler still mutates React state directly. Identify the bug and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const incrementVotes = () => {
+          const copy = { ...user }
+          copy.stats.votes += 1
+          setUser(copy)
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const incrementVotes = () => {
+          const updatedUser = {
+            ...user,
+            stats: { ...user.stats, votes: user.stats.votes + 1 },
+          }
+          setUser(updatedUser)
+        }
+    bug: |
+      Object spread `{ ...user }` performs a **shallow copy**, so `copy.stats` still references the exact same nested `user.stats` object in state—`copy.stats.votes += 1` mutates state in place.
+    explanation: |
+      Whenever updating nested state immutably, spread **every level** along the path to the modified property (`...user` and `...user.stats`).
+
+  - id: trace-shallow-copy-nested-mutation
+    type: code-output
+    tags:
+      - topic::state
+    prompt: |
+      What does this snippet print, demonstrating the shallow-copy nested mutation pitfall?
+    code:
+      lang: javascript
+      code: |
+        const a = { name: 'Ada', scores: { js: 1 } }
+        const b = { ...a }
+        b.scores.js = 2
+        console.log(a.scores.js)
+        console.log(a.scores === b.scores)
+    output: |
+      2
+      true
+    explanation: |
+      `{ ...a }` creates a new outer object (`a !== b`), but `a.scores` and `b.scores` still point to the **same** inner object (`true`), so mutating `b.scores.js` also changes `a.scores.js` to `2`.
+
+  - id: web-programmers-oath-five-points
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::debugging
+    front: |
+      What are the **5 commitments** in Full Stack Open Part 1d's *Web Programmer's Oath*?
+    back: |
+      1. Keep the **browser developer console open** at all times.
+      2. Monitor **server/network communication** (DevTools Network tab) to verify requests and responses.
+      3. Progress in **small steps**.
+      4. Write plenty of **`console.log` statements** to verify how code behaves rather than guessing.
+      5. If your code does not work, **do not write more code**—delete or revert changes until it works again (and ask for help in course channels when stuck).
+
+  - id: web-programmers-oath-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::debugging
+    text: |
+      Under the *Web Programmer's Oath* (Part 1d): keep the {{c1::browser console::DevTools tab}} open at all times, advance in {{c2::small steps::workflow pace}}, verify assumptions with {{c3::console.log::logging function}}, and if code breaks, {{c4::do not write more code::recovery rule}} until it works again.
+
+  - id: fso-part1d-llm-guidance
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::debugging
+    front: |
+      What guidance does Full Stack Open Part 1d give about using Large Language Models (LLMs like ChatGPT or Copilot) while working through the course?
+    back: |
+      Use LLMs as a **learning aid** (to explain unfamiliar concepts, syntax, or error messages), **not** to copy-paste solutions you do not understand—real programming skill comes from reasoning through problems, debugging with `console.log`, and understanding every line you submit.
+
+  # ---------------------------------------------------------------------------
+  # Part 1d Core JavaScript Array & Math APIs (3 cards)
+  # ---------------------------------------------------------------------------
+  - id: api-array-join
+    type: api
+    difficulty: easy
+    tags:
+      - topic::state
+      - topic::react-basics
+    symbol: Array.prototype.join
+    signature: 'arr.join(separator?) -> string'
+    summary: |
+      Concatenates all elements of an array into a single string separated by `separator` (defaults to `','` if omitted; returns `''` for an empty array).
+    when_to_use:
+      - Formatting a state array like `allClicks` (`['L', 'R', 'L']`) into readable text (`'L R L'`) inside JSX.
+    code_examples:
+      - lang: javascript
+        title: Rendering click history in Part 1d
+        code: |
+          const allClicks = ['L', 'R', 'L']
+          allClicks.join(' ') // 'L R L'
+          [].join(' ')        // ''
+    alternatives:
+      - name: Rendering `{allClicks}` directly in JSX
+        difference: Concatenates elements with no separator (`'LRL'`), whereas `join(' ')` inserts spaces cleanly.
+    bidirectional: true
+
+  - id: api-array-fill
+    type: api
+    difficulty: easy
+    tags:
+      - topic::state
+    symbol: Array.prototype.fill
+    signature: 'arr.fill(value, start?, end?) -> arr'
+    summary: |
+      Mutates an array in place by filling indices from `start` (default `0`) up to `end` (default `arr.length`) with `value`, returning the same array.
+    when_to_use:
+      - Initializing fixed-length arrays of **primitive** defaults such as `new Array(anecdotes.length).fill(0)` in Exercise 1.13*.
+      - Never use `fill({})` or `fill([])` for objects/arrays—every slot would share the exact same reference.
+    code_examples:
+      - lang: javascript
+        title: Zero-filled votes array for Anecdotes (Exercise 1.13*)
+        code: |
+          const [votes, setVotes] = useState(
+            new Array(anecdotes.length).fill(0)
+          )
+    alternatives:
+      - name: '`Array.from({ length: n }, () => ({}))`'
+        difference: Invokes a factory function per index, creating distinct object/array instances instead of aliasing one reference.
+    bidirectional: true
+
+  - id: api-math-max-and-random-index
+    type: api
+    tags:
+      - topic::state
+    symbol: Math.max(...arr) / Math.floor(Math.random() * n)
+    signature: 'Math.max(...numbers) -> number | Math.floor(Math.random() * n) -> integer in [0, n - 1]'
+    summary: |
+      Two Math idioms used in Part 1d Anecdotes (Exercises 1.12*–1.14*): spreading a numeric array into `Math.max(...votes)` finds the maximum value, and `Math.floor(Math.random() * n)` generates a uniformly random valid 0-based array index.
+    when_to_use:
+      - Finding the highest vote count (`Math.max(...votes)`) so `votes.indexOf(maxVotes)` can locate the winning anecdote without extra state.
+      - Selecting a random index in `[0, anecdotes.length - 1]` without ever hitting the out-of-bounds index `anecdotes.length`.
+    code_examples:
+      - lang: javascript
+        title: Random selection and top-voted anecdote lookup
+        code: |
+          const randomIdx = Math.floor(Math.random() * anecdotes.length)
+          const maxVotes = Math.max(...votes)
+          const topIdx = votes.indexOf(maxVotes)
+    alternatives:
+      - name: Passing an array directly to `Math.max(votes)`
+        difference: Fails and returns `NaN` because `Math.max` expects individual numeric arguments, not an array—always spread `...votes`.
+    bidirectional: true

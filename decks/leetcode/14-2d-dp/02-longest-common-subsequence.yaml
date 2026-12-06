@@ -1,0 +1,570 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #1143: Longest Common Subsequence (2-D DP #02).
+# Covers top-down memoization, 2D (m+1)x(n+1) tabulation, 1D rolled DP with prev_diag O(min(m, n)), and string reconstruction.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.1143
+  name: "02. Longest Common Subsequence"
+  summary: Find the length of the longest common subsequence of two strings in O(m * n) time and O(min(m, n)) space using 1D rolled DP with prev_diag.
+  problem:
+    number: 1143
+    title: Longest Common Subsequence
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/longest-common-subsequence/
+    statement: >-
+      Given two strings text1 and text2, return the length of their longest common subsequence. If
+      there is no common subsequence, return 0. A subsequence of a string is a new string generated
+      from the original string with some characters (can be none) deleted without changing the
+      relative order of the remaining characters. A common subsequence of two strings is a
+      subsequence that is common to both strings.
+      Constraints: 1 <= len(text1), len(text2) <= 1000, and text1 and text2 consist of only
+      lowercase English characters.
+    io_examples:
+      - input: 'text1 = "abcde", text2 = "ace"'
+        output: "3"
+        explanation: 'The longest common subsequence is "ace" with length 3.'
+      - input: 'text1 = "abc", text2 = "abc"'
+        output: "3"
+        explanation: 'The entire string "abc" is common to both strings.'
+      - input: 'text1 = "abc", text2 = "def"'
+        output: "0"
+        explanation: "No characters are shared, so the longest common subsequence has length 0."
+  tags:
+    - dynamic-programming
+    - 2d-dp
+    - strings
+    - lcs
+  sources:
+    - https://leetcode.com/problems/longest-common-subsequence/
+  related:
+    - lc.2d-dp.overview
+    - lc.0062
+    - lc.0072
+    - lc.0115
+    - lc.0097
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - 2d-dp
+      - rolling-array
+      - two-string-dp
+    hint: 'Define `dp[i][j]` as the LCS length of `text1[:i]` and `text2[:j]`: if `text1[i - 1] == text2[j - 1]`, take `1 + dp[i - 1][j - 1]`; else take `max(dp[i - 1][j], dp[i][j - 1])`. Roll to 1D using `prev_diag`.'
+    intuition: |
+      Comparing the last characters of prefixes `text1[:i]` and `text2[:j]` splits every state into two exhaustive cases: if they **match**, both characters extend the best alignment of `text1[:i-1]` and `text2[:j-1]` by `1`; if they **differ**, at least one of them cannot appear at the end of the LCS, so we drop one and take `max`.
+
+      **Constraints:** $1 \le m, n \le 1000$ ($m \cdot n \le 10^6$ states), lowercase English letters only.
+
+      **Core invariant:** Using a padded `(m + 1) x (n + 1)` table (row `0` and col `0` = `0` for empty prefixes), `dp[i][j]` depends strictly on `dp[i - 1][j - 1]` (up-left), `dp[i - 1][j]` (up), and `dp[i][j - 1]` (left). Rolling into a single 1D array of length `min(m, n) + 1` with `prev_diag` achieves **$O(m \cdot n)$ time and $O(\min(m, n))$ auxiliary space**.
+    approaches:
+      - name: Top-Down Memoized DFS
+        time: O(m * n)
+        space: O(m * n)
+        notes: Direct recursive translation with @cache; clean to write, but risks Python recursion limit when m + n approaches 2000.
+        implementations:
+          - lang: python
+            title: Memoized Recursion
+            code: |
+              from functools import cache
+
+
+              def longest_common_subsequence(text1: str, text2: str) -> int:
+                  m, n = len(text1), len(text2)
+
+                  @cache
+                  def dfs(i: int, j: int) -> int:
+                      if i == m or j == n:
+                          return 0
+                      if text1[i] == text2[j]:
+                          return 1 + dfs(i + 1, j + 1)
+                      return max(dfs(i + 1, j), dfs(i, j + 1))
+
+                  return dfs(0, 0)
+            notes: Natural starting point; switch to bottom-up iteration to avoid recursion depth limits and hash overhead.
+      - name: 2D Bottom-Up Tabulation
+        time: O(m * n)
+        space: O(m * n)
+        notes: Padded (m + 1) x (n + 1) table; required if a follow-up asks to reconstruct the actual LCS string by backtracking.
+        implementations:
+          - lang: python
+            title: 2D Prefix Table
+            code: |
+              def longest_common_subsequence(text1: str, text2: str) -> int:
+                  m, n = len(text1), len(text2)
+                  dp = [[0] * (n + 1) for _ in range(m + 1)]
+                  for i in range(1, m + 1):
+                      c1 = text1[i - 1]
+                      for j in range(1, n + 1):
+                          if c1 == text2[j - 1]:
+                              dp[i][j] = dp[i - 1][j - 1] + 1
+                          else:
+                              dp[i][j] = max(dp[i - 1][j], dp[i][j - 1])
+                  return dp[m][n]
+            notes: Cleanest bottom-up reference and prerequisite for LCS string reconstruction.
+      - name: 1D Rolled-Array DP with prev_diag (Optimal)
+        time: O(m * n)
+        space: O(min(m, n))
+        notes: Swaps strings so shorter string defines the 1D array, tracking prev_diag (old dp[i - 1][j - 1]) before overwriting dp[j].
+        implementations:
+          - lang: python
+            title: 1D Rolled DP with prev_diag
+            code: |
+              def longest_common_subsequence(text1: str, text2: str) -> int:
+                  if len(text2) > len(text1):
+                      text1, text2 = text2, text1
+                  dp = [0] * (len(text2) + 1)
+                  for c1 in text1:
+                      prev_diag = 0
+                      for j, c2 in enumerate(text2, 1):
+                          temp = dp[j]
+                          if c1 == c2:
+                              dp[j] = prev_diag + 1
+                          elif dp[j - 1] > dp[j]:
+                              dp[j] = dp[j - 1]
+                          prev_diag = temp
+                  return dp[-1]
+            notes: Optimal O(m * n) time and O(min(m, n)) space with zero recursion overhead.
+    edge_cases:
+      - 'Repeated characters ("ab", "aa" -> 1): catches missing prev_diag overwrite bugs (which match "a" twice in row 1 and return 2!).'
+      - 'Disjoint character sets ("abc", "def" -> 0).'
+      - 'Single-character strings ("a", "a" -> 1; "a", "b" -> 0).'
+      - 'Identical strings ("abc", "abc" -> 3).'
+      - 'Non-contiguous match ("abcde", "ace" -> 3): catches resetting dp[i][j] = 0 on mismatch (Longest Common Substring bug).'
+    pitfalls:
+      - 'In 1D rolled DP, writing dp[j] = dp[j - 1] + 1 instead of prev_diag + 1 matches the same character in text1 multiple times in one row (returns 2 instead of 1 on "ab", "aa").'
+      - 'Resetting dp[i][j] = 0 on mismatch solves Longest Common Substring instead of Subsequence (returns 1 instead of 3 on "abcde", "ace").'
+      - 'Comparing text1[i] == text2[j] instead of text1[i - 1] == text2[j - 1] inside a 1-based padded table raises IndexError.'
+      - 'Using top-down recursion on m = n = 1000 can hit Python recursion depth ~2000 (> default 1000).'
+    follow_ups:
+      - "Reconstruct the actual LCS string: keep the full 2D table (or use Hirschberg's algorithm for O(min(m, n)) space!) and walk backward from (m, n)."
+      - "Longest Palindromic Subsequence (LeetCode #516): equals LCS(s, s[::-1]) in O(n^2) time and O(n) space!"
+      - "Delete Operation for Two Strings (LeetCode #583): minimum deletions = m + n - 2 * LCS(s, t)."
+      - "Edit Distance (LeetCode #72): generalizes LCS by tracking insert, delete, and replace costs with base cases dp[i][0] = i, dp[0][j] = j."
+    extra: |
+      **LCS is the mother of two-string DP:** Longest Palindromic Subsequence (`#516`), Delete Operation (`#583`), Shortest Common Supersequence (`#1092`), Edit Distance (`#72`), and Distinct Subsequences (`#115`) all use this exact `(m + 1) x (n + 1)` prefix table!
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Longest Common Subsequence** (LeetCode #1143), what do the constraints ($1 \le m, n \le 1000$) imply about brute force, recursion depth, and optimal DP complexity?
+    back: |
+      - **Brute force (generate all $2^m$ subsequences of `text1`):** $O(2^m \cdot n)$ -> completely infeasible for $m = 1000$.
+      - **2D DP target:** $m \cdot n \le 10^6$ states -> **$O(m \cdot n)$ time** runs in tens of milliseconds.
+      - **Recursion limit warning:** On `m = n = 1000`, a top-down mismatch path can reach recursion depth `m + n = 2000`, exceeding Python's default limit (`1000`)! Bottom-up **1D rolled DP** avoids `RecursionError` and uses only **$O(\min(m, n))$ space** ($\le 1001$ ints).
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      Explain how **Top-Down Memoized DFS** solves **Longest Common Subsequence** (LeetCode #1143) and why memoization reduces $O(2^{m+n})$ to $O(m \cdot n)$.
+    back: |
+      **Recurrence (`dfs(i, j)` = LCS of suffixes `text1[i:]` and `text2[j:]`):**
+      - Base case: `i == m or j == n` -> `0`.
+      - Match (`text1[i] == text2[j]`): `1 + dfs(i + 1, j + 1)`.
+      - Mismatch: `max(dfs(i + 1, j), dfs(i, j + 1))`.
+
+      **Why memoization fixes exponential blowup:** Without caching, every mismatch branches into 2 calls, reaching `dfs(i + 1, j + 1)` via both `(i + 1, j) -> (i + 1, j + 1)` and `(i, j + 1) -> (i + 1, j + 1)`. Since only $(m + 1)(n + 1)$ distinct `(i, j)` pairs exist, `@cache` computes each state once -> **$O(m \cdot n)$ time and space**.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Unmemoized recursion for **LCS** takes {{c1::$O(2^{m + n})$}} worst-case time due to overlapping `(i, j)` states. Memoizing or tabulating all `(m + 1) x (n + 1)` prefix states reduces time to {{c2::$O(m \cdot n)$}} with {{c3::$O(m \cdot n)$}} space (or {{c4::$O(\min(m, n))$}} with a 1D rolling array).
+    extra: |
+      Wait: if you also need to **reconstruct** the actual LCS string, standard backtracking keeps the $O(m \cdot n)$ 2D table (while Hirschberg's divide-and-conquer reconstructs it in $O(\min(m, n))$ space!).
+
+  - id: approach-2d-dp-intuition
+    type: basic
+    front: |
+      Why is the **match branch** in LCS (`text1[i - 1] == text2[j - 1]`) always optimal to take `1 + dp[i - 1][j - 1]` without also checking `max(dp[i - 1][j], dp[i][j - 1])`?
+    back: |
+      **Exchange argument:** Suppose `text1[i - 1] == text2[j - 1] == c`. Any common subsequence `S` of `text1[:i]` and `text2[:j]` either:
+      1. Uses `c` from both ends -> length is at most `1 + dp[i - 1][j - 1]`.
+      2. Uses `c` from at most one side (say `text1[i - 1]` is unused) -> `S` is a subsequence of `text1[:i - 1]` and `text2[:j]`. Even if `S` matches `text2[j - 1]` with some earlier `c` at index `k < i - 1` in `text1`, replacing that match with `(text1[i - 1], text2[j - 1])` gives a valid common subsequence of equal length whose prefix lies in `text1[:i - 1], text2[:j - 1]` -> length $\le 1 + dp[i - 1][j - 1]$.
+
+      Hence `1 + dp[i - 1][j - 1]` is **always** $\ge \max(dp[i - 1][j], dp[i][j - 1])$.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Walk through how **1D Rolled DP with `prev_diag`** updates a single row `dp[0..n]` for **Longest Common Subsequence** (LeetCode #1143).
+    back: |
+      Swap `(text1, text2)` if needed so `len(text2) <= len(text1)`, then allocate `dp = [0] * (len(text2) + 1)`:
+      - For each character `c1` of `text1`:
+        - Reset `prev_diag = 0` (this is `dp[i - 1][0]`, always `0`).
+        - For `j = 1..len(text2)` (`c2 = text2[j - 1]`):
+          1. Save `temp = dp[j]` (still holds **up**, `dp[i - 1][j]`).
+          2. If `c1 == c2`: `dp[j] = prev_diag + 1` (**up-left + 1**).
+          3. Else: `dp[j] = max(dp[j], dp[j - 1])` (**max(up, left)**).
+          4. Set `prev_diag = temp` so column `j + 1` receives `old dp[i - 1][j]` as its diagonal!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove the **exact time and auxiliary space complexity** of 1D rolled LCS (`prev_diag`) and explain why swapping `text1, text2` matters.
+    back: |
+      - **Time ($O(m \cdot n)$):** Outer loop runs $m$ times, inner loop runs $n$ times, each cell performs $O(1)$ comparisons and assignments -> **$\Theta(m \cdot n)$**.
+      - **Auxiliary space ($O(\min(m, n))$):** Only one list `dp` of length `len(text2) + 1` plus scalar variables `prev_diag`, `temp`.
+      - **Why swapping matters:** Without swapping, if `len(text1) = 10` and `len(text2) = 1000`, `dp` allocates `1001` ints ($O(n)$) instead of `11` ints ($O(\min(m, n))$). Because `LCS(s, t) == LCS(t, s)`, swapping ensures the smaller dimension always backs `dp`.
+
+  - id: invariant-prev-diag-lcs
+    type: cloze
+    text: |
+      In 1D rolled **LCS**, at the start of each outer row set {{c1::`prev_diag = 0`}}. Inside column `j`: first save {{c2::`temp = dp[j]`}}; if `c1 == c2`, set `dp[j] =` {{c3::`prev_diag + 1`}} (NOT `dp[j - 1] + 1`!); else `dp[j] = max(dp[j], dp[j - 1])`; finally set {{c4::`prev_diag = temp`}}.
+    extra: |
+      Reading `dp[j - 1] + 1` instead of `prev_diag + 1` reuses the same character `c1` multiple times in a single row (e.g., returning `2` instead of `1` on `"ab", "aa"`).
+
+  - id: formula-lcs-recurrence
+    type: cloze
+    text: |
+      For 2D **LCS** with padded table `dp[0..m][0..n]`:
+      - **Base cases:** `dp[i][0] = 0` and `dp[0][j] = 0`.
+      - **If `text1[i - 1] == text2[j - 1]`:** `dp[i][j] =` {{c1::`1 + dp[i - 1][j - 1]`}}.
+      - **If `text1[i - 1] != text2[j - 1]`:** `dp[i][j] =` {{c2::`max(dp[i - 1][j], dp[i][j - 1])`}} (unlike Longest Common **Substring**, which resets to {{c3::`0`}}!).
+    extra: |
+      Always distinguish **subsequence** (`max(up, left)` on mismatch) from **substring** (`0` on mismatch, tracking global max across the table).
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Longest Common Subsequence** (LeetCode #1143):
+      - **Top-Down `@cache` / 2D Tabulation:** {{c1::$O(m \cdot n)$ time, $O(m \cdot n)$ space}}
+      - **1D Rolled DP with `prev_diag`:** {{c2::$O(m \cdot n)$ time, $O(\min(m, n))$ space}}
+    extra: |
+      Bottom-up 1D rolled DP also eliminates Python's recursion-limit risk when `m + n > 1000`.
+
+  - id: code-optimal-core
+    type: cloze
+    text: |
+      Complete the 1D rolled **LCS** with `prev_diag`:
+
+      ```python
+      def longest_common_subsequence(text1: str, text2: str) -> int:
+          if len(text2) > len(text1):
+              text1, text2 = text2, text1
+          dp = [0] * (len(text2) + 1)
+          for c1 in text1:
+              prev_diag = 0
+              for j, c2 in enumerate(text2, 1):
+                  temp = {{c1::dp[j]}}
+                  if c1 == c2:
+                      dp[j] = {{c2::prev_diag + 1}}
+                  elif dp[j - 1] > dp[j]:
+                      dp[j] = dp[j - 1]
+                  {{c3::prev_diag = temp}}
+          return dp[-1]
+      ```
+    extra: |
+      `elif dp[j - 1] > dp[j]: dp[j] = dp[j - 1]` is an even faster equivalent of `dp[j] = max(dp[j], dp[j - 1])` in Python.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace 1D rolled `longest_common_subsequence("abcde", "ace")`, printing the `dp` array after each character of `"abcde"`. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_lcs(text1: str, text2: str) -> int:
+            dp = [0] * (len(text2) + 1)
+            rows: list[list[int]] = []
+            for c1 in text1:
+                prev_diag = 0
+                for j, c2 in enumerate(text2, 1):
+                    temp = dp[j]
+                    if c1 == c2:
+                        dp[j] = prev_diag + 1
+                    elif dp[j - 1] > dp[j]:
+                        dp[j] = dp[j - 1]
+                    prev_diag = temp
+                rows.append(list(dp))
+            print("ROWS:", rows, "ANS:", dp[-1])
+            return dp[-1]
+
+
+        trace_lcs("abcde", "ace")
+    output: "ROWS: [[0, 1, 1, 1], [0, 1, 1, 1], [0, 1, 2, 2], [0, 1, 2, 2], [0, 1, 2, 3]] ANS: 3"
+    explanation: |
+      Columns correspond to `"", "a", "ac", "ace"`:
+      - `'a'`: matches col 1 -> `[0, 1, 1, 1]`.
+      - `'b'`: no match -> carries `[0, 1, 1, 1]`.
+      - `'c'`: matches col 2 (`prev_diag = 1 -> 2`) -> `[0, 1, 2, 2]`.
+      - `'d'`: no match -> carries `[0, 1, 2, 2]`.
+      - `'e'`: matches col 3 (`prev_diag = 2 -> 3`) -> `[0, 1, 2, 3]` -> `3`.
+    gotcha: |
+      Every row is monotonically non-decreasing from left to right and non-decreasing from top to bottom.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `longest_common_subsequence` on repeated chars `("aaa", "aa")`, disjoint `("abc", "def")`, and single-char `("z", "z")`. What does it print?
+    code:
+      lang: python
+      code: |
+        def longest_common_subsequence(text1: str, text2: str) -> int:
+            if len(text2) > len(text1):
+                text1, text2 = text2, text1
+            dp = [0] * (len(text2) + 1)
+            for c1 in text1:
+                prev_diag = 0
+                for j, c2 in enumerate(text2, 1):
+                    temp = dp[j]
+                    if c1 == c2:
+                        dp[j] = prev_diag + 1
+                    elif dp[j - 1] > dp[j]:
+                        dp[j] = dp[j - 1]
+                    prev_diag = temp
+            return dp[-1]
+
+
+        print(
+            longest_common_subsequence("aaa", "aa"),
+            longest_common_subsequence("abc", "def"),
+            longest_common_subsequence("z", "z"),
+        )
+    output: "2 0 1"
+    explanation: |
+      - `("aaa", "aa")`: `prev_diag` ensures at most 1 match per row -> `2`.
+      - `("abc", "def")`: no shared characters -> `0`.
+      - `("z", "z")`: matches on `(1, 1)` -> `1`.
+    gotcha: |
+      `("aaa", "aa")` is the single best smoke test for any 1D rolled LCS implementation!
+
+  - id: bug-rolled-diag-overwrite
+    type: bug-hunt
+    prompt: |
+      This 1D rolled `longest_common_subsequence` skips `prev_diag` and reads `dp[j - 1] + 1` on a match. It passes `("abcde", "ace")` but wrongly returns `2` instead of `1` on `("ab", "aa")`! Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def longest_common_subsequence(text1: str, text2: str) -> int:
+            if len(text2) > len(text1):
+                text1, text2 = text2, text1
+            dp = [0] * (len(text2) + 1)
+            for c1 in text1:
+                for j, c2 in enumerate(text2, 1):
+                    if c1 == c2:
+                        dp[j] = dp[j - 1] + 1
+                    else:
+                        dp[j] = max(dp[j], dp[j - 1])
+            return dp[-1]
+    good_code:
+      lang: python
+      code: |
+        def longest_common_subsequence(text1: str, text2: str) -> int:
+            if len(text2) > len(text1):
+                text1, text2 = text2, text1
+            dp = [0] * (len(text2) + 1)
+            for c1 in text1:
+                prev_diag = 0
+                for j, c2 in enumerate(text2, 1):
+                    temp = dp[j]
+                    if c1 == c2:
+                        dp[j] = prev_diag + 1
+                    else:
+                        dp[j] = max(dp[j], dp[j - 1])
+                    prev_diag = temp
+            return dp[-1]
+    bug: |
+      Reading `dp[j - 1]` (already updated in the **current** row) instead of `prev_diag` (`old dp[i - 1][j - 1]`) lets the single `'a'` in `"ab"` match **both** `'a'`s in `"aa"` on row 1 (`dp = [0, 1, 2]`), wrongly returning `2` instead of `1`!
+    explanation: |
+      Save `temp = dp[j]` before mutating `dp[j]` and use `prev_diag + 1` on character matches so each character in `text1` matches at most one character in `text2`.
+
+  - id: bug-substring-reset-zero
+    type: bug-hunt
+    prompt: |
+      This 2D DP resets `dp[i][j] = 0` on a character mismatch instead of taking `max(dp[i - 1][j], dp[i][j - 1])`. It fails on `("abcde", "ace")`, returning `1` instead of `3`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def longest_common_subsequence(text1: str, text2: str) -> int:
+            m, n = len(text1), len(text2)
+            dp = [[0] * (n + 1) for _ in range(m + 1)]
+            for i in range(1, m + 1):
+                for j in range(1, n + 1):
+                    if text1[i - 1] == text2[j - 1]:
+                        dp[i][j] = dp[i - 1][j - 1] + 1
+                    else:
+                        dp[i][j] = 0
+            return dp[m][n]
+    good_code:
+      lang: python
+      code: |
+        def longest_common_subsequence(text1: str, text2: str) -> int:
+            m, n = len(text1), len(text2)
+            dp = [[0] * (n + 1) for _ in range(m + 1)]
+            for i in range(1, m + 1):
+                for j in range(1, n + 1):
+                    if text1[i - 1] == text2[j - 1]:
+                        dp[i][j] = dp[i - 1][j - 1] + 1
+                    else:
+                        dp[i][j] = max(dp[i - 1][j], dp[i][j - 1])
+            return dp[m][n]
+    bug: |
+      Resetting `dp[i][j] = 0` on mismatch computes **Longest Common Substring** (requiring contiguous matches), wiping out `'a'` when `'b' != 'c'` and returning `1` instead of `3` on `("abcde", "ace")`.
+    explanation: |
+      Subsequences allow skipping mismatched characters, so on mismatch carry forward the best prefix alignment `max(dp[i - 1][j], dp[i][j - 1])`.
+
+  - id: bug-off-by-one-char-index
+    type: bug-hunt
+    prompt: |
+      This 2D DP uses a padded `(m + 1) x (n + 1)` table, yet indexes `text1[i]` and `text2[j]` directly and crashes with `IndexError` on every input. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def longest_common_subsequence(text1: str, text2: str) -> int:
+            m, n = len(text1), len(text2)
+            dp = [[0] * (n + 1) for _ in range(m + 1)]
+            for i in range(1, m + 1):
+                for j in range(1, n + 1):
+                    if text1[i] == text2[j]:
+                        dp[i][j] = dp[i - 1][j - 1] + 1
+                    else:
+                        dp[i][j] = max(dp[i - 1][j], dp[i][j - 1])
+            return dp[m][n]
+    good_code:
+      lang: python
+      code: |
+        def longest_common_subsequence(text1: str, text2: str) -> int:
+            m, n = len(text1), len(text2)
+            dp = [[0] * (n + 1) for _ in range(m + 1)]
+            for i in range(1, m + 1):
+                for j in range(1, n + 1):
+                    if text1[i - 1] == text2[j - 1]:
+                        dp[i][j] = dp[i - 1][j - 1] + 1
+                    else:
+                        dp[i][j] = max(dp[i - 1][j], dp[i][j - 1])
+            return dp[m][n]
+    bug: |
+      In a 1-based prefix table (`i = 1..m, j = 1..n`), `i` and `j` are prefix **lengths**, so the last characters of `text1[:i]` and `text2[:j]` live at `text1[i - 1]` and `text2[j - 1]`; indexing `text1[m]` raises `IndexError`.
+    explanation: |
+      Using `for j, c2 in enumerate(text2, 1):` eliminates manual `j - 1` indexing and prevents this off-by-one bug cleanly.
+
+  - id: api-enumerate-start-1
+    type: api
+    symbol: "enumerate(iterable, start=1) for Padded DP Tables"
+    signature: "for j, ch in enumerate(text2, 1): ..."
+    summary: Yields 1-based DP column index `j` paired directly with the 0-based character `ch = text2[j - 1]`, eliminating `text2[j - 1]` off-by-one bugs in padded `(m + 1) x (n + 1)` DP loops.
+    when_to_use:
+      - "Two-string prefix DP tables (#1143 LCS, #72 Edit Distance, #115 Distinct Subsequences, #97 Interleaving String)."
+    code_examples:
+      - lang: python
+        title: Zero-Off-By-One Padded Loop
+        code: |
+          text2 = "ace"
+          print([(j, ch) for j, ch in enumerate(text2, 1)])
+    alternatives:
+      - name: "for j in range(1, len(text2) + 1): ch = text2[j - 1]"
+        difference: Slightly more verbose and easier to slip into `text2[j]` (`IndexError`).
+    bidirectional: true
+    extra: |
+      Notice `start=1` only offsets the yielded index `j`; it still iterates `text2` from its very first character `text2[0]`!
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Longest Common Subsequence (LeetCode #1143).'
+    items:
+      - Top-Down @cache DFS
+      - 2D Bottom-Up Table
+      - 1D Rolled DP (prev_diag)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(m \cdot n)$'
+          - '$O(m \cdot n)$'
+          - '$O(m \cdot n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(m \cdot n)$'
+          - '$O(m \cdot n)$'
+          - '$O(\min(m, n))$'
+      - aspect: Recursion Limit Safe?
+        values:
+          - "No (depth up to $m + n = 2000$)"
+          - "Yes"
+          - "Yes"
+      - aspect: Reconstructs Actual LCS String?
+        values:
+          - With memo walk
+          - "Yes (direct backtrack)"
+          - "No (unless Hirschberg)"
+      - aspect: When to Pick
+        values:
+          - Rapid prototyping on small strings
+          - When asked to return the LCS string itself
+          - Optimal length-only interview & production answer
+    explanation: |
+      All three run in $O(m \cdot n)$ time; **1D Rolled DP with `prev_diag`** achieves optimal **$O(\min(m, n))$** space and avoids recursion limits, while the **2D table** is needed if asked to reconstruct the actual LCS string.
+
+  - id: trap-lcs-vs-substring
+    type: mcq
+    prompt: |
+      What is the exact recurrence difference between **Longest Common Subsequence (`#1143`)** and **Longest Common Substring** when `text1[i - 1] != text2[j - 1]`?
+    options:
+      - text: '**Subsequence** carries forward `max(dp[i - 1][j], dp[i][j - 1])` (returning `dp[m][n]`); **Substring** resets `dp[i][j] = 0` (returning `max` over all cells in `dp`).'
+        correct: true
+        why: 'A common substring ending at `(i, j)` must be contiguous and breaks immediately to `0` on mismatch, whereas a subsequence skips the mismatched character.'
+      - text: '**Subsequence** resets `dp[i][j] = 0`; **Substring** takes `max(dp[i - 1][j], dp[i][j - 1])`.'
+        correct: false
+        why: 'That reverses the two definitions.'
+      - text: 'Both use the exact same recurrence; only the base cases differ.'
+        correct: false
+        why: 'Both have `0` base cases; the mismatch transition and final answer extraction differ.'
+      - text: 'Longest Common Substring cannot be solved in $O(m \cdot n)$ DP.'
+        correct: false
+        why: 'Longest Common Substring is solved in $O(m \cdot n)$ DP (and even $O(m + n)$ with suffix automata).'
+    explanation: |
+      Always check whether the prompt says **subsequence** (non-contiguous -> `max(up, left)`) or **substring** (contiguous -> `0` on mismatch, track global `best`).
+
+  - id: trap-lps-reduction
+    type: mcq
+    prompt: |
+      How can you solve **Longest Palindromic Subsequence (LeetCode #516)** in one line using `longest_common_subsequence` (`#1143`)?
+    options:
+      - text: 'Return `longest_common_subsequence(s, s[::-1])`—a palindrome reads identically forward and backward, so the longest palindromic subsequence of `s` equals the LCS of `s` and its reverse.'
+        correct: true
+        why: 'Any palindromic subsequence of `s` appears in reverse order in `s[::-1]`, and vice versa, giving an exact $O(n^2)$-time, $O(n)$-space reduction!'
+      - text: 'Return `longest_common_subsequence(s[:n//2], s[n//2:])`.'
+        correct: false
+        why: 'The center of the longest palindromic subsequence need not lie at `n // 2` (e.g., `"abbbbbb"` has LPS `"bbbbbb"` entirely in the right half).'
+      - text: 'Return `longest_common_subsequence(s, sorted(s))`.'
+        correct: false
+        why: 'LCS with `sorted(s)` finds the longest non-decreasing subsequence, not a palindrome.'
+      - text: 'LPS cannot be reduced to LCS.'
+        correct: false
+        why: '`LCS(s, s[::-1])` is the classic textbook reduction for LPS.'
+    explanation: |
+      Memorize the LCS reduction family: **LPS (`#516`)** = `LCS(s, s[::-1])`; **Min Deletions (`#583`)** = `m + n - 2 * LCS(s, t)`.
+
+  - id: cue-two-string-lcs
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #1143):** Given two strings ($m, n \le 1000$), find the length of their **longest common subsequence** (non-contiguous, order-preserving). What is the optimal pattern and space trick?
+    back: |
+      **Pattern:** **2-D Prefix DP rolled to 1D with `prev_diag`** (`dp[j] = prev_diag + 1` on match, else `max(dp[j], dp[j - 1])`).
+
+      **Complexity:** **$O(m \cdot n)$ time** and **$O(\min(m, n))$ auxiliary space** (swap so shorter string backs `dp`).
+    hint: Longest common non-contiguous alignment of two strings -> 2D prefix DP rolled to 1D with prev_diag.
+
+  - id: followup-reconstruct-lcs
+    type: basic
+    front: |
+      How do you **reconstruct the actual LCS string** (not just its length) from the 2D `dp` table of **LeetCode #1143**?
+    back: |
+      Walk backward from `i = m, j = n` while `i > 0 and j > 0`:
+      1. If `text1[i - 1] == text2[j - 1]`: append `text1[i - 1]` to `res`, then step diagonally (`i -= 1; j -= 1`).
+      2. Else if `dp[i - 1][j] >= dp[i][j - 1]`: step up (`i -= 1`).
+      3. Else: step left (`j -= 1`).
+      4. Reverse `res` (`"".join(reversed(res))`) -> **$O(m + n)$** reconstruction time!
+
+      *(Advanced follow-up: **Hirschberg's algorithm** combines 1D rolled LCS with divide-and-conquer to reconstruct the actual LCS string in $O(m \cdot n)$ time and only **$O(\min(m, n))$ space**.)*
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Longest Common Subsequence** (LeetCode #1143).
+    back: |
+      1. **Clarify:** *"Subsequence means non-contiguous but order-preserving, right? And I only need the integer length (not the string itself)?"* (Yes; $1 \le m, n \le 1000$.)
+      2. **Baseline:** *"Naive recursion is $O(2^{m+n})$; a padded `(m + 1) x (n + 1)` bottom-up table `dp[i][j]` (LCS of `text1[:i]` and `text2[:j]`) takes $O(m \cdot n)$ time and $O(m \cdot n)$ space: `1 + dp[i-1][j-1]` on match, `max(dp[i-1][j], dp[i][j-1])` on mismatch."*
+      3. **Optimize:** *"Since row `i` reads only row `i - 1`, I'll swap so the shorter string is `text2` and roll `dp` into 1D of size `len(text2) + 1`, saving `temp = dp[j]` into `prev_diag` so matches use `prev_diag + 1`. That achieves **$O(m \cdot n)$ time** and **$O(\min(m, n))$ space** with no recursion limit risk."*
+      4. **Verify:** *"I'll dry-run `("abcde", "ace")` (`3`) and `("ab", "aa")` (`1`, verifying `prev_diag` prevents matching `'a'` twice in one row)."*

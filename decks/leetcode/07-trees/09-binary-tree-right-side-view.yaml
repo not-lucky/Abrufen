@@ -1,0 +1,701 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #199: Binary Tree Right Side View (Trees #09).
+# Covers BFS last-node-per-level snapshot, right-first pre-order DFS (Node -> Right -> Left), and why left-subtree nodes can still be visible.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0199
+  name: "09. Binary Tree Right Side View"
+  summary: Return the rightmost visible node at each depth of a binary tree in O(n) time using BFS level snapshots or right-first pre-order DFS.
+  problem:
+    number: 199
+    title: Binary Tree Right Side View
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/binary-tree-right-side-view/
+    statement: >-
+      Given the root of a binary tree, imagine yourself standing on the right side of it, return
+      the values of the nodes you can see ordered from top to bottom.
+      Constraints: 0 <= number of nodes <= 100, -100 <= Node.val <= 100.
+    io_examples:
+      - input: "root = [1,2,3,null,5,null,4]"
+        output: "[1,3,4]"
+        explanation: Rightmost nodes at depths 0, 1, 2 are 1, 3, and 4.
+      - input: "root = [1,2,3,4,null,null,null,5]"
+        output: "[1,3,4,5]"
+        explanation: Deeper nodes 4 and 5 in the left subtree are visible beneath the shorter right subtree.
+      - input: "root = []"
+        output: "[]"
+        explanation: Empty tree returns an empty list.
+  tags:
+    - bfs
+    - dfs
+    - level-order
+    - right-side-view
+  sources:
+    - https://leetcode.com/problems/binary-tree-right-side-view/
+  related:
+    - lc.trees.overview
+    - lc.0102
+    - lc.0104
+    - lc.1448
+    - lc.0226
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - bfs
+      - dfs
+      - level-order
+    hint: You need the **last (rightmost) node of every depth**—either take `i == level_size - 1` in BFS, or run right-first DFS (`Node -> Right -> Left`) recording the first node seen at each `depth == len(res)`.
+    intuition: |
+      "Standing on the right side of the tree" means returning **exactly one node per depth**: the **rightmost node** at depth `0`, depth `1`, ..., depth `h - 1`. Crucially, if the right subtree ends early, deeper nodes inside the **left** subtree are still visible from the right!
+
+      **Constraints:** $0 \le n \le 100$, $-100 \le \text{Node.val} \le 100$. Empty tree (`root is None`) returns `[]`.
+
+      **Core invariant:** Two equally $O(n)$-time views solve this cleanly:
+      1. **BFS Level Snapshot:** Drain each depth left-to-right via `level_size = len(q)` and append `node.val` only on the last pop (`i == level_size - 1`).
+      2. **Right-First Pre-Order DFS (`Node -> Right -> Left`):** Visit `node.right` **before** `node.left`. The **first** node reached at any new `depth == len(res)` is guaranteed to be the rightmost node at that depth.
+    approaches:
+      - name: Full Level-Order Traversal + Last Element Per Level
+        time: O(n)
+        space: O(n) auxiliary (stores all n values in levels)
+        notes: 'Reuses LeetCode #102 verbatim to build all level lists and extracts level[-1]; wastes O(n) extra list storage for non-visible nodes.'
+        implementations:
+          - lang: python
+            title: Full Level Lists + Slice Last
+            code: |
+              from collections import deque
+
+
+              class TreeNode:
+                  def __init__(self, val: int = 0, left: "TreeNode | None" = None, right: "TreeNode | None" = None) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              def right_side_view(root: TreeNode | None) -> list[int]:
+                  if root is None:
+                      return []
+                  levels: list[list[int]] = []
+                  q: deque[TreeNode] = deque([root])
+                  while q:
+                      level: list[int] = []
+                      for _ in range(len(q)):
+                          node = q.popleft()
+                          level.append(node.val)
+                          if node.left is not None:
+                              q.append(node.left)
+                          if node.right is not None:
+                              q.append(node.right)
+                      levels.append(level)
+                  return [level[-1] for level in levels]
+            notes: 'Direct reduction to LC #102; motivates discarding non-rightmost values on the fly.'
+      - name: BFS Level Snapshot Recording Last Node Only
+        time: O(n)
+        space: O(w) auxiliary (w <= ceil(n/2) = O(n) balanced, O(1) skewed; plus O(h) output)
+        notes: Avoids allocating intermediate level lists by appending node.val only when i == level_size - 1; iterative and recursion-safe.
+        implementations:
+          - lang: python
+            title: Space-Trimmed Iterative BFS
+            code: |
+              from collections import deque
+
+
+              class TreeNode:
+                  def __init__(self, val: int = 0, left: "TreeNode | None" = None, right: "TreeNode | None" = None) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              def right_side_view(root: TreeNode | None) -> list[int]:
+                  if root is None:
+                      return []
+                  res: list[int] = []
+                  q: deque[TreeNode] = deque([root])
+                  while q:
+                      level_size = len(q)
+                      for i in range(level_size):
+                          node = q.popleft()
+                          if i == level_size - 1:
+                              res.append(node.val)
+                          if node.left is not None:
+                              q.append(node.left)
+                          if node.right is not None:
+                              q.append(node.right)
+                  return res
+            notes: Optimal O(1) auxiliary queue space on skewed trees; O(n) queue space on complete trees.
+      - name: Right-First Pre-Order DFS (Node -> Right -> Left) (Optimal on Balanced Trees)
+        time: O(n)
+        space: O(h) auxiliary (O(log n) balanced, O(n) skewed; plus O(h) output)
+        notes: Visits right subtree before left subtree; the first node seen at depth == len(res) is guaranteed to be the rightmost node at that depth.
+        implementations:
+          - lang: python
+            title: Right-First Pre-Order DFS
+            code: |
+              class TreeNode:
+                  def __init__(self, val: int = 0, left: "TreeNode | None" = None, right: "TreeNode | None" = None) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              def right_side_view(root: TreeNode | None) -> list[int]:
+                  res: list[int] = []
+
+                  def dfs(node: TreeNode | None, depth: int) -> None:
+                      if node is None:
+                          return
+                      if depth == len(res):
+                          res.append(node.val)
+                      dfs(node.right, depth + 1)
+                      dfs(node.left, depth + 1)
+
+                  dfs(root, 0)
+                  return res
+            notes: Uses O(log n) auxiliary stack space on balanced trees (beating BFS's O(n) queue) in just 10 lines of code.
+    edge_cases:
+      - Empty tree (root is None) returns [].
+      - Single-node tree [1] returns [1].
+      - Deeper left subtree peeking beneath a shorter right subtree (e.g., [1, 2, 3, 4] -> [1, 3, 4])—proves walking only curr.right fails.
+      - Left-only skewed chain (e.g., 1 -> left 2 -> left 3) returns [1, 2, 3] because every node is the rightmost at its depth.
+      - Negative or zero node values (e.g., [0, -1, 0])—never test truthiness of node.val.
+    pitfalls:
+      - Following only `curr = curr.right` misses every deeper node in the left subtree once the right branch terminates.
+      - Calling `dfs(node.left, depth + 1)` before `dfs(node.right, depth + 1)` returns the **left** side view instead of the right side view.
+      - Recording `i == 0` instead of `i == level_size - 1` in left-to-right BFS returns the **left** side view instead of the right side view.
+      - 'Forgetting `if root is None: return []` in BFS crashes on an empty tree.'
+    follow_ups:
+      - "Left Side View: flip DFS to `left` before `right` (or in BFS record `i == 0` instead of `i == level_size - 1`)."
+      - "Top View / Bottom View of a Binary Tree: run BFS tracking horizontal column `col` (`left: col - 1`, `right: col + 1`), keeping the first (Top View) or last (Bottom View) node seen per `col`."
+      - "Boundary of Binary Tree (LeetCode #545): combine root, left boundary (excluding leaves), all leaves left-to-right, and right boundary bottom-up."
+      - "Iterative Right-First DFS without recursion: use an explicit stack of `(node, depth)` and push `left` BEFORE `right` so `right` pops first."
+    extra: |
+      **BFS vs. Right-First DFS trade-off:** Both run in $O(n)$ time and $O(h)$ output space. On **balanced** trees, DFS wins on auxiliary space ($O(\log n)$ stack vs. $O(n)$ queue); on **skewed** chains, BFS wins ($O(1)$ queue vs. $O(n)$ stack).
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #199):** Return the **rightmost visible node at every depth** of a binary tree (including deeper left-subtree nodes peeking under a shorter right subtree). What are the two $O(n)$ patterns and their space bounds?
+    back: |
+      **Patterns:**
+      1. **BFS Level Snapshot:** Freeze `level_size = len(q)` and record `node.val` at `i == level_size - 1` -> $O(n)$ time, $O(w)$ auxiliary space.
+      2. **Right-First Pre-Order DFS (`Node -> Right -> Left`):** Record `node.val` when `depth == len(res)` -> $O(n)$ time, $O(h)$ auxiliary space.
+    hint: Rightmost node per depth -> BFS last-in-level OR right-first DFS first-at-depth.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Binary Tree Right Side View** (LeetCode #199), what are the exact constraints, why is $O(n)$ time unavoidable, and what edge case does `0 <= n <= 100` immediately flag?
+    back: |
+      **Constraints:** $0 \le n \le 100$, $-100 \le \text{Node.val} \le 100$.
+
+      - **Why $O(n)$ time is unavoidable:** You cannot skip the left subtree—even a single deep node tucked in the leftmost leaf can be visible if all branches to its right are shorter, so every node may need to be inspected in the worst case.
+      - **`n == 0` allowed:** `root` can be `None`, requiring `if root is None: return []`.
+      - **Output size:** Exactly $h$ integers (one per tree level), where $h \le n$.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does the baseline **Full Level-Order + Last Element** approach solve **Right Side View** (LeetCode #199), and what unnecessary overhead does it pay?
+    back: |
+      **Approach:** Run standard Level Order Traversal (LeetCode #102) to build `levels: list[list[int]]` containing every node at every depth, then return `[level[-1] for level in levels]`.
+
+      - **Why it is wasteful:** It allocates and stores all $n$ node values across `levels` only to discard every element except the last one of each level. Recording only `i == level_size - 1` during BFS (or using right-first DFS) drops the output storage from $O(n)$ to $O(h)$.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Materializing all level lists first and taking `[level[-1] for level in levels]` runs in {{c1::$O(n)$}} time and wastes {{c2::$O(n)$}} space storing non-visible nodes, whereas the final answer has length only {{c3::$O(h)$}} (one node per depth).
+    extra: |
+      On a complete binary tree of $n$ nodes, $h = O(\log n)$, so storing all levels wastes exponentially more output memory than needed!
+
+  - id: approach-bfs-optimal-intuition
+    type: basic
+    front: |
+      How does **Space-Trimmed BFS** solve **Right Side View** (LeetCode #199) without storing intermediate level lists?
+    back: |
+      Seed `q = deque([root])` (after `if root is None: return []`). On each outer iteration:
+      1. Freeze `level_size = len(q)`.
+      2. Loop `for i in range(level_size):`, pop `node = q.popleft()`, and enqueue `node.left` then `node.right` (if non-`None`).
+      3. Only when `i == level_size - 1`, append `node.val` to `res`.
+
+      Because nodes in `q` are ordered left-to-right within each depth, the final pop (`i == level_size - 1`) is guaranteed to be the rightmost node at that depth.
+
+  - id: approach-bfs-optimal-complexity
+    type: cloze
+    text: |
+      Space-trimmed BFS for **Right Side View** runs in {{c1::$O(n)$}} time and uses {{c2::$O(w)$}} auxiliary queue space (where $w \le \lceil n / 2 \rceil$ is max tree width: $O(n)$ on complete trees, $O(1)$ on skewed chains) plus {{c3::$O(h)$}} output space.
+    extra: |
+      Alternatively, you can enqueue `right` before `left` and record `i == 0`—both produce the exact same result.
+
+  - id: approach-dfs-right-first-intuition
+    type: basic
+    front: |
+      How does **Right-First Pre-Order DFS** (`Node -> Right -> Left`) solve **Right Side View** (LeetCode #199) in 10 lines with $O(h)$ auxiliary space?
+    back: |
+      Traverse `dfs(node, depth)`:
+      1. Base case: `if node is None: return`.
+      2. If `depth == len(res): res.append(node.val)`.
+      3. Recurse **`dfs(node.right, depth + 1)` FIRST**, then `dfs(node.left, depth + 1)`.
+
+      **Why `depth == len(res)` works:** Every time DFS reaches a depth never seen before, `depth` equals the current length of `res`. Because we always explore `right` before `left`, the very first node to reach depth `d` is guaranteed to be the rightmost node at depth `d`—even if it lives inside the left subtree!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Formally prove why **Right-First Pre-Order DFS** (`Node -> Right -> Left`) is guaranteed to visit the rightmost node at every depth `d` first.
+    back: |
+      **Proof by LCA ordering:**
+      Consider any two distinct nodes `u` and `v` at the same depth `d`, where `v` is strictly to the **right** of `u` in the tree.
+      - Let `w = LCA(u, v)`. Since `u` and `v` are at the same depth, neither can be an ancestor of the other; `u` lies in `w.left` and `v` lies in `w.right`.
+      - Because Right-First Pre-Order DFS visits the **entire** `w.right` subtree before entering `w.left`, `v` is visited strictly **before** `u`.
+      - Applying this to the rightmost node `v*` at depth `d` against every other node `u` at depth `d` proves `v*` is visited **first** among all depth-`d` nodes, triggering `if depth == len(res): res.append(v*.val)` before any other node at depth `d` can.
+
+      **Complexity:** Visits each of the $n$ nodes once -> **$O(n)$ time**, **$O(h)$ auxiliary call-stack space** ($O(\log n)$ balanced, $O(n)$ skewed).
+
+  - id: invariant-right-first-dfs
+    type: cloze
+    text: |
+      In **Right-First Pre-Order DFS** for **Right Side View**:
+      - Visit order must be {{c1::`Node -> Right -> Left`}}.
+      - Record `node.val` iff {{c2::`depth == len(res)`}}, because the first node to reach any depth `d` is guaranteed to be the {{c3::rightmost node at depth `d`}}.
+    extra: |
+      If you instead traverse `Node -> Left -> Right`, you would have to **overwrite** `res[depth] = node.val` on every visit (which also works, though right-first avoids redundant writes).
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      For **Binary Tree Right Side View** (LeetCode #199):
+      - **BFS (last-in-level):** {{c1::$O(n)$ time, $O(w)$ auxiliary space}} ($O(n)$ on complete tree, $O(1)$ on skewed chain).
+      - **Right-First Pre-Order DFS:** {{c2::$O(n)$ time, $O(h)$ auxiliary space}} ($O(\log n)$ on balanced tree, $O(n)$ on skewed chain).
+      - **Output space (both):** {{c3::$O(h)$}} (one value per level).
+    extra: |
+      Always mention both BFS and Right-First DFS in interviews and contrast their auxiliary space on balanced vs. skewed trees.
+
+  - id: code-optimal-bfs-and-dfs
+    type: cloze
+    text: |
+      Complete the **Right-First Pre-Order DFS** solution to **Right Side View**:
+
+      ```python
+      def right_side_view(root: TreeNode | None) -> list[int]:
+          res: list[int] = []
+          def dfs(node: TreeNode | None, depth: int) -> None:
+              if node is None:
+                  return
+              if {{c1::depth == len(res)}}:
+                  res.append(node.val)
+              {{c2::dfs(node.right, depth + 1)}}
+              {{c3::dfs(node.left, depth + 1)}}
+          dfs(root, 0)
+          return res
+      ```
+    extra: |
+      Swapping lines `c2` and `c3` immediately turns this into **Left Side View**.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace Right-First DFS `right_side_view` on `root = [1, 2, 3, null, 5, null, 4]`, logging `(node.val, depth, recorded)` at each visit and the final result. What does it print?
+    code:
+      lang: python
+      code: |
+        class TreeNode:
+            def __init__(self, val: int = 0, left: "TreeNode | None" = None, right: "TreeNode | None" = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def trace_right_view(root: TreeNode | None) -> list[int]:
+            res: list[int] = []
+            visits: list[tuple[int, int, bool]] = []
+
+            def dfs(node: TreeNode | None, depth: int) -> None:
+                if node is None:
+                    return
+                recorded = depth == len(res)
+                if recorded:
+                    res.append(node.val)
+                visits.append((node.val, depth, recorded))
+                dfs(node.right, depth + 1)
+                dfs(node.left, depth + 1)
+
+            dfs(root, 0)
+            print("VISITS:", visits, "RES:", res)
+            return res
+
+
+        root = TreeNode(1, TreeNode(2, None, TreeNode(5)), TreeNode(3, None, TreeNode(4)))
+        trace_right_view(root)
+    output: "VISITS: [(1, 0, True), (3, 1, True), (4, 2, True), (2, 1, False), (5, 2, False)] RES: [1, 3, 4]"
+    explanation: |
+      - Visit `1` (depth 0 == `len(res)=0`) -> recorded (`res=[1]`), recurse right to `3`.
+      - Visit `3` (depth 1 == `len(res)=1`) -> recorded (`res=[1, 3]`), recurse right to `4`.
+      - Visit `4` (depth 2 == `len(res)=2`) -> recorded (`res=[1, 3, 4]`), leaf -> backtrack.
+      - Visit `2` (depth 1 != 3) -> skipped; recurse right to `5` (depth 2 != 3) -> skipped.
+      - Final result: `[1, 3, 4]`.
+    gotcha: |
+      Even though `5` is a right child of `2`, depth `2` was already claimed by `4` in the root's right subtree, so `5` is hidden from the right side.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace `right_side_view` on a tree where the left subtree is deeper (`[1, 2, 3, 4]`, where `4` is `2.left`), plus `None` and `[1, 2]`. What does it print?
+    code:
+      lang: python
+      code: |
+        class TreeNode:
+            def __init__(self, val: int = 0, left: "TreeNode | None" = None, right: "TreeNode | None" = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def right_side_view(root: TreeNode | None) -> list[int]:
+            res: list[int] = []
+
+            def dfs(node: TreeNode | None, depth: int) -> None:
+                if node is None:
+                    return
+                if depth == len(res):
+                    res.append(node.val)
+                dfs(node.right, depth + 1)
+                dfs(node.left, depth + 1)
+
+            dfs(root, 0)
+            return res
+
+
+        t1 = TreeNode(1, TreeNode(2, TreeNode(4)), TreeNode(3))
+        t2 = TreeNode(1, TreeNode(2))
+        print(right_side_view(t1), right_side_view(None), right_side_view(t2))
+    output: "[1, 3, 4] [] [1, 2]"
+    explanation: |
+      1. `t1 = [1, 2, 3, 4]`: Visits `1 (d=0, rec)`, `3 (d=1, rec)`, `2 (d=1, skip)`, `4 (d=2 == len(res)=2, rec!)` -> `[1, 3, 4]`.
+      2. `None`: returns `[]`.
+      3. `t2 = [1, 2]`: Visits `1 (d=0, rec)`, `1.right` is `None`, then `2 (d=1, rec)` -> `[1, 2]`.
+    gotcha: |
+      Node `4` is a **left child of a left child**, yet it is still visible from the right because `3` has no children at depth 2!
+
+  - id: bug-follow-right-pointer-only
+    type: bug-hunt
+    prompt: |
+      This greedy `right_side_view` walks only `curr = curr.right`. It passes `[1, 2, 3, null, 5, null, 4]`, but fails on `[1, 2, 3, 4]` (returning `[1, 3]` instead of `[1, 3, 4]`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        class TreeNode:
+            def __init__(self, val: int = 0, left: "TreeNode | None" = None, right: "TreeNode | None" = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def right_side_view(root: TreeNode | None) -> list[int]:
+            res: list[int] = []
+            curr = root
+            while curr is not None:
+                res.append(curr.val)
+                curr = curr.right
+            return res
+    good_code:
+      lang: python
+      code: |
+        class TreeNode:
+            def __init__(self, val: int = 0, left: "TreeNode | None" = None, right: "TreeNode | None" = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def right_side_view(root: TreeNode | None) -> list[int]:
+            res: list[int] = []
+
+            def dfs(node: TreeNode | None, depth: int) -> None:
+                if node is None:
+                    return
+                if depth == len(res):
+                    res.append(node.val)
+                dfs(node.right, depth + 1)
+                dfs(node.left, depth + 1)
+
+            dfs(root, 0)
+            return res
+    bug: |
+      Following only `curr = curr.right` stops as soon as the rightmost spine ends, completely ignoring deeper nodes in left subtrees (e.g., on `[1, 2, 3, 4]` it returns `[1, 3]` instead of `[1, 3, 4]`, and on `[1, 2]` it returns `[1]` instead of `[1, 2]`).
+    explanation: |
+      Visibility is determined per **depth across the entire tree**, not by following a single right-child chain. You must traverse both subtrees via BFS or right-first DFS.
+
+  - id: bug-dfs-left-before-right
+    type: bug-hunt
+    prompt: |
+      This DFS `right_side_view` recurses on `node.left` before `node.right` while keeping `if depth == len(res):`, returning `[1, 2, 5]` instead of `[1, 3, 4]` on `[1, 2, 3, null, 5, null, 4]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        class TreeNode:
+            def __init__(self, val: int = 0, left: "TreeNode | None" = None, right: "TreeNode | None" = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def right_side_view(root: TreeNode | None) -> list[int]:
+            res: list[int] = []
+
+            def dfs(node: TreeNode | None, depth: int) -> None:
+                if node is None:
+                    return
+                if depth == len(res):
+                    res.append(node.val)
+                dfs(node.left, depth + 1)
+                dfs(node.right, depth + 1)
+
+            dfs(root, 0)
+            return res
+    good_code:
+      lang: python
+      code: |
+        class TreeNode:
+            def __init__(self, val: int = 0, left: "TreeNode | None" = None, right: "TreeNode | None" = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def right_side_view(root: TreeNode | None) -> list[int]:
+            res: list[int] = []
+
+            def dfs(node: TreeNode | None, depth: int) -> None:
+                if node is None:
+                    return
+                if depth == len(res):
+                    res.append(node.val)
+                dfs(node.right, depth + 1)
+                dfs(node.left, depth + 1)
+
+            dfs(root, 0)
+            return res
+    bug: |
+      Exploring `node.left` before `node.right` with a write-once `if depth == len(res):` guard records the **leftmost** node at each depth (`[1, 2, 5]`) instead of the rightmost (`[1, 3, 4]`).
+    explanation: |
+      With `if depth == len(res):`, the first node visited at each depth wins—so you must visit `node.right` **before** `node.left`.
+
+  - id: bug-bfs-first-instead-of-last
+    type: bug-hunt
+    prompt: |
+      This BFS `right_side_view` records `if i == 0:` while enqueuing `left` before `right`, returning `[1, 2, 5]` instead of `[1, 3, 4]` on `[1, 2, 3, null, 5, null, 4]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: "TreeNode | None" = None, right: "TreeNode | None" = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def right_side_view(root: TreeNode | None) -> list[int]:
+            if root is None:
+                return []
+            res: list[int] = []
+            q: deque[TreeNode] = deque([root])
+            while q:
+                level_size = len(q)
+                for i in range(level_size):
+                    node = q.popleft()
+                    if i == 0:
+                        res.append(node.val)
+                    if node.left is not None:
+                        q.append(node.left)
+                    if node.right is not None:
+                        q.append(node.right)
+            return res
+    good_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: "TreeNode | None" = None, right: "TreeNode | None" = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def right_side_view(root: TreeNode | None) -> list[int]:
+            if root is None:
+                return []
+            res: list[int] = []
+            q: deque[TreeNode] = deque([root])
+            while q:
+                level_size = len(q)
+                for i in range(level_size):
+                    node = q.popleft()
+                    if i == level_size - 1:
+                        res.append(node.val)
+                    if node.left is not None:
+                        q.append(node.left)
+                    if node.right is not None:
+                        q.append(node.right)
+            return res
+    bug: |
+      Enqueuing `left` before `right` orders each level left-to-right, so index `i == 0` is the **leftmost** node (`[1, 2, 5]`), not the rightmost (`[1, 3, 4]`).
+    explanation: |
+      Either keep left-to-right enqueue order and record `i == level_size - 1`, or enqueue `right` before `left` and record `i == 0`.
+
+  - id: api-deque-level-boundary
+    type: api
+    symbol: "for i in range(level_size): if i == level_size - 1:"
+    signature: "level_size = len(q); for i in range(level_size): ..."
+    summary: Idiomatic BFS boundary-extraction pattern that captures only the first (`i == 0`) or last (`i == level_size - 1`) node of each level without allocating per-level lists.
+    when_to_use:
+      - 'Problems needing a single aggregate or boundary node per level (Right Side View #199, Left Side View, Find Largest Value in Each Tree Row #515, Average of Levels #637).'
+      - Avoiding $O(n)$ temporary level-list allocations when only $O(h)$ outputs are needed.
+    code_examples:
+      - lang: python
+        title: Last-Node-Per-Level BFS Pattern
+        code: |
+          from collections import deque
+
+
+          class TreeNode:
+              def __init__(self, val: int, left: "TreeNode | None" = None, right: "TreeNode | None" = None) -> None:
+                  self.val = val
+                  self.left = left
+                  self.right = right
+
+
+          root = TreeNode(1, TreeNode(2, TreeNode(4)), TreeNode(3))
+          res: list[int] = []
+          q: deque[TreeNode] = deque([root])
+          while q:
+              level_size = len(q)
+              for i in range(level_size):
+                  node = q.popleft()
+                  if i == level_size - 1:
+                      res.append(node.val)
+                  if node.left:
+                      q.append(node.left)
+                  if node.right:
+                      q.append(node.right)
+          print(res)
+    alternatives:
+      - name: "res.append(q[-1].val) before the inner loop"
+        difference: Even shorter—`q[-1]` peeks the rightmost node of the current level in $O(1)$ right before draining `level_size` nodes!
+      - name: "Right-First Pre-Order DFS"
+        difference: Uses $O(h)$ call-stack space instead of $O(w)$ queue space (better on balanced trees, worse on skewed chains).
+    bidirectional: true
+    extra: |
+      Because `collections.deque` supports $O(1)$ indexing at both ends (`q[0]` and `q[-1]`), peeking `res.append(q[-1].val)` before `for _ in range(len(q)):` is a clean, bug-proof shorthand.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Binary Tree Right Side View (LeetCode #199), where $n$ is node count, $h$ is height, and $w$ is max width.'
+    items:
+      - Full Level Lists + `level[-1]`
+      - Space-Trimmed BFS (`i == level_size - 1`)
+      - Right-First Pre-Order DFS
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Auxiliary Space (excl. output)
+        values:
+          - '$O(n)$ (queue + all levels)'
+          - '$O(w)$ ($O(n)$ balanced, $O(1)$ skewed)'
+          - '$O(h)$ ($O(\log n)$ balanced, $O(n)$ skewed)'
+      - aspect: Output Space
+        values:
+          - '$O(h)$ (after discarding $O(n)$ levels)'
+          - '$O(h)$'
+          - '$O(h)$'
+      - aspect: Best Tree Shape
+        values:
+          - None (dominated)
+          - Tall / skewed trees ($w \ll h$)
+          - Wide / balanced trees ($h \ll w$)
+    explanation: |
+      Both Space-Trimmed BFS and Right-First DFS are optimal $O(n)$-time solutions with complementary space profiles: DFS wins on balanced trees ($O(\log n)$ vs. $O(n)$), while BFS wins on skewed trees ($O(1)$ vs. $O(n)$).
+
+  - id: trap-left-subtree-visibility
+    type: mcq
+    prompt: |
+      Why does simply walking `while curr: res.append(curr.val); curr = curr.right` fail to solve **Binary Tree Right Side View** (LeetCode #199)?
+    options:
+      - text: Because when the right subtree is shorter than the left subtree, deeper nodes in the left subtree remain unobstructed and are visible from the right.
+        correct: true
+        why: 'On `[1, 2, 3, 4]` (where `4` is `2.left`), `3` has no children at depth 2, so `4` is visible from the right (`[1, 3, 4]`), whereas `curr = curr.right` stops at `3` and returns `[1, 3]`.'
+      - text: Because `curr = curr.right` runs in $O(n^2)$ time.
+        correct: false
+        why: 'Walking right pointers takes at most $O(h)$ time—its failure is **correctness**, not speed.'
+      - text: Because `curr = curr.right` crashes with `IndexError` on balanced trees.
+        correct: false
+        why: 'It terminates cleanly when `curr is None`; it simply misses deeper left-subtree nodes.'
+      - text: Because Right Side View only includes leaf nodes of the binary tree.
+        correct: false
+        why: 'Right Side View includes the rightmost node at **every** depth, whether internal or leaf.'
+    explanation: |
+      Always test a tree whose left subtree is deeper than its right subtree (like `[1, 2, 3, 4]`) when verifying any Right Side View solution.
+
+  - id: trap-bfs-vs-dfs-space-shape
+    type: mcq
+    prompt: |
+      Comparing **Space-Trimmed BFS** and **Right-First Pre-Order DFS** on **Binary Tree Right Side View** (LeetCode #199), which statement about auxiliary space is accurate?
+    options:
+      - text: 'Right-First DFS uses less auxiliary space on a balanced tree ($O(\log n)$ vs. $O(n)$), whereas BFS uses less auxiliary space on a skewed chain ($O(1)$ vs. $O(n)$).'
+        correct: true
+        why: 'DFS auxiliary space is $O(h)$ and BFS auxiliary space is $O(w)$; balanced trees have $h = O(\log n), w = O(n)$, while skewed chains have $h = n, w = 1$.'
+      - text: 'BFS always uses less auxiliary space than DFS on every binary tree.'
+        correct: false
+        why: 'On a complete binary tree, BFS holds $\approx n/2 = O(n)$ nodes in the queue at the bottom level, far more than DFS''s $O(\log n)$ recursion stack.'
+      - text: 'DFS always uses $O(1)$ auxiliary space because it does not allocate a queue.'
+        correct: false
+        why: 'Recursive DFS consumes $O(h)$ call-stack frames (up to $O(n)$ on a skewed tree).'
+      - text: 'Both BFS and DFS require $O(n^2)$ space in the worst case.'
+        correct: false
+        why: 'Neither exceeds $O(n)$ space in any tree shape.'
+    explanation: |
+      Knowing the $O(w)$ vs. $O(h)$ space trade-off lets you choose the right traversal if an interviewer specifies whether trees are typically balanced or deeply skewed.
+
+  - id: edge-cases-right-view
+    type: basic
+    front: |
+      List the **5 must-test edge cases** for **Binary Tree Right Side View** (LeetCode #199) and what each verifies.
+    back: |
+      1. **Empty tree (`root is None`):** Returns `[]`.
+      2. **Single node (`[1]`):** Returns `[1]`.
+      3. **Left subtree deeper than right subtree (`[1, 2, 3, 4]`):** Returns `[1, 3, 4]` (catches naive right-pointer-only traversal).
+      4. **Left-only skewed chain (`1 -> left 2 -> left 3`):** Returns `[1, 2, 3]` (every left child is visible when no right sibling exists).
+      5. **Negative / zero node values (`[0, -1, 0]`):** Returns `[0, 0]` (verifies `is not None` checks instead of truthiness of `node.val`).
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How does **Binary Tree Right Side View** (LeetCode #199) extend to **Left Side View**, **Top/Bottom View**, **Iterative Right-First DFS**, and **Boundary of Binary Tree (#545)**?
+    back: |
+      1. **Left Side View:** In DFS, recurse `left` before `right`; in BFS, record `i == 0` (or `q[0].val`) instead of `i == level_size - 1`.
+      2. **Top View & Bottom View:** Run BFS storing `(node, col)` (`left -> col - 1`, `right -> col + 1`). Top View records the **first** node seen per `col`; Bottom View overwrites with the **last** node seen per `col`; output sorted by `col` ($O(n)$ using `min_col..max_col`).
+      3. **Iterative Right-First DFS:** Use an explicit stack `[(root, 0)]`; pop `(node, depth)`, record if `depth == len(res)`, then push **`left` first, then `right`** so `right` pops before `left`!
+      4. **Boundary of Binary Tree (LeetCode #545):** Combine root + top-down left boundary + all leaves left-to-right + bottom-up right boundary (avoiding duplicating leaves).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Binary Tree Right Side View** (LeetCode #199): clarify -> baseline -> optimize -> verify.
+    back: |
+      1. **Clarify:** *"Can `root` be `None` (returning `[]`)? And if the left subtree is deeper than the right subtree, are those deeper left nodes visible from the right?"* (Yes to both—we want the rightmost node at every depth.)
+      2. **Baseline:** *"Running full Level Order Traversal (#102) and taking `level[-1]` works in $O(n)$ time but unnecessarily stores all $n$ values in intermediate level lists."*
+      3. **Optimize:** *"Two clean $O(n)$ options: iterative BFS freezing `level_size = len(q)` and recording only `i == level_size - 1` ($O(w)$ auxiliary space), or Right-First Pre-Order DFS (`Node -> Right -> Left`) recording `node.val` whenever `depth == len(res)` ($O(h)$ auxiliary space—$O(\log n)$ on balanced trees)."*
+      4. **Verify:** *"I'll dry-run `[1, 2, 3, 4]` (confirming deeper left node `4` appears in `[1, 3, 4]`), `[1, 2, 3, null, 5, null, 4]` (`[1, 3, 4]`), and `root = None` (`[]`)."*

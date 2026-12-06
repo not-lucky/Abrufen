@@ -1,0 +1,191 @@
+name: Release
+
+"on":
+  push:
+    branches: [main]
+    paths:
+      - Cargo.toml
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Publish a GitHub Release for the current Cargo.toml version"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  check-version:
+    runs-on: ubuntu-latest
+    outputs:
+      should_build: ${{ steps.detect.outputs.should_build }}
+      should_publish: ${{ steps.detect.outputs.should_publish }}
+      version: ${{ steps.detect.outputs.version }}
+      tag: ${{ steps.detect.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Detect Cargo.toml workspace version change
+        id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          MANUAL_PUBLISH: ${{ inputs.publish_release }}
+        run: |
+          python3 - << 'EOF'
+          import os
+          import subprocess
+          import tomllib
+
+          def parse_version(raw: bytes) -> str:
+              data = tomllib.loads(raw.decode("utf-8"))
+              return str(data["workspace"]["package"]["version"])
+
+          with open("Cargo.toml", "rb") as f:
+              current_version = parse_version(f.read())
+
+          event_name = os.environ["EVENT_NAME"]
+          before_sha = os.environ.get("BEFORE_SHA", "")
+          manual_publish = os.environ.get("MANUAL_PUBLISH", "false").lower() == "true"
+
+          if event_name == "workflow_dispatch":
+              should_build = True
+              should_publish = manual_publish
+          else:
+              prev_version = None
+              if before_sha and before_sha != "0" * 40:
+                  res = subprocess.run(
+                      ["git", "show", f"{before_sha}:Cargo.toml"],
+                      capture_output=True,
+                      check=False,
+                  )
+                  if res.returncode == 0:
+                      prev_version = parse_version(res.stdout)
+              should_build = prev_version != current_version
+              should_publish = should_build
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"should_build={'true' if should_build else 'false'}\n")
+              out.write(f"should_publish={'true' if should_publish else 'false'}\n")
+              out.write(f"version={current_version}\n")
+              out.write(f"tag=v{current_version}\n")
+          EOF
+
+  build-release:
+    needs: check-version
+    if: needs.check-version.outputs.should_build == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+            archive: tar.gz
+            bin: abrufen
+          - target: aarch64-apple-darwin
+            os: macos-latest
+            archive: tar.gz
+            bin: abrufen
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+            archive: zip
+            bin: abrufen.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
+
+      - name: Build optimized release binary
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: cargo build --release --locked --target "$TARGET" --bin abrufen
+
+      - name: Package release archive (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          TAG: ${{ needs.check-version.outputs.tag }}
+          BIN: ${{ matrix.bin }}
+        run: |
+          set -euo pipefail
+          pkg_dir="abrufen-${TAG}-${TARGET}"
+          mkdir -p "release-out/${pkg_dir}"
+          cp "target/${TARGET}/release/${BIN}" "release-out/${pkg_dir}/${BIN}"
+          cp README.md "release-out/${pkg_dir}/README.md"
+          tar -C release-out -czf "release-out/${pkg_dir}.tar.gz" "${pkg_dir}"
+          rm -rf "release-out/${pkg_dir}"
+
+      - name: Package release archive (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          TARGET: ${{ matrix.target }}
+          TAG: ${{ needs.check-version.outputs.tag }}
+          BIN: ${{ matrix.bin }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $pkgDir = "abrufen-$($env:TAG)-$($env:TARGET)"
+          New-Item -ItemType Directory -Force -Path "release-out/$pkgDir" | Out-Null
+          Copy-Item "target/$($env:TARGET)/release/$($env:BIN)" "release-out/$pkgDir/$($env:BIN)"
+          Copy-Item "README.md" "release-out/$pkgDir/README.md"
+          Compress-Archive -Path "release-out/$pkgDir" -DestinationPath "release-out/$pkgDir.zip"
+          Remove-Item -Recurse -Force "release-out/$pkgDir"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.target }}
+          path: release-out/*
+          if-no-files-found: error
+
+  publish:
+    needs: [check-version, build-release]
+    if: needs.check-version.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: release-assets
+
+      - name: Generate SHA-256 checksums
+        run: |
+          set -euo pipefail
+          cd release-assets
+          sha256sum abrufen-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: abrufen-${{ needs.check-version.outputs.tag }}-release-bundle
+          path: release-assets/*
+          if-no-files-found: error
+
+      - name: Create or update GitHub Release
+        if: needs.check-version.outputs.should_publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check-version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* --title "Abrufen $TAG" --generate-notes
+          fi

@@ -1,0 +1,490 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #252: Meeting Rooms (Intervals #04).
+# Covers pairwise overlap baseline, sweep-line event sorting, and optimal O(n log n) start-time sort + adjacent scan.
+schema_version: 1
+defaults:
+  difficulty: easy
+topic:
+  id: lc.0252
+  name: "04. Meeting Rooms"
+  summary: Determine whether a person can attend all meetings without overlap in O(n log n) time by sorting intervals by start time and checking adjacent pairs for start < prev_end.
+  problem:
+    number: 252
+    title: Meeting Rooms
+    difficulty: easy
+    platform: leetcode
+    url: https://leetcode.com/problems/meeting-rooms/
+    statement: >-
+      Given an array of meeting time intervals where intervals[i] = [start_i, end_i], determine
+      if a person could attend all meetings.
+      Constraints: 0 <= len(intervals) <= 10^4, intervals[i].length == 2,
+      0 <= start_i < end_i <= 10^6.
+    io_examples:
+      - input: "intervals = [[0, 30], [5, 10], [15, 20]]"
+        output: "False"
+        explanation: "[0, 30] overlaps with [5, 10] (5 < 30)."
+      - input: "intervals = [[7, 10], [2, 4]]"
+        output: "True"
+        explanation: After sorting to [[2, 4], [7, 10]], 7 >= 4 so both meetings can be attended.
+      - input: "intervals = [[0, 8], [8, 10]]"
+        output: "True"
+        explanation: Back-to-back meetings touching at 8 do NOT overlap (8 < 8 is False).
+  tags:
+    - intervals
+    - sorting
+    - sweep-line
+  sources:
+    - https://leetcode.com/problems/meeting-rooms/
+  related:
+    - lc.intervals.overview
+    - lc.0253
+    - lc.0056
+    - lc.0435
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - intervals
+      - sorting
+    hint: Sort `intervals` by `start` time and check whether any adjacent pair satisfies `intervals[i][0] < intervals[i - 1][1]` (strict `<`, because touching endpoints like `[0, 8]` and `[8, 10]` do not conflict).
+    intuition: |
+      Two intervals `[s1, e1]` and `[s2, e2]` overlap iff `max(s1, s2) < min(e1, e2)`. Checking all $\binom{n}{2}$ pairs takes $O(n^2)$ time, which is redundant once intervals are ordered chronologically.
+
+      **Constraints:** $0 \le n \le 10^4$ (empty list allowed -> `True`), $0 \le \text{start}_i < \text{end}_i \le 10^6$, half-open semantics (touching `[0, 8]` and `[8, 10]` are valid).
+
+      **Core invariant:** After sorting `intervals` by `start` time (`s_0 <= s_1 <= ... <= s_{n-1}`), if ANY two intervals overlap, at least one **adjacent** pair `(i - 1, i)` must overlap (`intervals[i][0] < intervals[i - 1][1]`). Thus a single linear pass after sorting is necessary and sufficient.
+    approaches:
+      - name: Brute Force Pairwise Overlap Check
+        time: O(n^2)
+        space: O(1)
+        notes: Tests every pair (i, j) for max(s1, s2) < min(e1, e2); O(1) extra space but quadratic time hits TLE at n = 10^4.
+        implementations:
+          - lang: python
+            title: All-Pairs Overlap Scan
+            code: |
+              def can_attend_meetings(intervals: list[list[int]]) -> bool:
+                  n = len(intervals)
+                  for i in range(n):
+                      for j in range(i + 1, n):
+                          if max(intervals[i][0], intervals[j][0]) < min(intervals[i][1], intervals[j][1]):
+                              return False
+                  return True
+            notes: Baseline that does not mutate intervals, at O(n^2) time.
+      - name: Sweep-Line Event Sorting
+        time: O(n log n)
+        space: O(n)
+        notes: Emits (start, +1) and (end, -1) events, sorting end (-1) before start (+1) on ties so touching meetings stay at active == 1; directly generalizes to Meeting Rooms II (#253).
+        implementations:
+          - lang: python
+            title: Event Sweep Line
+            code: |
+              def can_attend_meetings(intervals: list[list[int]]) -> bool:
+                  events: list[tuple[int, int]] = []
+                  for start, end in intervals:
+                      events.append((start, 1))
+                      events.append((end, -1))
+                  events.sort()  # (-1) naturally sorts before (+1) on equal timestamps
+                  active = 0
+                  for _, delta in events:
+                      active += delta
+                      if active > 1:
+                          return False
+                  return True
+            notes: Tuple ordering puts (t, -1) before (t, +1), handling back-to-back meetings cleanly.
+      - name: Sort by Start Time + Adjacent Scan (Optimal)
+        time: O(n log n)
+        space: O(n)
+        notes: Sorts non-mutating copy by start time and scans adjacent pairs for cur_start < prev_end; O(n log n) time and O(n) space (O(1) extra if sorting in place in languages with heapsort, O(n) Timsort buffer in Python).
+        implementations:
+          - lang: python
+            title: Sort by Start + Adjacent Check
+            code: |
+              def can_attend_meetings(intervals: list[list[int]]) -> bool:
+                  ordered = sorted(intervals, key=lambda x: x[0])
+                  for i in range(1, len(ordered)):
+                      if ordered[i][0] < ordered[i - 1][1]:
+                          return False
+                  return True
+            notes: Cleanest 5-line solution; returns True automatically for len(intervals) <= 1.
+    edge_cases:
+      - Empty list [] returns True (0 meetings -> 0 conflicts).
+      - Single meeting [[5, 10]] returns True.
+      - Back-to-back touching meetings [[0, 8], [8, 10]] return True (8 < 8 is False).
+      - Identical start times [[1, 5], [1, 3]] return False (1 < 5 and 1 < 3).
+      - Unsorted input [[7, 10], [2, 4]] requires sorting first.
+    pitfalls:
+      - Using `<=` instead of `<` (`ordered[i][0] <= ordered[i - 1][1]`) wrongly rejects back-to-back meetings like `[[0, 8], [8, 10]]`.
+      - Scanning adjacent intervals without sorting first misses overlaps between non-adjacent entries like `[[5, 10], [15, 20], [0, 30]]`.
+      - In sweep-line sorting, encoding start as `0` and end as `1` processes starts before ends on equal timestamps, falsely flagging touching meetings as overlapping.
+    follow_ups:
+      - "Meeting Rooms II (LeetCode #253): instead of checking `active > 1`, find the **maximum** simultaneous `active` meetings via min-heap or sorted starts/ends two-pointer sweep."
+      - "Merge Intervals (LeetCode #56): sort by start and merge whenever `start <= prev_end` (note `<=` merges touching intervals in LC #56!)."
+      - "Non-overlapping Intervals (LeetCode #435): sort by **end time** and greedily keep the earliest-ending interval to minimize removals."
+    extra: |
+      **Adjacent-pair sufficiency proof:** Suppose non-adjacent `i < j` overlap (`s_j < e_i`) in a start-sorted list. Because `s_{i+1} <= s_j < e_i`, the **adjacent** pair `(i, i + 1)` MUST already overlap!
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Meeting Rooms** (LeetCode #252), what do `0 <= len(intervals) <= 10^4` and `0 <= start_i < end_i <= 10^6` imply about complexity and edge cases?
+    back: |
+      - **$n \le 10^4$ rules out $O(n^2)$ pairwise checks:** $\binom{10^4}{2} \approx 5 \times 10^7$ comparisons risk TLE in Python; target **$O(n \log n)$** via sorting.
+      - **$n = 0$ is allowed:** Empty schedule `[]` has zero conflicts and must return `True`.
+      - **Large coordinate range (`10^6`):** Avoid allocating a `10^6`-element timeline bucket array when $O(n \log n)$ sorting handles arbitrary coordinates cleanly.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      What is the brute-force overlap condition for two arbitrary intervals `[s1, e1]` and `[s2, e2]` in **Meeting Rooms** (LeetCode #252), and why is checking all pairs suboptimal?
+    back: |
+      **Universal overlap formula:** Two half-open intervals `[s1, e1)` and `[s2, e2)` overlap iff `max(s1, s2) < min(e1, e2)` (equivalently `s1 < e2 and s2 < e1`).
+
+      **Bottleneck:** Without sorting, any interval could overlap with any other interval anywhere in the array, forcing $\frac{n(n - 1)}{2} = \Theta(n^2)$ pairwise comparisons instead of $n - 1$ adjacent comparisons after an $O(n \log n)$ sort.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Testing every pair of intervals in **Meeting Rooms** (`#252`) performs {{c1::$\frac{n(n - 1)}{2} = \Theta(n^2)$}} overlap checks in {{c2::$O(n^2)$}} time and {{c3::$O(1)$}} auxiliary space.
+    extra: |
+      Sorting by start time drops time from $O(n^2)$ to $O(n \log n)$.
+
+  - id: approach-sweep-intuition
+    type: basic
+    front: |
+      How does the **Sweep-Line Event** approach solve **Meeting Rooms** (LeetCode #252), and why does tie-breaking order matter?
+    back: |
+      **Mechanism:** Convert each `[start, end]` into two events `(start, +1)` and `(end, -1)`. Sort all $2n$ events chronologically and maintain a running `active` count; return `False` if `active > 1`.
+
+      **Tie-breaking rule:** When one meeting ends at `t` and another starts at `t` (`[0, 8], [8, 10]`), `(t, -1)` **must** be processed **before** `(t, +1)` so `active` drops `1 -> 0 -> 1` instead of spiking `1 -> 2 -> 1`! Using `-1` for end and `+1` for start makes Python's default tuple sort enforce this automatically.
+
+  - id: approach-sweep-complexity
+    type: cloze
+    text: |
+      Sweep-line event sorting for **Meeting Rooms** (`#252`) sorts {{c1::$2n$}} events in {{c2::$O(n \log n)$}} time and {{c3::$O(n)$}} auxiliary space, processing end (`-1`) before start (`+1`) on equal timestamps.
+    extra: |
+      This exact sweep line extends in one line (`max_active = max(max_active, active)`) to Meeting Rooms II (LC #253).
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain why **sorting by start time and checking only adjacent pairs** (`ordered[i][0] < ordered[i - 1][1]`) is sufficient for **Meeting Rooms** (LeetCode #252).
+    back: |
+      Once sorted so `s_0 <= s_1 <= ... <= s_{n-1}`, if you walk left to right and every adjacent pair satisfies `s_i >= e_{i - 1}`, then because `s_i < e_i` for every meeting, we get the strict chain:
+      $$s_0 < e_0 \le s_1 < e_1 \le s_2 < e_2 \le \dots \le s_{n - 1} < e_{n - 1}.$$
+      Every meeting finishes before *all* later meetings begin—so checking only the $n - 1$ adjacent gaps guarantees zero overlaps across the entire schedule!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove by contrapositive that if **any** two intervals `(i, j)` with `i < j` overlap in a start-sorted list, then at least one **adjacent** pair overlaps (**LeetCode #252**), and state exact time/space complexity.
+    back: |
+      **Proof:** Suppose `i < j` overlap in a start-sorted list (`s_0 <= s_1 <= ... <= s_{n-1}`). Since `s_i <= s_j`, overlap means `s_j < e_i`. Because `i + 1 <= j` and starts are sorted, `s_{i + 1} <= s_j < e_i`. Therefore the adjacent pair `(i, i + 1)` ALREADY satisfies `s_{i + 1} < e_i` (overlaps)!
+
+      **Complexity:** Sorting takes **$O(n \log n)$** time (dominant), adjacent scan takes $O(n)$ -> **$O(n \log n)$ total time**; Python's `sorted()` / Timsort uses **$O(n)$** auxiliary space.
+
+  - id: invariant-adjacent-overlap
+    type: cloze
+    text: |
+      After sorting `intervals` by start time in **Meeting Rooms** (`#252`), a conflict exists iff any `i >= 1` satisfies {{c1::`ordered[i][0] < ordered[i - 1][1]`}} (using strict {{c2::`<`}}, because back-to-back `[0, 8]` and `[8, 10]` do not conflict).
+    extra: |
+      Contrast with Merge Intervals (LC #56), which uses `<=` because touching intervals `[0, 8]` and `[8, 10]` merge into `[0, 10]`.
+
+  - id: formula-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Meeting Rooms** (LeetCode #252):
+      - **Pairwise Scan:** {{c1::$O(n^2)$ time, $O(1)$ space}}
+      - **Sort by Start + Adjacent Scan (Optimal):** {{c2::$O(n \log n)$ time, $O(n)$ space (Timsort / non-mutating copy)}}
+    extra: |
+      Sorting is the optimal asymptotic lower bound in the comparison model for detecting arbitrary interval overlaps.
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the optimal **Meeting Rooms** (`#252`) implementation:
+
+      ```python
+      def can_attend_meetings(intervals: list[list[int]]) -> bool:
+          ordered = {{c1::sorted(intervals, key=lambda x: x[0])}}
+          for i in range(1, len(ordered)):
+              if {{c2::ordered[i][0] < ordered[i - 1][1]}}:
+                  return False
+          return {{c3::True}}
+      ```
+    extra: |
+      When `len(intervals) <= 1`, `range(1, len(ordered))` is empty and the function cleanly returns `True`.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace `can_attend_meetings` on `[[0, 30], [5, 10], [15, 20]]` and `[[7, 10], [2, 4]]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def can_attend_meetings(intervals: list[list[int]]) -> bool:
+            ordered = sorted(intervals, key=lambda x: x[0])
+            for i in range(1, len(ordered)):
+                if ordered[i][0] < ordered[i - 1][1]:
+                    return False
+            return True
+
+        print(
+            can_attend_meetings([[0, 30], [5, 10], [15, 20]]),
+            can_attend_meetings([[7, 10], [2, 4]]),
+        )
+    output: "False True"
+    explanation: |
+      1. `[[0, 30], [5, 10], [15, 20]]`: at `i = 1`, `5 < 30` -> returns `False` immediately.
+      2. `[[7, 10], [2, 4]]`: sorts to `[[2, 4], [7, 10]]`; at `i = 1`, `7 < 4` is `False` -> returns `True`.
+    gotcha: |
+      `key=lambda x: x[0]` is slightly faster than default list comparison and avoids comparing `x[1]` unnecessarily.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `can_attend_meetings` on four edge inputs: `[]`, `[[5, 10]]`, `[[0, 8], [8, 10]]`, and `[[1, 5], [1, 3]]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def can_attend_meetings(intervals: list[list[int]]) -> bool:
+            ordered = sorted(intervals, key=lambda x: x[0])
+            for i in range(1, len(ordered)):
+                if ordered[i][0] < ordered[i - 1][1]:
+                    return False
+            return True
+
+        print(
+            can_attend_meetings([]),
+            can_attend_meetings([[5, 10]]),
+            can_attend_meetings([[0, 8], [8, 10]]),
+            can_attend_meetings([[1, 5], [1, 3]]),
+        )
+    output: "True True True False"
+    explanation: |
+      1. `[]` and `[[5, 10]]`: loop executes 0 times -> `True`.
+      2. `[[0, 8], [8, 10]]`: `8 < 8` is `False` -> `True`.
+      3. `[[1, 5], [1, 3]]`: `1 < 5` is `True` -> `False`.
+    gotcha: |
+      Even when two intervals tie on `start` (`1 == 1`), `start < end` guarantees `1 < 5` (and `1 < 3`), so secondary sort order on `end` never matters!
+
+  - id: bug-touching-endpoints-le
+    type: bug-hunt
+    prompt: |
+      This `can_attend_meetings` uses `<=` instead of `<` and wrongly returns `False` on `[[0, 8], [8, 10]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def can_attend_meetings(intervals: list[list[int]]) -> bool:
+            ordered = sorted(intervals, key=lambda x: x[0])
+            for i in range(1, len(ordered)):
+                if ordered[i][0] <= ordered[i - 1][1]:
+                    return False
+            return True
+    good_code:
+      lang: python
+      code: |
+        def can_attend_meetings(intervals: list[list[int]]) -> bool:
+            ordered = sorted(intervals, key=lambda x: x[0])
+            for i in range(1, len(ordered)):
+                if ordered[i][0] < ordered[i - 1][1]:
+                    return False
+            return True
+    bug: |
+      Using `<=` treats touching endpoints (`8 <= 8`) as a conflict, wrongly rejecting valid back-to-back meetings `[[0, 8], [8, 10]]`.
+    explanation: |
+      Meeting intervals are half-open `[start, end)`: a meeting ending at `8` frees the person in time for a meeting starting at `8`, so overlap requires strict `ordered[i][0] < ordered[i - 1][1]`.
+
+  - id: bug-unsorted-adjacent-scan
+    type: bug-hunt
+    prompt: |
+      This `can_attend_meetings` scans adjacent pairs without sorting first and wrongly returns `True` on `[[0, 5], [10, 15], [3, 6]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def can_attend_meetings(intervals: list[list[int]]) -> bool:
+            for i in range(1, len(intervals)):
+                if intervals[i][0] < intervals[i - 1][1] and intervals[i - 1][0] < intervals[i][1]:
+                    return False
+            return True
+    good_code:
+      lang: python
+      code: |
+        def can_attend_meetings(intervals: list[list[int]]) -> bool:
+            ordered = sorted(intervals, key=lambda x: x[0])
+            for i in range(1, len(ordered)):
+                if ordered[i][0] < ordered[i - 1][1]:
+                    return False
+            return True
+    bug: |
+      Without sorting by start time, `[0, 5]` vs `[10, 15]` and `[10, 15]` vs `[3, 6]` are both disjoint, so adjacent-only checking misses the conflict between `[0, 5]` and `[3, 6]` and returns `True`!
+    explanation: |
+      Sorting by `start` orders `[[0, 5], [3, 6], [10, 15]]` so `[0, 5]` and `[3, 6]` become adjacent and the conflict `3 < 5` is immediately detected.
+
+  - id: bug-sweep-tie-order
+    type: bug-hunt
+    prompt: |
+      This sweep-line `can_attend_meetings` tags starts as `0` and ends as `1` (so starts sort *before* ends on ties), wrongly returning `False` on `[[0, 8], [8, 10]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def can_attend_meetings(intervals: list[list[int]]) -> bool:
+            events: list[tuple[int, int]] = []
+            for start, end in intervals:
+                events.append((start, 0))
+                events.append((end, 1))
+            events.sort()
+            active = 0
+            for _, kind in events:
+                active += 1 if kind == 0 else -1
+                if active > 1:
+                    return False
+            return True
+    good_code:
+      lang: python
+      code: |
+        def can_attend_meetings(intervals: list[list[int]]) -> bool:
+            events: list[tuple[int, int]] = []
+            for start, end in intervals:
+                events.append((start, 1))
+                events.append((end, -1))
+            events.sort()
+            active = 0
+            for _, delta in events:
+                active += delta
+                if active > 1:
+                    return False
+            return True
+    bug: |
+      Because `(8, 0) < (8, 1)`, the start of `[8, 10]` is processed *before* the end of `[0, 8]`, momentarily spiking `active` to `2` and wrongly returning `False` on `[[0, 8], [8, 10]]`.
+    explanation: |
+      Always give **end** events a smaller sort key than **start** events (e.g., `-1` for end, `+1` for start) so meetings ending at `t` close before meetings starting at `t` open.
+
+  - id: api-sorted-key-lambda
+    type: api
+    symbol: "sorted(intervals, key=lambda x: x[0])"
+    signature: "sorted(iterable, *, key=None, reverse=False) -> list[T]"
+    summary: Non-mutating $O(n \log n)$ Timsort ordering intervals by start coordinate without modifying the caller's list.
+    when_to_use:
+      - Interval problems sorted by start time (`#252` Meeting Rooms, `#253` Meeting Rooms II, `#56` Merge Intervals, `#1851` Minimum Interval).
+      - 'Swap to `key=lambda x: x[1]` when greedy earliest-finish-time ordering is needed (`#435` Non-overlapping Intervals).'
+    code_examples:
+      - lang: python
+        title: Start-Time Sort Without Mutating Caller
+        code: |
+          raw = [[7, 10], [2, 4]]
+          ordered = sorted(raw, key=lambda x: x[0])
+          print(raw, ordered)
+    alternatives:
+      - name: "operator.itemgetter(0)"
+        difference: 'Slightly faster C-level key function than `lambda x: x[0]`; both are $O(n \log n)$.'
+      - name: "intervals.sort(key=lambda x: x[0])"
+        difference: Sorts in place (mutating caller input); still uses $O(n)$ Timsort merge buffer in Python.
+    bidirectional: true
+    extra: |
+      Always double-check whether an interval problem wants sort-by-**start** (`#56`, `#252`, `#253`) or sort-by-**end** (`#435`, `#452`).
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Meeting Rooms (LeetCode #252).'
+    items:
+      - Pairwise Overlap Scan
+      - Sweep-Line Event Sort
+      - Sort by Start + Adjacent Scan
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^2)$'
+          - '$O(n \log n)$'
+          - '$O(n \log n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(1)$'
+          - '$O(n)$ ($2n$ events)'
+          - '$O(n)$ (Timsort copy)'
+      - aspect: Generalizes to Room Count (`#253`)?
+        values:
+          - "No"
+          - "Yes (track max active)"
+          - "No (needs heap or ends array)"
+      - aspect: When to Pick
+        values:
+          - Baseline only
+          - When extending to Meeting Rooms II
+          - 'Cleanest optimal solution for LC #252'
+    explanation: |
+      **Sort by Start + Adjacent Scan** is the shortest and cleanest $O(n \log n)$ solution for Meeting Rooms, while the **Sweep Line** extends directly to Meeting Rooms II.
+
+  - id: trap-touching-intervals-lc252-vs-lc56
+    type: mcq
+    prompt: |
+      For back-to-back intervals `[[0, 8], [8, 10]]`, how do **Meeting Rooms (`#252`)** and **Merge Intervals (`#56`)** treat the shared endpoint `8`?
+    options:
+      - text: 'Meeting Rooms (`#252`) treats `[0, 8]` and `[8, 10]` as **non-overlapping** (`True`, strict `<`), whereas Merge Intervals (`#56`) **merges** them into `[0, 10]` (`<=`).'
+        correct: true
+        why: 'A person can leave a meeting at 8:00 and join the next at 8:00 (no conflict), while Merge Intervals merges touching closed ranges `[0, 8]` and `[8, 10]` into `[0, 10]`.'
+      - text: 'Both treat `[0, 8]` and `[8, 10]` as overlapping (`<=`).'
+        correct: false
+        why: 'In LC #252 (and #253), touching meetings at `8` require only 1 person / 1 room.'
+      - text: 'Both treat `[0, 8]` and `[8, 10]` as strictly disjoint (`<`).'
+        correct: false
+        why: 'In LC #56, `[[1, 4], [4, 5]]` explicitly merges into `[[1, 5]]` (Example 2 of LC #56!).'
+      - text: 'Meeting Rooms forbids `start_j == end_i` in its constraints.'
+        correct: false
+        why: 'Constraints allow any `0 <= start_i < end_i <= 10^6`, including `end_i == start_j`.'
+    explanation: |
+      Always check endpoint inclusivity (`<` vs. `<=`) at the start of every interval interview question!
+
+  - id: trap-why-adjacent-suffices
+    type: mcq
+    prompt: |
+      Once `intervals` is sorted by `start` time (`s_0 <= s_1 <= ... <= s_{n-1}`), why don't you need to track `max_end` across all earlier intervals in **Meeting Rooms (`#252`)**?
+    options:
+      - text: 'Because we return `False` on the **first** overlap—before any conflict occurs, `e_0 <= s_1 < e_1 <= s_2 < ...`, so `e_{i - 1}` is already guaranteed to be the strictly largest end time seen so far!'
+        correct: true
+        why: 'If `e_k > e_{i - 1}` for some `k < i - 1`, then `s_{k + 1} <= s_{i - 1} < e_{i - 1} < e_k`, meaning an overlap would ALREADY have been caught at index `k + 1`!'
+      - text: 'Because sorting by `start` automatically sorts `end` in ascending order too.'
+        correct: false
+        why: 'Intervals like `[0, 30]` and `[5, 10]` are sorted by start but NOT by end—`max_end` is unnecessary only because `[0, 30]` and `[5, 10]` immediately trigger `return False`.'
+      - text: 'Because all meetings have equal duration.'
+        correct: false
+        why: 'Meetings have arbitrary durations `end_i - start_i >= 1`.'
+      - text: 'Because Python checks all pairs automatically inside `for i in range(1, len(ordered))`.'
+        correct: false
+        why: 'The loop checks only index `i` against `i - 1`.'
+    explanation: |
+      In **Merge Intervals (`#56`)**, you DO track `max(merged[-1][1], end)` because you keep going after an overlap; in **Meeting Rooms (`#252`)**, you abort immediately on the first overlap, so `ordered[i - 1][1]` is always the maximum end so far!
+
+  - id: cue-any-overlap-intervals
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #252):** Given $n \le 10^4$ half-open intervals `[start, end)`, check if **any two intervals overlap** (touching endpoints OK). What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Sort by Start Time + Adjacent Scan** (`ordered[i][0] < ordered[i - 1][1]`).
+
+      **Complexity:** $O(n \log n)$ time, $O(n)$ auxiliary space (Timsort).
+    hint: Detect any overlap among intervals -> sort by start + check adjacent start < prev_end.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **Meeting Rooms** (LeetCode #252)?
+    back: |
+      **Edge Cases:**
+      - Empty `[]` or single `[[5, 10]]` -> `True`.
+      - Back-to-back `[[0, 8], [8, 10]]` -> `True` (strict `<`).
+      - Equal start times `[[1, 5], [1, 3]]` -> `False`.
+
+      **Follow-Ups:**
+      1. **Meeting Rooms II (LeetCode #253):** Return the minimum number of rooms needed (max simultaneous overlaps) via min-heap of end times or two-pointer sorted starts/ends sweep.
+      2. **Merge Intervals (LeetCode #56):** Merge all overlapping/touching intervals (`<=`).
+      3. **Non-overlapping Intervals (LeetCode #435):** Minimum intervals to remove so the rest don't overlap (sort by **end** time).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Meeting Rooms** (LeetCode #252).
+    back: |
+      1. **Clarify:** *"Are back-to-back meetings like `[0, 8]` and `[8, 10]` considered non-overlapping? Can `intervals` be empty?"* (Non-overlapping, yes.)
+      2. **Baseline:** *"Checking every pair `(i, j)` for `max(s1, s2) < min(e1, e2)` takes $O(n^2)$ time."*
+      3. **Optimize:** *"Sort `intervals` by start time in $O(n \log n)$ and scan adjacent pairs: if `ordered[i][0] < ordered[i - 1][1]`, return `False`. Because any overlap in a start-sorted list forces an adjacent overlap, this is exact in $O(n \log n)$ time."*
+      4. **Verify:** *"I'll dry-run `[[0, 30], [5, 10], [15, 20]]` (`False`), `[[0, 8], [8, 10]]` (`True`, confirming strict `<`), and `[]` (`True`)."*

@@ -1,0 +1,517 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #7: Reverse Integer (Bit Manipulation #07).
+# Covers 32-bit signed range [-2^31, 2^31 - 1] pre-overflow guard and Python negative % / // truncation traps.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0007
+  name: "07. Reverse Integer"
+  summary: Reverse the decimal digits of a signed 32-bit integer in O(1) time and O(1) space while detecting 32-bit overflow BEFORE multiplying by 10 and handling Python negative truncation.
+  problem:
+    number: 7
+    title: Reverse Integer
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/reverse-integer/
+    statement: >-
+      Given a signed 32-bit integer x, return x with its digits reversed. If reversing x causes
+      the value to go outside the signed 32-bit integer range [-2^31, 2^31 - 1], then return 0.
+      Assume the environment does not allow you to store 64-bit integers (signed or unsigned).
+      Constraints: -2^31 <= x <= 2^31 - 1.
+    io_examples:
+      - input: "x = 123"
+        output: "321"
+        explanation: Standard positive reversal.
+      - input: "x = -123"
+        output: "-321"
+        explanation: Sign is preserved; digits reverse to -321.
+      - input: "x = 120"
+        output: "21"
+        explanation: Trailing zeros drop automatically when reversed.
+      - input: "x = 1534236469"
+        output: "0"
+        explanation: Reversed value 9646324351 exceeds 2^31 - 1 (2147483647), so return 0.
+  tags:
+    - math
+    - bit-manipulation
+    - overflow-guard
+  sources:
+    - https://leetcode.com/problems/reverse-integer/
+  related:
+    - lc.bit-manipulation.overview
+    - lc.0190
+    - lc.0371
+    - lc.0050
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - math
+      - overflow-guard
+    hint: Pop digits with truncation toward zero (`int(math.fmod(x, 10))`, `int(x / 10)`) and check `res > 214748364` (or `== 214748364 and digit > 7`) and `res < -214748364` (or `== -214748364 and digit < -8`) **before** `res = res * 10 + digit`.
+    intuition: |
+      **Problem reframing:** Pop decimal digits from the least-significant end of `x` and push them onto `res = res * 10 + digit`—while obeying the **strict 32-bit-only environment constraint** by checking for overflow *before* computing `res * 10 + digit`.
+
+      **Constraints:** $-2^{31} \le x \le 2^{31} - 1$ (`[-2147483648, 2147483647]`), at most 10 decimal digits ($O(\log_{10} |x|) = O(1)$ time), **no 64-bit integers allowed**.
+
+      **Core invariant & Python trap:**
+      1. **Pre-overflow check:** `MAX_INT = 2147483647` (`max_div = 214748364`, last digit `7`), `MIN_INT = -2147483648` (`min_div = -214748364`, last digit `-8`). Check before multiplying by 10 so `res` never leaves 32-bit bounds.
+      2. **Python negative `%` / `//` trap:** Python floors toward $-\infty$ (`-123 % 10 == 7`, `-123 // 10 == -13`, `-1 // 10 == -1` infinite loop!), whereas C/Java truncate toward `0`. Use `int(math.fmod(x, 10))` and `int(x / 10)` for exact truncation toward zero!
+    approaches:
+      - name: String Reversal with Post-Overflow Check (Violates 32-Bit Rule)
+        time: O(1)
+        space: O(1)
+        notes: Reverses str(abs(x))[::-1] and checks -2**31 <= res <= 2**31 - 1 afterward; works in Python but violates the problem's no-64-bit-integer constraint.
+        implementations:
+          - lang: python
+            title: String Reversal Baseline
+            code: |
+              def reverse(x: int) -> int:
+                  sign = -1 if x < 0 else 1
+                  rev = sign * int(str(abs(x))[::-1])
+                  return rev if -(2**31) <= rev <= 2**31 - 1 else 0
+            notes: Baseline only; uses Python arbitrary-precision integers (violates 32-bit-only rule).
+      - name: Truncation-Toward-Zero Digit Pop/Push with Pre-Overflow Guard (Optimal)
+        time: O(1)
+        space: O(1)
+        notes: Strictly stays within signed 32-bit integer bounds at every operation using math.fmod / int(x / 10) and pre-multiplication overflow checks.
+        implementations:
+          - lang: python
+            title: Strict 32-Bit Safe Reverse Integer
+            code: |
+              import math
+
+
+              def reverse(x: int) -> int:
+                  max_int = 2147483647   # 2^31 - 1
+                  min_int = -2147483648  # -2^31
+                  max_div = max_int // 10        # 214748364
+                  min_div = int(min_int / 10)    # -214748364
+
+                  res = 0
+                  while x != 0:
+                      digit = int(math.fmod(x, 10))
+                      x = int(x / 10)
+                      if res > max_div or (res == max_div and digit > 7):
+                          return 0
+                      if res < min_div or (res == min_div and digit < -8):
+                          return 0
+                      res = res * 10 + digit
+                  return res
+            notes: Never computes an intermediate value outside [-2^31, 2^31 - 1] and never calls abs(-2^31).
+    edge_cases:
+      - x = 0 returns 0 immediately.
+      - Trailing zeros such as 120 -> 21 and -100 -> -1.
+      - Positive overflow such as 1534236469 -> 0 (reversed 9646324351 > 2147483647).
+      - Negative boundary x = -2147483648 (-2^31) -> 0 (note abs(-2^31) overflows 32-bit signed int in C++/Java!).
+      - Largest valid reversible 10-digit numbers such as 1463847412 -> 2147483641 (res == max_div with digit == 1 <= 7!).
+    pitfalls:
+      - Using Python `x % 10` and `x // 10` on negative `x` breaks completely (`-123 % 10 == 7`, `-1 // 10 == -1` causes an infinite loop!).
+      - Using `min_int // 10` in Python gives `-214748365` (floored!) instead of `-214748364` (truncated toward zero).
+      - Checking `res >= max_div` instead of `res > max_div or (res == max_div and digit > 7)` falsely rejects valid inputs like `1463847412` (`-> 2147483641`).
+      - Calling `abs(x)` on `x = -2^31` overflows signed 32-bit `int` in C++/Java (`+2^31` does not fit!).
+    follow_ups:
+      - "String to Integer / atoi (LeetCode #8): uses the exact same `res > max_div or (res == max_div and digit > 7)` pre-overflow guard."
+      - "Palindrome Number (LeetCode #9): reverse only half the digits until `x <= rev` to avoid overflow entirely."
+    extra: |
+      **Why `-2^31` (`-2147483648`) is asymmetric with `2^31 - 1` (`2147483647`):** Two's complement has one extra negative value, so `MAX_INT` ends in `7` while `MIN_INT` ends in `-8`—and `-(-2^31)` overflows 32-bit signed `int`, which is why keeping `x` signed via truncation toward zero is cleaner than negating `x`.
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Reverse Integer** (LeetCode #7), what does *"Assume the environment does not allow you to store 64-bit integers"* disallow, and what is the exact time complexity?
+    back: |
+      - **Disallowed:** You cannot compute `rev = rev * 10 + digit` in a 64-bit `long` (or Python big int) and check `if rev > MAX_INT:` **afterward**, nor can you safely call `abs(-2^31)` in 32-bit signed arithmetic.
+      - **Required:** Check `res > 214748364` (or `== 214748364 and digit > 7`) and `res < -214748364` (or `== -214748364 and digit < -8`) **before** multiplying `res` by `10`.
+      - **Complexity:** A 32-bit integer has at most `10` decimal digits $\implies$ **$O(\log_{10} |x|) = O(1)$ time** and **$O(1)$ space**.
+
+  - id: approach-string-intuition
+    type: basic
+    front: |
+      Why is the **String Reversal** approach (`int(str(abs(x))[::-1])`) only a baseline for **Reverse Integer** (`#7`)?
+    back: |
+      Converting `abs(x)` to a string, slicing `[::-1]`, and parsing `int(...)` is concise in Python, **but**:
+      1. `int("9646324351")` constructs a **64-bit** intermediate integer before the post-check, violating the explicit 32-bit-only constraint.
+      2. `abs(-2147483648)` itself overflows a 32-bit signed integer.
+
+  - id: approach-string-complexity
+    type: cloze
+    text: |
+      String reversal for **Reverse Integer** (`#7`) runs in {{c1::$O(\log_{10} |x|) = O(1)$::time}} time and $O(1)$ space, but violates the prompt's {{c2::no-64-bit-integer::constraint}} constraint by materializing out-of-range intermediates before checking bounds.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain how **Truncation-Toward-Zero Digit Pop/Push** reverses both positive and negative 32-bit integers without calling `abs(x)` (**LeetCode #7**).
+    back: |
+      While `x != 0`:
+      1. Pop the last decimal digit (preserving sign): `digit = int(math.fmod(x, 10))` (`-123 -> -3`, `123 -> 3`).
+      2. Drop the last digit toward zero: `x = int(x / 10)` (`-123 -> -12`, `123 -> 12`).
+      3. Check 32-bit bounds **before** pushing:
+         - Overflow: `res > 214748364 or (res == 214748364 and digit > 7)` -> `return 0`.
+         - Underflow: `res < -214748364 or (res == -214748364 and digit < -8)` -> `return 0`.
+      4. Push digit: `res = res * 10 + digit`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why the pre-multiplication guard `res > 214748364 or (res == 214748364 and digit > 7)` (and symmetrically `-214748364` / `-8`) is **necessary and sufficient** to prevent 32-bit overflow (**LeetCode #7**).
+    back: |
+      We want `res * 10 + digit <= 2147483647 = 214748364 * 10 + 7` (for `digit >= 0`):
+      - If `res > 214748364` (i.e., `res >= 214748365`): `res * 10 + digit >= 2147483650 > 2147483647` -> **guaranteed overflow**.
+      - If `res == 214748364`: `res * 10 + digit <= 2147483647` $\iff$ `digit <= 7`.
+      - If `res < 214748364` (i.e., `res <= 214748363`): even with `digit = 9`, `res * 10 + 9 <= 2147483639 < 2147483647` -> **guaranteed safe**.
+
+      Symmetrically for negatives (`-2147483648 = -214748364 * 10 + (-8)`): `res * 10 + digit < -2147483648` iff `res < -214748364` or (`res == -214748364` and `digit < -8`). Runs in at most 10 iterations -> **$O(1)$ time and $O(1)$ space**.
+
+  - id: invariant-pre-overflow-guard
+    type: cloze
+    text: |
+      In 32-bit safe **Reverse Integer** (`#7`), with `max_div = 214748364` and `min_div = -214748364`:
+      - Positive overflow occurs iff `res > max_div or ({{c1::res == max_div and digit > 7::pos boundary}})`.
+      - Negative underflow occurs iff `res < min_div or ({{c2::res == min_div and digit < -8::neg boundary}})`.
+      - Both checks MUST execute **{{c3::before `res = res * 10 + digit`::check timing}}**.
+
+  - id: formula-python-neg-mod-div
+    type: cloze
+    text: |
+      In Python, `-123 % 10 == {{c1::7::floor mod}}` and `-123 // 10 == {{c2::-13::floor div}}` (and `-1 // 10 == -1`, causing an infinite loop!). To match C/Java **truncation toward zero**, use `digit = {{c3::int(math.fmod(x, 10))::trunc mod}}` (`-3`) and `x = {{c4::int(x / 10)::trunc div}}` (`-12`).
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      For **Reverse Integer** (`#7`), an integer `x` has $\lfloor \log_{10} |x| \rfloor + 1 \le 10$ decimal digits, so the digit pop/push loop runs in {{c1::$O(\log_{10} |x|) = O(1)$::time}} time and {{c2::$O(1)$::space}} space.
+
+  - id: cloze-code
+    type: cloze
+    text: |
+      Complete the strict 32-bit safe **Reverse Integer** (`#7`) loop:
+
+      ```python
+      max_div, min_div = 214748364, -214748364
+      res = 0
+      while x != 0:
+          digit = {{c1::int(math.fmod(x, 10))}}
+          x = {{c2::int(x / 10)}}
+          if res > max_div or (res == max_div and digit > 7):
+              return 0
+          if res < min_div or (res == min_div and digit < -8):
+              return 0
+          res = {{c3::res * 10 + digit}}
+      return res
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace strict 32-bit `reverse` on `x = -123`, logging `(digit, next_x, res)` at each step. What does it print?
+    code:
+      lang: python
+      code: |
+        import math
+
+
+        def trace_reverse(x: int) -> int:
+            max_div, min_div = 214748364, -214748364
+            res = 0
+            steps: list[tuple[int, int, int]] = []
+            while x != 0:
+                digit = int(math.fmod(x, 10))
+                x = int(x / 10)
+                if res > max_div or (res == max_div and digit > 7):
+                    return 0
+                if res < min_div or (res == min_div and digit < -8):
+                    return 0
+                res = res * 10 + digit
+                steps.append((digit, x, res))
+            print(steps, "ANS:", res)
+            return res
+
+
+        trace_reverse(-123)
+    output: "[(-3, -12, -3), (-2, -1, -32), (-1, 0, -321)] ANS: -321"
+    explanation: |
+      - Step 1: `fmod(-123, 10) = -3`, `int(-123 / 10) = -12`, `res = -3`.
+      - Step 2: `fmod(-12, 10) = -2`, `int(-12 / 10) = -1`, `res = -32`.
+      - Step 3: `fmod(-1, 10) = -1`, `int(-1 / 10) = 0`, `res = -321`. Loop exits -> `-321`.
+    gotcha: |
+      `int(-1 / 10)` evaluates to `0` (terminating cleanly), whereas `-1 // 10` evaluates to `-1` (looping forever!).
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run strict 32-bit `reverse` on `120`, `1534236469`, `-2147483648`, and `1463847412`. What does it print?
+    code:
+      lang: python
+      code: |
+        import math
+
+
+        def reverse(x: int) -> int:
+            max_div, min_div = 214748364, -214748364
+            res = 0
+            while x != 0:
+                digit = int(math.fmod(x, 10))
+                x = int(x / 10)
+                if res > max_div or (res == max_div and digit > 7):
+                    return 0
+                if res < min_div or (res == min_div and digit < -8):
+                    return 0
+                res = res * 10 + digit
+            return res
+
+
+        print(reverse(120), reverse(1534236469), reverse(-2147483648), reverse(1463847412))
+    output: "21 0 0 2147483641"
+    explanation: |
+      1. `120` -> `21` (leading `0` dropped).
+      2. `1534236469`: before last digit `1`, `res = 964632435 > 214748364` -> `0`.
+      3. `-2147483648`: before last digit `-2`, `res = -846384741 < -214748364` -> `0`.
+      4. `1463847412`: before last digit `1`, `res = 214748364 == max_div` and `digit = 1 <= 7` -> valid `2147483641`!
+    gotcha: |
+      `1463847412 -> 2147483641` is the exact boundary test that catches an overly strict `res >= max_div` guard!
+
+  - id: bug-python-neg-mod
+    type: bug-hunt
+    prompt: |
+      This `reverse` uses Python's `x % 10` instead of `int(math.fmod(x, 10))` alongside `int(x / 10)`. It passes positives, but returns `789` instead of `-321` on `x = -123`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def reverse(x: int) -> int:
+            max_div, min_div = 214748364, -214748364
+            res = 0
+            while x != 0:
+                digit = x % 10
+                x = int(x / 10)
+                if res > max_div or (res == max_div and digit > 7):
+                    return 0
+                if res < min_div or (res == min_div and digit < -8):
+                    return 0
+                res = res * 10 + digit
+            return res
+    good_code:
+      lang: python
+      code: |
+        import math
+
+
+        def reverse(x: int) -> int:
+            max_div, min_div = 214748364, -214748364
+            res = 0
+            while x != 0:
+                digit = int(math.fmod(x, 10))
+                x = int(x / 10)
+                if res > max_div or (res == max_div and digit > 7):
+                    return 0
+                if res < min_div or (res == min_div and digit < -8):
+                    return 0
+                res = res * 10 + digit
+            return res
+    bug: |
+      Python's `%` returns a non-negative remainder for positive divisor `10`: `-123 % 10 == 7`, `-12 % 10 == 8`, `-1 % 10 == 9`, returning `789` instead of `-321`!
+    explanation: |
+      Use `int(math.fmod(x, 10))` (or `x - int(x / 10) * 10`) so negative inputs yield negative remainders (`-3, -2, -1`).
+
+  - id: bug-missing-overflow-check
+    type: bug-hunt
+    prompt: |
+      This `reverse` omits the 32-bit overflow check, returning `9646324351` instead of `0` on `1534236469`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import math
+
+
+        def reverse(x: int) -> int:
+            res = 0
+            while x != 0:
+                digit = int(math.fmod(x, 10))
+                x = int(x / 10)
+                res = res * 10 + digit
+            return res
+    good_code:
+      lang: python
+      code: |
+        import math
+
+
+        def reverse(x: int) -> int:
+            max_div, min_div = 214748364, -214748364
+            res = 0
+            while x != 0:
+                digit = int(math.fmod(x, 10))
+                x = int(x / 10)
+                if res > max_div or (res == max_div and digit > 7):
+                    return 0
+                if res < min_div or (res == min_div and digit < -8):
+                    return 0
+                res = res * 10 + digit
+            return res
+    bug: |
+      Python ints grow silently past `2^31 - 1`, so `1534236469` returns `9646324351` instead of `0`.
+    explanation: |
+      Always guard against `max_div` (`214748364`) and `min_div` (`-214748364`) **before** multiplying `res` by `10`.
+
+  - id: bug-overly-strict-ge-guard
+    type: bug-hunt
+    prompt: |
+      This `reverse` checks `res >= max_div` instead of `res > max_div or (res == max_div and digit > 7)`. It wrongly returns `0` instead of `2147483641` on `1463847412`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import math
+
+
+        def reverse(x: int) -> int:
+            max_div, min_div = 214748364, -214748364
+            res = 0
+            while x != 0:
+                digit = int(math.fmod(x, 10))
+                x = int(x / 10)
+                if res >= max_div or res <= min_div:
+                    return 0
+                res = res * 10 + digit
+            return res
+    good_code:
+      lang: python
+      code: |
+        import math
+
+
+        def reverse(x: int) -> int:
+            max_div, min_div = 214748364, -214748364
+            res = 0
+            while x != 0:
+                digit = int(math.fmod(x, 10))
+                x = int(x / 10)
+                if res > max_div or (res == max_div and digit > 7):
+                    return 0
+                if res < min_div or (res == min_div and digit < -8):
+                    return 0
+                res = res * 10 + digit
+            return res
+    bug: |
+      On `1463847412`, after 9 digits `res == 214748364 == max_div` and the final digit is `1 <= 7`, so `2147483641` is completely valid—yet `res >= max_div` falsely returns `0`!
+    explanation: |
+      At the exact boundary `res == 214748364` (or `-214748364`), overflow occurs **only** when `digit > 7` (or `digit < -8`).
+
+  - id: api-math-fmod
+    type: api
+    symbol: 'math.fmod(x, y) & int(x / y)'
+    signature: 'int(math.fmod(x, 10)) -> int; int(x / 10) -> int'
+    summary: Python truncation-toward-zero remainder and division matching C/Java `/` and `%` semantics on negative integers.
+    when_to_use:
+      - 'Digit-by-digit processing of signed integers (`#7` Reverse Integer) without calling `abs(x)`.'
+      - 'Evaluating RPN division (`#150` Evaluate Reverse Polish Notation) where truncation toward zero is required.'
+    code_examples:
+      - lang: python
+        title: Floor vs. Truncation-Toward-Zero on Negatives
+        code: |
+          import math
+
+          print("floor:", -123 // 10, -123 % 10)
+          print("trunc:", int(-123 / 10), int(math.fmod(-123, 10)))
+    alternatives:
+      - name: 'x // 10 and x % 10'
+        difference: 'Floors toward $-\infty$ (`-1 // 10 == -1`, `-123 % 10 == 7`), causing infinite loops or wrong digits on negative numbers!'
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the two approaches for Reverse Integer (LeetCode #7).'
+    items:
+      - String Reversal + Post-Check
+      - Truncated Digit Pop/Push + Pre-Guard (Optimal)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(1)$ ($\le 10$ digits)'
+          - '$O(1)$ ($\le 10$ digits)'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(1)$'
+          - '$O(1)$'
+      - aspect: Obeys Strict 32-Bit-Only Rule
+        values:
+          - "No (64-bit intermediate)"
+          - "Yes"
+      - aspect: Safe on `x = -2^31` Without `abs()`
+        values:
+          - "No (uses `abs`)"
+          - "Yes"
+    explanation: |
+      The **truncation-toward-zero pre-overflow guard** is the only approach that strictly honors the 32-bit-only environment constraint and avoids `abs(-2^31)`.
+
+  - id: trap-python-mod-negative
+    type: mcq
+    prompt: |
+      What happens in Python if you write `while x != 0: digit = x % 10; x //= 10` on `x = -123`?
+    options:
+      - text: 'It enters an **infinite loop** (and extracts wrong digits `7, 7, 8, 9, 9, ...`) because Python `//` floors toward $-\infty$, so `-1 // 10 == -1` forever.'
+        correct: true
+        why: '`-123 // 10 = -13`, `-13 // 10 = -2`, `-2 // 10 = -1`, `-1 // 10 = -1` (stuck forever!).'
+      - text: 'It returns `-321` identically to C++ and Java.'
+        correct: false
+        why: 'C++/Java truncate toward zero (`-1 / 10 == 0`), whereas Python floors toward $-\infty$.'
+      - text: 'It raises `ZeroDivisionError`.'
+        correct: false
+        why: 'The divisor is `10`, never `0`.'
+      - text: 'It returns `321` (dropping the minus sign).'
+        correct: false
+        why: 'It never even terminates because `x` stays at `-1`.'
+    explanation: |
+      Remember this Python-specific trap: for negative numbers, use `int(x / 10)` and `int(math.fmod(x, 10))` whenever you need truncation toward zero.
+
+  - id: trap-why-no-64bit-check
+    type: mcq
+    prompt: |
+      Why is computing `res = res * 10 + digit` first and then checking `if res > 2147483647: return 0` considered invalid under **LeetCode #7**'s constraints?
+    options:
+      - text: 'Because the prompt states the environment cannot store 64-bit integers—in a true 32-bit environment, `res * 10 + digit` already **overflows** (undefined behavior in C/C++, wrap-around in Java) before the `if` check runs.'
+        correct: true
+        why: 'You must detect impending overflow **before** multiplying by 10 using `max_div = 214748364` and `min_div = -214748364`.'
+      - text: 'Because Python `int` overflows at `2^31 - 1`.'
+        correct: false
+        why: 'Python ints have arbitrary precision, which is why the problem explicitly adds the 32-bit-only constraint to test pre-overflow reasoning.'
+      - text: 'Because `2147483647` is $2^{32} - 1$, not $2^{31} - 1$.'
+        correct: false
+        why: '$2^{31} - 1 = 2147483647$; $2^{32} - 1 = 4294967295$.'
+      - text: 'Because checking after multiplication takes $O(n^2)$ time.'
+        correct: false
+        why: 'Both take $O(1)$ time; the issue is strictly 32-bit overflow safety.'
+    explanation: |
+      Pre-multiplication overflow checking (`res > MAX // 10 or (res == MAX // 10 and digit > 7)`) is the core skill tested by LC #7 and LC #8 (`atoi`).
+
+  - id: cue-reverse-integer
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #7):** Reverse digits of a signed 32-bit integer `[-2^31, 2^31 - 1]` without 64-bit integers, returning `0` on overflow. What is the optimal pattern?
+    back: |
+      **Pattern:** **Truncation-Toward-Zero Digit Pop/Push** (`int(math.fmod(x, 10))`, `int(x / 10)`) with **Pre-Multiplication Overflow Guards** (`214748364` / `7` and `-214748364` / `-8`) in $O(1)$ time and $O(1)$ space.
+    hint: Reverse 32-bit signed int without 64-bit -> fmod + int(x/10) + pre-overflow guard before * 10.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **Reverse Integer** (LeetCode #7)?
+    back: |
+      **Edge Cases:**
+      - `x = 0` -> `0`; trailing zeros `120 -> 21`.
+      - Overflow `1534236469 -> 0` and `-2147483648 -> 0` (no `abs(-2^31)`!).
+      - Exact boundary non-overflow `1463847412 -> 2147483641` (`res == max_div` with `digit <= 7`).
+
+      **Follow-Ups:**
+      1. **String to Integer (`atoi`, LeetCode #8):** Identical `res > max_div or (res == max_div and digit > 7)` pre-overflow guard (clamping to `MAX_INT`/`MIN_INT` instead of returning `0`).
+      2. **Palindrome Number (LeetCode #9):** Reverse only the lower half of digits until `x <= rev` so overflow is impossible.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Reverse Integer** (LeetCode #7).
+    back: |
+      1. **Clarify:** *"Are we strictly limited to signed 32-bit integers `[-2^31, 2^31 - 1]` (no 64-bit intermediates), and should overflow return `0`?"* (Yes.)
+      2. **Trap callout:** *"String reversal violates the 32-bit rule, and Python's `//` and `%` floor toward $-\infty$ (causing `-1 // 10 == -1` infinite loops on negatives), so I'll use `int(math.fmod(x, 10))` and `int(x / 10)` for truncation toward zero."*
+      3. **Optimize:** *"Before `res = res * 10 + digit`, check `res > 214748364 or (res == 214748364 and digit > 7)` and `res < -214748364 or (res == -214748364 and digit < -8)` -> return `0`. That stays strictly within 32 bits in $O(1)$ time ($\le 10$ digits) and $O(1)$ space."*
+      4. **Verify:** *"I'll dry-run `-123` (`-321`), `120` (`21`), `1534236469` (`0`), and `1463847412` (`2147483641`)."*

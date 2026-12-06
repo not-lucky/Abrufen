@@ -1,0 +1,637 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #33: Search in Rotated Sorted Array (Binary Search #05).
+# Covers one-pass sorted-half binary search, two-pass pivot + binary search, and distinctness invariants.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0033
+  name: "05. Search in Rotated Sorted Array"
+  summary: Find target in a distinct rotated sorted array in O(log n) time by identifying which half is strictly sorted at each midpoint.
+  problem:
+    number: 33
+    title: Search in Rotated Sorted Array
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/search-in-rotated-sorted-array/
+    statement: >-
+      There is an integer array nums sorted in ascending order (with distinct values). Prior to
+      being passed to your function, nums is possibly left rotated at an unknown index k
+      (1 <= k < nums.length) such that the resulting array is
+      [nums[k], nums[k + 1], ..., nums[n - 1], nums[0], nums[1], ..., nums[k - 1]] (0-indexed).
+      Given the array nums after the possible rotation and an integer target, return the index of
+      target if it is in nums, or -1 if it is not in nums. You must write an algorithm with
+      O(log n) runtime complexity.
+      Constraints: 1 <= nums.length <= 5000, -10^4 <= nums[i] <= 10^4, all values of nums are
+      unique, nums is an ascending array that is possibly rotated, -10^4 <= target <= 10^4.
+    io_examples:
+      - input: "nums = [4, 5, 6, 7, 0, 1, 2], target = 0"
+        output: "4"
+        explanation: Target 0 sits at index 4 in the right sorted segment [0, 1, 2].
+      - input: "nums = [4, 5, 6, 7, 0, 1, 2], target = 3"
+        output: "-1"
+        explanation: Target 3 does not appear in either sorted segment, so return -1.
+      - input: "nums = [1], target = 0"
+        output: "-1"
+        explanation: Single-element array does not contain target 0.
+  tags:
+    - binary-search
+    - rotated-array
+  sources:
+    - https://leetcode.com/problems/search-in-rotated-sorted-array/
+  related:
+    - lc.binary-search.overview
+    - lc.0704
+    - lc.0153
+    - lc.0074
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - binary-search
+      - rotated-array
+    hint: At every `mid`, at least one half (`[left..mid]` or `[mid..right]`) is strictly sorted; test whether `target` lies inside that sorted half to discard half the search space.
+    intuition: |
+      A rotated ascending array consists of at most **two strictly increasing segments** separated by a single drop (the rotation pivot). Splitting any subarray `[left..right]` at `mid` can cross that drop on at most one side, so **at least one of `[left..mid]` or `[mid..right]` is guaranteed to be sorted**.
+
+      **Constraints:** $1 \le n \le 5000$, $-10^4 \le \text{nums}[i], \text{target} \le 10^4$, **all elements are distinct**, array may be rotated ($1 \le k < n$) or unrotated ($k = 0$), and **$O(\log n)$ time is required**.
+
+      **Core invariant:** Maintain a closed interval `[left, right]` that contains `target` if it exists in `nums`. After checking `nums[mid] == target`, test `nums[left] <= nums[mid]`:
+      - If true, `[left..mid]` is sorted; `target` lies in `[left..mid - 1]` iff `nums[left] <= target < nums[mid]`.
+      - Otherwise, `[mid..right]` is sorted; `target` lies in `[mid + 1..right]` iff `nums[mid] < target <= nums[right]`.
+    approaches:
+      - name: Brute Force Linear Scan
+        time: O(n)
+        space: O(1)
+        notes: Scans every element sequentially; ignores sorted structure and violates the O(log n) requirement.
+        implementations:
+          - lang: python
+            title: Linear Search
+            code: |
+              def search(nums: list[int], target: int) -> int:
+                  for i, num in enumerate(nums):
+                      if num == target:
+                          return i
+                  return -1
+            notes: Useful only as a sanity baseline; fails the explicit O(log n) runtime constraint.
+      - name: Two-Pass Binary Search (Find Pivot + Standard Binary Search)
+        time: O(log n)
+        space: O(1)
+        notes: 'Pass 1 locates the minimum index (pivot) via LeetCode #153; Pass 2 runs standard binary search on whichever sorted segment can contain target.'
+        implementations:
+          - lang: python
+            title: Pivot Discovery + Segment Binary Search
+            code: |
+              def search(nums: list[int], target: int) -> int:
+                  n = len(nums)
+                  left, right = 0, n - 1
+                  while left < right:
+                      mid = left + (right - left) // 2
+                      if nums[mid] > nums[right]:
+                          left = mid + 1
+                      else:
+                          right = mid
+                  pivot = left
+
+                  if nums[pivot] <= target <= nums[n - 1]:
+                      left, right = pivot, n - 1
+                  else:
+                      left, right = 0, pivot - 1
+
+                  while left <= right:
+                      mid = left + (right - left) // 2
+                      if nums[mid] == target:
+                          return mid
+                      if nums[mid] < target:
+                          left = mid + 1
+                      else:
+                          right = mid - 1
+                  return -1
+            notes: Clean modular decomposition into two standard binary searches; handles unrotated arrays (pivot == 0) automatically.
+      - name: One-Pass Sorted-Half Binary Search (Optimal)
+        time: O(log n)
+        space: O(1)
+        notes: Identifies the sorted half directly at each midpoint and discards half of [left, right] in a single pass.
+        implementations:
+          - lang: python
+            title: One-Pass Modified Binary Search
+            code: |
+              def search(nums: list[int], target: int) -> int:
+                  left, right = 0, len(nums) - 1
+                  while left <= right:
+                      mid = left + (right - left) // 2
+                      if nums[mid] == target:
+                          return mid
+                      if nums[left] <= nums[mid]:
+                          if nums[left] <= target < nums[mid]:
+                              right = mid - 1
+                          else:
+                              left = mid + 1
+                      else:
+                          if nums[mid] < target <= nums[right]:
+                              left = mid + 1
+                          else:
+                              right = mid - 1
+                  return -1
+            notes: Uses <= in nums[left] <= nums[mid] so 2-element subarrays (mid == left) classify the left half as sorted.
+    edge_cases:
+      - Single-element array where target matches ([1], target = 1 -> 0) or misses ([1], target = 0 -> -1).
+      - Two-element rotated array ([3, 1], target = 1 -> 1 and target = 3 -> 0) where mid == left on iteration 1.
+      - Unrotated sorted array (k = 0, e.g., [1, 2, 3, 4, 5]) with target at either end or absent.
+      - Target sitting directly on the left boundary (nums[left]), right boundary (nums[right]), or pivot minimum.
+      - Target strictly smaller than the minimum or strictly larger than the maximum value in nums.
+    pitfalls:
+      - Writing nums[left] < nums[mid] instead of nums[left] <= nums[mid] breaks 2-element subarrays like [3, 1], target = 1 because mid == left misclassifies the right half as sorted.
+      - Using strict inequality nums[left] < target < nums[mid] or nums[mid] < target < nums[right] skips targets sitting at index left or right.
+      - Using while left < right without a post-loop check misses single-element arrays and targets that land on the final remaining index.
+      - 'Assuming this exact logic works with duplicate values (LeetCode #81); when nums[left] == nums[mid] == nums[right], neither half is provably sorted.'
+    follow_ups:
+      - "Search in Rotated Sorted Array II (LeetCode #81, duplicates allowed): shrink both ends (left += 1, right -= 1) whenever nums[left] == nums[mid] == nums[right], degrading worst-case time to O(n)."
+      - "Find Minimum in Rotated Sorted Array (LeetCode #153): compare nums[mid] against nums[right] in while left < right to locate the pivot in O(log n)."
+      - "Find rotation count k: identical to returning the index of the minimum element (pivot) in O(log n) time."
+      - "Virtual-index binary search: after finding pivot, run a single standard binary search over logical indices [0..n-1] mapped via real_mid = (mid + pivot) % n."
+    extra: |
+      **Why `nums[left] <= nums[mid]` works even when `nums` is unrotated:** In an unrotated array, `nums[left] <= nums[mid]` is always true, and `nums[left] <= target < nums[mid]` reduces to standard binary search's `target < nums[mid]` (since any `target < nums[left]` simply shifts `left = mid + 1` until the loop exits and returns `-1`).
+
+  - id: cue-rotated-search
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #33):** Distinct ascending integer array rotated at an unknown pivot ($n \le 5000$); find `target`'s index (or `-1`) in **$O(\log n)$** time. What is the optimal pattern and invariant?
+    back: |
+      **Pattern:** **One-Pass Sorted-Half Binary Search** (`while left <= right`).
+
+      **Core invariant:** At every `mid`, at least one of `[left..mid]` or `[mid..right]` is strictly sorted. Check `nums[left] <= nums[mid]` to identify the sorted half, then test whether `target` falls within its closed-open bounds to eliminate half the array in $O(\log n)$ time and $O(1)$ space.
+    hint: Rotated sorted array + distinct values + O(log n) -> sorted-half binary search.
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Search in Rotated Sorted Array** (LeetCode #33), what do the constraints ($1 \le n \le 5000$, distinct values, $O(\log n)$ requirement) tell you about feasible algorithms?
+    back: |
+      - **Explicit $O(\log n)$ mandate:** Even though $n \le 5000$ would pass time limits with an $O(n)$ scan ($\approx 5000$ operations), the problem explicitly requires **$O(\log n)$ runtime** ($\le \lfloor \log_2 5000 \rfloor + 1 = 13$ iterations), ruling out linear scan and sorting ($O(n \log n)$).
+      - **Distinct values (`nums[i]` unique):** Guarantees that whenever `left < mid`, either `nums[left] < nums[mid]` or `nums[left] > nums[mid]`—never an ambiguous tie like `nums[left] == nums[mid] == nums[right]`. This is what makes worst-case **$O(\log n)$** possible (unlike LeetCode #81 with duplicates, which degrades to $O(n)$).
+      - **Non-empty array ($n \ge 1$):** `right = len(nums) - 1` is always $\ge 0$, so no empty-list guard is strictly required, though `n == 1` must be handled cleanly by `while left <= right`.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      What is the brute-force approach for **Search in Rotated Sorted Array** (LeetCode #33), and what structural property does it waste?
+    back: |
+      **Approach:** Iterate `for i, num in enumerate(nums):` and return `i` if `num == target`, else `-1`.
+
+      - **Correctness:** Trivial—inspects every index at least once until `target` is found or the array ends.
+      - **Wasted structure:** It treats `nums` as an arbitrary unsorted array, ignoring the fact that `nums` is composed of **at most two sorted segments** whose monotonicity allows discarding half the remaining candidates at every comparison.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      For **Search in Rotated Sorted Array** (LeetCode #33) on $n = 5000$ elements, brute-force linear scan takes {{c1::$O(n)$ time (up to $5000$ comparisons)}} and $O(1)$ auxiliary space, whereas binary search takes {{c2::$O(\log n)$ time (at most $\lfloor \log_2 5000 \rfloor + 1 = 13$ iterations)}} and {{c3::$O(1)$ auxiliary space}}.
+    extra: |
+      Each binary search step cuts the remaining search interval at least in half, giving a $> 380\times$ reduction in worst-case comparisons at $n = 5000$.
+
+  - id: approach-twopass-intuition
+    type: basic
+    front: |
+      How does the **Two-Pass Binary Search** approach solve **Search in Rotated Sorted Array** (LeetCode #33), and when might you prefer it in an interview?
+    back: |
+      **Two-pass decomposition:**
+      1. **Pass 1 (Find Pivot — LeetCode #153):** Use `while left < right:` comparing `nums[mid] > nums[right]` to locate `pivot`, the index of the minimum element (where the second sorted segment begins).
+      2. **Pass 2 (Standard Binary Search — LeetCode #704):** Because `[0..pivot - 1]` and `[pivot..n - 1]` are both sorted, check `if nums[pivot] <= target <= nums[n - 1]:` to search `[pivot, n - 1]`; otherwise search `[0, pivot - 1]`. (Alternatively, map logical `mid` to `(mid + pivot) % n`.)
+
+      **When to prefer it:** Easier to reason about under interview pressure because each pass is a textbook binary search with fewer nested inequalities, while keeping the exact same $O(\log n)$ time and $O(1)$ space.
+
+  - id: approach-twopass-complexity
+    type: cloze
+    text: |
+      The **Two-Pass Binary Search** (Find Pivot + Standard Binary Search) for LeetCode #33 runs in {{c1::$O(\log n)$ time (at most $\lceil \log_2 n \rceil + \lfloor \log_2 n \rfloor + 1$ iterations)}} and {{c2::$O(1)$ auxiliary space}}, handling an unrotated array cleanly because {{c3::`pivot` evaluates to `0` and `[0, n - 1]` is searched in Pass 2}}.
+    extra: |
+      If `pivot == 0` and `target` is outside `[nums[0], nums[n - 1]]`, the `else` branch sets `left = 0, right = -1`, so the second `while left <= right` loop immediately skips and returns `-1`.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the mental model and loop invariant of the optimal **One-Pass Sorted-Half Binary Search** for **Search in Rotated Sorted Array** (LeetCode #33).
+    back: |
+      **Mental model:** A rotated sorted array has at most **one cliff** (where `nums[k - 1] > nums[k]`). When you cut `[left..right]` at `mid`, that single cliff can lie in at most one half—so the **other half is guaranteed to be strictly sorted**.
+
+      **Loop invariant:** Before each iteration of `while left <= right:`, if `target` exists anywhere in `nums`, its index lies inside `[left, right]`.
+      - Because a sorted half `[a..b]` contains `target` **if and only if** `nums[a] <= target <= nums[b]`, we can decide in $O(1)$ time whether `target` must be in the sorted half (keep it) or cannot be in the sorted half (discard it and search the other half).
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why **One-Pass Sorted-Half Binary Search** is always correct and terminates in $O(\log n)$ time on distinct rotated sorted arrays.
+    back: |
+      1. **At least one sorted half:** Let `pivot` be the unique index where `nums[pivot - 1] > nums[pivot]` (if rotated). Either `pivot <= mid` (so `[mid..right]` contains no drop and is strictly ascending) or `pivot > mid` (so `[left..mid]` contains no drop and is strictly ascending).
+      2. **Exact classification with `nums[left] <= nums[mid]`:** Because all elements are distinct, if `left < mid` then `nums[left] < nums[mid]` holds iff `[left..mid]` has no drop. When `left == mid` (1- or 2-element subarray), `nums[left] == nums[mid]` is true and `[left..mid]` is trivially sorted (length 1).
+      3. **Strict progress & termination:** Every branch either returns `mid`, sets `right = mid - 1`, or sets `left = mid + 1`. Thus `right - left + 1` shrinks by at least half every iteration: $T(n) = T(n/2) + O(1) \implies O(\log n)$ time and $O(1)$ auxiliary space.
+
+  - id: invariant-sorted-half
+    type: cloze
+    text: |
+      In one-pass **Search in Rotated Sorted Array**, after checking `nums[mid] == target`:
+      - The left half `[left..mid]` is sorted iff {{c1::`nums[left] <= nums[mid]`}}; keep it (`right = mid - 1`) iff {{c2::`nums[left] <= target < nums[mid]`}}.
+      - Otherwise, the right half `[mid..right]` is sorted; keep it (`left = mid + 1`) iff {{c3::`nums[mid] < target <= nums[right]`}}.
+    extra: |
+      Notice the inclusive/exclusive symmetry: `nums[mid]` was already checked for equality, so `target` is strictly `< nums[mid]` (left half) or strictly `> nums[mid]` (right half), while `nums[left]` and `nums[right]` must be inclusive (`<=`).
+
+  - id: formula-midpoint-halving
+    type: cloze
+    text: |
+      In closed-interval binary search (`while left <= right`), computing the midpoint as {{c1::`left + (right - left) // 2`}} prevents 32-bit integer overflow in C++/Java. Because each iteration discards at least `mid` and one entire half, the recurrence is {{c2::$T(n) = T(\lfloor n/2 \rfloor) + O(1)$}}, yielding at most {{c3::$\lfloor \log_2 n \rfloor + 1$}} iterations.
+    extra: |
+      In Python, `(left + right) // 2` cannot overflow due to arbitrary-precision integers, but `left + (right - left) // 2` is good cross-language muscle memory.
+
+  - id: cloze-complexity-summary
+    type: cloze
+    text: |
+      Complexity comparison for **Search in Rotated Sorted Array** (LeetCode #33):
+      - **Linear Scan:** {{c1::$O(n)$ time, $O(1)$ auxiliary space}}
+      - **Two-Pass (Pivot + Binary Search):** {{c2::$O(\log n)$ time (~$2\log_2 n$ steps), $O(1)$ auxiliary space}}
+      - **One-Pass Sorted-Half Binary Search:** {{c3::$O(\log n)$ time (~$\log_2 n$ steps), $O(1)$ auxiliary space}}
+    extra: |
+      Total space is $O(n)$ including the input array `nums`; auxiliary space is $O(1)$ for all three approaches.
+
+  - id: code-onepass-skeleton
+    type: cloze
+    text: |
+      Complete the load-bearing branch logic of one-pass **Search in Rotated Sorted Array**:
+
+      ```python
+      def search(nums: list[int], target: int) -> int:
+          left, right = 0, len(nums) - 1
+          while left <= right:
+              mid = left + (right - left) // 2
+              if nums[mid] == target:
+                  return mid
+              if {{c1::nums[left] <= nums[mid]}}:
+                  if {{c2::nums[left] <= target < nums[mid]}}:
+                      right = mid - 1
+                  else:
+                      left = mid + 1
+              else:
+                  if {{c3::nums[mid] < target <= nums[right]}}:
+                      left = mid + 1
+                  else:
+                      right = mid - 1
+          return -1
+      ```
+    extra: |
+      Every `else` branch discards the sorted half because we proved `target` cannot lie inside its `[min, max]` range.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace one-pass `search` on `nums = [4, 5, 6, 7, 0, 1, 2], target = 0`, logging `(left, mid, right, sorted_side)` at each iteration. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_search(nums: list[int], target: int) -> int:
+            left, right = 0, len(nums) - 1
+            steps: list[tuple[int, int, int, str]] = []
+            while left <= right:
+                mid = left + (right - left) // 2
+                side = "L" if nums[left] <= nums[mid] else "R"
+                steps.append((left, mid, right, side))
+                if nums[mid] == target:
+                    print("STEPS:", steps, "ANS:", mid)
+                    return mid
+                if nums[left] <= nums[mid]:
+                    if nums[left] <= target < nums[mid]:
+                        right = mid - 1
+                    else:
+                        left = mid + 1
+                else:
+                    if nums[mid] < target <= nums[right]:
+                        left = mid + 1
+                    else:
+                        right = mid - 1
+            print("STEPS:", steps, "ANS:", -1)
+            return -1
+
+        trace_search([4, 5, 6, 7, 0, 1, 2], 0)
+    output: "STEPS: [(0, 3, 6, 'L'), (4, 5, 6, 'L'), (4, 4, 4, 'L')] ANS: 4"
+    explanation: |
+      - Iteration 1: `left=0, mid=3, right=6` (`nums[0]=4 <= nums[3]=7` -> left half `[4, 5, 6, 7]` sorted). Is `4 <= 0 < 7`? False -> discard left half, `left = 4`.
+      - Iteration 2: `left=4, mid=5, right=6` (`nums[4]=0 <= nums[5]=1` -> left half `[0, 1]` sorted). Is `0 <= 0 < 1`? True -> keep left half, `right = 4`.
+      - Iteration 3: `left=4, mid=4, right=4` (`nums[4]=0 == target`) -> returns `4`.
+    gotcha: |
+      Once `left` crosses the pivot into `[0, 1, 2]`, every remaining subarray is fully sorted, so `nums[left] <= nums[mid]` stays true (`'L'`) for the rest of the search.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace one-pass `search` on the 2-element rotated trap `[3, 1], target = 1` and the unrotated array `[1, 3, 5], target = 5`. What does it print?
+    code:
+      lang: python
+      code: |
+        def search(nums: list[int], target: int) -> int:
+            left, right = 0, len(nums) - 1
+            while left <= right:
+                mid = left + (right - left) // 2
+                if nums[mid] == target:
+                    return mid
+                if nums[left] <= nums[mid]:
+                    if nums[left] <= target < nums[mid]:
+                        right = mid - 1
+                    else:
+                        left = mid + 1
+                else:
+                    if nums[mid] < target <= nums[right]:
+                        left = mid + 1
+                    else:
+                        right = mid - 1
+            return -1
+
+        print(search([3, 1], 1), search([1, 3, 5], 5), search([1], 1))
+    output: "1 2 0"
+    explanation: |
+      1. `[3, 1], target = 1`:
+         - `left=0, right=1 -> mid=0` (`nums[0]=3 != 1`). `nums[0] <= nums[0]` is True (left sorted). `3 <= 1 < 3` is False -> `left = 1`.
+         - `left=1, right=1 -> mid=1` (`nums[1]=1 == 1`) -> returns `1`.
+      2. `[1, 3, 5], target = 5`:
+         - `left=0, right=2 -> mid=1` (`nums[1]=3 != 5`). `1 <= 3` True; `1 <= 5 < 3` False -> `left = 2`.
+         - `left=2, right=2 -> mid=2` (`nums[2]=5 == 5`) -> returns `2`.
+      3. `[1], target = 1`: `left=0, right=0 -> mid=0` -> returns `0`.
+    gotcha: |
+      In `[3, 1]`, integer floor division produces `mid == left == 0`. That is why `nums[left] <= nums[mid]` (not `<`) is load-bearing.
+
+  - id: bug-strict-less-sorted-half
+    type: bug-hunt
+    prompt: |
+      This one-pass `search` passes `[4, 5, 6, 7, 0, 1, 2], target = 0`, but fails on `[3, 1], target = 1` (returns `-1` instead of `1`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def search(nums: list[int], target: int) -> int:
+            left, right = 0, len(nums) - 1
+            while left <= right:
+                mid = left + (right - left) // 2
+                if nums[mid] == target:
+                    return mid
+                if nums[left] < nums[mid]:
+                    if nums[left] <= target < nums[mid]:
+                        right = mid - 1
+                    else:
+                        left = mid + 1
+                else:
+                    if nums[mid] < target <= nums[right]:
+                        left = mid + 1
+                    else:
+                        right = mid - 1
+            return -1
+    good_code:
+      lang: python
+      code: |
+        def search(nums: list[int], target: int) -> int:
+            left, right = 0, len(nums) - 1
+            while left <= right:
+                mid = left + (right - left) // 2
+                if nums[mid] == target:
+                    return mid
+                if nums[left] <= nums[mid]:
+                    if nums[left] <= target < nums[mid]:
+                        right = mid - 1
+                    else:
+                        left = mid + 1
+                else:
+                    if nums[mid] < target <= nums[right]:
+                        left = mid + 1
+                    else:
+                        right = mid - 1
+            return -1
+    bug: |
+      Using strict `nums[left] < nums[mid]` fails when `mid == left` (any 2-element subarray such as `[3, 1]`). On `[3, 1], target = 1`, `nums[0] < nums[0]` is False, so it enters the `else` branch, evaluates `3 < 1 <= 1` (False), and sets `right = -1`, returning `-1`.
+    explanation: |
+      Because floor division rounds down, `mid == left` whenever `right == left + 1`. Using `nums[left] <= nums[mid]` treats the 1-element left half `[left..mid]` as sorted, so `nums[left] <= target < nums[mid]` is False and `left = mid + 1` correctly moves to index `1`.
+
+  - id: bug-missing-endpoint-equality
+    type: bug-hunt
+    prompt: |
+      This `search` works when `target` is in the middle of a segment, but returns `-1` instead of `0` on `nums = [4, 5, 6, 7, 0, 1, 2], target = 4`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def search(nums: list[int], target: int) -> int:
+            left, right = 0, len(nums) - 1
+            while left <= right:
+                mid = left + (right - left) // 2
+                if nums[mid] == target:
+                    return mid
+                if nums[left] <= nums[mid]:
+                    if nums[left] < target < nums[mid]:
+                        right = mid - 1
+                    else:
+                        left = mid + 1
+                else:
+                    if nums[mid] < target < nums[right]:
+                        left = mid + 1
+                    else:
+                        right = mid - 1
+            return -1
+    good_code:
+      lang: python
+      code: |
+        def search(nums: list[int], target: int) -> int:
+            left, right = 0, len(nums) - 1
+            while left <= right:
+                mid = left + (right - left) // 2
+                if nums[mid] == target:
+                    return mid
+                if nums[left] <= nums[mid]:
+                    if nums[left] <= target < nums[mid]:
+                        right = mid - 1
+                    else:
+                        left = mid + 1
+                else:
+                    if nums[mid] < target <= nums[right]:
+                        left = mid + 1
+                    else:
+                        right = mid - 1
+            return -1
+    bug: |
+      Strict inequalities `nums[left] < target < nums[mid]` and `nums[mid] < target < nums[right]` exclude the endpoints `left` and `right`. When `target == nums[left]` (`4` at index `0`), `4 < 4 < 7` is False, discarding the left half that actually holds `target`.
+    explanation: |
+      Only `mid` has already been tested for equality (`nums[mid] == target`). The outer endpoints `left` and `right` have not been tested, so their range checks must be inclusive (`nums[left] <= target` and `target <= nums[right]`).
+
+  - id: bug-loop-strict-lt
+    type: bug-hunt
+    prompt: |
+      This `search` uses `while left < right:` and fails on `nums = [1], target = 1` (and on `[4, 5, 6, 7, 0, 1, 2], target = 0`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def search(nums: list[int], target: int) -> int:
+            left, right = 0, len(nums) - 1
+            while left < right:
+                mid = left + (right - left) // 2
+                if nums[mid] == target:
+                    return mid
+                if nums[left] <= nums[mid]:
+                    if nums[left] <= target < nums[mid]:
+                        right = mid - 1
+                    else:
+                        left = mid + 1
+                else:
+                    if nums[mid] < target <= nums[right]:
+                        left = mid + 1
+                    else:
+                        right = mid - 1
+            return -1
+    good_code:
+      lang: python
+      code: |
+        def search(nums: list[int], target: int) -> int:
+            left, right = 0, len(nums) - 1
+            while left <= right:
+                mid = left + (right - left) // 2
+                if nums[mid] == target:
+                    return mid
+                if nums[left] <= nums[mid]:
+                    if nums[left] <= target < nums[mid]:
+                        right = mid - 1
+                    else:
+                        left = mid + 1
+                else:
+                    if nums[mid] < target <= nums[right]:
+                        left = mid + 1
+                    else:
+                        right = mid - 1
+            return -1
+    bug: |
+      `while left < right:` exits as soon as the search space narrows to a single candidate `left == right`, never checking `nums[left] == target`. On `[1], target = 1` (and `[4, 5, 6, 7, 0, 1, 2], target = 0`, which narrows to `left = right = 4`), it returns `-1`.
+    explanation: |
+      When both updates exclude `mid` (`left = mid + 1`, `right = mid - 1`), the search interval is closed `[left, right]` and empty only when `left > right`. Therefore the loop condition must be `while left <= right:`.
+
+  - id: api-bisect-vs-custom
+    type: api
+    symbol: "bisect.bisect_left(a, x, lo=0, hi=len(a))"
+    signature: "bisect.bisect_left(a: Sequence[T], x: T, lo: int = 0, hi: int = len(a)) -> int"
+    summary: Returns the leftmost insertion index for `x` in sorted slice `a[lo:hi]` in $O(\log(hi - lo))$ time without copying the slice.
+    when_to_use:
+      - 'Pass 2 of the two-pass rotated search after finding `pivot`: pass `lo=pivot, hi=n` or `lo=0, hi=pivot` to avoid creating an $O(n)$ slice copy `nums[pivot:]`.'
+      - Any standard sorted-subarray membership test (remember to verify `idx < hi and a[idx] == x`).
+    code_examples:
+      - lang: python
+        title: Zero-Copy Pass 2 Using bisect_left
+        code: |
+          from bisect import bisect_left
+
+          nums, pivot, target = [4, 5, 6, 7, 0, 1, 2], 4, 0
+          lo, hi = (pivot, len(nums)) if nums[pivot] <= target <= nums[-1] else (0, pivot)
+          idx = bisect_left(nums, target, lo, hi)
+          print(idx if idx < hi and nums[idx] == target else -1)
+    alternatives:
+      - name: Manual one-pass binary search
+        difference: Does not require Pass 1 pivot discovery and directly handles rotated arrays where `bisect_left` cannot run on the full array.
+      - name: "bisect_left(nums[lo:hi], target)"
+        difference: Slicing `nums[lo:hi]` allocates and copies $O(n)$ elements, destroying both $O(\log n)$ time and $O(1)$ space!
+    bidirectional: true
+    extra: |
+      Never call `bisect_left(nums, target)` directly on a rotated array—`bisect` assumes the entire `[lo, hi)` range is monotonically non-decreasing.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three main approaches for Search in Rotated Sorted Array (LeetCode #33).'
+    items:
+      - Linear Scan
+      - Two-Pass (Pivot + Binary Search)
+      - One-Pass Sorted-Half Binary Search
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n)$'
+          - '$O(\log n)$ ($\le \lceil\log_2 n\rceil + \lfloor\log_2 n\rfloor + 1$ steps)'
+          - '$O(\log n)$ ($\le \lfloor\log_2 n\rfloor + 1$ steps)'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(1)$'
+          - '$O(1)$'
+          - '$O(1)$'
+      - aspect: Meets O(log n) Requirement
+        values:
+          - "No"
+          - "Yes"
+          - "Yes"
+      - aspect: Implementation Subtlety
+        values:
+          - Trivial loop
+          - Two textbook searches; easy to verify
+          - Must get `<=` on `nums[left] <= nums[mid]` and endpoint bounds right
+      - aspect: When to Pick
+        values:
+          - Sanity baseline only
+          - When reusing pivot logic or prioritizing low bug risk
+          - Optimal interview standard (single pass, minimal comparisons)
+    explanation: |
+      Both binary-search approaches achieve optimal $O(\log n)$ time and $O(1)$ space. The **one-pass sorted-half** method is the canonical interview answer, while **two-pass pivot + binary search** is a strong backup if you want to separate pivot finding from target lookup.
+
+  - id: trap-duplicates-lc81
+    type: mcq
+    prompt: |
+      Why does the one-pass $O(\log n)$ solution to **Search in Rotated Sorted Array** (LeetCode #33) break when **duplicate elements** are allowed (LeetCode #81)?
+    options:
+      - text: When `nums[left] == nums[mid] == nums[right]` (e.g., `[1, 0, 1, 1, 1]`), you cannot determine which half is sorted, forcing you to shrink `left += 1` and `right -= 1` and degrading worst-case time to $O(n)$.
+        correct: true
+        why: In `[1, 0, 1, 1, 1]` and `[1, 1, 1, 0, 1]`, `nums[left] == nums[mid] == nums[right] == 1`, yet the pivot `0` lies on opposite sides. Neither half can be safely discarded without shrinking the ends linearly.
+      - text: Because `nums[mid] == target` can match the wrong duplicate index and return an invalid answer.
+        correct: false
+        why: 'Returning any matching index (or `True` in LeetCode #81) is valid; the failure is discarding the half that actually contains `target`.'
+      - text: Because `mid = left + (right - left) // 2` loops infinitely whenever adjacent elements are equal.
+        correct: false
+        why: The midpoint calculation depends only on indices `left` and `right`, not element values, and always moves pointers by at least 1.
+      - text: Because Python lists cannot be binary-searched if they contain duplicate integers.
+        correct: false
+        why: Standard binary search works in $O(\log n)$ on sorted arrays with duplicates; the ambiguity arises specifically from combining rotation with duplicates.
+    explanation: |
+      Distinctness in LeetCode #33 guarantees that `nums[left] <= nums[mid]` unambiguously identifies `[left..mid]` as sorted. With duplicates (LeetCode #81), the worst case is provably $\Omega(n)$ (consider searching for `0` in an array of $n - 1$ ones and a single `0` at an unknown index).
+
+  - id: trap-unrotated-array
+    type: mcq
+    prompt: |
+      In one-pass **Search in Rotated Sorted Array**, what happens if the input `nums` is **not rotated** (`k = 0`, e.g., `[1, 2, 3, 4, 5]`)?
+    options:
+      - text: It works without any special case—`nums[left] <= nums[mid]` is always true, so the algorithm naturally behaves like standard binary search in $O(\log n)$ time.
+        correct: true
+        why: If `target` is in `[nums[left], nums[mid])` it searches left (`right = mid - 1`); if `target > nums[mid]` it searches right (`left = mid + 1`); if `target < nums[left]` it shifts right until `left > right` and returns `-1`.
+      - text: It enters an infinite loop because there is no rotation pivot where `nums[i] > nums[i + 1]`.
+        correct: false
+        why: Every iteration strictly shrinks `[left, right]` via `left = mid + 1` or `right = mid - 1`, so termination is always guaranteed.
+      - text: It returns `-1` for targets in the right half unless you check `if nums[0] < nums[-1]` first.
+        correct: false
+        why: When `target > nums[mid]`, `nums[left] <= target < nums[mid]` is False, so the `else` branch correctly sets `left = mid + 1`.
+      - text: It degrades to $O(n)$ time because the sorted-half test always falls into the `else` branch.
+        correct: false
+        why: '`nums[left] <= nums[mid]` is always true on an unrotated sorted array and still halves the search space on every step.'
+    explanation: |
+      No unrotated special-case check is needed for either the one-pass or the two-pass solution (`pivot == 0` in two-pass).
+
+  - id: edge-cases-rotated
+    type: basic
+    front: |
+      List the 5 critical edge cases to test before finalizing **Search in Rotated Sorted Array** (LeetCode #33).
+    back: |
+      1. **Single-element array ($n = 1$):** `[1], target = 1 -> 0` and `[1], target = 0 -> -1` (catches `while left < right` bugs).
+      2. **Two-element rotated array ($n = 2$):** `[3, 1], target = 1 -> 1` and `[3, 1], target = 3 -> 0` (catches strict `nums[left] < nums[mid]` when `mid == left`).
+      3. **Unrotated array ($k = 0$):** `[1, 2, 3, 4, 5]` with `target = 1`, `5`, and `6` (verifies no pivot assumption breaks).
+      4. **Boundary targets:** `target == nums[0]`, `target == nums[-1]`, and `target == nums[pivot]` (catches missing `<=` on endpoint range checks).
+      5. **Out-of-range targets:** `target < min(nums)` or `target > max(nums)` (verifies clean `-1` termination without index errors).
+
+  - id: followup-duplicates-and-min
+    type: basic
+    front: |
+      How does **Search in Rotated Sorted Array** (LeetCode #33) extend to its three classic follow-ups: **duplicates allowed (LC #81)**, **find minimum (LC #153)**, and **find rotation count `k`**?
+    back: |
+      1. **Duplicates allowed (LeetCode #81):** Before the sorted-half check, add `if nums[left] == nums[mid] == nums[right]: left += 1; right -= 1; continue`. Average time stays $O(\log n)$, but worst case becomes $O(n)$ (e.g., `[1, 1, 1, 0, 1]`).
+      2. **Find Minimum in Rotated Sorted Array (LeetCode #153):** Use `while left < right:` and compare `nums[mid] > nums[right]` (if true, minimum is strictly right of `mid` -> `left = mid + 1`; else minimum is at or left of `mid` -> `right = mid`). Return `nums[left]` in $O(\log n)$ time.
+      3. **Find rotation count `k`:** The number of right-rotations (or start index of the original sorted array) is simply the index `left` of the minimum element found by LC #153 ($O(\log n)$ time, $O(1)$ space).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Search in Rotated Sorted Array** (LeetCode #33).
+    back: |
+      1. **Clarify:** *"Are all elements distinct? Can the array be unrotated (`k = 0`), or empty? What should I return if `target` is absent?"* (All distinct, possibly unrotated, `n >= 1`, return `-1`.)
+      2. **Baseline:** *"A linear scan checks every element in $O(n)$ time and $O(1)$ space, but it ignores the sorted segments and violates the $O(\log n)$ requirement."*
+      3. **Optimize:** *"Because there is at most one rotation drop and all values are unique, splitting at `mid` guarantees that at least one half—`[left..mid]` or `[mid..right]`—is strictly sorted. I'll check `nums[left] <= nums[mid]` to identify the sorted half, test if `target` lies inside its bounds, and discard half the array each step for $O(\log n)$ time and $O(1)$ auxiliary space."*
+      4. **Verify:** *"Before finishing, I'll dry-run the 2-element rotated edge case `[3, 1], target = 1` (checking `mid == left` with `<=`) and a boundary target `[4, 5, 6, 7, 0, 1, 2], target = 4`."*

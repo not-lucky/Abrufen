@@ -1,0 +1,612 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #329: Longest Increasing Path in a Matrix (2-D DP #07).
+# Covers DFS + memoization on an implicit strict-inequality DAG and Kahn's topological peeling.
+schema_version: 1
+defaults:
+  difficulty: hard
+topic:
+  id: lc.0329
+  name: "07. Longest Increasing Path in a Matrix"
+  summary: Find the longest strictly increasing 4-directional path in an m x n matrix in O(m * n) time and space via DFS + memoization on the implicit DAG or Kahn's topological peeling.
+  problem:
+    number: 329
+    title: Longest Increasing Path in a Matrix
+    difficulty: hard
+    platform: leetcode
+    url: https://leetcode.com/problems/longest-increasing-path-in-a-matrix/
+    statement: >-
+      Given an m x n integers matrix, return the length of the longest increasing path in matrix.
+      From each cell, you can either move in four directions: left, right, up, or down. You may
+      not move diagonally or move outside the boundary (i.e., wrap-around is not allowed).
+      Constraints: m == matrix.length, n == matrix[i].length, 1 <= m, n <= 200,
+      0 <= matrix[i][j] <= 2^31 - 1.
+    io_examples:
+      - input: "matrix = [[9, 9, 4], [6, 6, 8], [2, 1, 1]]"
+        output: "4"
+        explanation: The longest strictly increasing path is [1, 2, 6, 9] (length 4).
+      - input: "matrix = [[3, 4, 5], [3, 2, 6], [2, 2, 1]]"
+        output: "4"
+        explanation: The longest strictly increasing path is [3, 4, 5, 6] (length 4).
+      - input: "matrix = [[1]]"
+        output: "1"
+        explanation: A single cell is itself an increasing path of length 1.
+  tags:
+    - dynamic-programming
+    - 2d-dp
+    - dfs
+    - memoization
+    - topological-sort
+  sources:
+    - https://leetcode.com/problems/longest-increasing-path-in-a-matrix/
+  related:
+    - lc.2d-dp.overview
+    - lc.0300
+    - lc.0207
+    - lc.0210
+    - lc.0062
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - 2d-dp
+      - dfs-memoization
+      - implicit-dag
+      - kahns-bfs
+    hint: Strict inequality (`matrix[nr][nc] > matrix[r][c]`) turns the grid into a **DAG** (no cycles, no `visited` set needed!)—cache `memo[r][c] = 1 + max(dfs(nr, nc))` or peel layers with Kahn's BFS in $O(m \cdot n)$ time.
+    intuition: |
+      Draw a directed edge from `(r, c)` to any 4-directional neighbor `(nr, nc)` with **`matrix[nr][nc] > matrix[r][c]`**. Because values strictly increase along every edge, **no cycle can ever exist**—the grid is an **implicit DAG**!
+
+      **Constraints:** $1 \le m, n \le 200$ ($m \cdot n \le 4 \times 10^4$ cells), $0 \le \text{matrix}[i][j] \le 2^{31} - 1$, 4-directional moves only.
+
+      **Core invariant:** Let `memo[r][c]` be the length of the longest strictly increasing path **starting at `(r, c)`**. Because the graph is a DAG, we need **no `visited` set**—each cell's optimal length depends strictly on larger neighbors (`memo[r][c] = 1 + max(0, max(dfs(nr, nc)))`) and is computed **once**, giving $O(m \cdot n)$ time and space. Equivalently, **Kahn's BFS** peels DAG layers starting from `indegree == 0` local minima (completely iterative!).
+    approaches:
+      - name: Brute Force Unmemoized DFS from Every Cell
+        time: O(4^(m * n)) (exponential in m * n)
+        space: O(m * n)
+        notes: Recomputes longest path from shared high-value cells along every incoming path; exponential TLE on grids with many increasing paths.
+        implementations:
+          - lang: python
+            title: Unmemoized Grid DFS
+            code: |
+              def longest_increasing_path(matrix: list[list[int]]) -> int:
+                  m, n = len(matrix), len(matrix[0])
+                  dirs = ((1, 0), (-1, 0), (0, 1), (0, -1))
+
+                  def dfs(r: int, c: int) -> int:
+                      best = 1
+                      val = matrix[r][c]
+                      for dr, dc in dirs:
+                          nr, nc = r + dr, c + dc
+                          if 0 <= nr < m and 0 <= nc < n and matrix[nr][nc] > val:
+                              best = max(best, 1 + dfs(nr, nc))
+                      return best
+
+                  return max(dfs(r, c) for r in range(m) for c in range(n))
+            notes: Clear recursive definition; immediately exposes overlapping subproblems on shared cells.
+      - name: Kahn's Topological Peeling (Iterative BFS Layers)
+        time: O(m * n)
+        space: O(m * n)
+        notes: Counts DAG layers from local minima (indegree == 0); completely iterative and immune to Python recursion limits on 200 x 200 snake grids.
+        implementations:
+          - lang: python
+            title: Kahn's BFS Layer Peeling
+            code: |
+              from collections import deque
+
+
+              def longest_increasing_path(matrix: list[list[int]]) -> int:
+                  m, n = len(matrix), len(matrix[0])
+                  dirs = ((1, 0), (-1, 0), (0, 1), (0, -1))
+                  indegree = [[0] * n for _ in range(m)]
+                  for r in range(m):
+                      for c in range(n):
+                          for dr, dc in dirs:
+                              nr, nc = r + dr, c + dc
+                              if 0 <= nr < m and 0 <= nc < n and matrix[nr][nc] < matrix[r][c]:
+                                  indegree[r][c] += 1
+
+                  q: deque[tuple[int, int]] = deque(
+                      (r, c) for r in range(m) for c in range(n) if indegree[r][c] == 0
+                  )
+                  layers = 0
+                  while q:
+                      layers += 1
+                      for _ in range(len(q)):
+                          r, c = q.popleft()
+                          for dr, dc in dirs:
+                              nr, nc = r + dr, c + dc
+                              if 0 <= nr < m and 0 <= nc < n and matrix[nr][nc] > matrix[r][c]:
+                                  indegree[nr][nc] -= 1
+                                  if indegree[nr][nc] == 0:
+                                      q.append((nr, nc))
+                  return layers
+            notes: Number of BFS waves peeled equals the longest path length in any DAG!
+      - name: Top-Down DFS + Memoization on Implicit DAG (Optimal Canonical)
+        time: O(m * n)
+        space: O(m * n)
+        notes: Computes memo[r][c] at most once per cell in O(m * n) time and space with zero visited set needed.
+        implementations:
+          - lang: python
+            title: Memoized DAG DFS
+            code: |
+              def longest_increasing_path(matrix: list[list[int]]) -> int:
+                  m, n = len(matrix), len(matrix[0])
+                  memo = [[0] * n for _ in range(m)]
+                  dirs = ((1, 0), (-1, 0), (0, 1), (0, -1))
+
+                  def dfs(r: int, c: int) -> int:
+                      if memo[r][c] != 0:
+                          return memo[r][c]
+                      best = 1
+                      val = matrix[r][c]
+                      for dr, dc in dirs:
+                          nr, nc = r + dr, c + dc
+                          if 0 <= nr < m and 0 <= nc < n and matrix[nr][nc] > val:
+                              best = max(best, 1 + dfs(nr, nc))
+                      memo[r][c] = best
+                      return best
+
+                  return max(dfs(r, c) for r in range(m) for c in range(n))
+            notes: Cleanest interview solution; memo[r][c] == 0 is a safe uncomputed sentinel since every valid path length is >= 1.
+    edge_cases:
+      - Single-cell matrix [[1]] returns 1.
+      - All equal values (e.g., [[7, 7], [7, 7]]) has zero valid edges and must return 1 (catches >= infinite recursion).
+      - Snake / spiral strictly increasing 200 x 200 matrix has path length 40,000 (exceeds Python default recursion limit 1000 -> Kahn's BFS or sys.setrecursionlimit).
+      - Maximum int32 values (0 and 2^31 - 1) work naturally without overflow in Python.
+    pitfalls:
+      - Using `matrix[nr][nc] >= matrix[r][c]` breaks the DAG property on equal neighbors (`[[1, 1]]`), causing infinite recursion.
+      - Using a global `visited` set without memoizing `memo[r][c]` blocks a longer path from entering a cell previously visited by a shorter path.
+      - Initializing `best = 0` instead of `best = 1` undercounts every path by 1 (returns 0 on `[[1]]`).
+      - Forgetting that a 200 x 200 snake matrix can have depth 40,000 (mention Kahn's BFS or sorting cells by value for iterative bottom-up DP!).
+    follow_ups:
+      - "Count the number of strictly increasing paths (LeetCode #2328): same DAG memoization, replacing `max` with `sum` modulo 10^9 + 7."
+      - "Reconstruct the actual longest path: store next-cell pointer or follow any neighbor with `memo[nr][nc] == memo[r][c] - 1` and `matrix[nr][nc] > matrix[r][c]`."
+      - "Iterative value-sorted bottom-up DP: sort all (val, r, c) cells descending and fill `dp[r][c] = 1 + max(dp[nr][nc])` in O(m*n log(m*n)) time with zero recursion."
+    extra: |
+      **Why `memo[r][c] == 0` is safe as a sentinel here:** Unlike problems where `0` is a valid DP answer, every cell in a non-empty matrix has a path of length **at least `1`** (the cell itself), so `0` unambiguously means "uncomputed".
+
+  - id: cue-lip-matrix
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #329):** `m x n` integer matrix ($m, n \le 200$); find the length of the longest **strictly increasing** 4-directional path. Why is no `visited` set needed, and what are the two $O(m \cdot n)$ patterns?
+    back: |
+      **Why no `visited` set:** Strict inequality (`matrix[nr][nc] > matrix[r][c]`) guarantees the implicit graph is a **DAG** (no cycles possible).
+
+      **Patterns:** **DFS + Memoization** (`memo[r][c] = 1 + max(dfs(nr, nc))`) or **Kahn's Topological Layer Peeling** (iterative BFS from `indegree == 0` local minima), both in **$O(m \cdot n)$ time and space**.
+    hint: Strictly increasing grid moves -> implicit DAG -> DFS + memoization or Kahn's BFS layers.
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Longest Increasing Path in a Matrix** (LeetCode #329), what do `1 <= m, n <= 200` and strict inequality tell you about complexity and recursion safety?
+    back: |
+      - **Target complexity ($V = m \cdot n \le 4 \times 10^4$, $E \le 4V$):** $O(m \cdot n)$ time and space easily passes, whereas unmemoized DFS blows up exponentially.
+      - **Recursion depth trap:** A $200 \times 200$ snaking strictly increasing matrix has a path of length **$40{,}000$**, which exceeds Python's default recursion limit (`1000`). **Kahn's BFS layer peeling** is completely iterative and immune to `RecursionError`!
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      Why does unmemoized DFS from every cell fail on **Longest Increasing Path in a Matrix** (LeetCode #329)?
+    back: |
+      Because multiple strictly increasing paths converge on the same cell `(r, c)` (just like a diamond DAG in a grid where `matrix[r][c] = r + c`). Without caching `memo[r][c]`, every incoming path re-explores the entire increasing suffix from `(r, c)` from scratch, causing exponential blowup (already $\Omega(2^{m + n} / \sqrt{m + n})$ on `r + c` grids, and up to $O(4^{m \cdot n})$ on general snaking 4-directional grids).
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      On an $m \times n$ grid with values `matrix[r][c] = r + c`, unmemoized DFS explores $\binom{m + n - 2}{m - 1}$ paths from `(0, 0)` alone ({{c1::exponential $O(2^{m + n})$ time}}), whereas caching `memo[r][c]` evaluates each cell and its $\le 4$ outgoing edges once for {{c2::$O(m \cdot n)$ time}} and {{c3::$O(m \cdot n)$ space}}.
+
+  - id: approach-kahns-intuition
+    type: basic
+    front: |
+      How does **Kahn's Topological Peeling (BFS)** compute the longest increasing path in a matrix without recursion?
+    back: |
+      Orient every edge from smaller neighbor to larger neighbor (`u -> v` iff `matrix[u] < matrix[v]`).
+      1. `indegree[r][c]` = number of 4-directional neighbors strictly **smaller** than `matrix[r][c]`.
+      2. Enqueue all local minima (`indegree == 0`) — these are the only cells that can be step 1 of a longest path.
+      3. Peel one BFS level at a time (`for _ in range(len(q)):`), decrementing `indegree` of strictly larger neighbors and enqueueing them when their `indegree` hits `0`.
+      4. The total number of BFS waves (`layers`) equals the **longest path length** in the DAG!
+
+  - id: approach-kahns-complexity
+    type: cloze
+    text: |
+      Kahn's BFS layer peeling on an $m \times n$ matrix has $V = m \cdot n$ vertices and $E \le 4 m n$ directed edges, running in {{c1::$O(m \cdot n)$ time}} and {{c2::$O(m \cdot n)$ auxiliary space}} with {{c3::zero recursion stack risk}}.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the **5-step DP formulation** for **Longest Increasing Path in a Matrix** (LeetCode #329) via DFS + Memoization.
+    back: |
+      1. **State:** `memo[r][c]` = length of the longest strictly increasing path **starting at `(r, c)`**.
+      2. **Recurrence:** `memo[r][c] = 1 + max((dfs(nr, nc) for valid (nr, nc) with matrix[nr][nc] > matrix[r][c]), default=0)`.
+      3. **Base case:** A local maximum (no strictly larger neighbor) has `memo[r][c] = 1`.
+      4. **Evaluation order:** Determined automatically by top-down DFS along the implicit DAG (or bottom-up via Kahn's BFS / sorting cells by value).
+      5. **Answer:** `max(dfs(r, c) for all (r, c))`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why **DFS + Memoization** on LeetCode #329 needs **no `visited` set** and runs in **$O(m \cdot n)$ time**.
+    back: |
+      - **Acyclicity (DAG proof):** Along any valid path `(r_0, c_0) -> (r_1, c_1) -> ... -> (r_k, c_k)`, values strictly increase: `matrix[r_0][c_0] < matrix[r_1][c_1] < ... < matrix[r_k][c_k]`. Thus no cell can ever appear twice on the same path, making cycles impossible and a `visited` set completely unnecessary.
+      - **Time proof:** Each of the $m \cdot n$ cells executes its body **at most once** (subsequent calls hit `if memo[r][c] != 0: return memo[r][c]` in $O(1)$) and inspects at most `4` neighbors $\implies$ **$O(m \cdot n)$ time** and **$O(m \cdot n)$ space**.
+
+  - id: invariant-implicit-dag
+    type: cloze
+    text: |
+      In **Longest Increasing Path in a Matrix**, every valid transition satisfies {{c1::`matrix[nr][nc] > matrix[r][c]`}} (strict inequality), which guarantees the grid forms a {{c2::DAG (Directed Acyclic Graph)}} so no `visited` set is needed and `memo[r][c] == 0` is a safe uncomputed sentinel because every cell's path length is {{c3::$\ge 1$}}.
+
+  - id: code-optimal-dfs
+    type: cloze
+    text: |
+      Complete the optimal **DFS + Memoization** helper for **Longest Increasing Path in a Matrix**:
+
+      ```python
+      def dfs(r: int, c: int) -> int:
+          if {{c1::memo[r][c] != 0}}:
+              return memo[r][c]
+          best = {{c2::1}}
+          for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+              nr, nc = r + dr, c + dc
+              if 0 <= nr < m and 0 <= nc < n and {{c3::matrix[nr][nc] > matrix[r][c]}}:
+                  best = max(best, 1 + dfs(nr, nc))
+          memo[r][c] = best
+          return best
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Run memoized `longest_increasing_path` on `[[9, 9, 4], [6, 6, 8], [2, 1, 1]]` and print the filled `memo` grid and final answer. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_lip(matrix: list[list[int]]) -> int:
+            m, n = len(matrix), len(matrix[0])
+            memo = [[0] * n for _ in range(m)]
+            dirs = ((1, 0), (-1, 0), (0, 1), (0, -1))
+
+            def dfs(r: int, c: int) -> int:
+                if memo[r][c] != 0:
+                    return memo[r][c]
+                best = 1
+                val = matrix[r][c]
+                for dr, dc in dirs:
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < m and 0 <= nc < n and matrix[nr][nc] > val:
+                        best = max(best, 1 + dfs(nr, nc))
+                memo[r][c] = best
+                return best
+
+            ans = max(dfs(r, c) for r in range(m) for c in range(n))
+            print("MEMO:", memo, "ANS:", ans)
+            return ans
+
+
+        trace_lip([[9, 9, 4], [6, 6, 8], [2, 1, 1]])
+    output: "MEMO: [[1, 1, 2], [2, 2, 1], [3, 4, 2]] ANS: 4"
+    explanation: |
+      - Local maxima `9`s and `8` have `memo = 1`.
+      - `4` -> `9`/`8` (`memo = 2`); `6`s -> `9`/`8` (`memo = 2`); bottom-right `1` -> `8` (`memo = 2`).
+      - `2` -> `6` -> `9` (`memo = 3`).
+      - Bottom-middle `1` -> `2` -> `6` -> `9` (`memo = 4`) -> global max is `4`.
+    gotcha: |
+      Cell `(2, 1) = 1` does NOT jump to `(2, 2) = 1` because `1 > 1` is False; it goes left to `2`, then up to `6`, then up to `9`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run Kahn's BFS `longest_increasing_path` on `[[1]]`, `[[7, 7], [7, 7]]`, and `[[3, 4, 5], [3, 2, 6], [2, 2, 1]]`. What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def longest_increasing_path(matrix: list[list[int]]) -> int:
+            m, n = len(matrix), len(matrix[0])
+            dirs = ((1, 0), (-1, 0), (0, 1), (0, -1))
+            indegree = [[0] * n for _ in range(m)]
+            for r in range(m):
+                for c in range(n):
+                    for dr, dc in dirs:
+                        nr, nc = r + dr, c + dc
+                        if 0 <= nr < m and 0 <= nc < n and matrix[nr][nc] < matrix[r][c]:
+                            indegree[r][c] += 1
+            q: deque[tuple[int, int]] = deque(
+                (r, c) for r in range(m) for c in range(n) if indegree[r][c] == 0
+            )
+            layers = 0
+            while q:
+                layers += 1
+                for _ in range(len(q)):
+                    r, c = q.popleft()
+                    for dr, dc in dirs:
+                        nr, nc = r + dr, c + dc
+                        if 0 <= nr < m and 0 <= nc < n and matrix[nr][nc] > matrix[r][c]:
+                            indegree[nr][nc] -= 1
+                            if indegree[nr][nc] == 0:
+                                q.append((nr, nc))
+            return layers
+
+
+        print(
+            longest_increasing_path([[1]]),
+            longest_increasing_path([[7, 7], [7, 7]]),
+            longest_increasing_path([[3, 4, 5], [3, 2, 6], [2, 2, 1]]),
+        )
+    output: "1 1 4"
+    explanation: |
+      - `[[1]]`: 1 node with `indegree == 0` -> 1 layer (`1`).
+      - `[[7, 7], [7, 7]]`: all 4 cells have `indegree == 0` (no strictly smaller neighbors) -> peeled in 1 wave (`1`).
+      - `[[3, 4, 5], [3, 2, 6], [2, 2, 1]]`: 4 topological waves corresponding to `[3, 4, 5, 6]` -> `4`.
+    gotcha: |
+      All-equal matrices peel all cells in wave 1 and immediately return `1`.
+
+  - id: bug-non-strict-equality
+    type: bug-hunt
+    prompt: |
+      This memoized DFS uses `>=` instead of `>` for neighbor transitions and crashes with `RecursionError` on `[[1, 1]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def longest_increasing_path(matrix: list[list[int]]) -> int:
+            m, n = len(matrix), len(matrix[0])
+            memo = [[0] * n for _ in range(m)]
+            dirs = ((1, 0), (-1, 0), (0, 1), (0, -1))
+
+            def dfs(r: int, c: int) -> int:
+                if memo[r][c] != 0:
+                    return memo[r][c]
+                best = 1
+                for dr, dc in dirs:
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < m and 0 <= nc < n and matrix[nr][nc] >= matrix[r][c]:
+                        best = max(best, 1 + dfs(nr, nc))
+                memo[r][c] = best
+                return best
+
+            return max(dfs(r, c) for r in range(m) for c in range(n))
+    good_code:
+      lang: python
+      code: |
+        def longest_increasing_path(matrix: list[list[int]]) -> int:
+            m, n = len(matrix), len(matrix[0])
+            memo = [[0] * n for _ in range(m)]
+            dirs = ((1, 0), (-1, 0), (0, 1), (0, -1))
+
+            def dfs(r: int, c: int) -> int:
+                if memo[r][c] != 0:
+                    return memo[r][c]
+                best = 1
+                for dr, dc in dirs:
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < m and 0 <= nc < n and matrix[nr][nc] > matrix[r][c]:
+                        best = max(best, 1 + dfs(nr, nc))
+                memo[r][c] = best
+                return best
+
+            return max(dfs(r, c) for r in range(m) for c in range(n))
+    bug: |
+      Using `>=` allows moving `(0, 0) -> (0, 1) -> (0, 0)` infinitely between equal neighbors `1 == 1` before either `memo` entry is written, triggering `RecursionError`.
+    explanation: |
+      The path must be **strictly** increasing (`matrix[nr][nc] > matrix[r][c]`), which guarantees a cycle-free DAG.
+
+  - id: bug-global-visited-no-memo
+    type: bug-hunt
+    prompt: |
+      This DFS uses a global `visited` set instead of `memo[r][c]` and wrongly returns `3` instead of `4` on `[[2, 3], [1, 4]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def longest_increasing_path(matrix: list[list[int]]) -> int:
+            m, n = len(matrix), len(matrix[0])
+            visited: set[tuple[int, int]] = set()
+            dirs = ((1, 0), (-1, 0), (0, 1), (0, -1))
+
+            def dfs(r: int, c: int) -> int:
+                visited.add((r, c))
+                best = 1
+                for dr, dc in dirs:
+                    nr, nc = r + dr, c + dc
+                    if (
+                        0 <= nr < m
+                        and 0 <= nc < n
+                        and (nr, nc) not in visited
+                        and matrix[nr][nc] > matrix[r][c]
+                    ):
+                        best = max(best, 1 + dfs(nr, nc))
+                return best
+
+            return max(dfs(r, c) for r in range(m) for c in range(n) if (r, c) not in visited)
+    good_code:
+      lang: python
+      code: |
+        def longest_increasing_path(matrix: list[list[int]]) -> int:
+            m, n = len(matrix), len(matrix[0])
+            memo = [[0] * n for _ in range(m)]
+            dirs = ((1, 0), (-1, 0), (0, 1), (0, -1))
+
+            def dfs(r: int, c: int) -> int:
+                if memo[r][c] != 0:
+                    return memo[r][c]
+                best = 1
+                for dr, dc in dirs:
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < m and 0 <= nc < n and matrix[nr][nc] > matrix[r][c]:
+                        best = max(best, 1 + dfs(nr, nc))
+                memo[r][c] = best
+                return best
+
+            return max(dfs(r, c) for r in range(m) for c in range(n))
+    bug: |
+      Marking cells in a global `visited` set prevents later starting cells from reusing their cached suffix length! On `[[2, 3], [1, 4]]`, starting at `2` marks `2, 3, 4` visited (length `3`), so when starting at `1`, `2` and `4` are blocked and `1` only returns `1` instead of `1 + 3 = 4`.
+    explanation: |
+      Replace `visited` with `memo[r][c]`: when a new path reaches an already-computed cell, it **reuses** `memo[r][c]` in $O(1)$ instead of skipping it!
+
+  - id: bug-base-zero-instead-of-one
+    type: bug-hunt
+    prompt: |
+      This memoized DFS initializes `best = 0` instead of `best = 1`, returning `0` on `[[1]]` and `3` instead of `4` on `[[9, 9, 4], [6, 6, 8], [2, 1, 1]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def longest_increasing_path(matrix: list[list[int]]) -> int:
+            m, n = len(matrix), len(matrix[0])
+            memo = [[0] * n for _ in range(m)]
+            dirs = ((1, 0), (-1, 0), (0, 1), (0, -1))
+
+            def dfs(r: int, c: int) -> int:
+                if memo[r][c] != 0:
+                    return memo[r][c]
+                best = 0
+                for dr, dc in dirs:
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < m and 0 <= nc < n and matrix[nr][nc] > matrix[r][c]:
+                        best = max(best, 1 + dfs(nr, nc))
+                memo[r][c] = best
+                return best
+
+            return max(dfs(r, c) for r in range(m) for c in range(n))
+    good_code:
+      lang: python
+      code: |
+        def longest_increasing_path(matrix: list[list[int]]) -> int:
+            m, n = len(matrix), len(matrix[0])
+            memo = [[0] * n for _ in range(m)]
+            dirs = ((1, 0), (-1, 0), (0, 1), (0, -1))
+
+            def dfs(r: int, c: int) -> int:
+                if memo[r][c] != 0:
+                    return memo[r][c]
+                best = 1
+                for dr, dc in dirs:
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < m and 0 <= nc < n and matrix[nr][nc] > matrix[r][c]:
+                        best = max(best, 1 + dfs(nr, nc))
+                memo[r][c] = best
+                return best
+
+            return max(dfs(r, c) for r in range(m) for c in range(n))
+    bug: |
+      Initializing `best = 0` counts **edges** instead of **vertices** (leaving every local maximum with `memo = 0`, which also collides with the uncomputed sentinel `0`!).
+    explanation: |
+      Path length counts **cells**, so every cell starts at `best = 1` (and `0` remains a clean uncomputed sentinel).
+
+  - id: api-2d-memo-table
+    type: api
+    symbol: "2D memo table (`[[0] * n for _ in range(m)]`)"
+    signature: "memo = [[0] * n for _ in range(m)]"
+    summary: Allocates $m$ independent rows of length $n$ in $O(m \cdot n)$ space, avoiding the shallow-row-aliasing trap of `[[0] * n] * m` and faster than a dict of `(r, c)` tuples.
+    when_to_use:
+      - Dense grid DP / memoization (`#329`, `#62`, `#1143`) where every `(r, c)` cell is visited.
+      - When a valid sentinel (`0` or `-1`) lies outside the range of valid DP values.
+    code_examples:
+      - lang: python
+        title: Independent 2D Grid Allocation
+        code: |
+          memo = [[0] * 3 for _ in range(2)]
+          memo[0][1] = 4
+          print(memo)
+    alternatives:
+      - name: "@lru_cache(maxsize=None)"
+        difference: Concise, but tuple hashing has higher constant overhead than direct 2D list indexing `memo[r][c]`.
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Longest Increasing Path in a Matrix (LeetCode #329).'
+    items:
+      - Unmemoized DFS
+      - DFS + Memoization (Implicit DAG)
+      - Kahn's Topological Peeling (BFS)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(4^{m \cdot n})$ (exponential TLE)'
+          - '$O(m \cdot n)$'
+          - '$O(m \cdot n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(m \cdot n)$'
+          - '$O(m \cdot n)$'
+          - '$O(m \cdot n)$'
+      - aspect: Safe on 200x200 Snake Grid (Python)?
+        values:
+          - "No"
+          - "No (depth up to 40,000)"
+          - "Yes (iterative BFS)"
+      - aspect: Interview Pick
+        values:
+          - Baseline only
+          - Cleanest canonical answer
+          - Best iterative / recursion-safe answer
+    explanation: |
+      **DFS + Memoization** is the fastest to write cleanly; mentioning **Kahn's BFS layer peeling** for 40,000-cell snake grids shows deep mastery of DAG DP.
+
+  - id: trap-why-no-visited-set
+    type: mcq
+    prompt: |
+      In **DFS + Memoization** for **Longest Increasing Path in a Matrix** (LeetCode #329), why is **no `visited` set** needed to prevent cycles?
+    options:
+      - text: Because every move requires `matrix[nr][nc] > matrix[r][c]` (strictly increasing values), so a path can never revisit an earlier cell—the implicit graph is a DAG.
+        correct: true
+        why: If a cycle existed, its values would satisfy $v_0 < v_1 < \dots < v_0$, a contradiction.
+      - text: Because the matrix only contains distinct integers.
+        correct: false
+        why: The matrix can contain duplicate values (e.g., `[[9, 9, 4], ...]`), and strict `>` forbids stepping between equal neighbors.
+      - text: Because you can only move right and down.
+        correct: false
+        why: You can move in all 4 directions (up, down, left, right); acyclicity comes from strict value increase, not restricted directions.
+      - text: Because `memo[r][c]` is set to `1` before recursing on neighbors.
+        correct: false
+        why: '`memo[r][c]` is written *after* all 4 neighbors finish; cycles are already impossible due to strict `>`.'
+    explanation: |
+      The strict inequality turns an undirected 4-connected grid into a **DAG**—the exact bridge between Graph DFS and Dynamic Programming.
+
+  - id: trap-kahns-layers-meaning
+    type: mcq
+    prompt: |
+      In **Kahn's Topological Peeling (BFS)** for **Longest Increasing Path in a Matrix**, what does the number of BFS levels (`layers`) equal?
+    options:
+      - text: The exact length of the longest strictly increasing path in the matrix (longest path in the implicit DAG).
+        correct: true
+        why: Layer 1 contains all nodes of max incoming path length 1 (local minima), layer 2 contains nodes whose longest incoming path has length 2, and so on—so the final wave number is the global longest path!
+      - text: The total number of cells in the matrix (`m * n`).
+        correct: false
+        why: Multiple cells with `indegree == 0` peel simultaneously in the same BFS wave.
+      - text: The maximum value in the matrix minus the minimum value.
+        correct: false
+        why: Path length counts the number of **cells** in the path, not the numeric difference between endpoints.
+      - text: The number of connected components in the matrix.
+        correct: false
+        why: All components peel in parallel; `layers` equals the maximum depth across all components.
+    explanation: |
+      Level-by-level Kahn's BFS computes the **longest path in any unweighted DAG** in $O(V + E)$ iterative time!
+
+  - id: edge-cases-lip
+    type: basic
+    front: |
+      List the 4 must-test edge cases for **Longest Increasing Path in a Matrix** (LeetCode #329).
+    back: |
+      1. **Single cell (`[[1]]`):** Returns `1` (catches `best = 0` bug).
+      2. **All identical values (`[[7, 7], [7, 7]]`):** Returns `1` (catches `>=` infinite recursion).
+      3. **Shared suffix (`[[2, 3], [1, 4]]`):** Returns `4` (`1->2->3->4`, catches global `visited` without memo bug).
+      4. **Deep snake grid ($200 \times 200$):** Depth up to $40{,}000$ -> motivates Kahn's BFS layer peeling in Python.
+
+  - id: followup-lip
+    type: basic
+    front: |
+      How does **Longest Increasing Path in a Matrix** (LeetCode #329) adapt to **Count All Increasing Paths (#2328)** and **Reconstructing the Path**?
+    back: |
+      1. **Count Increasing Paths (LeetCode #2328):** Same DAG memoization, replacing `best = max(best, 1 + dfs(nr, nc))` with `total = (total + dfs(nr, nc)) % MOD` (starting at `total = 1` for the cell itself) and summing `dfs(r, c)` over all cells.
+      2. **Reconstruct the actual path:** Start at `(r, c)` achieving `max(memo)`, append `matrix[r][c]`, and while `memo[r][c] > 1`, step to any 4-neighbor `(nr, nc)` with `matrix[nr][nc] > matrix[r][c]` and `memo[nr][nc] == memo[r][c] - 1`.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a 45-second **interview narration script** for **Longest Increasing Path in a Matrix** (LeetCode #329): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Moves are 4-directional only (no diagonals, no wrap-around), and paths must be strictly increasing, right?"*
+      2. **Baseline:** *"Running DFS from every cell works because strict inequality forbids cycles, but recomputes shared suffixes exponentially."*
+      3. **Optimize:** *"Since strictly increasing edges form an implicit DAG, no `visited` set is needed. Caching `memo[r][c] = 1 + max(dfs(nr, nc))` evaluates each cell and its $\le 4$ neighbors once for $O(m \cdot n)$ time and space. For $200 \times 200$ snake grids exceeding recursion limits, Kahn's BFS layer peeling achieves the same $O(m \cdot n)$ iteratively."*
+      4. **Verify:** *"I'll dry-run `[[1]]` (`1`), `[[7, 7], [7, 7]]` (`1`, verifying strict `>`), and `[[2, 3], [1, 4]]` (`4`)."*

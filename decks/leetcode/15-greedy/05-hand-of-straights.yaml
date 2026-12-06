@@ -1,0 +1,618 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #846: Hand of Straights (Greedy #05).
+# Covers Counter + sorted keys batch decrement, Counter + min-heap, and O(n) start-of-run greedy.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0846
+  name: "05. Hand of Straights"
+  summary: Partition cards into consecutive groups of size groupSize in O(n log n) via Counter + sorted keys/min-heap or O(n) via start-of-run greedy.
+  problem:
+    number: 846
+    title: Hand of Straights
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/hand-of-straights/
+    statement: >-
+      Alice has some number of cards and she wants to rearrange the cards into groups so that each
+      group is of size groupSize, and consists of groupSize consecutive cards. Given an integer
+      array hand where hand[i] is the value written on the i-th card and an integer groupSize,
+      return true if she can rearrange the cards, or false otherwise.
+      Constraints: 1 <= len(hand) <= 10^4, 0 <= hand[i] <= 10^9, 1 <= groupSize <= len(hand).
+    io_examples:
+      - input: "hand = [1, 2, 3, 6, 2, 3, 4, 7, 8], groupSize = 3"
+        output: "True"
+        explanation: "Rearrange into [1, 2, 3], [2, 3, 4], [6, 7, 8]."
+      - input: "hand = [1, 2, 3, 4, 5], groupSize = 4"
+        output: "False"
+        explanation: "5 is not divisible by 4, so cards cannot be partitioned into groups of 4."
+      - input: "hand = [1, 1, 2, 2, 3, 3], groupSize = 3"
+        output: "True"
+        explanation: "Two identical straights [1, 2, 3] and [1, 2, 3]."
+  tags:
+    - greedy
+    - hash-map
+    - heap
+    - sorting
+  sources:
+    - https://leetcode.com/problems/hand-of-straights/
+  related:
+    - lc.greedy.overview
+    - lc.0128
+    - lc.0621
+    - lc.0703
+    - lc.0134
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - greedy
+      - hash-map
+      - min-heap
+    hint: 'First check `len(hand) % groupSize == 0`. The **smallest** remaining card `x` MUST be the start of a consecutive run `x, x+1, ..., x+groupSize-1`—greedily subtract `count[x]` from all `groupSize` consecutive values (via sorted keys, min-heap, or $O(n)$ start-of-run backtracking).'
+    intuition: |
+      The **smallest available card `x`** has no smaller card `x - 1` left to precede it, so every remaining copy of `x` (`c = count[x]`) is **forced** to be the first element of a consecutive straight `[x, x + 1, ..., x + groupSize - 1]`.
+
+      **Constraints:** $1 \le n \le 10^4$, $0 \le \text{hand}[i] \le 10^9$ (rules out direct-index array), $1 \le \text{groupSize} \le n$.
+
+      **Core invariant:** If `len(hand) % groupSize != 0`, return `False` immediately. Otherwise, process the smallest available card `x` (`c = count[x] > 0`): verify `count[x + d] >= c` for every `d` in `0..groupSize - 1` and decrement `count[x + d] -= c` in one batch. Using sorted keys or a min-heap runs in **$O(n \log n)$**; walking backward to the start of each contiguous run (like LC #128) achieves **$O(n)$**!
+    approaches:
+      - name: Counter + Min-Heap of Unique Keys
+        time: O(n log n)
+        space: O(n)
+        notes: Pops the smallest active card from a min-heap; if decrementing any card hits 0 when it is NOT heap[0], returns False immediately (creates an unfillable gap!).
+        implementations:
+          - lang: python
+            title: Counter + Min-Heap
+            code: |
+              from collections import Counter
+              import heapq
+
+
+              def is_n_straight_hand(hand: list[int], group_size: int) -> bool:
+                  if len(hand) % group_size != 0:
+                      return False
+                  count = Counter(hand)
+                  heap = list(count.keys())
+                  heapq.heapify(heap)
+                  while heap:
+                      first = heap[0]
+                      for card in range(first, first + group_size):
+                          if count[card] == 0:
+                              return False
+                          count[card] -= 1
+                          if count[card] == 0:
+                              if card != heap[0]:
+                                  return False
+                              heapq.heappop(heap)
+                  return True
+            notes: Clean min-heap formulation; checks card == heap[0] on exhaustion to catch holes like [1, 1, 2, 3, 4, 4] immediately.
+      - name: Counter + Sorted Keys Batch Decrement
+        time: O(n log n)
+        space: O(n)
+        notes: Sorts unique keys once and decrements count[x + d] -= c in a single batch per distinct start x; very concise and fast in Python.
+        implementations:
+          - lang: python
+            title: Sorted Keys Batch Greedy
+            code: |
+              from collections import Counter
+
+
+              def is_n_straight_hand(hand: list[int], group_size: int) -> bool:
+                  if len(hand) % group_size != 0:
+                      return False
+                  count = Counter(hand)
+                  for x in sorted(count):
+                      c = count[x]
+                      if c == 0:
+                          continue
+                      for card in range(x, x + group_size):
+                          if count[card] < c:
+                              return False
+                          count[card] -= c
+                  return True
+            notes: Batch-subtracting c avoids repeating the inner loop c times for heavy duplicates like [1]*5000 + [2]*5000.
+      - name: O(n) Start-of-Run Greedy (Optimal Time)
+        time: O(n) amortized
+        space: O(n)
+        notes: Walks backward while count[start - 1] > 0 to find the leftmost available card of each contiguous run without sorting, then batch-decrements forward.
+        implementations:
+          - lang: python
+            title: Linear Start-of-Run Greedy
+            code: |
+              from collections import Counter
+
+
+              def is_n_straight_hand(hand: list[int], group_size: int) -> bool:
+                  if len(hand) % group_size != 0:
+                      return False
+                  count = Counter(hand)
+                  for card in hand:
+                      if count[card] == 0:
+                          continue
+                      start = card
+                      while count[start - 1] > 0:
+                          start -= 1
+                      while start <= card:
+                          c = count[start]
+                          if c > 0:
+                              for nxt in range(start, start + group_size):
+                                  if count[nxt] < c:
+                                      return False
+                                  count[nxt] -= c
+                          start += 1
+                  return True
+            notes: Each card value is decremented to 0 at most once -> O(n) amortized time and O(n) space without sorting!
+    edge_cases:
+      - "len(hand) % groupSize != 0 (e.g., [1, 2, 3, 4, 5], groupSize = 4) -> False immediately."
+      - "groupSize == 1 -> always True for any non-empty hand."
+      - "Duplicate straights ([1, 1, 2, 2, 3, 3], groupSize = 3) -> True."
+      - "Insufficient middle/end copies ([1, 1, 1, 2, 2, 3], groupSize = 3) -> False (catches checking == 0 instead of < c!)."
+      - "Unsorted input ([3, 2, 1], groupSize = 3) -> True (catches iterating Counter in insertion order)."
+      - "Large card values up to 10^9 ([10**9 - 2, 10**9 - 1, 10**9], groupSize = 3) -> True (rules out fixed value array)."
+    pitfalls:
+      - "Iterating `for x in count:` without sorting starts from an arbitrary value (e.g., `3` in `[3, 2, 1]`) and wrongly returns `False`."
+      - "Checking `if count[card] == 0:` instead of `if count[card] < c:` during batch subtraction allows negative counts and wrongly returns `True` on `[1, 1, 1, 2, 2, 3], groupSize = 3`!"
+      - "Decrementing by `1` instead of `c = count[x]` inside `for x in sorted(count):` leaves leftover copies of `x` and fails on `[1, 1, 2, 2, 3, 3], groupSize = 3`."
+      - "In the min-heap approach, popping `heap[0]` when a *non-minimum* card hits count `0` corrupts the heap."
+    follow_ups:
+      - "Divide Array in Sets of K Consecutive Numbers (LeetCode #1296): literally the exact same problem with different parameter names!"
+      - "Split Array into Consecutive Subsequences (LeetCode #659 — groups of length >= 3): greedy chooses extending an existing tail before starting a new length-3 group in O(n) time."
+      - "Can we beat O(n log n) sorting? Yes—the Start-of-Run Greedy walks backward to `start` where `count[start - 1] == 0` and solves it in O(n) amortized time!"
+    extra: |
+      **Why batch subtraction `count[card] -= c` in Sorted Keys is $O(n \log n)$ (NOT $O(n \cdot \text{groupSize})$):** Every batch of `c >= 1` groups runs `groupSize` inner steps while eliminating `c * groupSize >= groupSize` cards from the total pool of `n` cards, so $\sum \text{groupSize} \le \sum c \cdot \text{groupSize} = n$—bounding total inner-loop work at **$\le n$ steps**!
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Hand of Straights** (LeetCode #846), what do the constraints ($n \le 10^4$, $0 \le \text{hand}[i] \le 10^9$, $1 \le \text{groupSize} \le n$) rule out and imply about the inner loop?
+    back: |
+      - **`0 <= hand[i] <= 10^9`:** Rules out a direct-indexed frequency array; use `collections.Counter`.
+      - **Why the nested `range(x, x + group_size)` loop is NOT $O(n \cdot \text{groupSize})$:** Every time the inner loop runs for `c = count[x] > 0`, it consumes `c * group_size` cards (at least `group_size` cards). Since only `n` cards exist total, the inner loop executes **at most `n` times across the entire algorithm**!
+      - Thus **Sorted Keys / Min-Heap** is **$O(n \log n)$**, and **Start-of-Run Greedy** is **$O(n)$**.
+
+  - id: approach-heap-intuition
+    type: basic
+    front: |
+      In the **Counter + Min-Heap** approach to **Hand of Straights** (LeetCode #846), why must you immediately return `False` if `count[card]` reaches `0` while `card != heap[0]`?
+    back: |
+      Suppose `heap[0] = 1` still has `count[1] > 0` after forming `[1, 2, 3]`, while `count[2]` just dropped to `0` (`card = 2 != heap[0] = 1`):
+      - The remaining copy of `1` MUST still start another straight `[1, 2, 3]`—but `2` is now **completely exhausted** (`count[2] == 0`), creating an unfillable hole!
+      - Returning `False` immediately both catches the impossible hand early and guarantees `heapq.heappop(heap)` is only ever called on `heap[0]`.
+
+  - id: approach-heap-complexity
+    type: cloze
+    text: |
+      In **Counter + Min-Heap** for **Hand of Straights**, building `Counter` and `heapify` takes $O(n)$ time, and popping each of the $U \le n$ unique keys takes $O(U \log U)$ time. Each card is decremented once, so total time is {{c1::$O(n + U \log U) = O(n \log n)$}} and space is {{c2::$O(n)$}}.
+    extra: |
+      The sorted-keys batch approach has the exact same $O(n + U \log U)$ bound and is often faster in Python because Timsort runs in C without per-card heap checks.
+
+  - id: approach-sorted-keys-intuition
+    type: basic
+    front: |
+      How does **Counter + Sorted Keys Batch Decrement** solve **Hand of Straights** (LeetCode #846), and why must you subtract `c = count[x]` rather than `1`?
+    back: |
+      **Approach:**
+      1. If `len(hand) % group_size != 0`: return `False`.
+      2. Build `count = Counter(hand)` and iterate `for x in sorted(count):`.
+      3. Let `c = count[x]`. If `c == 0`, skip `x`. Otherwise, all `c` remaining copies of `x` must start `c` straights `[x, ..., x + group_size - 1]`: check `if count[card] < c: return False`, then subtract `count[card] -= c`.
+
+      **Why batch-subtract `c`:** If you only subtracted `1` inside `for x in sorted(count):`, `x` is never revisited by the outer loop, leaving `c - 1` orphaned copies of `x` behind!
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      How does the **$O(n)$ Start-of-Run Greedy** eliminate sorting in **Hand of Straights** (LeetCode #846)?
+    back: |
+      Inspired by **Longest Consecutive Sequence (`#128`)**, we don't need global sorted order—we only need the **leftmost active card** of the contiguous run containing `card`:
+      1. For each `card` in `hand` with `count[card] > 0`:
+         - Walk backward: `start = card; while count[start - 1] > 0: start -= 1`.
+         - Now `start` has `count[start - 1] == 0`, so every remaining copy of `start` is **forced** to begin a straight!
+         - Advance `start` forward up to `card`, batch-decrementing `count[start]` from `[start .. start + group_size - 1]` (returning `False` if any `count[nxt] < c`).
+      2. Because every card is walked back over at most once before being zeroed out, total time is **$O(n)$ amortized** and space is **$O(n)$**.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why the greedy rule ("always start groups from the smallest remaining card `x`") is **exact** for **Hand of Straights** (LeetCode #846), and why `O(n)` Start-of-Run Greedy is linear.
+    back: |
+      **Greedy exactness:** Let `x` be any active card with `count[x - 1] == 0`. No valid straight of consecutive integers can place `x` at position `2, 3, ..., groupSize`, because that would require `x - 1` to exist. Hence **every** copy of `x` has only one possible role: starting `[x, x + 1, ..., x + groupSize - 1]`. Removing those forced straights leaves a strictly smaller equivalent subproblem.
+
+      **$O(n)$ amortized proof (Start-of-Run):** When walking `start` backward, every step passes over a value with `count > 0`, and the immediately following `while start <= card:` loop processes and zeroes `count[start]` for every single value along `[start .. card]`. Thus no value is walked backward over more than once, and each batch subtraction consumes at least `groupSize` cards -> total work $\le O(n)$.
+
+  - id: invariant-batch-subtraction
+    type: cloze
+    text: |
+      In **Hand of Straights** (Sorted Keys Batch Greedy):
+      1. Early divisibility guard: `if {{c1::len(hand) % group_size != 0}}: return False`.
+      2. Iterate keys in {{c2::`sorted(count)`}} order.
+      3. For `c = count[x] > 0`, every `card` in `range(x, x + group_size)` must satisfy {{c3::`count[card] >= c`}}, then update {{c4::`count[card] -= c`}}.
+    extra: |
+      Never write `if count[card] == 0:`—that fails when `0 < count[card] < c`, silently producing negative counts!
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Hand of Straights** (LeetCode #846, $n$ cards, $U$ unique values):
+      - **Counter + Min-Heap / Sorted Keys Batch:** {{c1::$O(n + U \log U) = O(n \log n)$ time, $O(n)$ space}}
+      - **Start-of-Run Greedy (no sorting):** {{c2::$O(n)$ amortized time, $O(n)$ space}}
+    extra: |
+      Notice that `groupSize` does NOT multiply `n` in the time complexity because each batch subtraction consumes at least `groupSize` cards from the total pool of `n` cards!
+
+  - id: code-optimal-sorted-batch
+    type: cloze
+    text: |
+      Complete the **Counter + Sorted Keys Batch** solution to **Hand of Straights**:
+
+      ```python
+      from collections import Counter
+
+      def is_n_straight_hand(hand: list[int], group_size: int) -> bool:
+          if {{c1::len(hand) % group_size != 0}}:
+              return False
+          count = Counter(hand)
+          for x in {{c2::sorted(count)}}:
+              c = count[x]
+              if c == 0:
+                  continue
+              for card in range(x, x + group_size):
+                  if {{c3::count[card] < c}}:
+                      return False
+                  count[card] -= c
+          return True
+      ```
+    extra: |
+      `Counter[missing_key]` returns `0` without inserting `missing_key` into `count`, so `count[card] < c` is safe even if `card` was never in `hand`!
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace Sorted Keys Batch `is_n_straight_hand` on `hand = [1, 2, 3, 6, 2, 3, 4, 7, 8], group_size = 3`, logging each `(start_card, batch_count)` formed. What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import Counter
+
+
+        def trace_hand(hand: list[int], group_size: int) -> bool:
+            if len(hand) % group_size != 0:
+                return False
+            count = Counter(hand)
+            batches: list[tuple[int, int]] = []
+            for x in sorted(count):
+                c = count[x]
+                if c == 0:
+                    continue
+                for card in range(x, x + group_size):
+                    if count[card] < c:
+                        return False
+                    count[card] -= c
+                batches.append((x, c))
+            print("BATCHES:", batches, "ANS:", True)
+            return True
+
+
+        trace_hand([1, 2, 3, 6, 2, 3, 4, 7, 8], 3)
+    output: "BATCHES: [(1, 1), (2, 1), (6, 1)] ANS: True"
+    explanation: |
+      Counts: `{1:1, 2:2, 3:2, 4:1, 6:1, 7:1, 8:1}`:
+      - `x=1 (c=1)`: subtracts 1 from `1, 2, 3` -> `{1:0, 2:1, 3:1, 4:1, 6:1, 7:1, 8:1}`.
+      - `x=2 (c=1)`: subtracts 1 from `2, 3, 4` -> `{..., 6:1, 7:1, 8:1}`.
+      - `x=3, 4`: `count == 0` -> skipped.
+      - `x=6 (c=1)`: subtracts 1 from `6, 7, 8` -> all `0` -> `True`.
+    gotcha: |
+      Skipping `c == 0` means cards consumed by earlier straights (`3, 4, 7, 8`) do zero work when reached by the outer loop.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `is_n_straight_hand` on duplicate straights `([1, 1, 2, 2, 3, 3], 3)`, insufficient middle copies `([1, 1, 1, 2, 2, 3], 3)`, and `group_size = 1` `([9, 1], 1)`. What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import Counter
+
+
+        def is_n_straight_hand(hand: list[int], group_size: int) -> bool:
+            if len(hand) % group_size != 0:
+                return False
+            count = Counter(hand)
+            for x in sorted(count):
+                c = count[x]
+                if c == 0:
+                    continue
+                for card in range(x, x + group_size):
+                    if count[card] < c:
+                        return False
+                    count[card] -= c
+            return True
+
+
+        print(
+            is_n_straight_hand([1, 1, 2, 2, 3, 3], 3),
+            is_n_straight_hand([1, 1, 1, 2, 2, 3], 3),
+            is_n_straight_hand([9, 1], 1),
+        )
+    output: "True False True"
+    explanation: |
+      - `[1, 1, 2, 2, 3, 3], 3`: `x=1 (c=2)` subtracts `2` from `1, 2, 3` -> all `0` -> `True`.
+      - `[1, 1, 1, 2, 2, 3], 3`: `x=1 (c=3)` sees `count[2] = 2 < 3` -> `False`.
+      - `[9, 1], 1`: every card forms its own size-1 group -> `True`.
+    gotcha: |
+      Case 2 (`[1, 1, 1, 2, 2, 3], 3`) is the exact test that exposes `count[card] == 0` bugs!
+
+  - id: bug-decrement-by-one-only
+    type: bug-hunt
+    prompt: |
+      This sorted-keys `is_n_straight_hand` subtracts `1` instead of `c = count[x]`. It fails on `hand = [1, 1, 2, 2, 3, 3], group_size = 3`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import Counter
+
+
+        def is_n_straight_hand(hand: list[int], group_size: int) -> bool:
+            if len(hand) % group_size != 0:
+                return False
+            count = Counter(hand)
+            for x in sorted(count):
+                if count[x] == 0:
+                    continue
+                for card in range(x, x + group_size):
+                    if count[card] == 0:
+                        return False
+                    count[card] -= 1
+            return True
+    good_code:
+      lang: python
+      code: |
+        from collections import Counter
+
+
+        def is_n_straight_hand(hand: list[int], group_size: int) -> bool:
+            if len(hand) % group_size != 0:
+                return False
+            count = Counter(hand)
+            for x in sorted(count):
+                c = count[x]
+                if c == 0:
+                    continue
+                for card in range(x, x + group_size):
+                    if count[card] < c:
+                        return False
+                    count[card] -= c
+            return True
+    bug: |
+      Subtracting only `1` at `x = 1` leaves `{1: 1, 2: 1, 3: 1}`, then the outer loop moves on to `x = 2` and tries to form `[2, 3, 4]` (`count[4] == 0`), wrongly returning `False` instead of `True` on `[1, 1, 2, 2, 3, 3], 3`!
+    explanation: |
+      Because `for x in sorted(count)` visits each unique key `x` only once, you must consume **all `c = count[x]`** copies of `x` in one batch (`count[card] -= c`).
+
+  - id: bug-check-zero-not-less-than-c
+    type: bug-hunt
+    prompt: |
+      This batch `is_n_straight_hand` checks `if count[card] == 0:` instead of `if count[card] < c:`. It wrongly returns `True` on `hand = [1, 1, 1, 2, 2, 3], group_size = 3`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import Counter
+
+
+        def is_n_straight_hand(hand: list[int], group_size: int) -> bool:
+            if len(hand) % group_size != 0:
+                return False
+            count = Counter(hand)
+            for x in sorted(count):
+                c = count[x]
+                if c <= 0:
+                    continue
+                for card in range(x, x + group_size):
+                    if count[card] == 0:
+                        return False
+                    count[card] -= c
+            return True
+    good_code:
+      lang: python
+      code: |
+        from collections import Counter
+
+
+        def is_n_straight_hand(hand: list[int], group_size: int) -> bool:
+            if len(hand) % group_size != 0:
+                return False
+            count = Counter(hand)
+            for x in sorted(count):
+                c = count[x]
+                if c == 0:
+                    continue
+                for card in range(x, x + group_size):
+                    if count[card] < c:
+                        return False
+                    count[card] -= c
+            return True
+    bug: |
+      On `[1, 1, 1, 2, 2, 3], 3`, `x = 1` has `c = 3`; since `count[2] = 2 != 0` and `count[3] = 1 != 0`, it subtracts `3` from both (`count[2] = -1, count[3] = -2`), skips both on `c <= 0`, and wrongly returns `True`!
+    explanation: |
+      When forming `c` copies of `[x .. x + group_size - 1]`, every card in that range must have **at least `c`** copies (`if count[card] < c: return False`).
+
+  - id: bug-unsorted-counter-iteration
+    type: bug-hunt
+    prompt: |
+      This `is_n_straight_hand` iterates `for x in count:` (insertion order) instead of `sorted(count)`. It fails on `hand = [3, 2, 1], group_size = 3`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import Counter
+
+
+        def is_n_straight_hand(hand: list[int], group_size: int) -> bool:
+            if len(hand) % group_size != 0:
+                return False
+            count = Counter(hand)
+            for x in count:
+                c = count[x]
+                if c == 0:
+                    continue
+                for card in range(x, x + group_size):
+                    if count[card] < c:
+                        return False
+                    count[card] -= c
+            return True
+    good_code:
+      lang: python
+      code: |
+        from collections import Counter
+
+
+        def is_n_straight_hand(hand: list[int], group_size: int) -> bool:
+            if len(hand) % group_size != 0:
+                return False
+            count = Counter(hand)
+            for x in sorted(count):
+                c = count[x]
+                if c == 0:
+                    continue
+                for card in range(x, x + group_size):
+                    if count[card] < c:
+                        return False
+                    count[card] -= c
+            return True
+    bug: |
+      `Counter([3, 2, 1])` iterates in insertion order (`3, 2, 1`), so it tries to start a straight at `x = 3` (`[3, 4, 5]`), sees `count[4] == 0`, and wrongly returns `False` instead of `True`!
+    explanation: |
+      The greedy invariant only holds when starting from a card with **no smaller active card** (`sorted(count)`, a min-heap, or walking backward until `count[start - 1] == 0`).
+
+  - id: api-counter-zero-default
+    type: api
+    symbol: "collections.Counter Missing-Key Zero Default"
+    signature: "count = Counter(hand); count[missing] -> 0 (no insertion!)"
+    summary: Reading `count[card]` on a missing key returns `0` **without mutating** `count` (unlike `defaultdict(int)`), making `if count[card] < c:` safe during iteration over `sorted(count)`.
+    when_to_use:
+      - 'Hand of Straights (`#846`) and consecutive-run checks where you probe `count[card]` for values that may not exist in `hand`.'
+      - 'Avoiding `RuntimeError: dictionary changed size during iteration` when probing missing keys.'
+    code_examples:
+      - lang: python
+        title: Non-Mutating Zero Probe
+        code: |
+          from collections import Counter
+
+          count = Counter([1, 2, 3])
+          print(count[99], 99 in count)
+    alternatives:
+      - name: "collections.defaultdict(int)"
+        difference: 'Probing `d[99]` **inserts** `99: 0` into `d`, inflating `len(d)` and crashing if done while iterating over `d`!'
+    bidirectional: true
+    extra: |
+      Wait: executing `count[card] -= c` *does* insert `card` if `card` wasn't present—so always check `if count[card] < c: return False` **before** subtracting!
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Hand of Straights (LeetCode #846).'
+    items:
+      - Counter + Min-Heap
+      - Counter + Sorted Keys Batch
+      - O(n) Start-of-Run Greedy
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n \log n)$'
+          - '$O(n \log n)$'
+          - '$O(n)$ amortized'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Batch Duplicate Handling?
+        values:
+          - 1 group at a time
+          - All `c` copies at once
+          - All `c` copies at once
+      - aspect: When to Pick
+        values:
+          - When explicitly practicing heap patterns
+          - Cleanest & fastest-to-code interview answer
+          - Optimal $O(n)$ follow-up (no sorting)
+    explanation: |
+      **Counter + Sorted Keys Batch** is the cleanest 12-line solution ($O(n \log n)$); offer **Start-of-Run Greedy** if asked to eliminate the $\log n$ sorting factor for true $O(n)$ time!
+
+  - id: trap-inner-loop-complexity
+    type: mcq
+    prompt: |
+      In **Counter + Sorted Keys Batch** for **Hand of Straights**, there is a `for card in range(x, x + group_size):` loop inside `for x in sorted(count):`. Why is the nested loop **$O(n)$ total** (making overall time $O(n \log n)$) rather than $O(n \cdot \text{groupSize})$?
+    options:
+      - text: 'Every time the inner loop runs for `c = count[x] > 0`, it consumes `c * group_size >= group_size` cards from the total pool of `n` cards, so the inner loop body executes at most `n` times in total!'
+        correct: true
+        why: 'If `g` total groups are formed, `g * group_size == n`, and each batch of `c` groups runs `group_size` iterations while removing `c * group_size` cards -> total inner iterations $\le n$.'
+      - text: 'Because `group_size` is constrained to be $\le 3$.'
+        correct: false
+        why: 'Constraints allow `1 <= groupSize <= len(hand)` (up to `10^4`).'
+      - text: 'Because `sorted(count)` always has at most `group_size` keys.'
+        correct: false
+        why: '`sorted(count)` can have up to `n` distinct keys.'
+      - text: 'Because Python skips `range(x, x + group_size)` in $O(1)$ time.'
+        correct: false
+        why: 'Each iteration of `range` takes $O(1)$ time; the total number of iterations across all `x` is bounded by `n`.'
+    explanation: |
+      Charging each inner iteration to at least 1 consumed card proves the entire double loop is $O(n)$, leaving `sorted(count)` ($O(n \log n)$) as the sole dominant term.
+
+  - id: trap-value-range-1e9
+    type: mcq
+    prompt: |
+      Why can't you replace `Counter(hand)` with a direct-indexed array `freq = [0] * (max(hand) + 1)` in **Hand of Straights** (LeetCode #846)?
+    options:
+      - text: 'Because card values can be up to $10^9$ (`0 <= hand[i] <= 10^9`), so a direct-indexed array would allocate gigabytes of memory and hit MLE/TLE even when `len(hand) == 3`.'
+        correct: true
+        why: 'A hash map (`Counter`) uses $O(n)$ space proportional to the number of cards ($\le 10^4$), completely independent of the $10^9$ value range.'
+      - text: 'Because `hand[i]` can be negative.'
+        correct: false
+        why: 'Constraints state `0 <= hand[i] <= 10^9` (all non-negative); the blocker is the $10^9$ upper bound.'
+      - text: 'Because `hand` cannot contain duplicate values.'
+        correct: false
+        why: 'Duplicates are common and expected (`[1, 1, 2, 2, 3, 3]`).'
+      - text: 'Because Python lists cannot store integers.'
+        correct: false
+        why: 'Python lists store integers natively; the issue is allocating $10^9$ slots.'
+    explanation: |
+      Always check value bounds (`0 <= hand[i] <= 10^9`) before considering counting/bucket arrays—hash maps handle sparse $10^9$ domains cleanly in $O(n)$ space.
+
+  - id: cue-consecutive-group-partition
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #846 / #1296):** Partition an array of $n \le 10^4$ integers (up to $10^9$) into consecutive groups of exact size `k`. What are the $O(n \log n)$ and $O(n)$ greedy patterns?
+    back: |
+      - **$O(n \log n)$:** `Counter` + `sorted(count)` (or min-heap), batch-subtracting `c = count[x]` from `x .. x + k - 1` (checking `count[card] >= c`).
+      - **$O(n)$:** Walk `start` backward while `count[start - 1] > 0`, then batch-decrement forward from `start`.
+    hint: Partition into consecutive groups of size k -> smallest active card MUST start a group.
+
+  - id: edge-cases-846
+    type: basic
+    front: |
+      List the **5 key edge cases** to verify for **Hand of Straights** (LeetCode #846).
+    back: |
+      1. **`len(hand) % groupSize != 0` (`[1, 2, 3, 4, 5], 4`):** Immediate `False`.
+      2. **`groupSize == 1`:** Always `True`.
+      3. **`[1, 1, 2, 2, 3, 3], 3` (duplicate straights):** Catches subtracting `1` instead of `c = count[x]` -> `True`.
+      4. **`[1, 1, 1, 2, 2, 3], 3` (shortage in middle/end):** Catches checking `== 0` instead of `< c` -> `False`.
+      5. **`[3, 2, 1], 3` (unsorted input):** Catches iterating `Counter` without sorting -> `True`.
+
+  - id: followup-split-subsequences
+    type: basic
+    front: |
+      How does **Hand of Straights (`#846`)** differ from **Split Array into Consecutive Subsequences (`#659`, groups of length `>= 3`)**?
+    back: |
+      In `#846`, every group has **fixed size `k`**, so the smallest card `x` is unconditionally forced to start a new length-`k` group.
+      In `#659`, groups can have **variable length `>= 3`**, so when processing `x` (in sorted order):
+      1. **First** try to **extend** an existing group ending at `x - 1` (`tails[x - 1] > 0` -> decrement `tails[x - 1]`, increment `tails[x]`), because extending never hurts and avoids needing `x + 1, x + 2` unnecessarily.
+      2. **Otherwise**, start a brand-new length-3 group using `x, x + 1, x + 2` (and increment `tails[x + 2]`), returning `False` if `count[x + 1] == 0` or `count[x + 2] == 0`.
+      Runs in **$O(n)$ time and $O(n)$ space**!
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Hand of Straights** (LeetCode #846).
+    back: |
+      1. **Clarify:** *"Can `hand` be unsorted with duplicates, and can card values be up to $10^9$?"* (Yes; `1 <= groupSize <= n`.)
+      2. **Key insight:** *"First check `len(hand) % groupSize == 0`. Among remaining cards, the **smallest** card `x` has no `x - 1` available, so all `c = count[x]` copies of `x` are forced to start straights `[x .. x + groupSize - 1]`."*
+      3. **Optimize:** *"Build `count = Counter(hand)`, iterate `x in sorted(count)`, and for `c = count[x] > 0` verify `count[card] >= c` and subtract `c` across `range(x, x + groupSize)`. Every card is consumed once, so total time is **$O(n \log n)$** and space is **$O(n)$** (or **$O(n)$ time** by walking backward to `count[start - 1] == 0` instead of sorting)."*
+      4. **Verify:** *"I'll dry-run `[1, 1, 2, 2, 3, 3], 3` (`True`, confirms batch `c`) and `[1, 1, 1, 2, 2, 3], 3` (`False`, confirms `< c` check)."*

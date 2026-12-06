@@ -1,0 +1,693 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #133: Clone Graph (Graphs #03).
+# Covers cycle-safe one-pass DFS and BFS deep cloning via old_to_new hash map, and two-pass cloning.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0133
+  name: "03. Clone Graph"
+  summary: Deep-copy a connected undirected graph with cycles in O(V + E) time and O(V) space using an old_to_new hash map during DFS or BFS.
+  problem:
+    number: 133
+    title: Clone Graph
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/clone-graph/
+    statement: >-
+      Given a reference of a node in a connected undirected graph, return a deep copy (clone) of
+      the graph. Each node in the graph contains a value (int) and a list (list[Node]) of its
+      neighbors.
+      Constraints: The number of nodes in the graph is in the range [0, 100], 1 <= Node.val <= 100,
+      Node.val is unique for each node, there are no repeated edges and no self-loops in the graph,
+      and the graph is connected so all nodes can be visited starting from the given node.
+    io_examples:
+      - input: "adjList = [[2, 4], [1, 3], [2, 4], [1, 3]]"
+        output: "[[2, 4], [1, 3], [2, 4], [1, 3]] (deep copy)"
+        explanation: "4-cycle graph cloned with identical adjacency structure and brand-new Node instances."
+      - input: "adjList = [[]]"
+        output: "[[]] (deep copy)"
+        explanation: "Single isolated node with val = 1 and empty neighbors list."
+      - input: "adjList = [] (node = None)"
+        output: "None"
+        explanation: "Empty graph must immediately return None."
+  tags:
+    - graphs
+    - dfs
+    - bfs
+    - hash-map
+  sources:
+    - https://leetcode.com/problems/clone-graph/
+  related:
+    - lc.graphs.overview
+    - lc.0138
+    - lc.0200
+    - lc.0323
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - dfs
+      - bfs
+      - hash-map
+    hint: 'Maintain `clones: dict[Node, Node]` mapping each original node to its newly allocated copy; **register `clones[curr] = Node(curr.val)` BEFORE recursing on neighbors** to break cycles safely.'
+    intuition: |
+      Deep-copying a graph with cycles has two coupled requirements: (1) every cloned node must be a **new object** with cloned neighbors (never referencing original nodes), and (2) traversing an undirected edge `u -- v` must not loop infinitely between `u` and `v`.
+
+      **Constraints:** $0 \le V \le 100$, unique `1 <= Node.val <= 100`, connected undirected graph, no self-loops or parallel edges, `node` may be `None`.
+
+      **Core invariant:** Maintain `clones: dict[Node, Node]` mapping `original -> clone`. It simultaneously serves as **both** the `visited` set (breaking cycles) and the lookup table returning the exact unique clone for every neighbor. Registering `clones[curr] = Node(curr.val)` **before** wiring `curr.neighbors` guarantees every cycle edge resolves in $O(1)$ without infinite recursion.
+    approaches:
+      - name: Two-Pass BFS (Clone Nodes First, Wire Edges Second)
+        time: O(V + E)
+        space: O(V)
+        notes: Pass 1 discovers all reachable nodes and allocates clones[u] = Node(u.val); Pass 2 wires clones[u].neighbors = [clones[v] for v in u.neighbors].
+        implementations:
+          - lang: python
+            title: Two-Pass Node Allocation + Edge Wiring
+            code: |
+              from collections import deque
+              from typing import Optional
+
+
+              class Node:
+                  def __init__(self, val: int = 0, neighbors: Optional[list["Node"]] = None) -> None:
+                      self.val = val
+                      self.neighbors = neighbors if neighbors is not None else []
+
+
+              def clone_graph(node: Optional[Node]) -> Optional[Node]:
+                  if not node:
+                      return None
+                  clones: dict[Node, Node] = {node: Node(node.val)}
+                  q = deque([node])
+                  while q:
+                      curr = q.popleft()
+                      for nbr in curr.neighbors:
+                          if nbr not in clones:
+                              clones[nbr] = Node(nbr.val)
+                              q.append(nbr)
+                  for orig, copy in clones.items():
+                      copy.neighbors = [clones[nbr] for nbr in orig.neighbors]
+                  return clones[node]
+            notes: "Very clean separation of concerns (analogous to Two-Pass Copy List With Random Pointer #138)."
+      - name: One-Pass Iterative BFS with Hash Map
+        time: O(V + E)
+        space: O(V)
+        notes: Creates neighbor clones on first discovery (mark-on-enqueue) and wires edges immediately in a single BFS pass.
+        implementations:
+          - lang: python
+            title: One-Pass BFS Deep Clone
+            code: |
+              from collections import deque
+              from typing import Optional
+
+
+              class Node:
+                  def __init__(self, val: int = 0, neighbors: Optional[list["Node"]] = None) -> None:
+                      self.val = val
+                      self.neighbors = neighbors if neighbors is not None else []
+
+
+              def clone_graph(node: Optional[Node]) -> Optional[Node]:
+                  if not node:
+                      return None
+                  clones: dict[Node, Node] = {node: Node(node.val)}
+                  q = deque([node])
+                  while q:
+                      curr = q.popleft()
+                      for nbr in curr.neighbors:
+                          if nbr not in clones:
+                              clones[nbr] = Node(nbr.val)
+                              q.append(nbr)
+                          clones[curr].neighbors.append(clones[nbr])
+                  return clones[node]
+            notes: Immune to recursion limits and wires each edge as soon as it is inspected.
+      - name: One-Pass Recursive DFS with Hash Map (Optimal)
+        time: O(V + E)
+        space: O(V)
+        notes: Most concise 10-line solution; clones[curr] = copy BEFORE recursing on curr.neighbors breaks all cycles.
+        implementations:
+          - lang: python
+            title: One-Pass Recursive DFS Deep Clone
+            code: |
+              from typing import Optional
+
+
+              class Node:
+                  def __init__(self, val: int = 0, neighbors: Optional[list["Node"]] = None) -> None:
+                      self.val = val
+                      self.neighbors = neighbors if neighbors is not None else []
+
+
+              def clone_graph(node: Optional[Node]) -> Optional[Node]:
+                  if not node:
+                      return None
+                  clones: dict[Node, Node] = {}
+
+                  def dfs(curr: Node) -> Node:
+                      if curr in clones:
+                          return clones[curr]
+                      copy = Node(curr.val)
+                      clones[curr] = copy
+                      for nbr in curr.neighbors:
+                          copy.neighbors.append(dfs(nbr))
+                      return copy
+
+                  return dfs(node)
+            notes: Cleanest interview solution; every vertex is cloned once and every directed adjacency entry is traversed once -> O(V + E).
+    edge_cases:
+      - "Empty graph (node = None) must immediately return None."
+      - "Single isolated node (val = 1, neighbors = []) -> returns a distinct Node(1, [])."
+      - "2-node cycle (1 -- 2): tests registering clones[curr] BEFORE recursing to prevent RecursionError."
+      - "Complete graph or dense cycle (every node connected to every other node): verifies O(V + E) without duplicating clones."
+      - "Deep-copy identity check: every cloned node must satisfy `copy is not orig` AND every neighbor in `copy.neighbors` must also be a clone."
+    pitfalls:
+      - "Setting clones[curr] = copy AFTER recursing on curr.neighbors causes infinite recursion (RecursionError) on any 2-node undirected edge 1 -- 2."
+      - "Appending original `nbr` (`copy.neighbors.append(nbr)`) instead of `dfs(nbr)` creates a shallow copy leaking original Node references."
+      - "Forgetting `if not node: return None` crashes with AttributeError on the empty-graph test case."
+      - "In BFS, wiring `clones[curr].neighbors.append(clones[nbr])` inside the `if nbr not in clones:` block drops all back-edges to already-discovered neighbors!"
+    follow_ups:
+      - "Copy List with Random Pointer (LeetCode #138): exact same old_to_new hash-map pattern (plus an O(1)-space interleaving trick specific to linked lists)."
+      - "Disconnected graph (list of nodes given): loop over all nodes, skipping any already in clones."
+      - "Non-unique Node.val values: key clones by the `Node` object reference (identity), NEVER by `curr.val`."
+      - "Very large graph (V > 1000 in Python): switch from recursive DFS to one-pass iterative BFS to avoid RecursionError."
+    extra: |
+      **Keying `clones` by `Node` vs. `Node.val`:** Even though LC #133 guarantees unique `Node.val`, keying `clones: dict[Node, Node]` by the **object reference** is strictly better design because it still works if duplicate values are introduced in a follow-up!
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Clone Graph** (LeetCode #133), what are the exact constraints ($0 \le V \le 100$), and why is the complexity **$O(V + E)$** time and **$O(V)$** auxiliary space?
+    back: |
+      **Constraints:** $0 \le V \le 100$ nodes, unique `1 <= Node.val <= 100`, connected undirected graph, no self-loops or parallel edges.
+
+      - **Time ($O(V + E)$):** Each of the $V$ nodes is cloned once, and each undirected edge `{u, v}` appears twice in adjacency lists (`u -> v` and `v -> u`), so total loop iterations across all neighbor lists are $2E$ -> **$O(V + E)$**.
+      - **Auxiliary space ($O(V)$):** `clones` stores $V$ entries, and the DFS call stack or BFS queue holds at most $V$ nodes (the $O(V + E)$ cloned graph itself is the required output).
+
+  - id: approach-twopass-intuition
+    type: basic
+    front: |
+      How does the **Two-Pass BFS** approach solve **Clone Graph** (LeetCode #133), and how does it compare to one-pass BFS/DFS?
+    back: |
+      **Approach:**
+      - **Pass 1 (Allocate):** BFS from `node`, creating `clones[nbr] = Node(nbr.val)` whenever `nbr not in clones` and enqueuing `nbr`.
+      - **Pass 2 (Wire):** Iterate `for orig, copy in clones.items(): copy.neighbors = [clones[nbr] for nbr in orig.neighbors]`.
+
+      **Trade-off:** Same $O(V + E)$ time and $O(V)$ auxiliary space as one-pass BFS/DFS, and completely eliminates the bug of forgetting to wire edges to already-visited neighbors—at the small cost of iterating `clones` a second time.
+
+  - id: approach-twopass-complexity
+    type: cloze
+    text: |
+      Two-pass cloning for **Clone Graph** runs in {{c1::$O(V + E)$}} time and {{c2::$O(V)$}} auxiliary space (excluding the $O(V + E)$ cloned output graph), separating node allocation from edge wiring so every `clones[nbr]` is guaranteed to exist in Pass 2.
+    extra: |
+      This exact two-pass pattern also solves Copy List with Random Pointer (LeetCode #138).
+
+  - id: approach-bfs-intuition
+    type: basic
+    front: |
+      In **One-Pass Iterative BFS** for **Clone Graph** (LeetCode #133), why MUST `clones[curr].neighbors.append(clones[nbr])` sit **outside** the `if nbr not in clones:` block?
+    back: |
+      - Inside `if nbr not in clones:`: we allocate `clones[nbr] = Node(nbr.val)` and enqueue `nbr` **only on first discovery** (mark-on-enqueue).
+      - **Outside** that `if` block: we wire `clones[curr].neighbors.append(clones[nbr])` for **every** neighbor `nbr`—including neighbors that were already discovered earlier (back-edges and cycle edges)!
+
+      Putting `.append(...)` inside the `if` block would drop every edge pointing to an already-seen node, turning the cloned graph into a spanning tree instead of the full graph!
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the **cycle-breaking invariant** of one-pass recursive DFS for **Clone Graph** (LeetCode #133).
+    back: |
+      **Invariant:** The dictionary `clones: dict[Node, Node]` maps every *entered* (gray or black) original node to its unique cloned `Node` instance.
+
+      1. If `curr in clones`: immediately return `clones[curr]` (breaks cycles and ensures shared neighbors point to the **same** clone).
+      2. Otherwise, allocate `copy = Node(curr.val)` and **immediately** store `clones[curr] = copy` **before** iterating `curr.neighbors`.
+      3. For each `nbr in curr.neighbors`, append `dfs(nbr)` to `copy.neighbors`, then return `copy`.
+
+      Because `clones[curr]` is populated before any recursive call, returning to `curr` along a cycle hits step 1 in $O(1)$ and returns the exact `copy` object.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove that one-pass DFS for **Clone Graph** (LeetCode #133) produces a **true deep copy** (isomorphic graph with zero shared `Node` references) in $O(V + E)$ time.
+    back: |
+      - **Deep copy (zero aliasing):** Every `copy = Node(curr.val)` is freshly allocated, and `copy.neighbors` only ever appends values returned by `dfs(nbr)`—which always come from `clones.values()` (fresh `Node`s), never from the original graph.
+      - **Bijection & edge preservation:** Each reachable original node `u` is inserted into `clones` once (bijection `u <-> clones[u]`). For every `u`, the loop iterates every `v in u.neighbors` and appends `clones[v]` to `clones[u].neighbors`, preserving exact edge multiplicity and order.
+      - **Complexity:** `dfs(curr)` enters the body (past `if curr in clones`) exactly once per vertex ($V$ times), and iterates $\sum_{u \in V} \deg(u) = 2E$ neighbor entries -> **$O(V + E)$ time, $O(V)$ auxiliary space**.
+
+  - id: invariant-register-before-recurse
+    type: cloze
+    text: |
+      In one-pass DFS for **Clone Graph**, you must insert {{c1::`clones[curr] = copy`}} **before** looping over `curr.neighbors` so that undirected edges (`u -> v -> u`) hit {{c2::`if curr in clones: return clones[curr]`}} and terminate cleanly instead of causing {{c3::`RecursionError`}}.
+    extra: |
+      An undirected edge between just 2 nodes (`1 -- 2`) is already a length-2 cycle—so cycle safety is required even on trees!
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity summary for **Clone Graph** (LeetCode #133, $V$ vertices, $E$ edges):
+      - **Two-Pass BFS / One-Pass BFS / One-Pass DFS:** {{c1::$O(V + E)$ time, $O(V)$ auxiliary space}} (excluding the {{c2::$O(V + E)$}} cloned output graph).
+      - **Keying `clones`:** Key by {{c3::original `Node` object reference}} rather than `Node.val` so duplicate values never collide in follow-ups.
+    extra: |
+      Every undirected graph with $V$ nodes and $E$ edges has $\sum \deg(u) = 2E$ adjacency entries, so visiting all edges takes $\Theta(V + E)$ time.
+
+  - id: code-optimal-core
+    type: cloze
+    text: |
+      Complete the one-pass recursive DFS for **Clone Graph**:
+
+      ```python
+      def clone_graph(node: Optional[Node]) -> Optional[Node]:
+          if not node:
+              return None
+          clones: dict[Node, Node] = {}
+
+          def dfs(curr: Node) -> Node:
+              if {{c1::curr in clones}}:
+                  return clones[curr]
+              copy = Node(curr.val)
+              {{c2::clones[curr] = copy}}
+              for nbr in curr.neighbors:
+                  copy.neighbors.append({{c3::dfs(nbr)}})
+              return copy
+
+          return dfs(node)
+      ```
+    extra: |
+      Always guard `if not node: return None` at the top to handle the empty graph (`adjList = []`).
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Run one-pass DFS `clone_graph` on a 4-cycle `1-2-3-4-1`, printing whether the clone is a distinct object (`clone is not n1`), whether all 4 neighbor lists match, and whether every cloned node is distinct from its original. What does it print?
+    code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class Node:
+            def __init__(self, val: int = 0, neighbors: Optional[list["Node"]] = None) -> None:
+                self.val = val
+                self.neighbors = neighbors if neighbors is not None else []
+
+
+        def clone_graph(node: Optional[Node]) -> Optional[Node]:
+            if not node:
+                return None
+            clones: dict[Node, Node] = {}
+
+            def dfs(curr: Node) -> Node:
+                if curr in clones:
+                    return clones[curr]
+                copy = Node(curr.val)
+                clones[curr] = copy
+                for nbr in curr.neighbors:
+                    copy.neighbors.append(dfs(nbr))
+                return copy
+
+            return dfs(node)
+
+
+        n1, n2, n3, n4 = Node(1), Node(2), Node(3), Node(4)
+        n1.neighbors = [n2, n4]
+        n2.neighbors = [n1, n3]
+        n3.neighbors = [n2, n4]
+        n4.neighbors = [n1, n3]
+
+        c1 = clone_graph(n1)
+        assert c1 is not None
+        c2, c4 = c1.neighbors
+        c3 = c2.neighbors[1]
+        all_distinct = all(c is not o for c, o in zip((c1, c2, c3, c4), (n1, n2, n3, n4)))
+        adj = [[x.val for x in node.neighbors] for node in (c1, c2, c3, c4)]
+        print(all_distinct, adj)
+    output: "True [[2, 4], [1, 3], [2, 4], [1, 3]]"
+    explanation: |
+      - `dfs(n1)` creates `c1`, recurses to `n2` -> `c2`, sees `n1` in `clones` (wires `c1`), recurses to `n3` -> `c3`, sees `n2` in `clones`, recurses to `n4` -> `c4`, wires `c1` and `c3`.
+      - All 4 cloned nodes are distinct objects (`True`) with identical adjacency lists `[[2, 4], [1, 3], [2, 4], [1, 3]]`.
+    gotcha: |
+      Checking `c is not o` on every node (not just values!) is the only way to confirm a true **deep** copy.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `clone_graph` on an empty graph (`None`) and a single isolated node (`Node(1, [])`). What does it print?
+    code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class Node:
+            def __init__(self, val: int = 0, neighbors: Optional[list["Node"]] = None) -> None:
+                self.val = val
+                self.neighbors = neighbors if neighbors is not None else []
+
+
+        def clone_graph(node: Optional[Node]) -> Optional[Node]:
+            if not node:
+                return None
+            clones: dict[Node, Node] = {}
+
+            def dfs(curr: Node) -> Node:
+                if curr in clones:
+                    return clones[curr]
+                copy = Node(curr.val)
+                clones[curr] = copy
+                for nbr in curr.neighbors:
+                    copy.neighbors.append(dfs(nbr))
+                return copy
+
+            return dfs(node)
+
+
+        single = Node(1)
+        cloned = clone_graph(single)
+        assert cloned is not None
+        print(clone_graph(None), cloned is not single, cloned.val, cloned.neighbors)
+    output: "None True 1 []"
+    explanation: |
+      - `clone_graph(None)` hits the guard and returns `None`.
+      - `clone_graph(Node(1))` allocates a distinct `Node(1)` (`cloned is not single` is `True`) with `neighbors == []`.
+    gotcha: |
+      Never assume `node` is non-`None`: LeetCode #133 Example 3 is literally `adjList = []` (`node = None`).
+
+  - id: bug-register-after-recurse
+    type: bug-hunt
+    prompt: |
+      This DFS `clone_graph` passes on a single isolated node `Node(1)`, but crashes with `RecursionError` on a 2-node edge `1 -- 2`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class Node:
+            def __init__(self, val: int = 0, neighbors: Optional[list["Node"]] = None) -> None:
+                self.val = val
+                self.neighbors = neighbors if neighbors is not None else []
+
+
+        def clone_graph(node: Optional[Node]) -> Optional[Node]:
+            if not node:
+                return None
+            clones: dict[Node, Node] = {}
+
+            def dfs(curr: Node) -> Node:
+                if curr in clones:
+                    return clones[curr]
+                copy = Node(curr.val)
+                for nbr in curr.neighbors:
+                    copy.neighbors.append(dfs(nbr))
+                clones[curr] = copy
+                return copy
+
+            return dfs(node)
+    good_code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class Node:
+            def __init__(self, val: int = 0, neighbors: Optional[list["Node"]] = None) -> None:
+                self.val = val
+                self.neighbors = neighbors if neighbors is not None else []
+
+
+        def clone_graph(node: Optional[Node]) -> Optional[Node]:
+            if not node:
+                return None
+            clones: dict[Node, Node] = {}
+
+            def dfs(curr: Node) -> Node:
+                if curr in clones:
+                    return clones[curr]
+                copy = Node(curr.val)
+                clones[curr] = copy
+                for nbr in curr.neighbors:
+                    copy.neighbors.append(dfs(nbr))
+                return copy
+
+            return dfs(node)
+    bug: |
+      Registering `clones[curr] = copy` **after** the neighbor loop means `1` is not yet in `clones` when `2` recurses back to `1`, causing infinite recursion (`RecursionError`) on any undirected edge.
+    explanation: |
+      Inserting `clones[curr] = copy` *before* recursing on `curr.neighbors` lets any cycle immediately return the already-allocated `copy` reference.
+
+  - id: bug-shallow-neighbor-copy
+    type: bug-hunt
+    prompt: |
+      This `clone_graph` allocates a new root `Node`, yet fails LeetCode's deep-copy check because cloned nodes still point to original neighbor objects (`copy.neighbors[0] is orig_nbr`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class Node:
+            def __init__(self, val: int = 0, neighbors: Optional[list["Node"]] = None) -> None:
+                self.val = val
+                self.neighbors = neighbors if neighbors is not None else []
+
+
+        def clone_graph(node: Optional[Node]) -> Optional[Node]:
+            if not node:
+                return None
+            clones: dict[Node, Node] = {}
+
+            def dfs(curr: Node) -> Node:
+                if curr in clones:
+                    return clones[curr]
+                copy = Node(curr.val)
+                clones[curr] = copy
+                for nbr in curr.neighbors:
+                    dfs(nbr)
+                    copy.neighbors.append(nbr)
+                return copy
+
+            return dfs(node)
+    good_code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class Node:
+            def __init__(self, val: int = 0, neighbors: Optional[list["Node"]] = None) -> None:
+                self.val = val
+                self.neighbors = neighbors if neighbors is not None else []
+
+
+        def clone_graph(node: Optional[Node]) -> Optional[Node]:
+            if not node:
+                return None
+            clones: dict[Node, Node] = {}
+
+            def dfs(curr: Node) -> Node:
+                if curr in clones:
+                    return clones[curr]
+                copy = Node(curr.val)
+                clones[curr] = copy
+                for nbr in curr.neighbors:
+                    copy.neighbors.append(dfs(nbr))
+                return copy
+
+            return dfs(node)
+    bug: |
+      Appending the original `nbr` (`copy.neighbors.append(nbr)`) instead of the cloned node `dfs(nbr)` wires the new node back into the **original** graph (shallow neighbor references)!
+    explanation: |
+      Every edge in the cloned graph must connect `copy` to `dfs(nbr)` (the cloned neighbor), never to `nbr`.
+
+  - id: bug-bfs-edge-inside-if
+    type: bug-hunt
+    prompt: |
+      This one-pass BFS `clone_graph` clones all nodes of a 2-node edge `1 -- 2`, but the cloned node `2` ends up with `neighbors == []` instead of `[cloned_1]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import deque
+        from typing import Optional
+
+
+        class Node:
+            def __init__(self, val: int = 0, neighbors: Optional[list["Node"]] = None) -> None:
+                self.val = val
+                self.neighbors = neighbors if neighbors is not None else []
+
+
+        def clone_graph(node: Optional[Node]) -> Optional[Node]:
+            if not node:
+                return None
+            clones: dict[Node, Node] = {node: Node(node.val)}
+            q = deque([node])
+            while q:
+                curr = q.popleft()
+                for nbr in curr.neighbors:
+                    if nbr not in clones:
+                        clones[nbr] = Node(nbr.val)
+                        q.append(nbr)
+                        clones[curr].neighbors.append(clones[nbr])
+            return clones[node]
+    good_code:
+      lang: python
+      code: |
+        from collections import deque
+        from typing import Optional
+
+
+        class Node:
+            def __init__(self, val: int = 0, neighbors: Optional[list["Node"]] = None) -> None:
+                self.val = val
+                self.neighbors = neighbors if neighbors is not None else []
+
+
+        def clone_graph(node: Optional[Node]) -> Optional[Node]:
+            if not node:
+                return None
+            clones: dict[Node, Node] = {node: Node(node.val)}
+            q = deque([node])
+            while q:
+                curr = q.popleft()
+                for nbr in curr.neighbors:
+                    if nbr not in clones:
+                        clones[nbr] = Node(nbr.val)
+                        q.append(nbr)
+                    clones[curr].neighbors.append(clones[nbr])
+            return clones[node]
+    bug: |
+      Placing `clones[curr].neighbors.append(clones[nbr])` **inside** `if nbr not in clones:` only wires tree-discovery edges and drops every edge back to already-visited nodes (`2 -> 1`).
+    explanation: |
+      Node creation and enqueuing happen once (inside `if nbr not in clones:`), whereas edge wiring (`clones[curr].neighbors.append(clones[nbr])`) must run unconditionally for **every** neighbor `nbr`.
+
+  - id: api-dict-object-identity
+    type: api
+    symbol: "dict[Node, Node] (Object-Identity Memo Table)"
+    signature: "clones: dict[Node, Node] = {}"
+    summary: Custom Python class instances are hashable by object identity (`id()`) by default, allowing `dict[Node, Node]` to serve simultaneously as a `visited` set and `old -> new` clone map in $O(1)$ average time.
+    when_to_use:
+      - "Deep-copying pointer graphs with cycles (Clone Graph #133, Copy List with Random Pointer #138)."
+      - Avoiding collisions when node values are not unique.
+    code_examples:
+      - lang: python
+        title: Identity-Keyed Clone Map
+        code: |
+          class Node:
+              def __init__(self, val: int) -> None:
+                  self.val = val
+
+          a, b = Node(1), Node(1)
+          clones = {a: Node(a.val), b: Node(b.val)}
+          print(len(clones), clones[a] is not clones[b])
+    alternatives:
+      - name: "dict[int, Node] keyed by node.val"
+        difference: "Works on LC #133 only because `Node.val` is guaranteed unique; breaks immediately if a follow-up allows duplicate values."
+    bidirectional: true
+    extra: |
+      If a custom class defines `__eq__` without `__hash__`, Python sets `__hash__ = None` and instances become unhashable; in that case key by `id(node)`.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Clone Graph (LeetCode #133).'
+    items:
+      - Two-Pass BFS
+      - One-Pass Iterative BFS
+      - One-Pass Recursive DFS
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(V + E)$'
+          - '$O(V + E)$'
+          - '$O(V + E)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(V)$'
+          - '$O(V)$'
+          - '$O(V)$ (map + stack)'
+      - aspect: Recursion Limit Safe?
+        values:
+          - "Yes"
+          - "Yes"
+          - "No (if $V > 1000$)"
+      - aspect: Edge-Wiring Placement Risk
+        values:
+          - Very low (separate pass)
+          - Medium (must be outside `if`)
+          - Low (`clones[curr] = copy` first)
+      - aspect: When to Pick
+        values:
+          - Maximum clarity / teaching
+          - Large graphs without recursion limits
+          - Cleanest 10-line interview answer
+    explanation: |
+      All three achieve optimal **$O(V + E)$ time** and **$O(V)$ auxiliary space**. Use **One-Pass Recursive DFS** for conciseness, or **One-Pass BFS** when avoiding call-stack limits on large graphs.
+
+  - id: trap-bfs-wiring-indentation
+    type: mcq
+    prompt: |
+      In One-Pass BFS for **Clone Graph**, what happens if `clones[curr].neighbors.append(clones[nbr])` is accidentally indented **inside** `if nbr not in clones:`?
+    options:
+      - text: 'Every edge pointing to an already-discovered node (including reverse edges `v -> u` and cycle edges) is **dropped**, leaving a directed spanning tree instead of the full undirected graph.'
+        correct: true
+        why: 'Only the very first discovery of each node passes `nbr not in clones`; all subsequent edges to that node are skipped.'
+      - text: 'It causes an infinite loop on cyclic graphs.'
+        correct: false
+        why: '`nbr` is still added to `clones` on first discovery, so BFS terminates—it just produces a broken clone missing back-edges.'
+      - text: 'It raises `KeyError` on `clones[nbr]`.'
+        correct: false
+        why: '`clones[nbr]` was just created two lines above, so no `KeyError` occurs.'
+      - text: 'It duplicates every node twice in `clones`.'
+        correct: false
+        why: 'Each node is still created only once; the bug is missing edges, not duplicate nodes.'
+    explanation: |
+      In one-pass BFS, node creation + enqueue are conditional (`if nbr not in clones:`), while edge wiring is **unconditional** for every neighbor.
+
+  - id: trap-space-complexity-clone
+    type: mcq
+    prompt: |
+      For **Clone Graph** (LeetCode #133) with $V$ vertices and $E$ edges, what is the **auxiliary space** (excluding the cloned output graph) vs. **total space**?
+    options:
+      - text: '**$O(V)$ auxiliary space** (the `clones` hash map + DFS stack/BFS queue each hold at most $V$ nodes) and **$O(V + E)$ total space** (including the cloned output graph).'
+        correct: true
+        why: 'The hash map stores one entry per vertex ($O(V)$), not per edge; only the returned cloned graph itself stores $O(V + E)$ adjacency entries.'
+      - text: '$O(1)$ auxiliary space because nodes are copied in place.'
+        correct: false
+        why: 'You cannot deep-copy a cyclic graph in $O(1)$ space without a map/visited structure (unlike the linked-list interleaving trick in `#138`).'
+      - text: '$O(E)$ auxiliary space because the hash map stores every edge.'
+        correct: false
+        why: '`clones` maps `Node -> Node` ($V$ keys), not edges.'
+      - text: '$O(V^2)$ auxiliary space because a dense graph can have $O(V^2)$ edges.'
+        correct: false
+        why: 'Even on a complete graph, `clones` and the queue/stack hold only $V$ vertices.'
+    explanation: |
+      Separating **$O(V)$ auxiliary space** from **$O(V + E)$ output space** is a clean precision point in graph interviews.
+
+  - id: cue-clone-cyclic-graph
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #133):** Deep-copy a connected undirected pointer graph that may contain cycles ($V \le 100$). What is the optimal pattern and critical ordering rule?
+    back: |
+      **Pattern:** **One-Pass DFS or BFS with `clones: dict[Node, Node]`** (`old -> new` map acting as both `visited` and clone lookup).
+
+      **Critical Rule & Complexity:** Register `clones[curr] = Node(curr.val)` **before** recursing on neighbors (or wire edges *outside* `if nbr not in clones:` in BFS) -> **$O(V + E)$ time, $O(V)$ auxiliary space**.
+    hint: Deep-copy a cyclic pointer graph -> old_to_new hash map populated BEFORE traversing neighbors.
+
+  - id: followup-disconnected-and-138
+    type: basic
+    front: |
+      How do you adapt **Clone Graph** (LeetCode #133) for a **disconnected graph**, **duplicate node values**, and **Copy List with Random Pointer (`#138`)**?
+    back: |
+      1. **Disconnected graph (given `nodes: list[Node]`):** Share one `clones` dict and run `dfs(n)` for every `n in nodes` (skipping those already in `clones`), returning `[clones[n] for n in nodes]`.
+      2. **Duplicate `Node.val`:** Already handled automatically if `clones` is keyed by the `Node` object reference (never by `curr.val`).
+      3. **Copy List with Random Pointer (`#138`):** Identical `old_to_new` hash-map pattern ($O(n)$ time, $O(n)$ space), plus a linked-list-specific **3-pass interleaving** (`A -> A' -> B -> B'`) that achieves **$O(1)$ auxiliary space** (not possible on general graphs).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Clone Graph** (LeetCode #133).
+    back: |
+      1. **Clarify:** *"Can `node` be `None`? Is the graph guaranteed connected and undirected, and can it have cycles or self-loops?"* (`node` can be `None`; connected undirected with cycles, no self-loops.)
+      2. **Baseline & core challenge:** *"Because undirected edges form cycles, a naive recursive copy loops infinitely—and we must return brand-new `Node` instances with zero references to the original graph."*
+      3. **Optimize:** *"Keep `clones: dict[Node, Node]` mapping each original node to its clone. In recursive DFS: if `curr in clones`, return `clones[curr]`; otherwise create `copy = Node(curr.val)`, **immediately** store `clones[curr] = copy` before looping over `curr.neighbors`, and append `dfs(nbr)` to `copy.neighbors`. This runs in **$O(V + E)$ time** and **$O(V)$ auxiliary space** (or iterative BFS if $V$ can exceed recursion limits)."*
+      4. **Verify:** *"I'll dry-run `None` (`None`), a single isolated node `Node(1)` (`copy is not orig`), and a 2-node edge `1 -- 2` (confirming registering before recursing breaks the cycle cleanly)."*

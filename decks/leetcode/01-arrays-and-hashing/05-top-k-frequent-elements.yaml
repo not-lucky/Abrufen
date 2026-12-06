@@ -1,0 +1,641 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #347: Top K Frequent Elements (Arrays & Hashing #05).
+# Covers frequency bucket sort O(n), min-heap O(n log k), Quickselect, and Python list-aliasing pitfalls.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0347
+  name: "05. Top K Frequent Elements"
+  summary: Return the k most frequent elements in better than O(n log n) time using a frequency map paired with O(n) bucket sort or an O(n log k) min-heap.
+  problem:
+    number: 347
+    title: Top K Frequent Elements
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/top-k-frequent-elements/
+    statement: >-
+      Given an integer array nums and an integer k, return the k most frequent elements. You may
+      return the answer in any order. Constraints: 1 <= len(nums) <= 10^5, -10^4 <= nums[i] <= 10^4,
+      k is in the range [1, number of unique elements], and the answer is guaranteed to be unique.
+      Follow-up: your algorithm's time complexity must be better than O(n log n), where n is the
+      array's size.
+    io_examples:
+      - input: "nums = [1, 1, 1, 2, 2, 3], k = 2"
+        output: "[1, 2]"
+        explanation: 1 appears 3 times, 2 appears 2 times, and 3 appears 1 time; the top 2 are 1 and 2.
+      - input: "nums = [1], k = 1"
+        output: "[1]"
+        explanation: Single element with frequency 1 hits buckets[1] when len(nums) == 1.
+      - input: "nums = [-1, -1, -2, -2, -2, 3], k = 2"
+        output: "[-2, -1]"
+        explanation: Negative numbers are stored inside buckets indexed by their positive frequencies (3 and 2).
+  tags:
+    - frequency-map
+    - bucket-sort
+    - heap
+  sources:
+    - https://leetcode.com/problems/top-k-frequent-elements/
+  related:
+    - lc.arrays-hashing.overview
+    - lc.0217
+    - lc.0242
+    - lc.0049
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - frequency-map
+      - bucket-sort
+      - top-k-heap
+      - quickselect
+    hint: |
+      Count frequencies in $O(n)$ first. Since every element's frequency is an integer in $[1, n]$, how can you avoid sorting and still read the highest frequencies first?
+    intuition: |
+      Every approach starts by counting frequencies with a hash map (`Counter(nums)`) in $O(n)$ time, yielding $u \le n$ unique `(num, freq)` pairs. Sorting all $u$ pairs takes $O(u \log u)$ (up to $O(n \log n)$), which violates the follow-up constraint.
+
+      - **Intermediate 1 (Min-Heap of size $k$):** Keep only the $k$ highest frequencies seen so far in a min-heap, evicting the smallest when size exceeds $k$, in $O(n \log k)$ time.
+      - **Intermediate 2 (Quickselect):** Partition the $u$ unique elements by frequency around a random pivot until the top $k$ sit on the right, in $O(n)$ average / $O(n^2)$ worst-case time.
+      - **Optimal (Frequency Bucket Sort):** Every frequency is an integer strictly bounded in $[1, n]$. Allocate `buckets` of length `n + 1` where `buckets[freq]` holds all numbers appearing `freq` times. Scanning `buckets` from `n` down to `1` and stopping once `len(res) == k` touches at most $n$ buckets and $u \le n$ numbers—**$O(n)$ expected time** (deterministic $O(n)$ bucket phase after $O(n)$ expected `Counter` hashing) and **$O(n)$ space**.
+    approaches:
+      - name: Brute Force / Baseline (Sort Unique Elements by Frequency)
+        time: O(n log n)
+        space: O(n)
+        notes: Counts frequencies then sorts all u unique items descending; simple baseline, but fails the strictly-better-than-O(n log n) follow-up when u = Theta(n).
+        implementations:
+          - lang: python
+            title: Counter Sorted Descending
+            code: |
+              from collections import Counter
+
+              def top_k_frequent(nums: list[int], k: int) -> list[int]:
+                  counts = Counter(nums)
+                  return [num for num, _ in sorted(counts.items(), key=lambda x: x[1], reverse=True)[:k]]
+            notes: Baseline approach when O(n log n) is acceptable.
+      - name: Min-Heap of Size k
+        time: O(n log k)
+        space: O(n + k)
+        notes: Maintains only the k largest frequencies seen so far; beats O(n log n) when k << n and streams cleanly when frequencies are unbounded.
+        implementations:
+          - lang: python
+            title: Bounded Min-Heap
+            code: |
+              import heapq
+              from collections import Counter
+
+              def top_k_frequent(nums: list[int], k: int) -> list[int]:
+                  counts = Counter(nums)
+                  heap: list[tuple[int, int]] = []
+                  for num, freq in counts.items():
+                      heapq.heappush(heap, (freq, num))
+                      if len(heap) > k:
+                          heapq.heappop(heap)
+                  return [num for _, num in heap]
+            notes: Use a min-heap (not max-heap) so evicting the smallest frequency keeps the top k in O(log k) per unique element.
+      - name: Randomized Quickselect on Frequencies
+        time: O(n) avg / O(n^2) worst
+        space: O(n)
+        notes: Partitions unique elements by frequency so the k most frequent elements end up in the suffix unique[u - k:]; avoids allocating n + 1 buckets.
+        implementations:
+          - lang: python
+            title: Quickselect by Frequency
+            code: |
+              import random
+              from collections import Counter
+
+              def top_k_frequent(nums: list[int], k: int) -> list[int]:
+                  counts = Counter(nums)
+                  unique = list(counts.keys())
+                  target = len(unique) - k
+                  left, right = 0, len(unique) - 1
+
+                  while left <= right:
+                      pivot_idx = random.randint(left, right)
+                      pivot_freq = counts[unique[pivot_idx]]
+                      unique[pivot_idx], unique[right] = unique[right], unique[pivot_idx]
+                      store = left
+                      for i in range(left, right):
+                          if counts[unique[i]] < pivot_freq:
+                              unique[store], unique[i] = unique[i], unique[store]
+                              store += 1
+                      unique[store], unique[right] = unique[right], unique[store]
+                      if store == target:
+                          return unique[target:]
+                      if store < target:
+                          left = store + 1
+                      else:
+                          right = store - 1
+                  return unique[target:]
+            notes: Expected linear time because the geometric series n + n/2 + n/4 + ... = 2n, but O(n^2) worst-case if pivots split poorly or many equal frequencies occur without 3-way partitioning.
+      - name: Frequency Bucket Sort (Optimal)
+        time: O(n)
+        space: O(n)
+        notes: Uses frequency as an array index in [1, len(nums)]; O(n) expected time (deterministic O(n) bucket phase, avoiding Quickselect's O(n^2) partitioning worst case).
+        implementations:
+          - lang: python
+            title: O(n) Bucket Sort
+            code: |
+              from collections import Counter
+
+              def top_k_frequent(nums: list[int], k: int) -> list[int]:
+                  counts = Counter(nums)
+                  buckets: list[list[int]] = [[] for _ in range(len(nums) + 1)]
+                  for num, freq in counts.items():
+                      buckets[freq].append(num)
+
+                  res: list[int] = []
+                  for freq in range(len(buckets) - 1, 0, -1):
+                      for num in buckets[freq]:
+                          res.append(num)
+                          if len(res) == k:
+                              return res
+                  return res
+            notes: Allocates distinct inner lists with list comprehension to avoid Python list-aliasing.
+    edge_cases:
+      - Single-element array such as nums = [1], k = 1 must allocate buckets of size len(nums) + 1 = 2 so index 1 is valid.
+      - All elements identical such as nums = [5, 5, 5, 5], k = 1 hits buckets[len(nums)] at the top boundary.
+      - k equals the number of unique elements such as nums = [1, 2, 3], k = 3 returns all unique elements.
+      - Negative numbers such as nums = [-1, -1, -2], k = 1 work because negative numbers are values inside buckets, never bucket indices.
+      - Multiple elements sharing the same frequency live in the same bucket; the problem guarantees the top-k boundary has no tie ambiguity.
+    pitfalls:
+      - Initializing buckets with [[]] * (len(nums) + 1) creates len(nums) + 1 references to the exact same list object, corrupting all buckets on append.
+      - Allocating buckets of size len(nums) instead of len(nums) + 1 raises IndexError when one element appears len(nums) times.
+      - Using a max-heap of all unique elements costs O(n + k log n) rather than O(n log k) and does not beat O(n log n) when k is O(n).
+      - Returning early only after finishing an entire bucket instead of checking len(res) == k inside the inner loop can return more than k elements if ties exist.
+    follow_ups:
+      - "Quickselect (randomized partition on unique elements by frequency): O(n) average time and O(n) space, but O(n^2) worst-case (especially with many duplicate frequencies unless 3-way Dutch National Flag partitioning is used)."
+      - "What if k is very small (e.g., k = 5) and frequencies come from a huge distributed stream? A min-heap of size k beats bucket sort because bucket sort allocates O(max_freq) slots."
+      - "Top K Frequent Words (LeetCode 692): adds lexicographical tie-breaking, requiring a custom heap comparator or sorting each bucket."
+    extra: |
+      **Constraints to remember:** $1 \le n \le 10^5$, $-10^4 \le \text{nums}[i] \le 10^4$, $1 \le k \le u$, unique answer guaranteed, **follow-up requires strictly better than $O(n \log n)$**.
+
+      **Why bucket sort is $O(n)$ despite the nested loop:** The outer loop runs $n$ times, and the inner loop executes **at most once per unique element** across the entire scan, so total work is $O(n + u) = O(n)$.
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem cue:** Return the $k$ most frequent elements of an array of length $n$ in **any order**, strictly faster than $O(n \log n)$ time.
+    back: |
+      **Pattern:** Frequency Map (`Counter`) + **Frequency Bucket Sort** (indexed by frequency in $[1, n]$) for **$O(n)$ expected time** (deterministic $O(n)$ bucket scan, avoiding Quickselect's $O(n^2)$ worst case), or a **bounded min-heap of size $k$** for **$O(n \log k)$ time** (preferred when $k \ll n$ or frequencies are unbounded).
+
+  - id: constraints-and-signals
+    type: basic
+    front: |
+      In **Top K Frequent Elements** (LeetCode #347), what are the exact constraints, what complexity do they demand, and what cues point to **Frequency Bucket Sort** vs a **Min-Heap**?
+    back: |
+      **Constraints:**
+      - $1 \le n = \text{len}(\text{nums}) \le 10^5$
+      - $-10^4 \le \text{nums}[i] \le 10^4$
+      - $1 \le k \le u$ (where $u$ is the number of unique elements)
+      - The answer is guaranteed to be unique, and any output order is accepted.
+      - **Explicit follow-up:** Time complexity must be **strictly better than $O(n \log n)$**.
+
+      **Recognition cues:**
+      - *"Top $k$ most frequent"* + *"any order"* -> you do **not** need a full sort (which is $\Omega(n \log n)$).
+      - Frequencies are integers bounded in $[1, n]$ -> **Bucket Sort** achieves $O(n)$ expected time (deterministic $O(n)$ bucket phase, no Quickselect $O(n^2)$ pivot worst case).
+      - Small $k \ll n$ or unbounded streaming counts -> **Min-Heap of size $k$** ($O(n \log k)$).
+
+  - id: brute-force
+    type: basic
+    front: |
+      How does the **sorting baseline** for **Top K Frequent Elements** (LeetCode #347) work, what is its exact time and space complexity, and why does it bottleneck?
+    back: |
+      **Intuition:** Build `counts = Counter(nums)` in $O(n)$, sort all $u$ unique `(num, freq)` pairs descending by `freq`, and slice the first `k` keys.
+
+      **Complexity derivation:**
+      - Counting takes $O(n)$.
+      - Sorting $u$ unique items takes $O(u \log u)$. When all elements are distinct (or nearly distinct), $u = \Theta(n)$, giving **$O(n \log n)$ time**.
+      - **Space:** $O(u) = O(n)$ for the frequency map and sorted list.
+
+      **Bottleneck:** Comparison-sorting all $u$ unique frequencies establishes a total order over all $u$ elements, even though we only need the unordered **top $k$** elements—violating the follow-up requirement of strictly better than $O(n \log n)$.
+
+  - id: intermediate-approach
+    type: basic
+    front: |
+      Compare the two intermediate sub-$O(n \log n)$ approaches for **Top K Frequent Elements** (LeetCode #347): **Min-Heap of size $k$** and **Quickselect**. Give each approach's intuition, complexity, and when it wins.
+    back: |
+      **1. Min-Heap of Size $k$:**
+      - **Intuition:** Count frequencies in $O(n)$, then push `(freq, num)` onto a **min-heap**. Whenever `len(heap) > k`, pop the minimum frequency. The root always holds the weakest member of the current top $k$, so only the $k$ highest frequencies survive.
+      - **Complexity:** $O(n + u \log k) = O(n \log k)$ time, $O(n + k)$ space.
+      - **When it wins:** Small $k \ll n$, unbounded frequencies, or streaming/distributed top-$k$ queries where allocating $O(\text{max\_freq})$ buckets is infeasible.
+
+      **2. Randomized Quickselect:**
+      - **Intuition:** Partition the $u$ unique elements by frequency around a random pivot until the pivot lands at index $u - k$, placing the $k$ most frequent elements in `unique[u - k:]`.
+      - **Complexity:** $O(n)$ average time ($n + n/2 + n/4 + \dots = 2n$), $O(n^2)$ worst-case time, $O(n)$ space.
+      - **When it wins:** When an interviewer specifically asks for a selection algorithm without allocating an $(n + 1)$-element bucket array.
+
+  - id: optimal-intuition
+    type: basic
+    front: |
+      Explain the mental model, key invariant, and $O(n)$ complexity proof (deterministic $O(n)$ bucket phase, $O(n)$ expected overall) for **Frequency Bucket Sort** in **Top K Frequent Elements** (LeetCode #347).
+    back: |
+      **Mental model:** Instead of sorting elements by frequency, invert the frequency map: use **frequency itself as an array index**. Since `nums` has length $n$, no element can appear fewer than $1$ time or more than $n$ times.
+
+      **Key invariant:** `buckets` has length `n + 1` (indices `0..n`), and `buckets[freq]` contains every unique number with exact frequency `freq`. Scanning `freq` from `n` down to `1` visits elements in strictly non-increasing frequency order.
+
+      **Complexity proof (why the nested loop is $O(n)$, not $O(n^2)$):**
+      - Building `Counter(nums)`: $O(n)$.
+      - Allocating `buckets` (`n + 1` lists) and inserting $u \le n$ unique numbers: $O(n + u) = O(n)$.
+      - Descending scan: the outer loop runs at most $n$ times, and the inner loop body executes **at most once per unique element** across all buckets combined ($\sum_{f=1}^{n} |\text{buckets}[f]| = u \le n$).
+      - **Total:** **$O(n)$ expected time** (deterministic $O(n)$ bucket phase assuming $O(1)$ expected hash ops), **$O(n)$ space**.
+
+  - id: time-complexity-proof
+    type: basic
+    front: |
+      Derive step by step the exact **time complexity** across all four approaches for **Top K Frequent Elements** (LeetCode #347), where $n = \text{len}(\text{nums})$ and $u \le n$ is the number of unique elements.
+    back: |
+      All four approaches start with `Counter(nums)` in **$O(n)$**.
+
+      1. **Sort All Frequencies:** Sorting $u$ pairs takes $O(u \log u)$. At $u = \Theta(n)$, total time is **$O(n \log n)$**.
+      2. **Bounded Min-Heap (size $k$):** Each of $u$ unique items does at most one `heappush` + one `heappop` on a heap of size $\le k + 1$, costing $O(\log k)$ per item. Total: $O(n + u \log k) = \mathbf{O(n \log k)}$.
+      3. **Randomized Quickselect:** Each partition scans the active range once; with random pivots, the expected subproblem shrinks by a constant factor: $u + \frac{u}{2} + \frac{u}{4} + \dots = 2u = O(u)$, giving **$O(n)$ average**. Worst case (bad pivots or many equal frequencies without 3-way partition): $u + (u - 1) + \dots + 1 = \mathbf{O(n^2)}$.
+      4. **Frequency Bucket Sort:** Allocate $n + 1$ empty lists ($O(n)$), distribute $u$ items ($O(u)$), and scan buckets $n \to 1$. Total bucket-phase work is $\sum_{f=1}^{n} (1 + |\text{buckets}[f]|) = n + u \le 2n = \mathbf{O(n)}$ **worst-case** (overall $O(n)$ expected including `Counter`).
+
+  - id: space-complexity-analysis
+    type: basic
+    front: |
+      Break down the exact **auxiliary space vs. output space** for Bucket Sort, Bounded Min-Heap, and Quickselect in **Top K Frequent Elements** (LeetCode #347).
+    back: |
+      Let $n = \text{len}(\text{nums})$ and $u \le n$ be the number of unique elements.
+
+      - **Output space (all approaches):** $O(k)$ for the returned list of $k$ integers.
+      - **Frequency map (`Counter(nums)`):** $O(u)$ auxiliary space across all approaches.
+      - **Approach-specific auxiliary structures:**
+        - **Bucket Sort:** `buckets` allocates $n + 1$ list headers plus $u$ references -> **$O(n)$ auxiliary space** (always proportional to $n$, even when $u \ll n$).
+        - **Bounded Min-Heap:** Heap holds at most $k + 1$ tuples -> **$O(u + k) = O(n)$** total, or **$O(k)$** beyond the frequency map (wins when $u$ is streamed or $n \gg u$).
+        - **Quickselect:** `unique = list(counts.keys())` holds $u$ elements in-place -> **$O(u)$ auxiliary space** (avoids the $n + 1$ bucket array when $u \ll n$).
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      For **Top K Frequent Elements** (LeetCode #347) on $n$ elements: sorting all unique frequencies takes {{c1::$O(n \log n)$}}, a bounded min-heap of size $k$ takes {{c2::$O(n \log k)$}}, randomized Quickselect takes {{c3::$O(n)$ average / $O(n^2)$ worst-case}}, and frequency bucket sort achieves {{c4::$O(n)$ expected time (deterministic $O(n)$ bucket phase)}} with $O(n)$ space.
+
+  - id: cloze-invariant
+    type: cloze
+    text: |
+      In **Frequency Bucket Sort** for **Top K Frequent Elements** (LeetCode #347), every element's frequency lies in $[1, n]$, so we allocate {{c1::`n + 1`}} independent buckets. Scanning `freq` from {{c2::`n` down to `1`}} visits at most $n$ buckets and at most $u \le n$ unique elements total, proving {{c3::$O(n)$ worst-case bucket-scan}} time despite the nested loop.
+
+  - id: cloze-code
+    type: cloze
+    text: |
+      Fill in the critical lines of the optimal $O(n)$ **Frequency Bucket Sort** implementation:
+
+      ```python
+      def top_k_frequent(nums: list[int], k: int) -> list[int]:
+          counts = Counter(nums)
+          buckets = {{c1::[[] for _ in range(len(nums) + 1)]}}
+          for num, freq in counts.items():
+              {{c2::buckets[freq].append(num)}}
+          res: list[int] = []
+          for freq in {{c3::range(len(buckets) - 1, 0, -1)}}:
+              for num in buckets[freq]:
+                  res.append(num)
+                  if len(res) == k:
+                      return res
+          return res
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace the **bounded min-heap** ($O(n \log k)$) approach on `nums = [-1, -1, 2, 2, 2, 3, 4], k = 2`, printing each push, any evicted tuple, and the heap state. What does this snippet print?
+    code:
+      lang: python
+      code: |
+        import heapq
+        from collections import Counter
+
+        def top_k_heap_trace(nums: list[int], k: int) -> list[int]:
+            counts = Counter(nums)
+            heap: list[tuple[int, int]] = []
+            for num, freq in counts.items():
+                heapq.heappush(heap, (freq, num))
+                evicted = heapq.heappop(heap) if len(heap) > k else None
+                print(f"push ({freq}, {num}) | evicted={evicted} | heap={heap}")
+            return [num for _, num in heap]
+
+        print("result:", top_k_heap_trace([-1, -1, 2, 2, 2, 3, 4], 2))
+    output: |
+      push (2, -1) | evicted=None | heap=[(2, -1)]
+      push (3, 2) | evicted=None | heap=[(2, -1), (3, 2)]
+      push (1, 3) | evicted=(1, 3) | heap=[(2, -1), (3, 2)]
+      push (1, 4) | evicted=(1, 4) | heap=[(2, -1), (3, 2)]
+      result: [-1, 2]
+    explanation: |
+      1. `Counter` preserves first-seen order: `{-1: 2, 2: 3, 3: 1, 4: 1}`.
+      2. `(2, -1)` and `(3, 2)` fill the heap to size `k = 2`; `heap[0]` is `(2, -1)`, the weakest member of the current top 2.
+      3. Pushing `(1, 3)` temporarily raises size to 3; `heappop` immediately evicts `(1, 3)` because `1 < 2`.
+      4. Pushing `(1, 4)` likewise evicts `(1, 4)`, leaving `[(2, -1), (3, 2)]` -> `[-1, 2]`.
+    gotcha: |
+      Always store `(freq, num)` with `freq` **first** so Python's tuple comparison orders the min-heap by frequency, not by element value.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace Frequency Bucket Sort on `nums = [1, 1, 1, 2, 2, 3], k = 2`. What does this snippet print for the bucket layout and the returned top-2 elements?
+    code:
+      lang: python
+      code: |
+        from collections import Counter
+
+        def top_k_frequent_debug(nums: list[int], k: int) -> tuple[list[list[int]], list[int]]:
+            counts = Counter(nums)
+            buckets: list[list[int]] = [[] for _ in range(len(nums) + 1)]
+            for num, freq in counts.items():
+                buckets[freq].append(num)
+            res: list[int] = []
+            for freq in range(len(buckets) - 1, 0, -1):
+                for num in buckets[freq]:
+                    res.append(num)
+                    if len(res) == k:
+                        return buckets, res
+            return buckets, res
+
+        b, ans = top_k_frequent_debug([1, 1, 1, 2, 2, 3], 2)
+        print(b)
+        print(ans)
+    output: |
+      [[], [3], [2], [1], [], [], []]
+      [1, 2]
+    explanation: |
+      1. `len(nums) == 6`, so `buckets` has `7` slots (indices `0` through `6`).
+      2. `counts = {1: 3, 2: 2, 3: 1}` populates `buckets[3] = [1]`, `buckets[2] = [2]`, and `buckets[1] = [3]`; indices `0, 4, 5, 6` remain empty.
+      3. Scanning `freq = 6, 5, 4` skips empty lists; `freq = 3` appends `1` (`len(res) == 1`); `freq = 2` appends `2` (`len(res) == 2 == k`) and returns immediately.
+    gotcha: |
+      Notice that `buckets[0]` is always empty (no present element has frequency `0`), while `buckets[6]` is required in case all 6 elements are identical (e.g., `[1, 1, 1, 1, 1, 1]`).
+
+  - id: bug-hunt-1
+    type: bug-hunt
+    prompt: |
+      This bucket-sort solution for Top K Frequent Elements returns completely wrong elements (often picking low-frequency items first). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import Counter
+
+        def top_k_frequent(nums: list[int], k: int) -> list[int]:
+            counts = Counter(nums)
+            buckets: list[list[int]] = [[]] * (len(nums) + 1)
+            for num, freq in counts.items():
+                buckets[freq].append(num)
+            res: list[int] = []
+            for freq in range(len(buckets) - 1, 0, -1):
+                for num in buckets[freq]:
+                    res.append(num)
+                    if len(res) == k:
+                        return res
+            return res
+    good_code:
+      lang: python
+      code: |
+        from collections import Counter
+
+        def top_k_frequent(nums: list[int], k: int) -> list[int]:
+            counts = Counter(nums)
+            buckets: list[list[int]] = [[] for _ in range(len(nums) + 1)]
+            for num, freq in counts.items():
+                buckets[freq].append(num)
+            res: list[int] = []
+            for freq in range(len(buckets) - 1, 0, -1):
+                for num in buckets[freq]:
+                    res.append(num)
+                    if len(res) == k:
+                        return res
+            return res
+    bug: |
+      `[[]] * (len(nums) + 1)` repeats the **same inner list reference** `len(nums) + 1` times instead of creating independent buckets, so every `buckets[freq].append(num)` mutates all buckets at once.
+    explanation: |
+      Python's list multiplication `*` performs a shallow copy of element references. For mutable elements like `[]`, every slot aliases the same list object, so `buckets[len(nums)]` ends up containing every unique element in `Counter` insertion order (for `[3, 2, 2, 1, 1, 1], k = 2`, it wrongly returns `[3, 2]`). Always allocate nested lists via `[[] for _ in range(...)]`.
+
+  - id: bug-hunt-2
+    type: bug-hunt
+    prompt: |
+      This bucket-sort solution works on `nums = [1, 1, 1, 2, 2, 3], k = 2`, but crashes with `IndexError` on `nums = [5, 5, 5, 5], k = 1` or `nums = [1], k = 1`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import Counter
+
+        def top_k_frequent(nums: list[int], k: int) -> list[int]:
+            counts = Counter(nums)
+            buckets: list[list[int]] = [[] for _ in range(len(nums))]
+            for num, freq in counts.items():
+                buckets[freq].append(num)
+            res: list[int] = []
+            for freq in range(len(buckets) - 1, 0, -1):
+                for num in buckets[freq]:
+                    res.append(num)
+                    if len(res) == k:
+                        return res
+            return res
+    good_code:
+      lang: python
+      code: |
+        from collections import Counter
+
+        def top_k_frequent(nums: list[int], k: int) -> list[int]:
+            counts = Counter(nums)
+            buckets: list[list[int]] = [[] for _ in range(len(nums) + 1)]
+            for num, freq in counts.items():
+                buckets[freq].append(num)
+            res: list[int] = []
+            for freq in range(len(buckets) - 1, 0, -1):
+                for num in buckets[freq]:
+                    res.append(num)
+                    if len(res) == k:
+                        return res
+            return res
+    bug: |
+      Allocating `len(nums)` buckets gives valid indices `0 .. len(nums) - 1`, so when a single element appears `len(nums)` times, `buckets[freq]` raises `IndexError: list index out of range`.
+    explanation: |
+      Because frequencies are 1-indexed in `[1, len(nums)]`, the maximum possible frequency is `len(nums)` (when all elements are identical, including `len(nums) == 1`). You must allocate `len(nums) + 1` slots so `buckets[len(nums)]` is a valid index.
+
+  - id: bug-hunt-3
+    type: bug-hunt
+    prompt: |
+      This bucket-sort solution works when every frequency is distinct, but returns **more than `k` elements** whenever a bucket contains tied frequencies (e.g., `nums = [1, 1, 2, 3, 4], k = 2` returns 4 elements instead of 2). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import Counter
+
+        def top_k_frequent(nums: list[int], k: int) -> list[int]:
+            counts = Counter(nums)
+            buckets: list[list[int]] = [[] for _ in range(len(nums) + 1)]
+            for num, freq in counts.items():
+                buckets[freq].append(num)
+            res: list[int] = []
+            for freq in range(len(buckets) - 1, 0, -1):
+                for num in buckets[freq]:
+                    res.append(num)
+                if len(res) >= k:
+                    return res
+            return res
+    good_code:
+      lang: python
+      code: |
+        from collections import Counter
+
+        def top_k_frequent(nums: list[int], k: int) -> list[int]:
+            counts = Counter(nums)
+            buckets: list[list[int]] = [[] for _ in range(len(nums) + 1)]
+            for num, freq in counts.items():
+                buckets[freq].append(num)
+            res: list[int] = []
+            for freq in range(len(buckets) - 1, 0, -1):
+                for num in buckets[freq]:
+                    res.append(num)
+                    if len(res) == k:
+                        return res
+            return res
+    bug: |
+      Checking `if len(res) >= k: return res` only **after** the inner bucket loop finishes drains the entire tie bucket (`buckets[1] = [2, 3, 4]`), overflowing `res` beyond length `k`.
+    explanation: |
+      Even though LeetCode #347 guarantees a unique top-$k$ boundary, real interview follow-ups often allow arbitrary tie-breaking at the cutoff. Checking `if len(res) == k: return res` **inside** the inner loop guarantees `len(res) == k` on every valid input.
+
+  - id: stdlib-api
+    type: api
+    symbol: heapq.heappush / heapq.heappop
+    signature: 'heapq.heappush(heap: list[T], item: T) -> None; heapq.heappop(heap: list[T]) -> T'
+    summary: Binary min-heap primitives operating in-place on a Python `list` in $O(\log k)$ time per operation, ideal for maintaining a bounded top-$k$ set by evicting the smallest element whenever `len(heap) > k`.
+    when_to_use:
+      - Streaming or large-scale top-$k$ queries where $k \ll n$ and allocating $O(\text{max\_freq})$ buckets is impractical.
+      - Maintaining running medians, $k$-way merges, or Dijkstra priority queues in $O(\log k)$ per update.
+    code_examples:
+      - lang: python
+        title: Bounded Min-Heap of Size k
+        code: |
+          import heapq
+          from collections import Counter
+
+          def top_k_min_heap(nums: list[int], k: int) -> list[int]:
+              heap: list[tuple[int, int]] = []
+              for num, freq in Counter(nums).items():
+                  heapq.heappush(heap, (freq, num))
+                  if len(heap) > k:
+                      heapq.heappop(heap)
+              return [num for _, num in heap]
+    alternatives:
+      - name: heapq.heappushpop(heap, item)
+        difference: Combines push and pop in a single sift when `len(heap) == k`, avoiding temporary growth to `k + 1` and cutting constant-factor work in half.
+      - name: 'heapq.nlargest(k, counts.items(), key=lambda x: x[1])'
+        difference: Concise one-liner using a min-heap of size $k$ under the hood ($O(u \log k)$), though interviewers often ask you to write the explicit `heappush`/`heappop` loop.
+    bidirectional: true
+    extra: |
+      **Python heap gotcha:** `heapq` is strictly a **min-heap**. To keep the **top $k$ largest** frequencies, use a **min-heap** (not a max-heap) so `heappop()` evicts the smallest frequency in $O(\log k)$.
+
+  - id: tradeoff
+    type: comparison
+    prompt: 'Compare all four approaches for Top K Frequent Elements (LeetCode #347).'
+    items:
+      - Sort All Frequencies
+      - Min-Heap (size k)
+      - Quickselect
+      - Bucket Sort
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n \log n)$'
+          - '$O(n \log k)$'
+          - '$O(n)$ avg / $O(n^2)$ worst'
+          - '$O(n)$ expected ($O(n)$ bucket phase)'
+      - aspect: Extra Space
+        values:
+          - '$O(n)$'
+          - '$O(n + k)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Meets Follow-Up (< O(n log n))
+        values:
+          - "No"
+          - 'Yes (when $k \ll n$)'
+          - "Yes (average)"
+          - "Yes (always)"
+      - aspect: Best Fit When
+        values:
+          - Quick baseline only
+          - Small $k$ or unbounded streaming counts
+          - Asked for selection without bucket array
+          - Bounded array input (interview gold standard)
+    explanation: |
+      **Bucket sort** is the cleanest $O(n)$-expected solution (with a deterministic $O(n)$ bucket scan) for this problem because every frequency lies in $[1, n]$. Keep the **min-heap** in your back pocket for streaming or small-$k$ follow-ups.
+
+  - id: complexity-trap
+    type: mcq
+    prompt: |
+      In the **Frequency Bucket Sort** solution for **Top K Frequent Elements** (LeetCode #347), there is a nested loop (`for freq in range(n, 0, -1): for num in buckets[freq]:`). Why is this nested bucket-scan loop's worst-case time complexity $O(n)$ rather than $O(n^2)$?
+    options:
+      - text: The outer loop runs at most $n$ times, and the inner loop executes at most once per unique element across all buckets combined ($\sum |\text{buckets}[f]| = u \le n$), totaling $O(n + u) = O(n)$.
+        correct: true
+        why: Every unique number is placed in exactly one bucket, so total inner-loop iterations across the entire scan cannot exceed $u \le n$.
+      - text: Each bucket contains at most one element because the problem guarantees a unique answer.
+        correct: false
+        why: Multiple elements can share the same frequency and live in the same bucket (e.g., `[1, 2, 3, 4], k = 4` puts all 4 elements in `buckets[1]`).
+      - text: The outer loop breaks after visiting at most $k$ buckets, so it runs $O(k)$ times.
+        correct: false
+        why: Many high-index buckets can be empty (e.g., `nums = [1, 2, ..., n], k = 1` scans $n - 1$ empty buckets before reaching `buckets[1]`).
+      - text: Python list slicing inside `buckets[freq]` runs in $O(1)$ amortized time.
+        correct: false
+        why: The code iterates over `buckets[freq]` element-by-element; linear time comes from the sum of all bucket sizes being $u \le n$, not $O(1)$ slicing.
+    explanation: |
+      Always analyze nested loops by **total aggregate work** rather than multiplying worst-case outer $\times$ worst-case inner bounds: here $\sum_{f=1}^{n} (1 + |\text{buckets}[f]|) = n + u \le 2n = O(n)$.
+
+  - id: edge-cases-drill
+    type: mcq
+    prompt: |
+      Which statement about boundary inputs in **Top K Frequent Elements** (LeetCode #347) is TRUE?
+    options:
+      - text: Negative inputs like `nums = [-1, -1, -2], k = 1` work directly in Frequency Bucket Sort because bucket indices are positive frequencies in $[1, n]$, not element values.
+        correct: true
+        why: Negative values are stored as elements inside `buckets[freq]`; `freq` is always $\ge 1$.
+      - text: When `nums = [5, 5, 5, 5], k = 1`, `buckets` only needs length `len(nums)` because there is only 1 unique element.
+        correct: false
+        why: The single unique element has `freq = 4 == len(nums)`, so `buckets` must have length `len(nums) + 1 = 5`.
+      - text: 'Checking `if len(res) == k: return res` only after finishing each bucket is always safe even if the uniqueness guarantee is relaxed.'
+        correct: false
+        why: If multiple elements tie at the cutoff frequency, finishing the whole bucket appends more than `k` items; always check `len(res) == k` inside the inner loop.
+      - text: When `k == len(unique)`, the min-heap approach runs in $O(n)$ time.
+        correct: false
+        why: Pushing $u$ elements into a heap of size $k = u$ costs $O(u \log u)$ (up to $O(n \log n)$), whereas the bucket-sort phase stays strictly $O(n)$ (and overall $O(n)$ expected with `Counter`).
+    explanation: |
+      Remember the key boundaries: `len(buckets) == len(nums) + 1` handles all-identical arrays, positive frequency indices handle negative values cleanly, and checking `len(res) == k` inside the inner loop guarantees exact output length.
+
+  - id: follow-up-deep-dive
+    type: mcq
+    prompt: |
+      Suppose an interviewer scales **Top K Frequent Elements** (LeetCode #347) to an already-aggregated stream of $u = 10^5$ unique `(item_id, count)` pairs where individual counts can reach $10^{12}$ and you need only the top $k = 10$ items. Which selection method should you choose and why?
+    options:
+      - text: A **bounded min-heap of size $k = 10$**, running in $O(u \log k)$ time and $O(k)$ extra memory independent of `max_freq`.
+        correct: true
+        why: Bucket sort would need $O(\text{max\_freq}) = O(10^{12})$ buckets (instant OOM), whereas a size-10 min-heap uses tiny constant-scale memory and ~$3.3 u$ comparisons.
+      - text: '**Frequency Bucket Sort**, because it is always $O(u)$ regardless of how large counts get.'
+        correct: false
+        why: Bucket sort's time and space are $O(\text{max\_freq} + u)$; when $\text{max\_freq} = 10^{12}$, allocating `max_freq + 1` buckets exhausts memory immediately.
+      - text: A **max-heap** of all $u$ items, popping $k$ times in $O(u + k \log u)$ time and $O(k)$ extra space.
+        correct: false
+        why: Storing all $u$ items in a max-heap requires $O(u)$ heap space (not $O(k)$) and cannot process an unbounded stream without holding all $u$ pairs in memory.
+      - text: '**Full sorting** of all $u$ pairs, because $O(u \log u)$ is faster than a min-heap of size $k = 10$.'
+        correct: false
+        why: Sorting materializes all $u$ items in $O(u)$ memory and pays $\log_2(10^5) \approx 17$ instead of $\log_2(10) \approx 3.3$.
+    explanation: |
+      Bucket sort dominates when `max_freq <= n` (in-memory array input); the moment `max_freq >> u` or counts arrive as a stream with small $k$, switch to a **bounded min-heap of size $k$**.
+
+  - id: follow-ups-drill
+    type: basic
+    front: |
+      How do you handle the key interview follow-ups for **Top K Frequent Elements** (LeetCode #347): (1) streaming / very small $k$, (2) Quickselect worst-case mitigation, and (3) **Top K Frequent Words** (LeetCode #692)?
+    back: |
+      1. **Streaming or huge max frequency with small $k$ (e.g., $k = 5$, $n = 10^9$):** Bucket sort needs $O(\text{max\_freq})$ memory. Use a **min-heap of size $k$** ($O(u \log k)$ time, $O(k)$ heap space) — or approximate heavy-hitter sketches (Count-Min Sketch / Misra-Gries) if $u$ itself does not fit in memory.
+      2. **Quickselect worst-case mitigation:** Standard Lomuto Quickselect degrades to $O(n^2)$ on already-sorted frequencies or many tied frequencies. Use **random pivot selection** plus **3-way Dutch National Flag partitioning** (`<`, `==`, `>`) so equal frequencies shrink the active range.
+      3. **Top K Frequent Words (LeetCode #692):** Ties in frequency must be broken **lexicographically ascending** (`"a"` before `"b"`). Either use a min-heap with a custom wrapper comparator (higher freq wins; on tie, lexicographically smaller word wins so larger word is evicted first) or sort each frequency bucket alphabetically before collecting.
+
+  - id: interview-progression
+    type: basic
+    front: |
+      Deliver a concise 60-second interview narration for **Top K Frequent Elements** (LeetCode #347): clarifying questions -> baseline -> bottleneck -> optimal -> complexity -> edge-case check.
+    back: |
+      1. **Clarify (10s):** *"Can `nums` have negative values, can we return the top $k$ in any order, and is $k$ guaranteed to be in $[1, u]$ with a unique answer?"* (Yes to all.)
+      2. **Baseline & bottleneck (10s):** *"Counting with `Counter(nums)` takes $O(n)$, then sorting all $u$ unique pairs takes $O(n \log n)$—which does unnecessary total-ordering work and misses the sub-$O(n \log n)$ follow-up. A size-$k$ min-heap improves this to $O(n \log k)$."*
+      3. **Optimal design (15s):** *"Since every frequency is an integer in $[1, n]$, I'll invert the map into `buckets = [[] for _ in range(n + 1)]`, place each `num` at `buckets[freq]`, and scan `freq` from `n` down to `1`, returning as soon as `len(res) == k`."*
+      4. **Complexity (10s):** *"The outer loop visits at most $n$ buckets and the inner loop touches each of $u \le n$ unique numbers at most once, proving **$O(n)$ worst-case bucket-scan time** ($O(n)$ expected overall with `Counter`) and **$O(n)$ space**."*
+      5. **Edge-case dry run (15s):** *"Check `nums = [5, 5, 5, 5], k = 1` (needs `n + 1` buckets), negative values like `[-1, -1, -2]` (values inside buckets, never indices), `[[] for _ in range(n + 1)]` to avoid list aliasing, and early return inside the inner loop."*

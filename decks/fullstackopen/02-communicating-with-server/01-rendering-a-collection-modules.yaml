@@ -1,0 +1,1038 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Full Stack Open — Part 2a: Rendering a Collection, Modules.
+# Covers console.log debugging, VS Code snippets, Web Developer's Oath, map/reduce, JSX collection rendering, React key rules and anti-patterns, prop destructuring, ES6 modules, and debugging React explosions.
+schema_version: 1
+defaults:
+  difficulty: easy
+topic:
+  id: fso.02.rendering-a-collection-modules
+  name: "2a. Rendering a collection, modules"
+  summary: Rendering collections with map and reduce, React key reconciliation rules, array-index key anti-patterns, ES6 default module exports/imports, prop destructuring, and debugging techniques from Full Stack Open Part 2a.
+  tags:
+    - subpart::2a
+    - collections
+    - modules
+    - map-reduce
+  sources:
+    - https://fullstackopen.com/en/part2
+    - https://fullstackopen.com/en/part2/rendering_a_collection_modules
+  related:
+    - fso.01.complex-state-debugging
+cards:
+  # ---------------------------------------------------------------------------
+  # Debugging, console.log, VS Code Snippets & Web Dev Oath (8 cards)
+  # ---------------------------------------------------------------------------
+  - id: console-log-comma-vs-plus
+    type: basic
+    tags:
+      - topic::debugging
+    front: |
+      When logging an object like `props` in JavaScript, why should you pass separate comma-delimited arguments to `console.log` instead of concatenating with `+`?
+    back: |
+      Passing comma-separated arguments (`console.log('props value is', props)`) prints an **interactive, expandable object** in the browser console. Using `+` (`'props value is ' + props`) coerces the object to the unhelpful string `"[object Object]"`.
+
+  - id: trace-console-log-plus-vs-comma
+    type: code-output
+    tags:
+      - topic::debugging
+    prompt: What does this `console.log` snippet print to the console?
+    code:
+      lang: javascript
+      code: |
+        const props = { id: 1, content: 'HTML is easy' }
+        console.log('props value is ' + props)
+        console.log('props value is', props.content)
+    output: |
+      props value is [object Object]
+      props value is HTML is easy
+    explanation: |
+      The `+` operator with a string invokes `props.toString()`, which produces `"[object Object]"`. Passing comma-separated arguments logs each value without string coercion.
+
+  - id: bug-console-log-string-concat-object
+    type: bug-hunt
+    tags:
+      - topic::debugging
+    prompt: |
+      This debugging statement prints `props value is [object Object]` instead of letting you inspect the properties of `props`. Fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const App = (props) => {
+          console.log('props value is ' + props)
+          return <div>{props.notes.length}</div>
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const App = (props) => {
+          console.log('props value is', props)
+          return <div>{props.notes.length}</div>
+        }
+    bug: |
+      Using `+` concatenates `'props value is '` with `props`, coercing the object into the literal string `"[object Object]"`.
+    explanation: |
+      Replace `+` with a comma `,` so `console.log` receives `props` as a separate argument and displays its full inspectable structure.
+
+  - id: vscode-custom-clog-snippet
+    type: cloze
+    tags:
+      - topic::debugging
+      - topic::tooling
+    text: |
+      In VS Code user snippets (`javascript.json`), a custom shortcut for `console.log` defines `"prefix": "{{c1::clog::trigger prefix}}"` and `"body": ["{{c2::console.log('$1')::snippet body with cursor stop}}"]`, where `$1` places the cursor inside the quotes.
+
+  - id: vscode-builtin-log-shortcut
+    type: basic-reversed
+    tags:
+      - topic::debugging
+      - topic::tooling
+    front: |
+      What built-in VS Code shorthand expands directly into `console.log()` without configuring a custom snippet?
+    back: |
+      Typing `log` and pressing `Tab` expands directly into `console.log()`.
+
+  - id: web-developers-oath-core-rules
+    type: basic
+    tags:
+      - topic::debugging
+    front: |
+      What are the core habits emphasized by Full Stack Open's **Web Developer's Oath**?
+    back: |
+      1. Keep the browser **developer console open at all times**.
+      2. Progress in **small steps**.
+      3. Write plenty of `console.log` statements to verify assumptions.
+      4. When code does not work, **stop writing more code**—start deleting or reverting until it works again.
+      5. Formulate clear, well-researched questions before asking for help.
+
+  - id: mcq-web-dev-oath-when-code-breaks
+    type: mcq
+    tags:
+      - topic::debugging
+    prompt: According to the Web Developer's Oath, what is the right first reaction when your application stops working?
+    options:
+      - text: Stop adding new code and delete or revert recent changes until the app works again.
+        correct: true
+        why: Returning to a known-working state isolates the exact change that introduced the bug.
+      - text: Keep implementing the remaining features and debug everything together at the end.
+        correct: false
+        why: Layering new code on top of broken code compounds errors and makes the root cause much harder to find.
+      - text: Close the browser console and rely solely on VS Code syntax highlighting.
+        correct: false
+        why: JavaScript is dynamically typed, so most React runtime errors only appear in the browser console.
+      - text: Copy the entire `node_modules` folder from a working project to overwrite dependencies.
+        correct: false
+        why: Copying `node_modules` is an anti-pattern and does not fix bugs in your application code.
+
+  - id: compare-console-log-arguments
+    type: comparison
+    tags:
+      - topic::debugging
+    prompt: Compare logging an object with string concatenation (`+`) versus comma-separated arguments (`,`) in `console.log`.
+    items:
+      - '`console.log(''msg '' + obj)`'
+      - '`console.log(''msg'', obj)`'
+    criteria:
+      - aspect: Console Output for Objects
+        values:
+          - '`msg [object Object]`'
+          - '`msg` followed by an expandable object tree'
+      - aspect: Automatic Type Coercion
+        values:
+          - Yes — calls `obj.toString()`
+          - No — preserves original object reference and structure
+      - aspect: Recommended for React Debugging
+        values:
+          - "No"
+          - "Yes"
+    explanation: |
+      Always separate labels and objects with commas in `console.log` so browser DevTools can render interactive property trees.
+
+  # ---------------------------------------------------------------------------
+  # Functional Array Methods (map, reduce, Arrow Syntax) (10 cards)
+  # ---------------------------------------------------------------------------
+  - id: api-array-map
+    type: api
+    tags:
+      - topic::map-reduce
+      - topic::arrays
+    symbol: Array.prototype.map
+    signature: 'const newArray = array.map((element, index, arr) => transformedElement)'
+    summary: |
+      Higher-order array method that applies a callback function to every element and returns a **brand-new array of the exact same length** without mutating the original array.
+    when_to_use:
+      - Transforming an array of data objects into an array of JSX elements (e.g., `notes.map(note => <li key={note.id}>{note.content}</li>)`).
+      - Extracting a single property from every object in an array (e.g., `notes.map(note => note.id)`).
+    code_examples:
+      - lang: javascript
+        title: Extracting IDs from notes with map
+        code: |
+          const notes = [
+            { id: 1, content: 'HTML is easy' },
+            { id: 2, content: 'Browser can execute only JavaScript' },
+          ]
+          const ids = notes.map(note => note.id)
+          // [1, 2]
+    alternatives:
+      - name: '`for` loop with `.push()`'
+        difference: Imperative and mutates an accumulator array; cannot be embedded directly as an expression inside JSX `{}`.
+      - name: '`Array.prototype.forEach`'
+        difference: Executes side effects and returns `undefined`, so it cannot render a list in JSX.
+    bidirectional: true
+
+  - id: api-array-reduce
+    type: api
+    tags:
+      - topic::map-reduce
+      - topic::arrays
+    symbol: Array.prototype.reduce
+    signature: 'const result = array.reduce((accumulator, currentValue) => nextAccumulator, initialValue)'
+    summary: |
+      Higher-order array method that iterates over an array and folds all elements down into a **single accumulated value** (such as a numeric sum, object, or flattened array).
+    when_to_use:
+      - Summing a numeric field across an array of objects (e.g., total exercises across course parts in Exercise 2.3).
+      - Aggregating an array into a single summary value without external mutable `let` counters.
+    code_examples:
+      - lang: javascript
+        title: Summing exercises with initial value 0
+        code: |
+          const parts = [
+            { name: 'Fundamentals', exercises: 10 },
+            { name: 'Using props', exercises: 7 },
+            { name: 'State', exercises: 14 },
+          ]
+          const total = parts.reduce((sum, part) => sum + part.exercises, 0)
+          // 31
+    alternatives:
+      - name: '`for` / `forEach` with a `let sum = 0` variable'
+        difference: Works, but relies on external mutable state instead of a pure functional expression.
+    bidirectional: true
+
+  - id: map-returns-new-array-same-length
+    type: cloze
+    tags:
+      - topic::map-reduce
+      - topic::arrays
+    text: |
+      `notes.map(note => note.id)` always creates and returns a {{c1::new array::return type}} of the {{c2::same length::size guarantee}} as `notes`, leaving the original `notes` array {{c3::unmodified::mutation behavior}}.
+
+  - id: arrow-compact-vs-block-map
+    type: basic-reversed
+    tags:
+      - topic::map-reduce
+    front: |
+      How is the compact arrow callback `note => note.id` written in full block-body form?
+    back: |
+      `(note) => { return note.id }` — when an arrow function has a single parameter and returns a single expression, both the parameter parentheses and `{ return ... }` can be omitted.
+
+  - id: trace-map-extract-ids
+    type: code-output
+    tags:
+      - topic::map-reduce
+    prompt: What does this `map` example from Part 2a log?
+    code:
+      lang: javascript
+      code: |
+        const notes = [
+          { id: 1, content: 'HTML is easy', important: true },
+          { id: 2, content: 'Browser can execute only JavaScript', important: false },
+          { id: 3, content: 'GET and POST are important', important: true },
+        ]
+        const result = notes.map(note => note.id)
+        console.log(result)
+    output: |
+      [ 1, 2, 3 ]
+    explanation: |
+      `map` invokes `note => note.id` on each object in `notes` and collects the returned IDs into a new 3-element array `[1, 2, 3]`.
+
+  - id: trace-reduce-sum-exercises
+    type: code-output
+    tags:
+      - topic::map-reduce
+    prompt: What does this Exercise 2.3 `reduce` snippet print?
+    code:
+      lang: javascript
+      code: |
+        const parts = [
+          { name: 'Fundamentals', exercises: 10 },
+          { name: 'Props', exercises: 7 },
+          { name: 'State', exercises: 14 },
+        ]
+        const total = parts.reduce((s, p) => s + p.exercises, 0)
+        console.log(total)
+    output: |
+      31
+    explanation: |
+      Starting with initial accumulator `s = 0`, `reduce` computes `0 + 10 = 10`, then `10 + 7 = 17`, then `17 + 14 = 31`.
+
+  - id: bug-reduce-missing-initial-value
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::map-reduce
+    prompt: |
+      In Exercise 2.3, this `reduce` call prints `"[object Object]714"` instead of `31`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const total = parts.reduce((s, p) => s + p.exercises)
+    good_code:
+      lang: javascript
+      code: |
+        const total = parts.reduce((s, p) => s + p.exercises, 0)
+    bug: |
+      Omitting the second argument (`0`) makes `reduce` use `parts[0]` (an **object**) as the initial accumulator `s` and start iterating at `parts[1]`, turning `s + p.exercises` into string concatenation (`"[object Object]" + 7 + 14`).
+    explanation: |
+      Always pass an explicit initial value (`0` for numeric sums) as the second argument to `reduce`, especially when reducing an array of objects or a potentially empty array.
+
+  - id: trace-reduce-without-initial-value
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::map-reduce
+    prompt: What does `reduce` print when the initial value `0` is accidentally omitted on an array of objects?
+    code:
+      lang: javascript
+      code: |
+        const parts = [
+          { exercises: 10 },
+          { exercises: 7 },
+          { exercises: 14 },
+        ]
+        console.log(parts.reduce((s, p) => s + p.exercises))
+    output: |
+      [object Object]714
+    explanation: |
+      Without an initial value, `s` begins as `{ exercises: 10 }` and `p` begins as `{ exercises: 7 }`. Adding an object and a number coerces the object to `"[object Object]"`, then concatenates `"7"` and `"14"`.
+    gotcha: |
+      Passing `, 0` as the second argument to `reduce` also prevents a `TypeError` if `parts` is empty (`[]`).
+
+  - id: compare-map-filter-find-reduce
+    type: comparison
+    tags:
+      - topic::map-reduce
+      - topic::arrays
+    prompt: Compare the four core functional array methods used throughout Full Stack Open Part 2.
+    items:
+      - '`map`'
+      - '`filter`'
+      - '`find`'
+      - '`reduce`'
+    criteria:
+      - aspect: Return Value
+        values:
+          - New array of transformed elements
+          - New array of elements passing a predicate
+          - First matching element (or `undefined`)
+          - Single accumulated value of any type
+      - aspect: Output Length
+        values:
+          - Always equals input length
+          - 0 to input length
+          - Single item (not an array)
+          - Single value (not necessarily an array)
+      - aspect: Typical React Use Case
+        values:
+          - Rendering lists of JSX components
+          - Showing a subset of items (search/toggle)
+          - Looking up one item by `id`
+          - Computing totals (e.g., total exercises)
+    explanation: |
+      All four methods are non-mutating and accept a callback, making them ideal for declarative, immutable React code.
+
+  - id: mcq-reduce-callback-parameters
+    type: mcq
+    tags:
+      - topic::map-reduce
+    prompt: In `parts.reduce((s, p) => s + p.exercises, 0)`, what do `s` and `p` represent on each iteration?
+    options:
+      - text: '`s` is the running accumulated sum so far, and `p` is the current element from `parts`.'
+        correct: true
+        why: The `reduce` callback always receives `(accumulator, currentElement)` as its first two parameters.
+      - text: '`s` is the current element from `parts`, and `p` is its numeric index.'
+        correct: false
+        why: That parameter order belongs to `map` and `filter`, not `reduce`.
+      - text: '`s` is the entire `parts` array, and `p` is the initial value `0`.'
+        correct: false
+        why: The source array is the fourth parameter, and `0` is only used to seed `s` before iteration 1.
+      - text: '`s` is the previous element and `p` is the next element in `parts`.'
+        correct: false
+        why: '`s` holds the return value of the previous callback invocation (the accumulator), not the previous raw element.'
+
+  # ---------------------------------------------------------------------------
+  # Rendering Collections in JSX & Curly Braces (7 cards)
+  # ---------------------------------------------------------------------------
+  - id: hardcoded-indexing-vs-map
+    type: basic
+    tags:
+      - topic::collections
+    front: |
+      Why is rendering `<li>{notes[0].content}</li>`, `<li>{notes[1].content}</li>`, `<li>{notes[2].content}</li>` unsustainable in real React apps, and how does `map` solve it?
+    back: |
+      Hardcoded array indices break whenever the collection grows, shrinks, or arrives dynamically from a server (causing `TypeError` on missing indices or omitting extra items). `notes.map(...)` dynamically generates one `<li>` per element regardless of array length.
+
+  - id: jsx-array-of-elements-rendering
+    type: cloze
+    tags:
+      - topic::collections
+    text: |
+      Inside JSX, wrapping `notes.map(...)` in `{{c1::{ }::JSX expression delimiter}}` evaluates the JavaScript expression to an {{c2::array of JSX elements::return value}}, which React automatically renders as sibling DOM nodes inside the parent `<ul>`.
+
+  - id: bug-missing-curly-braces-around-map
+    type: bug-hunt
+    tags:
+      - topic::collections
+    prompt: |
+      Instead of rendering a list of notes, the browser displays the literal text `notes.map(note => ...)` on screen. Fix the JSX.
+    bad_code:
+      lang: javascript
+      code: |
+        const App = ({ notes }) => (
+          <ul>
+            notes.map(note => <li key={note.id}>{note.content}</li>)
+          </ul>
+        )
+    good_code:
+      lang: javascript
+      code: |
+        const App = ({ notes }) => (
+          <ul>
+            {notes.map(note => <li key={note.id}>{note.content}</li>)}
+          </ul>
+        )
+    bug: |
+      `notes.map(...)` is not wrapped in curly braces `{}`, so JSX treats it as plain text content inside `<ul>`.
+    explanation: |
+      Any JavaScript expression embedded inside JSX tags must be enclosed in `{ ... }` so React evaluates it instead of rendering it verbatim.
+
+  - id: bug-missing-braces-note-content
+    type: bug-hunt
+    tags:
+      - topic::collections
+    prompt: |
+      This list renders the literal string `note.content` three times instead of each note's actual text. Fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        <ul>
+          {notes.map(note =>
+            <li key={note.id}>note.content</li>
+          )}
+        </ul>
+    good_code:
+      lang: javascript
+      code: |
+        <ul>
+          {notes.map(note =>
+            <li key={note.id}>{note.content}</li>
+          )}
+        </ul>
+    bug: |
+      `note.content` inside `<li>` is missing curly braces `{}`, so JSX renders the literal characters `"note.content"`.
+    explanation: |
+      Even inside a `{notes.map(...)}` expression, once you re-enter JSX (`<li>...</li>`), JavaScript expressions like `note.content` need their own `{}` delimiters.
+
+  - id: map-callback-return-jsx-shorthand
+    type: basic
+    tags:
+      - topic::collections
+    front: |
+      When writing `notes.map(note => <li key={note.id}>{note.content}</li>)`, why are neither `{}` nor `return` required around the `<li>`?
+    back: |
+      An arrow function with a single expression body implicitly returns that expression. A JSX element like `<li key={note.id}>{note.content}</li>` compiles to a single `React.createElement(...)` expression.
+
+  - id: mcq-why-map-inside-ul
+    type: mcq
+    tags:
+      - topic::collections
+    prompt: What happens if you replace `notes.map(...)` with `notes.forEach(...)` inside `<ul>{...}</ul>`?
+    options:
+      - text: Nothing renders inside `<ul>` because `forEach` returns `undefined`.
+        correct: true
+        why: '`forEach` always returns `undefined`, and React renders nothing for `undefined`.'
+      - text: React renders the `<li>` elements identically to `map`.
+        correct: false
+        why: React only renders the return value of the JSX expression, and `forEach` does not return an array.
+      - text: JavaScript throws a `SyntaxError` because `forEach` is forbidden in JSX.
+        correct: false
+        why: It is syntactically valid JavaScript; it just evaluates to `undefined`.
+      - text: Only the first note in `notes` is rendered.
+        correct: false
+        why: '`forEach` discards all callback return values and returns `undefined`.'
+
+  - id: event-handlers-revisited-reference-rule
+    type: basic
+    tags:
+      - topic::collections
+      - topic::events
+    front: |
+      In Part 2a's "Event Handlers Revisited" recap, what is the golden rule for passing an event handler to a React element like `<button onClick={...}>`?
+    back: |
+      An event handler prop must always be a **function or a function reference** (e.g., `onClick={handleClick}` or `onClick={() => handleClick(id)}`), **never** the result of calling a function directly during render (`onClick={handleClick()}`).
+
+  # ---------------------------------------------------------------------------
+  # React key Prop Rules, Placement & Index Anti-Pattern (9 cards)
+  # ---------------------------------------------------------------------------
+  - id: key-prop-purpose-reconciliation
+    type: basic
+    tags:
+      - topic::keys
+    front: |
+      Why does React require a unique `key` attribute on every element generated by `map`?
+    back: |
+      React uses `key` attributes during **reconciliation** to uniquely identify each list item across re-renders, determining precisely which elements were updated, added, or removed rather than re-creating or misaligning DOM nodes.
+
+  - id: key-prop-syntax-cloze
+    type: cloze
+    tags:
+      - topic::keys
+    text: |
+      When mapping over `notes`, each generated list item needs a unique `{{c1::key::React attribute}}` prop—typically backed by the item's stable unique identifier: `<li {{c2::key={note.id}::unique key assignment}}>{note.content}</li>`.
+
+  - id: key-prop-placement-extracted-component
+    type: basic-reversed
+    tags:
+      - topic::keys
+    front: |
+      When you refactor `<li>` into a separate `<Note />` component, where must the `key={note.id}` attribute be placed?
+    back: |
+      On the `<Note key={note.id} note={note} />` component directly inside the `.map()` call in `App`—**not** on the `<li>` element inside `Note`.
+
+  - id: bug-key-placed-inside-child-component
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::keys
+    prompt: |
+      After extracting `<Note />`, React still logs `Warning: Each child in a list should have a unique "key" prop.` even though `<li>` has a `key`. Fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const Note = ({ note }) => {
+          return <li key={note.id}>{note.content}</li>
+        }
+
+        const App = ({ notes }) => (
+          <ul>
+            {notes.map(note =>
+              <Note note={note} />
+            )}
+          </ul>
+        )
+    good_code:
+      lang: javascript
+      code: |
+        const Note = ({ note }) => {
+          return <li>{note.content}</li>
+        }
+
+        const App = ({ notes }) => (
+          <ul>
+            {notes.map(note =>
+              <Note key={note.id} note={note} />
+            )}
+          </ul>
+        )
+    bug: |
+      The `key` prop was placed on `<li>` inside `Note` instead of on `<Note />` inside `notes.map(...)`.
+    explanation: |
+      Keys must be defined directly on the elements returned by the `.map()` call (the direct children of the array), not inside the child component's JSX.
+
+  - id: bug-missing-key-in-map
+    type: bug-hunt
+    tags:
+      - topic::keys
+    prompt: |
+      This component renders the list of notes but triggers a React console warning about missing keys. Fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        <ul>
+          {notes.map(note =>
+            <li>{note.content}</li>
+          )}
+        </ul>
+    good_code:
+      lang: javascript
+      code: |
+        <ul>
+          {notes.map(note =>
+            <li key={note.id}>{note.content}</li>
+          )}
+        </ul>
+    bug: |
+      The `<li>` elements created by `notes.map(...)` omit a unique `key` prop.
+    explanation: |
+      Adding `key={note.id}` gives React a stable identity for each rendered item and eliminates the warning.
+
+  - id: array-index-as-key-antipattern
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::keys
+    front: |
+      Why is using the array index `i` (`notes.map((note, i) => <li key={i}>...)`) considered a React anti-pattern even though it silences the console warning?
+    back: |
+      Array indices shift whenever items are **inserted, deleted, or reordered**. Because React matches elements by `key`, shifting indices causes React to associate existing DOM/component state with the wrong items, leading to subtle UI bugs and unnecessary re-renders.
+
+  - id: mcq-array-index-as-key-consequence
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::keys
+    prompt: You silence React's missing-key warning by writing `notes.map((note, i) => <Note key={i} note={note} />)`. When is this approach most likely to break?
+    options:
+      - text: When notes are deleted from the middle, prepended, or reordered, causing keys to shift across different items.
+        correct: true
+        why: Changing item order changes every subsequent item's index, confusing React's reconciliation and preserving state on the wrong item.
+      - text: Immediately on the first render because React forbids numeric values for `key`.
+        correct: false
+        why: Both strings and numbers are valid React keys; the problem is instability of indices, not their type.
+      - text: Whenever `notes` contains more than 10 elements.
+        correct: false
+        why: Array length does not cause key collisions; mutating the list order does.
+      - text: Whenever `note.id` is a string instead of a number.
+        correct: false
+        why: String IDs like `"1"` or UUIDs are actually great keys; using `i` ignores them.
+
+  - id: compare-id-key-vs-index-key
+    type: comparison
+    tags:
+      - topic::keys
+    prompt: Compare using a stable item ID (`note.id`) versus the array index (`i`) as a React `key`.
+    items:
+      - Stable ID (`key={note.id}`)
+      - Array Index (`key={i}`)
+    criteria:
+      - aspect: Silences Missing-Key Warning
+        values:
+          - "Yes"
+          - "Yes"
+      - aspect: Stable Across Insertions/Deletions/Sorting
+        values:
+          - Yes — key stays tied to the same data item
+          - No — indices shift to different items
+      - aspect: Recommended Practice
+        values:
+          - Yes — standard best practice
+          - No — anti-pattern for dynamic lists
+    explanation: |
+      Use a stable, unique identifier from the data (`note.id`) whenever items can be added, removed, filtered, or reordered.
+
+  - id: key-prop-uniqueness-scope
+    type: basic
+    tags:
+      - topic::keys
+    front: |
+      Does a React `key` need to be globally unique across the entire application, or only among sibling elements in the same mapped array?
+    back: |
+      Keys only need to be **unique among sibling elements** in the same array/list—two separate lists rendered elsewhere in the app can safely reuse the same key values.
+
+  # ---------------------------------------------------------------------------
+  # Props Destructuring & ES6 Component Modules (9 cards)
+  # ---------------------------------------------------------------------------
+  - id: destructuring-props-parameter-list
+    type: cloze
+    tags:
+      - topic::modules
+      - topic::props
+    text: |
+      Instead of accepting `(props)` and reading `props.note.content`, you can destructure directly in the component parameter list: `const Note = ({{c1::{ note }::destructured prop}}) => <li>{note.content}</li>`.
+
+  - id: components-directory-naming-convention
+    type: basic-reversed
+    tags:
+      - topic::modules
+    front: |
+      In a Full Stack Open React project, where are extracted UI components placed and how are their files named?
+    back: |
+      Inside the `src/components/` directory, using **PascalCase** filenames matching the component name (e.g., `src/components/Note.jsx`).
+
+  - id: es6-default-export-import-cloze
+    type: cloze
+    tags:
+      - topic::modules
+    text: |
+      At the bottom of `src/components/Note.jsx`, export the component as the module's default export with `{{c1::export default Note::default export statement}}`, and import it in `src/App.jsx` with `{{c2::import Note from './components/Note'::relative default import}}`.
+
+  - id: relative-import-dot-and-extension
+    type: basic
+    tags:
+      - topic::modules
+    front: |
+      In `import Note from './components/Note'`, what does the leading `./` mean, and why is `.jsx` omitted?
+    back: |
+      `./` denotes a **relative path starting from the current file's directory** (`src/`). The `.jsx` file extension can be omitted because the Vite/JS module bundler resolves `.js` and `.jsx` extensions automatically.
+
+  - id: bug-missing-export-default
+    type: bug-hunt
+    tags:
+      - topic::modules
+    prompt: |
+      `App.jsx` imports `Note` with `import Note from './components/Note'`, but Vite throws `The requested module '/src/components/Note.jsx' does not provide an export named 'default'`. Fix `Note.jsx`.
+    bad_code:
+      lang: javascript
+      code: |
+        const Note = ({ note }) => {
+          return <li>{note.content}</li>
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const Note = ({ note }) => {
+          return <li>{note.content}</li>
+        }
+
+        export default Note
+    bug: |
+      `Note.jsx` defines `Note` but never exports it, so a default import cannot resolve anything.
+    explanation: |
+      Every ES6 module has its own scope; values stay private to the file unless explicitly exported via `export default` or a named `export`.
+
+  - id: bug-wrong-relative-import-path
+    type: bug-hunt
+    tags:
+      - topic::modules
+    prompt: |
+      `App.jsx` tries to import `Note` from `src/components/Note.jsx`, but Vite fails with `Failed to resolve import "components/Note"`. Fix the import path.
+    bad_code:
+      lang: javascript
+      code: |
+        import Note from 'components/Note'
+    good_code:
+      lang: javascript
+      code: |
+        import Note from './components/Note'
+    bug: |
+      Omitting the leading `./` makes the bundler treat `'components/Note'` as an **npm package** inside `node_modules/` instead of a local file.
+    explanation: |
+      Always prefix local module imports with `./` (same directory) or `../` (parent directory).
+
+  - id: compare-default-vs-named-exports
+    type: comparison
+    tags:
+      - topic::modules
+    prompt: Compare ES6 **default exports** (`export default Note`) versus **named exports** (`export const Note = ...`).
+    items:
+      - Default Export
+      - Named Export
+    criteria:
+      - aspect: Export Syntax
+        values:
+          - '`export default Note`'
+          - '`export const Note = ...`'
+      - aspect: Import Syntax
+        values:
+          - '`import Note from ''./components/Note''`'
+          - '`import { Note } from ''./components/Note''`'
+      - aspect: Exports Per Module
+        values:
+          - At most one per file
+          - Multiple allowed per file
+      - aspect: Import Name Must Match Export Name
+        values:
+          - No — caller chooses any local name
+          - Yes — must match (unless aliased with `as`)
+    explanation: |
+      Part 2a uses one component per file with `export default`, while libraries like React expose hooks (`useState`) as named exports.
+
+  - id: mcq-es6-module-import-resolution
+    type: mcq
+    tags:
+      - topic::modules
+    prompt: In `src/App.jsx`, which import statement correctly loads a default-exported `Course` component saved at `src/components/Course.jsx`?
+    options:
+      - text: '`import Course from ''./components/Course''`'
+        correct: true
+        why: Uses a relative `./` path from `src/` and default-import syntax without curly braces.
+      - text: '`import { Course } from ''./components/Course''`'
+        correct: false
+        why: Curly braces request a **named** export, which fails if `Course.jsx` only uses `export default Course`.
+      - text: '`import Course from ''components/Course''`'
+        correct: false
+        why: Missing `./` causes Vite to look for an npm package named `components` in `node_modules`.
+      - text: '`import Course from ''../components/Course''`'
+        correct: false
+        why: '`../` navigates up to the project root, where no `components/` folder exists.'
+
+  - id: note-component-extraction-benefits
+    type: basic
+    tags:
+      - topic::modules
+    front: |
+      Why does Part 2a extract `Note` (and later `Course`) into its own file under `src/components/`?
+    back: |
+      Splitting components into separate ES6 modules keeps each file small, focused, and easy to read, and allows components to be **reused** across different parts of the application without cluttering `App.jsx`.
+
+  # ---------------------------------------------------------------------------
+  # Diagnosing "React Explosions" & Courseinfo Exercises (2.1-2.5) (7 cards)
+  # ---------------------------------------------------------------------------
+  - id: react-explosion-root-cause-dynamic-typing
+    type: basic
+    tags:
+      - topic::debugging
+    front: |
+      Why do "React explosions" (sudden runtime crashes in the browser console) happen so easily in JavaScript React apps?
+    back: |
+      JavaScript is **dynamically typed**, so the compiler does not verify prop names, object shapes, or return types ahead of time. A typo in a prop name or passing `undefined` where an array is expected only surfaces at runtime when `.map()` or property access throws.
+
+  - id: debugging-react-explosion-workflow
+    type: cloze
+    tags:
+      - topic::debugging
+    text: |
+      When diagnosing a "React explosion", scroll {{c1::above the red error stack::where to look in console}} to see your own `console.log` output, convert concise arrow components `=> (...)` to {{c2::block form `=> { console.log(...); return (...) }`::component syntax change}}, and temporarily {{c3::remove prop destructuring::props inspection step}} so you can log the raw `props` object.
+
+  - id: bug-mismatched-destructured-prop-name
+    type: bug-hunt
+    tags:
+      - topic::debugging
+      - topic::props
+    prompt: |
+      `App` renders `<Course course={course} />`, but `Course` crashes with `TypeError: Cannot read properties of undefined (reading 'name')`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const Course = ({ courses }) => {
+          return <h1>{courses.name}</h1>
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const Course = ({ course }) => {
+          return <h1>{course.name}</h1>
+        }
+    bug: |
+      `Course` destructures `{ courses }` (plural), but the parent passed `course={course}` (singular), so `courses` is `undefined`.
+    explanation: |
+      Destructured prop names must match the parent's JSX attribute names character-for-character. Logging raw `(props)` immediately reveals `{ course: { ... } }`.
+
+  - id: temporarily-removing-destructuring-to-debug
+    type: basic
+    tags:
+      - topic::debugging
+      - topic::props
+    front: |
+      How do you temporarily refactor `const Course = ({ course }) => (...)` to inspect the exact props passed from its parent?
+    back: |
+      Switch to `(props)` with a block body and log `props` before destructuring:
+      ```js
+      const Course = (props) => {
+        console.log(props)
+        const { course } = props
+        return (...)
+      }
+      ```
+
+  - id: nested-map-courses-and-parts
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::collections
+    front: |
+      In Exercise 2.4 (`Course information` with an array of multiple `courses`), how do you render an arbitrary number of courses where each course also has an arbitrary number of `parts`?
+    back: |
+      Use **nested `map` calls** across the component hierarchy: `App` maps `courses.map(course => <Course key={course.id} course={course} />)`, and inside `Content`, each course maps `parts.map(part => <Part key={part.id} part={part} />)`.
+
+  - id: mcq-copying-project-node-modules
+    type: mcq
+    tags:
+      - topic::tooling
+    prompt: When starting Exercise 2.1 by copying an existing React project folder, what should you do with the `node_modules` directory?
+    options:
+      - text: Delete `node_modules` (never copy or commit it to Git) and run `npm install` in the new folder.
+        correct: true
+        why: '`package.json` records all dependencies; `npm install` cleanly recreates `node_modules` without bloating Git or breaking paths.'
+      - text: Copy `node_modules` and commit it to Git so teammates do not have to run `npm install`.
+        correct: false
+        why: Committing `node_modules` adds thousands of generated files to Git and causes platform-specific breakage.
+      - text: Delete `package.json` and keep only `node_modules`.
+        correct: false
+        why: '`package.json` is the source of truth for scripts and dependencies; deleting it breaks `npm run dev`.'
+      - text: Rename `node_modules` to `src/modules` so Vite can bundle it.
+        correct: false
+        why: Vite automatically resolves packages from `node_modules`; moving it breaks dependency resolution.
+
+  - id: debugging-reduce-with-block-body-log
+    type: basic
+    tags:
+      - topic::debugging
+      - topic::map-reduce
+    front: |
+      How can you inspect every step of `parts.reduce((s, p) => s + p.exercises, 0)` when it produces an unexpected result?
+    back: |
+      Expand the arrow callback into a block body with `console.log` and an explicit `return`:
+      ```js
+      const total = parts.reduce((s, p) => {
+        console.log('what is happening', s, p)
+        return s + p.exercises
+      }, 0)
+      ```
+  # ---------------------------------------------------------------------------
+  # Section 8: Additional Pitfalls, Courseinfo Hierarchy & Event Handler Bugs
+  # ---------------------------------------------------------------------------
+  - id: bug-map-block-body-missing-return
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::map-reduce
+      - topic::jsx-rendering
+    prompt: Find the bug that causes this `<ul>` to render completely empty even though `notes` has three items.
+    bad_code:
+      lang: javascript
+      code: |
+        <ul>
+          {notes.map(note => {
+            <li key={note.id}>{note.content}</li>
+          })}
+        </ul>
+    good_code:
+      lang: javascript
+      code: |
+        <ul>
+          {notes.map(note => (
+            <li key={note.id}>{note.content}</li>
+          ))}
+        </ul>
+    bug: |
+      Using curly braces `{ ... }` creates an arrow function block body with no `return` statement, so every callback iteration returns `undefined` and React renders nothing.
+    explanation: |
+      Either use parentheses `( ... )` for an implicit return or add an explicit `return <li key={note.id}>{note.content}</li>` inside the `{ ... }` block.
+
+  - id: bug-rendering-raw-object-in-jsx
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::jsx-rendering
+      - topic::debugging
+    prompt: Find the bug that throws `Objects are not valid as a React child` when rendering the notes list.
+    bad_code:
+      lang: javascript
+      code: |
+        const App = ({ notes }) => (
+          <ul>
+            {notes.map(note => (
+              <li key={note.id}>{note}</li>
+            ))}
+          </ul>
+        )
+    good_code:
+      lang: javascript
+      code: |
+        const App = ({ notes }) => (
+          <ul>
+            {notes.map(note => (
+              <li key={note.id}>{note.content}</li>
+            ))}
+          </ul>
+        )
+    bug: |
+      Interpolating the entire `note` object (`{note}`) directly inside JSX fails because React cannot render plain JavaScript objects as children.
+    explanation: |
+      Render a primitive property such as `{note.content}` (or pass `note` as a prop to a child component that renders its fields).
+
+  - id: mcq-react-key-not-in-props
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::react-keys
+      - topic::props
+    prompt: If `App` renders `<Note key={note.id} note={note} />`, what happens when `Note` tries to read `props.key`?
+    options:
+      - text: '`props.key` is `undefined` (with a React warning) because React consumes `key` internally for reconciliation and does not pass it in `props`.'
+        correct: true
+        why: React reserves `key` for diffing sibling elements; if a child needs the identifier, pass it explicitly via another prop such as `id={note.id}` or inside `note`.
+      - text: '`props.key` equals `note.id` automatically so you never need to pass `id` separately.'
+        correct: false
+        why: React strips `key` before constructing the `props` object passed to the component.
+      - text: React throws a syntax error at compile time whenever `key` is placed on a custom component.
+        correct: false
+        why: Placing `key` on a custom component inside `.map()` is valid and required; only reading `props.key` inside the child fails.
+      - text: '`props.key` holds the element''s numeric index in the array rather than `note.id`.'
+        correct: false
+        why: '`props.key` is always `undefined`, never replaced by the array index.'
+
+  - id: duplicate-sibling-keys-behavior
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::react-keys
+      - topic::debugging
+    front: What happens in React if two sibling elements generated by `.map()` share the same `key` value?
+    back: |
+      React logs a console warning (`Encountered two children with the same key`) and reconciliation breaks: duplicate keys can cause React to skip rendering items, duplicate DOM nodes, or attach component state to the wrong sibling. Keys must be unique among siblings in the same list.
+
+  - id: bug-reduce-empty-array-no-initial-value
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::map-reduce
+      - topic::debugging
+    prompt: 'Find the bug that crashes with `TypeError: Reduce of empty array with no initial value` when a course has zero parts (`parts = []`).'
+    bad_code:
+      lang: javascript
+      code: |
+        const totalExercises = (parts) =>
+          parts.reduce((sum, part) => sum + part.exercises)
+    good_code:
+      lang: javascript
+      code: |
+        const totalExercises = (parts) =>
+          parts.reduce((sum, part) => sum + part.exercises, 0)
+    bug: |
+      Calling `.reduce()` without an initial value throws a `TypeError` on an empty array (and on non-empty arrays of objects, initializes `sum` to the first object instead of `0`).
+    explanation: |
+      Always pass `0` as the second argument to `.reduce()` when summing numbers from an array of objects so empty arrays cleanly return `0`.
+
+  - id: courseinfo-component-hierarchy-ex-2-1
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::modules
+      - topic::jsx-rendering
+    front: In Full Stack Open Exercises 2.1–2.5 (Course information), what is the component tree hierarchy rooted at `App`?
+    back: |
+      `App` → `Course` (mapped over the `courses` array) → `Header`, `Content`, and `Total` → `Content` renders a list of `Part` components (`parts.map(part => <Part key={part.id} part={part} />)`).
+
+  - id: course-module-private-subcomponents-ex-2-5
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::modules
+      - topic::es6-modules
+    front: In Exercise 2.5, how should `Course` and its helper subcomponents (`Header`, `Content`, `Part`, `Total`) be organized into a separate module?
+    back: |
+      Place `Course` together with its internal subcomponents inside `src/components/Course.jsx` and `export default Course` only. Because `Header`, `Content`, `Part`, and `Total` are not used outside `Course`, keeping them private inside `Course.jsx` avoids unnecessary extra files and keeps `App.jsx` clean.
+
+  - id: bug-onclick-immediate-invocation-vs-arrow
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::events
+      - topic::debugging
+    prompt: Find the Event Handlers Revisited bug that triggers an infinite re-render loop as soon as the component mounts.
+    bad_code:
+      lang: javascript
+      code: |
+        <button onClick={handleClick(1000)}>
+          set to 1000
+        </button>
+    good_code:
+      lang: javascript
+      code: |
+        <button onClick={() => handleClick(1000)}>
+          set to 1000
+        </button>
+    bug: |
+      `onClick={handleClick(1000)}` invokes `handleClick` immediately during rendering instead of passing a function reference; if `handleClick` updates state, React immediately re-renders and calls it again in an infinite loop.
+    explanation: |
+      Wrap parameterized event handler calls in an arrow function (`() => handleClick(1000)`) so React only invokes `handleClick` when the button is actually clicked.
+
+  - id: debugging-root-app-works-and-dev-server
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::debugging
+    front: When a React app explodes or renders a blank screen after edits, what root-level isolation check does Part 2a recommend first?
+    back: |
+      1. Verify the Vite dev server (`npm run dev`) is running with no terminal build errors.
+      2. Temporarily simplify `App` to a minimal `console.log('App works...')` and a simple JSX return (e.g., `<div>hello</div>`) to confirm the root mounts cleanly, then restore components one by one until the fault reappears.

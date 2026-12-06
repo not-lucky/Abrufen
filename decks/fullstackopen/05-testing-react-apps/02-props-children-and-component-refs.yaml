@@ -1,0 +1,996 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Full Stack Open — Part 5b: props.children and component refs.
+# Covers React 19 ref-as-prop upgrade, extracting LoginForm and NoteForm, inline display:none
+# toggling and props.children in Togglable, colocating vs. lifting form state, useRef and
+# useImperativeHandle, Blog List Exercises 5.5–5.11 (including PUT populate and immutable sort),
+# and ESLint v9 flat config (Exercise 5.12).
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: fso.05.props-children-and-component-refs
+  name: "5b. props.children and component refs"
+  summary: React 19 props.ref, reusable Togglable with props.children and display:none, colocating form state in NoteForm, useRef and useImperativeHandle, Blog List Exercises 5.5–5.11 (PUT populate, immutable sort, creator-only delete), and ESLint v9 flat config (5.12) from Full Stack Open Part 5b.
+  tags:
+    - subpart::5b
+    - react19
+    - props-children
+    - refs
+    - eslint
+  sources:
+    - https://fullstackopen.com/en/part5
+    - https://fullstackopen.com/en/part5/props_children_and_component_refs
+  related:
+    - fso.05.login-in-frontend
+cards:
+  # ---------------------------------------------------------------------------
+  # React 19 Upgrade & Component Extraction (6 cards)
+  # ---------------------------------------------------------------------------
+  - id: react19-requirement-part5b
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::react19
+    front: |
+      Why does Part 5b explicitly require upgrading `react` and `react-dom` to **React 19** (`^19.1.0`) before implementing `Togglable` with refs?
+    back: |
+      React 19 allows function components to receive `ref` as a regular prop (`props.ref`) directly—without wrapping them in `React.forwardRef`. Part 5b's `useImperativeHandle(props.ref, ...)` pattern fails in React 18 and earlier.
+
+  - id: login-form-props-destructuring-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::components
+      - topic::props
+    text: |
+      When extracting `LoginForm` as a controlled child component in Part 5b, destructure its props directly in the parameter list: `const LoginForm = ({ {{c1::handleSubmit}}, handleUsernameChange, handlePasswordChange, {{c2::username}}, {{c3::password}} }) => { ... }`.
+
+  - id: login-form-state-stays-in-app-why
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::state-placement
+    front: |
+      In Part 5b's initial extraction of `LoginForm`, why are `username`, `password`, and `handleLogin` passed down as props from `App`?
+    back: |
+      `App` owns the `user` state and calls `loginService.login({ username, password })`, `window.localStorage.setItem`, and `noteService.setToken(user.token)`. Passing controlled values and change handlers keeps `LoginForm` purely presentational.
+
+  - id: destructured-onchange-handler-in-app-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::events
+      - topic::props
+    text: |
+      When wiring `<LoginForm>` in `App.jsx`, do not pass `handleUsernameChange={setUsername}` directly (that stores the SyntheticEvent object); wrap it as `handleUsernameChange={( {{c1::{ target }::extract DOM input}} ) => setUsername({{c2::target.value}})}`.
+
+  - id: react19-vs-react18-ref-comparison
+    type: comparison
+    difficulty: hard
+    tags:
+      - topic::react19
+      - topic::refs
+    prompt: Compare passing a `ref` to a custom function component (`Togglable`) in **React 19 (Part 5b)** vs. **React 18 (legacy)**.
+    items:
+      - React 19 (current Part 5b)
+      - React 18 (legacy)
+    criteria:
+      - aspect: Component definition
+        values:
+          - Plain function component reading `props.ref`
+          - "Must wrap component in `forwardRef((props, refs) => ...)`"
+      - aspect: "`useImperativeHandle` first arg"
+        values:
+          - "`props.ref`"
+          - "Second parameter `refs`"
+      - aspect: Needed `Togglable.displayName` for ESLint
+        values:
+          - "No (named function already has a display name)"
+          - "Yes (anonymous function inside `forwardRef` triggered `react/display-name`)"
+    explanation: |
+      React 19 removed the need for `forwardRef` and `displayName` boilerplate, simplifying `Togglable` to a standard function component.
+
+  - id: bug-react18-props-ref-undefined
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::react19
+      - topic::refs
+    prompt: |
+      A student uses Part 5b's `Togglable` (`useImperativeHandle(props.ref, ...)`) in a project still pinned to `"react": "^18.3.1"`. Clicking save throws `TypeError: Cannot read properties of undefined (reading 'toggleVisibility')`. What is wrong and how do you fix it?
+    bad_code:
+      lang: json
+      code: |
+        {
+          "dependencies": {
+            "axios": "^1.9.0",
+            "react": "^18.3.1",
+            "react-dom": "^18.3.1"
+          }
+        }
+    good_code:
+      lang: json
+      code: |
+        {
+          "dependencies": {
+            "axios": "^1.9.0",
+            "react": "^19.1.0",
+            "react-dom": "^19.1.0"
+          }
+        }
+    bug: |
+      In React 18, `ref` is stripped from `props` unless the component is wrapped in `forwardRef`, so `props.ref` is `undefined` and `noteFormRef.current` is never populated.
+    explanation: |
+      Upgrade `react` and `react-dom` to `^19.1.0` and run `npm install` (or wrap the component in `forwardRef` if stuck on React 18).
+
+  # ---------------------------------------------------------------------------
+  # Inline display:none Toggling & props.children (10 cards)
+  # ---------------------------------------------------------------------------
+  - id: togglable-display-styles-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::togglable
+      - topic::css
+    text: |
+      In `Togglable`, toggle visibility using two inline style objects driven by `visible`: `const hideWhenVisible = { display: visible ? {{c1::'none'}} : {{c2::''}} }` and `const showWhenVisible = { display: visible ? {{c2::''}} : {{c1::'none'}} }`.
+
+  - id: empty-string-display-vs-block-why
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::css
+      - topic::togglable
+    front: |
+      Why does `Togglable` use `{ display: visible ? '' : 'none' }` with an empty string `''` instead of `'block'`?
+    back: |
+      Setting `display: ''` tells React to omit any inline `display` override so the element falls back to its natural CSS display mode (whether `block`, `flex`, `grid`, or `inline-block`), whereas hardcoding `'block'` could break non-block layouts.
+
+  - id: display-none-vs-conditional-rendering-comparison
+    type: comparison
+    difficulty: hard
+    tags:
+      - topic::togglable
+      - topic::react-state
+    prompt: |
+      Compare hiding a child form via **`display: 'none'` (`Togglable`)** vs. **conditional rendering (`visible && <NoteForm />`)**.
+    items:
+      - "`display: 'none'` (`Togglable`)"
+      - "Conditional rendering (`visible && <NoteForm />`)"
+    criteria:
+      - aspect: Child remains mounted in DOM when hidden
+        values:
+          - "Yes (hidden via CSS only)"
+          - "No (unmounted from DOM)"
+      - aspect: Unsaved input state preserved after clicking `cancel` and reopening
+        values:
+          - "Yes (component instance stays alive)"
+          - "No (state resets to initial value on remount)"
+      - aspect: How Testing Library asserts it is hidden (Part 5c)
+        values:
+          - "`expect(element).not.toBeVisible()`"
+          - "`expect(screen.queryByText(...)).toBeNull()`"
+    explanation: |
+      Understanding that `Togglable` keeps `{props.children}` mounted is critical both for form-state behavior and for writing Part 5c Vitest visibility assertions.
+
+  - id: props-children-concept
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::props-children
+    front: |
+      What special React prop automatically receives whatever JSX elements are placed between a component's opening and closing tags (e.g., `<Togglable buttonLabel="login"><LoginForm ... /></Togglable>`)?
+    back: |
+      `props.children` — lets wrapper components like `Togglable` stay completely generic and render arbitrary child elements (one or many) inside their layout.
+
+  - id: props-children-self-closing-nuance
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::props-children
+      - topic::edge-cases
+    front: |
+      What happens to `props.children` when a component is rendered with a self-closing tag like `<Note note={note} />`?
+    back: |
+      No child elements are passed (note: Part 5b's prose describes it conceptually as an empty list, while at React runtime `props.children` is `undefined`, so never call `props.children.length` directly without checking or using `React.Children`).
+
+  - id: togglable-multiple-children-allowed
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::props-children
+    front: |
+      Can `<Togglable>` wrap multiple sibling elements (such as an `<h2>`, several `<p>` tags, and a form) inside `{props.children}`?
+    back: |
+      **Yes.** React passes multiple child elements inside `props.children` as an array and renders all of them where `{props.children}` appears in `Togglable`'s JSX.
+
+  - id: independent-component-instances-state
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::react-state
+      - topic::togglable
+    front: |
+      If `App` renders three `<Togglable>` components side by side (`togglable1`, `togglable2`, `togglable3`), what happens when the user clicks the toggle button on the first one?
+    back: |
+      Only the first `<Togglable>` opens. Each rendered `<Togglable>` creates an **independent component instance** with its own isolated `visible` state and its own ref handle.
+
+  - id: bug-togglable-missing-props-children
+    type: bug-hunt
+    difficulty: easy
+    tags:
+      - topic::props-children
+      - topic::togglable
+    prompt: |
+      Clicking the `login` button hides the `login` button and reveals `cancel`, but the `<LoginForm />` passed inside `<Togglable buttonLabel="login"><LoginForm ... /></Togglable>` never renders. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const Togglable = (props) => {
+          const [visible, setVisible] = useState(false)
+          const hideWhenVisible = { display: visible ? 'none' : '' }
+          const showWhenVisible = { display: visible ? '' : 'none' }
+          const toggleVisibility = () => setVisible(!visible)
+
+          return (
+            <div>
+              <div style={hideWhenVisible}>
+                <button onClick={toggleVisibility}>{props.buttonLabel}</button>
+              </div>
+              <div style={showWhenVisible}>
+                <button onClick={toggleVisibility}>cancel</button>
+              </div>
+            </div>
+          )
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const Togglable = (props) => {
+          const [visible, setVisible] = useState(false)
+          const hideWhenVisible = { display: visible ? 'none' : '' }
+          const showWhenVisible = { display: visible ? '' : 'none' }
+          const toggleVisibility = () => setVisible(!visible)
+
+          return (
+            <div>
+              <div style={hideWhenVisible}>
+                <button onClick={toggleVisibility}>{props.buttonLabel}</button>
+              </div>
+              <div style={showWhenVisible}>
+                {props.children}
+                <button onClick={toggleVisibility}>cancel</button>
+              </div>
+            </div>
+          )
+        }
+    bug: |
+      `Togglable` never renders `{props.children}` inside the `showWhenVisible` container, so any nested JSX passed between `<Togglable>...</Togglable>` is discarded.
+    explanation: |
+      Insert `{props.children}` inside the revealed `<div>` above the `cancel` button.
+
+  - id: togglable-functional-state-update-note
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::react-state
+    front: |
+      In `Togglable`, how does `setVisible(prev => !prev)` differ from `setVisible(!visible)` if `toggleVisibility()` were ever called twice in the same event tick?
+    back: |
+      `setVisible(!visible)` reads the same stale `visible` closure value twice (resulting in one toggle instead of two), whereas the functional updater `setVisible(prev => !prev)` always flips the latest queued state.
+
+  - id: togglable-reusability-mcq
+    type: mcq
+    difficulty: easy
+    tags:
+      - topic::props-children
+      - topic::togglable
+    prompt: Why is `Togglable` implemented with `props.children` and `props.buttonLabel` instead of hardcoding `<LoginForm />` inside it?
+    options:
+      - text: It makes `Togglable` a reusable wrapper that can hide/show any UI (`LoginForm`, `NoteForm`, `BlogForm`, or arbitrary content) with a customizable open-button label
+        correct: true
+        why: Parameterizing the open-button label via `props.buttonLabel` and the inner content via `props.children` avoids duplicating visibility logic across forms.
+      - text: React forbids rendering `<LoginForm />` inside another component unless it is passed as `props.children`
+        correct: false
+        why: Components can freely render other components directly; `props.children` is chosen purely for reusability.
+      - text: "`props.children` automatically encrypts form inputs inside `Togglable`"
+        correct: false
+        why: "`props.children` is simply a composition mechanism with no encryption behavior."
+      - text: "`useState` only works when a component uses `props.children`"
+        correct: false
+        why: "`useState` works in any React function component regardless of props."
+
+  # ---------------------------------------------------------------------------
+  # Form State Placement & Lifting State Up (8 cards)
+  # ---------------------------------------------------------------------------
+  - id: lifting-state-up-rule
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::state-placement
+    front: |
+      According to React's state-sharing guideline cited in Part 5b, when should state be lifted up to a parent component versus kept local inside a child component?
+    back: |
+      Lift state up to the closest common ancestor **only when multiple components need to share or synchronize that state**. If only one component (such as `NoteForm`) needs draft input state (`newNote`) before submission, keep that state colocated inside the child component.
+
+  - id: noteform-colocated-state-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::state-placement
+      - topic::forms
+    text: |
+      After moving `newNote` state into `NoteForm`, `App` passes only a single callback prop `<NoteForm {{c1::createNote}}={addNote} />`, and `NoteForm`'s submit handler calls `event.preventDefault()`, invokes `{{c1::createNote}}({ content: newNote, important: true })`, and resets `{{c2::setNewNote('')}}`.
+
+  - id: noteform-important-default-change
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::forms
+    front: |
+      What subtle behavior change does Part 5b introduce in `NoteForm` regarding a newly created note's `important` field (compared to Part 2's `Math.random() > 0.5`)?
+    back: |
+      `NoteForm` now always sets `important: true` for newly created notes so behavior is deterministic (especially important for predictable testing in Parts 5c and 5d).
+
+  - id: bug-event-vs-noteobject-after-noteform-refactor
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::forms
+      - topic::refactoring
+    prompt: |
+      After moving `newNote` state into `NoteForm` (which calls `createNote({ content: newNote, important: true })`), submitting the form throws `TypeError: event.preventDefault is not a function` inside `App.addNote`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        // App.jsx
+        const addNote = (event) => {
+          event.preventDefault()
+          noteService
+            .create(event)
+            .then(returnedNote => {
+              setNotes(notes.concat(returnedNote))
+            })
+        }
+    good_code:
+      lang: javascript
+      code: |
+        // App.jsx
+        const addNote = (noteObject) => {
+          noteService
+            .create(noteObject)
+            .then(returnedNote => {
+              setNotes(notes.concat(returnedNote))
+            })
+        }
+    bug: |
+      `NoteForm` already called `event.preventDefault()` and passed the plain `noteObject` to `createNote`, so `App.addNote` receives `{ content, important }` rather than a DOM submit `event`.
+    explanation: |
+      Update `App.addNote` to accept `noteObject` directly and remove the leftover `event.preventDefault()` call from `App`.
+
+  - id: noteform-benefits-of-colocation-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::state-placement
+    prompt: What are the two biggest engineering benefits of moving `newNote` state out of `App` and into `NoteForm`?
+    options:
+      - text: "`App` becomes simpler (passing only `createNote`), and typing into `NoteForm` no longer re-renders the entire `App` tree on every keystroke"
+        correct: true
+        why: Colocating ephemeral form input state reduces prop drilling, simplifies `App`, and keeps keystroke re-renders local to `NoteForm`—and makes `NoteForm` easy to unit-test in Part 5c.
+      - text: Moving `newNote` into `NoteForm` automatically persists draft notes to `window.localStorage`
+        correct: false
+        why: Local `useState` is in-memory only and does not touch `localStorage`.
+      - text: "`NoteForm` can now bypass `noteService.setToken` when creating notes"
+        correct: false
+        why: "`App.addNote` still calls `noteService.create(noteObject)`, which requires the token."
+      - text: React 19 forbids having more than three `useState` calls in `App`
+        correct: false
+        why: React imposes no limit on `useState` calls per component.
+
+  - id: ex5-6-blogform-state-colocation
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::state-placement
+    front: |
+      In Exercise 5.6, which state variables belong inside `BlogForm` and what single prop should `App` pass to it?
+    back: |
+      `BlogForm` owns the three draft input states (`title`, `author`, `url`) and receives a single creation callback prop (e.g., `createBlog`) from `App`, calling `createBlog({ title, author, url })` on submit and clearing its own inputs.
+
+  - id: noteform-resets-own-input-on-submit
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::forms
+    front: |
+      Why does `NoteForm` call `setNewNote('')` inside its own `addNote` handler after calling `createNote(...)`?
+    back: |
+      Because `newNote` is now local to `NoteForm`, `App` can no longer reset the input; `NoteForm` itself must clear `newNote` so the input is blank the next time the user opens the form.
+
+  - id: loginform-vs-noteform-state-comparison
+    type: comparison
+    difficulty: easy
+    tags:
+      - topic::state-placement
+    prompt: Compare where form input state lives in Part 5b's `LoginForm` vs. refactored `NoteForm`.
+    items:
+      - "`LoginForm` (Part 5b)"
+      - "`NoteForm` (Part 5b)"
+    criteria:
+      - aspect: Where input `useState` lives
+        values:
+          - In `App` (`username`, `password`)
+          - Locally inside `NoteForm` (`newNote`)
+      - aspect: Props passed from `App`
+        values:
+          - 5 props (`username`, `password`, 2 change handlers, `handleSubmit`)
+          - 1 prop (`createNote`)
+      - aspect: Who calls `event.preventDefault()`
+        values:
+          - "`App`'s `handleLogin`"
+          - "`NoteForm`'s `addNote`"
+    explanation: |
+      Moving form state into `NoteForm` (and `BlogForm` in Exercise 5.6) dramatically shrinks the component's prop surface and makes it self-contained for unit testing.
+
+  # ---------------------------------------------------------------------------
+  # Component Refs: useRef & useImperativeHandle (11 cards)
+  # ---------------------------------------------------------------------------
+  - id: api-useref
+    type: api
+    difficulty: easy
+    tags:
+      - topic::refs
+      - topic::hooks
+    symbol: useRef(initialValue)
+    signature: const noteFormRef = useRef()
+    summary: |
+      React hook that creates a mutable ref object (`{ current: initialValue }`) whose identity persists across re-renders without triggering re-renders when `.current` changes.
+    when_to_use:
+      - Holding an imperative handle exposed by a child component (e.g., `noteFormRef.current.toggleVisibility()`).
+      - Accessing underlying DOM nodes directly (focus management, scrolling, measuring elements).
+    code_examples:
+      - lang: javascript
+        title: Attaching a ref to Togglable in App.jsx
+        code: |
+          const noteFormRef = useRef()
+
+          const addNote = (noteObject) => {
+            noteFormRef.current.toggleVisibility()
+            noteService.create(noteObject).then(returnedNote => {
+              setNotes(notes.concat(returnedNote))
+            })
+          }
+
+          <Togglable buttonLabel="new note" ref={noteFormRef}>
+            <NoteForm createNote={addNote} />
+          </Togglable>
+    alternatives:
+      - name: Lifting `visible` state into `App`
+        difference: Declarative React data flow, but forces `App` to manage visibility state for every `Togglable` instance.
+    bidirectional: true
+
+  - id: api-useimperativehandle
+    type: api
+    difficulty: medium
+    tags:
+      - topic::refs
+      - topic::hooks
+      - topic::react19
+    symbol: useImperativeHandle(ref, createHandle)
+    signature: "useImperativeHandle(props.ref, () => ({ toggleVisibility }))"
+    summary: |
+      React hook that customizes the instance value exposed to a parent component's `ref.current`, allowing a child component to expose specific imperative functions without leaking its internal state.
+    when_to_use:
+      - Allowing `App` to call `noteFormRef.current.toggleVisibility()` to close `Togglable` after creating a note or blog (Exercise 5.5).
+    code_examples:
+      - lang: javascript
+        title: Exposing toggleVisibility in React 19 Togglable
+        code: |
+          import { useState, useImperativeHandle } from 'react'
+
+          const Togglable = (props) => {
+            const [visible, setVisible] = useState(false)
+            const toggleVisibility = () => setVisible(!visible)
+
+            useImperativeHandle(props.ref, () => {
+              return { toggleVisibility }
+            })
+            // ...
+          }
+    alternatives:
+      - name: Controlled `visible` + `onToggle` props
+        difference: Purely declarative alternative when parent components need to read or synchronize the visibility state directly.
+    bidirectional: true
+
+  - id: useref-persistence-across-renders
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::refs
+    front: |
+      How does a `useRef()` object behave across re-renders of a React component?
+    back: |
+      React preserves the **exact same `{ current }` ref object** across every re-render of the component, and mutating `.current` does **not** trigger a re-render (unlike `useState`).
+
+  - id: useimperativehandle-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::refs
+      - topic::react19
+    text: |
+      In React 19's `Togglable`, expose `toggleVisibility` to the parent's ref using `{{c1::useImperativeHandle}}({{c2::props.ref}}, () => { return { {{c3::toggleVisibility}} } })`.
+
+  - id: bug-forgetting-dot-current-on-ref
+    type: bug-hunt
+    difficulty: easy
+    tags:
+      - topic::refs
+    prompt: |
+      After creating a note, `App.addNote` throws `TypeError: noteFormRef.toggleVisibility is not a function`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const noteFormRef = useRef()
+
+        const addNote = (noteObject) => {
+          noteFormRef.toggleVisibility()
+          noteService.create(noteObject).then(returnedNote => {
+            setNotes(notes.concat(returnedNote))
+          })
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const noteFormRef = useRef()
+
+        const addNote = (noteObject) => {
+          noteFormRef.current.toggleVisibility()
+          noteService.create(noteObject).then(returnedNote => {
+            setNotes(notes.concat(returnedNote))
+          })
+        }
+    bug: |
+      `useRef()` returns a wrapper object `{ current: ... }`, not the imperative handle directly—calling `noteFormRef.toggleVisibility()` omits `.current`.
+    explanation: |
+      Always access exposed methods or DOM nodes through `noteFormRef.current.toggleVisibility()`.
+
+  - id: bug-useimperativehandle-not-returning-object
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::refs
+    prompt: |
+      In `Togglable`, `noteFormRef.current` is always `undefined` when `App` calls `noteFormRef.current.toggleVisibility()`, even on React 19. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        useImperativeHandle(props.ref, () => {
+          { toggleVisibility }
+        })
+    good_code:
+      lang: javascript
+      code: |
+        useImperativeHandle(props.ref, () => {
+          return { toggleVisibility }
+        })
+    bug: |
+      Without `return` (or wrapping parentheses `() => ({ toggleVisibility })`), the outer `{ ... }` is parsed as a function body block containing an inner block/expression statement rather than a returned object literal, so the callback returns `undefined`!
+    explanation: |
+      Either write `return { toggleVisibility }` inside the block or use concise parenthesized object return `() => ({ toggleVisibility })`.
+
+  - id: sync-toggle-before-create-resolves-tradeoff
+    type: basic
+    difficulty: hard
+    tags:
+      - topic::refs
+      - topic::error-handling
+    front: |
+      In Part 5b's `App.addNote`, `noteFormRef.current.toggleVisibility()` runs *before* `noteService.create(noteObject)` resolves. What UX edge case does that create if the backend rejects the request (e.g., `400 ValidationError`)?
+    back: |
+      The form closes immediately and `NoteForm` already cleared `newNote` via `setNewNote('')`—so if the server rejects the note, the user loses their typed text and must reopen the form. Calling `toggleVisibility()` inside `.then(...)` (or after `await noteService.create(...)`) avoids hiding the form on failure.
+
+  - id: refs-other-use-case-dom-manipulation
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::refs
+    front: |
+      Besides invoking imperative methods exposed via `useImperativeHandle`, what is the other primary use case for `useRef` mentioned in Part 5b?
+    back: |
+      **Direct DOM manipulation**—attaching `ref={inputRef}` to a native JSX element (like `<input>` or `<video>`) to imperatively focus an input, scroll an element into view, or measure its dimensions.
+
+  - id: useref-vs-usestate-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::refs
+      - topic::react-state
+    prompt: Compare `useState` and `useRef` in React function components.
+    items:
+      - "`useState`"
+      - "`useRef`"
+    criteria:
+      - aspect: Safe to read/write during render
+        values:
+          - "Yes (state drives rendered JSX)"
+          - "No (read/write `.current` in handlers or effects)"
+      - aspect: Triggers re-render on update
+        values:
+          - "Yes (via setter function)"
+          - "No (mutating `.current` is silent)"
+      - aspect: How value is updated
+        values:
+          - Immutably via `setState(nextVal)`
+          - Directly mutating `ref.current = nextVal`
+      - aspect: Typical use in Part 5b
+        values:
+          - "`visible` in `Togglable`, `newNote` in `NoteForm`"
+          - "`noteFormRef` to call `toggleVisibility()`"
+    explanation: |
+      Use `useState` for data that affects rendered output; use `useRef` for imperative handles or values that must persist without causing re-renders.
+
+  - id: trace-useimperativehandle-block-vs-object
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::javascript
+      - topic::refs
+    prompt: What does this standalone JS snippet illustrating the arrow-function object-return trap in `useImperativeHandle` print?
+    code:
+      lang: javascript
+      code: |
+        const toggleVisibility = () => 'toggled'
+        const badFactory = () => { { toggleVisibility } }
+        const goodFactory = () => ({ toggleVisibility })
+
+        console.log('bad:', typeof badFactory())
+        console.log('good:', goodFactory().toggleVisibility())
+    output: |
+      bad: undefined
+      good: toggled
+    explanation: |
+      In JavaScript, `() => { ... }` starts a function body block, so returning an object literal concisely requires parentheses: `() => ({ toggleVisibility })`.
+
+  - id: ex5-5-togglable-blogform-spec
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::refs
+    front: |
+      What does Exercise 5.5 require for the new-blog creation form, and how do `Togglable` and `useRef` satisfy it?
+    back: |
+      The new-blog form must be hidden by default, open when clicking `create new blog`, and hide again either when clicking `cancel` **or** automatically after a new blog is created. Wrapping `<BlogForm>` in `<Togglable buttonLabel="create new blog" ref={blogFormRef}>` lets `App` call `blogFormRef.current.toggleVisibility()` after creation.
+
+  # ---------------------------------------------------------------------------
+  # Blog List Exercises (5.7–5.11) & Subtle State/Mutation Bug Hunts (13 cards)
+  # ---------------------------------------------------------------------------
+  - id: ex5-7-why-not-togglable-for-blog
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::togglable
+    front: |
+      Why does Exercise 5.7 explicitly advise **against** reusing `Togglable` for expanding/collapsing each `Blog` item's details?
+    back: |
+      `Togglable` hides its open button when expanded and places a separate `cancel` button *below* `{props.children}`. In `Blog` (5.7), the blog's `title` and `author` stay visible at all times while a single button beside them switches text between `view` and `hide`—making local `useState(false)` inside `Blog` far cleaner.
+
+  - id: ex5-7-blog-inline-style-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::css
+    text: |
+      In Exercise 5.7, style each blog box with an inline JS object using camelCase CSS properties: `const blogStyle = { {{c1::paddingTop: 10}}, paddingLeft: 2, border: 'solid', {{c2::borderWidth: 1}}, marginBottom: 5 }`.
+
+  - id: ex5-8-put-blog-payload-requirements
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::axios
+    front: |
+      In Exercise 5.8, when clicking `like` sends `PUT /api/blogs/:id`, what shape must the `user` field in the request body have and why?
+    back: |
+      `PUT /api/blogs/:id` sends all blog fields (`title`, `author`, `url`, incremented `likes`, and `user`), where `user` must be the **user's ObjectId string** (`blog.user.id`), **not** the full populated user object `{ id, username, name }`—otherwise Mongoose fails to cast `user` to `ObjectId`.
+
+  - id: bug-ex5-9-missing-creator-after-like
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::exercises
+      - topic::mongoose-populate
+    prompt: |
+      In Exercise 5.9, clicking `like` increments the like count, but the blog creator's name immediately disappears from the blog details (and the delete button vanishes) until the page is refreshed! Find the root cause in the backend `PUT` handler and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        // backend controllers/blogs.js
+        blogsRouter.put('/:id', async (request, response) => {
+          const { title, author, url, likes } = request.body
+          const updatedBlog = await Blog.findByIdAndUpdate(
+            request.params.id,
+            { title, author, url, likes },
+            { new: true, runValidators: true }
+          )
+          response.json(updatedBlog)
+        })
+    good_code:
+      lang: javascript
+      code: |
+        // backend controllers/blogs.js
+        blogsRouter.put('/:id', async (request, response) => {
+          const { title, author, url, likes } = request.body
+          const updatedBlog = await Blog.findByIdAndUpdate(
+            request.params.id,
+            { title, author, url, likes },
+            { new: true, runValidators: true }
+          ).populate('user', { username: 1, name: 1 })
+          response.json(updatedBlog)
+        })
+    bug: |
+      `Blog.findByIdAndUpdate(...)` returns `updatedBlog.user` as an unpopulated `ObjectId` string unless `.populate('user', { username: 1, name: 1 })` is chained (or the frontend preserves the existing populated `blog.user` object when updating state).
+    explanation: |
+      Without `.populate('user', ...)`, `updatedBlog.user.name` and `updatedBlog.user.username` become `undefined` in React state until a full reload triggers `GET /api/blogs` (which is populated). The same pitfall also applies to `POST /api/blogs`!
+
+  - id: bug-ex5-10-mutating-sort-on-react-state
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::exercises
+      - topic::react-state
+      - topic::immutability
+    prompt: |
+      In Exercise 5.10 (sorting blogs by descending likes), this code violates React immutability and can fail to re-render when `setBlogs` is called. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const sortedBlogs = blogs.sort((a, b) => b.likes - a.likes)
+        setBlogs(sortedBlogs)
+    good_code:
+      lang: javascript
+      code: |
+        const sortedBlogs = [...blogs].sort((a, b) => b.likes - a.likes)
+        setBlogs(sortedBlogs)
+        // or ES2023: const sortedBlogs = blogs.toSorted((a, b) => b.likes - a.likes)
+    bug: |
+      `Array.prototype.sort()` mutates the `blogs` state array **in place** and returns the exact same array reference, so `Object.is(prevBlogs, sortedBlogs)` is `true` and React may bail out of re-rendering!
+    explanation: |
+      Always copy the state array first (`[...blogs].sort(...)`) or use non-mutating `blogs.toSorted((a, b) => b.likes - a.likes)` so React receives a fresh array reference.
+
+  - id: trace-array-sort-mutation-and-direction
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::javascript
+      - topic::exercises
+    prompt: What does this standalone Node.js snippet testing `sort()` vs. `[...arr].sort()` and descending numeric comparison print?
+    code:
+      lang: javascript
+      code: |
+        const blogs = [{ title: 'A', likes: 2 }, { title: 'B', likes: 10 }, { title: 'C', likes: 5 }]
+        const copySorted = [...blogs].sort((a, b) => b.likes - a.likes)
+
+        console.log('sameRef:', copySorted === blogs)
+        console.log('origFirst:', blogs[0].title)
+        console.log('sortedOrder:', copySorted.map(b => `${b.title}:${b.likes}`).join(','))
+    output: |
+      sameRef: false
+      origFirst: A
+      sortedOrder: B:10,C:5,A:2
+    explanation: |
+      Spreading `[...blogs]` before `.sort((a, b) => b.likes - a.likes)` creates a new array reference (`sameRef: false`), leaves `blogs` untouched (`origFirst: A`), and orders descending numerically (`10, 5, 2`).
+
+  - id: ex5-10-sort-comparator-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::javascript
+    text: |
+      In Exercise 5.10, sort a copy of `blogs` in **descending** order of likes (most liked first) with `[...blogs].sort((a, b) => {{c1::b.likes - a.likes}})`.
+
+  - id: bug-ex5-10-lexicographic-default-sort
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::javascript
+      - topic::exercises
+    prompt: |
+      Sorting like counts `[2, 10, 5]` with `.sort()` puts `10` *before* `2` and `5`. Why, and how do you sort numerically in descending order?
+    bad_code:
+      lang: javascript
+      code: |
+        const likes = [2, 10, 5]
+        const sorted = [...likes].sort()
+        // produces [10, 2, 5]
+    good_code:
+      lang: javascript
+      code: |
+        const likes = [2, 10, 5]
+        const sorted = [...likes].sort((a, b) => b - a)
+        // produces [10, 5, 2]
+    bug: |
+      Calling `.sort()` without a comparator converts elements to strings and sorts lexicographically (`"10" < "2" < "5"`).
+    explanation: |
+      Always supply a numeric comparator `(a, b) => b - a` (descending) or `(a, b) => a - b` (ascending).
+
+  - id: ex5-11-delete-blog-requirements
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::security
+    front: |
+      What three requirements must Exercise 5.11's blog delete feature satisfy on the frontend?
+    back: |
+      1. Show the `remove` button **only** when the blog was added by the currently logged-in user (e.g., `blog.user?.username === user?.username`).
+      2. Prompt the user with `window.confirm(...)` and abort deletion if they click Cancel.
+      3. Send `DELETE /api/blogs/:id` with the `Authorization: Bearer <token>` header and filter the deleted blog out of `blogs` state.
+
+  - id: bug-ex5-11-ignoring-window-confirm-return
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::events
+    prompt: |
+      In Exercise 5.11, clicking `Cancel` on the `window.confirm` dialog still deletes the blog from MongoDB! Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const handleDelete = async (blog) => {
+          window.confirm(`Remove blog ${blog.title} by ${blog.author}?`)
+          await blogService.remove(blog.id)
+          setBlogs(blogs.filter(b => b.id !== blog.id))
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const handleDelete = async (blog) => {
+          if (window.confirm(`Remove blog ${blog.title} by ${blog.author}?`)) {
+            await blogService.remove(blog.id)
+            setBlogs(blogs.filter(b => b.id !== blog.id))
+          }
+        }
+    bug: |
+      `window.confirm(...)` returns `true` (OK) or `false` (Cancel), but its return value is ignored so `blogService.remove(blog.id)` executes unconditionally.
+    explanation: |
+      Wrap the deletion in `if (window.confirm(...))` so canceling leaves the blog intact.
+
+  - id: bug-ex5-11-unpopulated-blog-user-hides-delete
+    type: mcq
+    difficulty: hard
+    tags:
+      - topic::exercises
+      - topic::mongoose-populate
+    prompt: Immediately after a logged-in user creates a new blog (`POST /api/blogs`), the blog appears in the list, yet the `remove` button (checked via `blog.user?.username === user.username`) does not appear until the user refreshes the page. What is the cause?
+    options:
+      - text: "`POST /api/blogs` returned `savedBlog` with `user` as an unpopulated `ObjectId` string instead of `{ id, username, name }`, so `blog.user?.username` is `undefined`"
+        correct: true
+        why: "Populating `user` in the `POST` response (e.g., `await savedBlog.populate('user', { username: 1, name: 1 })`) or attaching `user` on the frontend ensures creator checks work immediately without a reload."
+      - text: "`window.localStorage` deletes `user.username` whenever a `POST` request finishes"
+        correct: false
+        why: "`POST` requests never modify `localStorage`."
+      - text: React hides buttons inside newly concatenated array items until the next page reload
+        correct: false
+        why: React renders newly added items identically to existing ones based on their data props.
+      - text: "`window.confirm` blocks rendering of the `remove` button"
+        correct: false
+        why: "`window.confirm` only runs inside the button's `onClick` handler."
+
+  - id: full-stack-oath-part5b-symmetry
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::debugging
+    front: |
+      What two symmetric debugging habits does Part 5b add to "The updated full stack developer's oath"?
+    back: |
+      1. When you suspect a bug in the **frontend**, verify that the **backend** actually works as expected.
+      2. When you suspect a bug in the **backend**, verify that the **frontend** actually works as expected.
+
+  - id: axios-delete-config-second-arg
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::axios
+      - topic::exercises
+    text: |
+      Unlike `axios.post(url, data, config)`, `axios.delete` takes no request body, so Exercise 5.11's `blogService.remove` passes `{ headers: { Authorization: token } }` as the **{{c1::second}}** argument: ``axios.delete(`${baseUrl}/${id}`, {{c2::config}})``.
+
+  # ---------------------------------------------------------------------------
+  # Frontend ESLint Flat Config (Exercise 5.12) (8 cards)
+  # ---------------------------------------------------------------------------
+  - id: eslint-flat-config-vite-file-reversed
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::eslint
+      - topic::exercises
+    front: |
+      What ESLint v9 flat configuration filename is pre-installed by Vite in Part 5b (Exercise 5.12), and what npm script runs it?
+    back: |
+      `eslint.config.js` — executed via `npm run lint`.
+
+  - id: eslint-react-plugins-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::eslint
+    text: |
+      Part 5b's Vite `eslint.config.js` uses `@eslint/js`, `globals.{{c1::browser}}`, and two React plugins: `eslint-plugin-{{c2::react-hooks}}` (enforces Rules of Hooks & `useEffect` deps) and `eslint-plugin-{{c3::react-refresh}}` (Vite HMR fast refresh).
+
+  - id: eslint-ignores-dist-why
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::eslint
+    front: |
+      Why does Part 5b's `eslint.config.js` begin with `{ ignores: ['dist'] }`?
+    back: |
+      It prevents ESLint from linting minified production build output in `dist/`, which would produce hundreds of spurious style errors.
+
+  - id: eslint-no-unused-vars-pattern-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::eslint
+    text: |
+      In Part 5b's `eslint.config.js`, `'no-unused-vars': ['error', { {{c1::varsIgnorePattern: '^[A-Z_]'}} }]` ignores unused variables starting with an uppercase letter or underscore (helpful for React components/constants) while still flagging unused lowercase identifiers.
+
+  - id: eslint-style-rules-part5b-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::eslint
+    text: |
+      Part 5b's `eslint.config.js` enforces 2-space `indent`, `'single'` quotes, `semi: ['error', '{{c1::never}}']`, strict equality `{{c2::eqeqeq: 'error'}}`, and allows `console.log` via `'no-console': '{{c3::off}}'`.
+
+  - id: eslint-linebreak-style-windows-pitfall
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::eslint
+      - topic::tooling
+    front: |
+      Why can `'linebreak-style': ['error', 'unix']` in `eslint.config.js` suddenly flag every line of a file on Windows?
+    back: |
+      Windows editors and default Git checkouts often write CRLF (`\r\n`) line endings instead of Unix LF (`\n`). Switching editor line endings to LF (or configuring Git `core.autocrlf`) resolves the errors cleanly.
+
+  - id: eslint-vscode-working-directories-fix
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::eslint
+      - topic::tooling
+    front: |
+      When opening a monorepo/submission folder containing multiple subprojects in VS Code, how does Part 5b fix the ESLint extension error `Failed to load plugin react: Cannot find module 'eslint-plugin-react'`?
+    back: |
+      Add `"eslint.workingDirectories": [{ "mode": "auto" }]` to VS Code's `settings.json` so the ESLint extension resolves each subproject's `eslint.config.js` and `node_modules` relative to its own directory.
+
+  - id: eslint-react-hooks-plugin-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::eslint
+      - topic::hooks
+    prompt: Which class of React bugs does `...reactHooks.configs.recommended.rules` in Part 5b's `eslint.config.js` specifically catch?
+    options:
+      - text: Calling hooks conditionally or inside loops (Rules of Hooks violations) and omitting reactive dependencies from `useEffect` dependency arrays
+        correct: true
+        why: "`eslint-plugin-react-hooks` enforces `rules-of-hooks` and `exhaustive-deps` at lint time."
+      - text: "Missing `Authorization: Bearer` headers in Axios calls"
+        correct: false
+        why: ESLint performs static JS/JSX analysis and cannot validate runtime HTTP headers.
+      - text: Unpopulated Mongoose `ObjectId` references on the backend
+        correct: false
+        why: Backend Mongoose queries are outside the frontend React Hooks plugin's scope.
+      - text: "CSS `display: none` typos inside inline style objects"
+        correct: false
+        why: "`eslint-plugin-react-hooks` checks React hook call order and dependency arrays, not CSS property values."

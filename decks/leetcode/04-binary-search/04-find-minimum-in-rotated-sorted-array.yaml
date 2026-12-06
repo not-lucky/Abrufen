@@ -1,0 +1,560 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #153: Find Minimum in Rotated Sorted Array (Binary Search #04).
+# Covers right-endpoint binary search invariant, rotated vs unrotated handling, and duplicate-element degradation (LC #154).
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0153
+  name: "04. Find Minimum in Rotated Sorted Array"
+  summary: Find the minimum element of a rotated sorted array of unique integers in O(log n) time by comparing nums[mid] against nums[right].
+  problem:
+    number: 153
+    title: Find Minimum in Rotated Sorted Array
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/find-minimum-in-rotated-sorted-array/
+    statement: >-
+      Suppose an array of length n sorted in ascending order is rotated between 1 and n times.
+      Given the sorted rotated array nums of unique elements, return the minimum element of this
+      array. You must write an algorithm that runs in O(log n) time.
+      Constraints: 1 <= len(nums) <= 5000, -5000 <= nums[i] <= 5000, all integers of nums are
+      unique, and nums is sorted and rotated between 1 and n times.
+    io_examples:
+      - input: "nums = [3, 4, 5, 1, 2]"
+        output: "1"
+        explanation: The original array [1, 2, 3, 4, 5] was rotated 3 times; the minimum element is 1.
+      - input: "nums = [4, 5, 6, 7, 0, 1, 2]"
+        output: "0"
+        explanation: The original array [0, 1, 2, 4, 5, 6, 7] was rotated 4 times; the minimum element is 0.
+      - input: "nums = [11, 13, 15, 17]"
+        output: "11"
+        explanation: Rotating n = 4 times leaves the array unrotated; the minimum is at index 0.
+  tags:
+    - binary-search
+    - rotated-sorted-array
+  sources:
+    - https://leetcode.com/problems/find-minimum-in-rotated-sorted-array/
+  related:
+    - lc.binary-search.overview
+    - lc.0704
+    - lc.0875
+    - lc.0033
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - binary-search
+      - rotated-sorted-array
+    hint: Compare `nums[mid]` against `nums[right]` (not `nums[left]`) so both rotated and unrotated arrays share one clean monotonic invariant.
+    intuition: |
+      A rotated ascending array of unique elements consists of at most two sorted segments: a **left (higher) segment** where every element is strictly greater than `nums[-1]`, followed by a **right (lower) segment** where every element is `<= nums[-1]`. Finding the minimum is identical to finding the **first index** of the right segment.
+
+      **Constraints:** $1 \le n \le 5000$, $-5000 \le \text{nums}[i] \le 5000$, **all elements unique**, rotated $1$ to $n$ times (so $n$ rotations = already sorted), and **must run in $O(\log n)$ time**.
+
+      **Core invariant:** Maintain `[left, right]` containing the minimum index with `while left < right:`. Compare `nums[mid]` to `nums[right]`:
+      - If `nums[mid] > nums[right]`, `mid` lies in the left (higher) segment, so the minimum is strictly to its right -> `left = mid + 1`.
+      - Otherwise (`nums[mid] <= nums[right]`), `mid` lies in the right (lower) segment (or the subarray is unrotated), so `mid` itself may be the minimum -> `right = mid`.
+    approaches:
+      - name: Brute Force Linear Scan
+        time: O(n)
+        space: O(1)
+        notes: Scans every element (or stops at the first drop nums[i] < nums[i - 1]); violates the O(log n) requirement.
+        implementations:
+          - lang: python
+            title: Linear Minimum Scan
+            code: |
+              def find_min(nums: list[int]) -> int:
+                  best = nums[0]
+                  for num in nums:
+                      if num < best:
+                          best = num
+                  return best
+            notes: Correct baseline that ignores the piecewise-sorted structure and fails the O(log n) constraint.
+      - name: Binary Search Comparing nums[mid] with nums[left]
+        time: O(log n)
+        space: O(1)
+        notes: Tracks a running minimum res and requires an explicit early exit when nums[left] < nums[right] to handle unrotated subarrays.
+        implementations:
+          - lang: python
+            title: Compare-with-Left with Sorted Subarray Guard
+            code: |
+              def find_min(nums: list[int]) -> int:
+                  res = nums[0]
+                  left, right = 0, len(nums) - 1
+                  while left <= right:
+                      if nums[left] < nums[right]:
+                          res = min(res, nums[left])
+                          break
+                      mid = left + (right - left) // 2
+                      res = min(res, nums[mid])
+                      if nums[mid] >= nums[left]:
+                          left = mid + 1
+                      else:
+                          right = mid - 1
+                  return res
+            notes: Works in O(log n), but more error-prone than comparing against nums[right] because forgetting the sorted guard breaks unrotated inputs.
+      - name: Binary Search Comparing nums[mid] with nums[right] (Optimal)
+        time: O(log n)
+        space: O(1)
+        notes: Uniformly handles rotated, unrotated, 1-element, and 2-element arrays with zero special cases and O(1) auxiliary space.
+        implementations:
+          - lang: python
+            title: Boundary-Converging Right-Endpoint Binary Search
+            code: |
+              def find_min(nums: list[int]) -> int:
+                  left, right = 0, len(nums) - 1
+                  while left < right:
+                      mid = left + (right - left) // 2
+                      if nums[mid] > nums[right]:
+                          left = mid + 1
+                      else:
+                          right = mid
+                  return nums[left]
+            notes: Monotonic predicate nums[i] <= nums[right] is False on the left segment and True on the right segment; terminates at left == right.
+    edge_cases:
+      - Unrotated array (rotated n times), e.g., [11, 13, 15, 17] must return 11.
+      - Single-element array, e.g., [7] must return 7 without out-of-bounds indexing.
+      - Two-element arrays, both rotated [2, 1] -> 1 and unrotated [1, 2] -> 1.
+      - Minimum at the very last index (rotated n - 1 times), e.g., [2, 3, 4, 5, 1] -> 1.
+      - Negative numbers throughout the array, e.g., [-10, -5, -1, -20, -15] -> -20.
+    pitfalls:
+      - Comparing nums[mid] >= nums[left] without an explicit sorted-subarray check fails on unrotated arrays like [1, 2, 3, 4, 5] by walking right to 5.
+      - Setting right = mid - 1 instead of right = mid in the else branch skips the minimum whenever mid lands directly on the pivot (e.g., [4, 5, 1, 2, 3]).
+      - Using while left <= right with right = mid causes an infinite loop once left == right.
+      - Comparing neighbors nums[mid] > nums[mid + 1] or nums[mid - 1] > nums[mid] without bounds guards crashes with IndexError on [1] or wraps around via Python negative indexing nums[-1].
+    follow_ups:
+      - "Find Minimum in Rotated Sorted Array II (LeetCode #154 — duplicates allowed): when nums[mid] == nums[right], decrement right -= 1; worst-case degrades to O(n) on inputs like [2, 2, 2, 0, 2]."
+      - "Search in Rotated Sorted Array (LeetCode #33): either find the pivot index first via LC #153 or check which half is sorted at each step to locate target in O(log n)."
+      - "Count how many times the array was rotated: the answer is simply the final index left (0 if unrotated)."
+      - "Find the maximum element in a rotated sorted array: once left is the minimum index, the maximum is at nums[(left - 1) % len(nums)]."
+    extra: |
+      **Why `nums[mid] == nums[right]` never happens inside `while left < right:`:** Floor division ensures `mid < right`, and LeetCode #153 guarantees all elements are **unique**, so `nums[mid]` and `nums[right]` are always strictly distinct during the loop.
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #153):** Ascending array of **unique** integers rotated between $1$ and $n$ times; find the minimum element in **$O(\log n)$ time**. What is the optimal pattern and comparison?
+    back: |
+      **Pattern:** **Boundary-Converging Binary Search** (`while left < right:`) comparing **`nums[mid] > nums[right]`**: move `left = mid + 1` when true, else `right = mid`; return `nums[left]`.
+
+      **Complexity:** $O(\log n)$ worst-case time, $O(1)$ auxiliary space.
+    hint: Rotated sorted array + unique elements + find pivot/minimum -> compare nums[mid] against nums[right].
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Find Minimum in Rotated Sorted Array** (LeetCode #153), what do the constraints (`1 <= n <= 5000`, unique elements, rotated `1..n` times, $O(\log n)$ time) tell you?
+    back: |
+      **Constraints:** $1 \le n \le 5000$, $-5000 \le \text{nums}[i] \le 5000$, **all elements unique**, rotated $1$ to $n$ times, **explicit $O(\log n)$ time requirement**.
+
+      - **Why $O(\log n)$ is mandatory:** Although $n \le 5000$ would easily pass $O(n)$ in wall-clock time, the prompt explicitly forbids linear scan—requiring binary search.
+      - **Why "rotated $1$ to $n$ times" matters:** Rotating $n$ times yields an **unrotated** sorted array (`[11, 13, 15, 17]`), so your binary search must handle sorted and rotated inputs alike.
+      - **Why "unique elements" matters:** Guarantees `nums[mid] != nums[right]` whenever `mid < right`, keeping the predicate strictly $O(\log n)$ (unlike LC #154 with duplicates, which degrades to $O(n)$).
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      What is the brute-force approach for **Find Minimum in Rotated Sorted Array** (LeetCode #153), and why is it suboptimal?
+    back: |
+      **Approach:** Scan `nums` linearly (either `min(nums)` or returning the first `nums[i]` where `nums[i] < nums[i - 1]`, falling back to `nums[0]` if no drop exists).
+
+      - **Why it is suboptimal:** It inspects up to all $n$ elements ($O(n)$ time), completely ignoring that every rotation splits the array into at most two sorted segments where a single comparison against `nums[right]` eliminates half the remaining indices.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      For **Find Minimum in Rotated Sorted Array** (LeetCode #153):
+      - Linear scan runs in {{c1::$O(n)$}} time and {{c2::$O(1)$}} auxiliary space, which violates the problem's explicit {{c3::$O(\log n)$}} time requirement.
+    extra: |
+      Even stopping early at the first drop `nums[i] < nums[i - 1]` still takes $\Theta(n)$ in the worst case (when the array is unrotated or rotated $n - 1$ times).
+
+  - id: approach-compare-left-intuition
+    type: basic
+    front: |
+      How does the intermediate **Compare-with-`left`** binary search solve **Find Minimum in Rotated Sorted Array** (LeetCode #153), and why does it need an extra sorted-subarray guard?
+    back: |
+      **Approach:** Maintain `res = nums[0]` and `while left <= right:`.
+      1. **Sorted guard:** If `nums[left] < nums[right]`, the current window is strictly increasing, so `nums[left]` is its minimum -> `res = min(res, nums[left]); break`.
+      2. Otherwise update `res = min(res, nums[mid])`: if `nums[mid] >= nums[left]`, `mid` is in the left sorted half so search right (`left = mid + 1`); else search left (`right = mid - 1`).
+
+      **Why the guard is mandatory:** On an already-sorted window (like `[1, 2, 3, 4, 5]`), `nums[mid] >= nums[left]` is **true**, which would discard the left half containing the minimum `1` unless the guard breaks out first!
+
+  - id: approach-compare-left-complexity
+    type: cloze
+    text: |
+      The intermediate **Compare-with-`left`** binary search runs in {{c1::$O(\log n)$}} time and {{c2::$O(1)$}} space, but requires an explicit {{c3::`if nums[left] < nums[right]:`}} guard and a running {{c4::`res`}} variable so already-sorted subarrays do not discard the minimum.
+    extra: |
+      Comparing `nums[mid]` with `nums[right]` removes both the guard and the `res` variable.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain how comparing `nums[mid]` with `nums[right]` reduces **Find Minimum in Rotated Sorted Array** (LeetCode #153) to a standard monotonic binary search.
+    back: |
+      Consider the boolean predicate `P(i): nums[i] <= nums[right]` over any subarray `[left, right]` that contains the rotation pivot (or is unrotated):
+
+      - **If rotated** (e.g., `[4, 5, 6, 7, 0, 1, 2]`, `nums[right] = 2`):
+        - Left segment `[4, 5, 6, 7]` has all elements `> 2` -> `P(i) = False`.
+        - Right segment `[0, 1, 2]` has all elements `<= 2` -> `P(i) = True`.
+      - **If unrotated** (e.g., `[11, 13, 15, 17]`, `nums[right] = 17`):
+        - Every element is `<= 17` -> `P(i) = True` everywhere, so the first `True` is index `0` (`11`).
+
+      In **both** cases, `P` is `[False, ..., False, True, ..., True]`, and the minimum is the **first `True`**.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove **loop invariant, termination, and exact complexity** for the optimal right-endpoint binary search in **Find Minimum in Rotated Sorted Array** (LeetCode #153).
+    back: |
+      **Loop invariant:** The index $p$ of the global minimum always satisfies `left <= p <= right`.
+      - **Base case:** Initially `[0, n - 1]` contains $p$.
+      - **Inductive step (`left < right`):** Since elements are unique and `mid < right`, either:
+        - `nums[mid] > nums[right]`: There is a strict drop somewhere in `(mid, right]`, so $p \in [\text{mid} + 1, \text{right}]$. Setting `left = mid + 1` preserves the invariant.
+        - `nums[mid] < nums[right]`: The subarray `[mid, right]` is strictly increasing (no drop after `mid`), so $p \in [\text{left}, \text{mid}]$. Setting `right = mid` preserves the invariant.
+
+      **Termination:** Floor division guarantees `left <= mid < right`, so both branches strictly decrease `right - left`. The loop terminates in $\le \lceil \log_2 n \rceil$ steps with `left == right == p`.
+
+      **Complexity:** **$O(\log n)$** worst-case time, **$O(1)$** auxiliary space.
+
+  - id: invariant-right-comparison
+    type: cloze
+    text: |
+      In optimal **Find Minimum in Rotated Sorted Array** (`while left < right:`):
+      - If {{c1::`nums[mid] > nums[right]`}}, `mid` is in the larger left segment and cannot be the minimum, so update {{c2::`left = mid + 1`}}.
+      - Otherwise (`nums[mid] <= nums[right]`), `mid` is in the smaller right segment (or the array is unrotated) and may be the minimum, so update {{c3::`right = mid`}}.
+    extra: |
+      Never write `right = mid - 1` here—if `mid` is the minimum, `mid - 1` jumps past it into the larger left segment!
+
+  - id: formula-midpoint-and-termination
+    type: cloze
+    text: |
+      Because `mid = left + (right - left) // 2` uses **floor division**, whenever `left < right` we are guaranteed {{c1::`left <= mid < right`}}. This ensures that setting `right = mid` always shrinks `right - left` by at least {{c2::1}} and prevents an infinite loop when `right == left + 1`.
+    extra: |
+      If you accidentally used ceiling midpoint `(left + right + 1) // 2` together with `right = mid`, then `mid == right` when `right == left + 1`, causing an infinite loop!
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      For **Find Minimum in Rotated Sorted Array**:
+      - **LeetCode #153 (unique elements):** {{c1::$O(\log n)$}} worst-case time, {{c2::$O(1)$}} auxiliary space.
+      - **LeetCode #154 (duplicates allowed):** {{c3::$O(\log n)$}} average time, but {{c4::$O(n)$}} worst-case time when `nums[mid] == nums[right]` forces `right -= 1`.
+    extra: |
+      Example worst case for LC #154: `[2, 2, 2, 2, 0, 2]` forces linear shrinking until `0` is uncovered.
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the optimal **Find Minimum in Rotated Sorted Array** implementation:
+
+      ```python
+      def find_min(nums: list[int]) -> int:
+          left, right = 0, len(nums) - 1
+          while {{c1::left < right}}:
+              mid = left + (right - left) // 2
+              if {{c2::nums[mid] > nums[right]}}:
+                  left = mid + 1
+              else:
+                  {{c3::right = mid}}
+          return {{c4::nums[left]}}
+      ```
+    extra: |
+      Remember to return the **value** `nums[left]`, not the index `left`!
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace the optimal `find_min` on `nums = [4, 5, 6, 7, 0, 1, 2]`, logging `(left, right, mid, nums[mid], nums[right])` each iteration and the returned minimum. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_find_min(nums: list[int]) -> int:
+            left, right = 0, len(nums) - 1
+            steps: list[tuple[int, int, int, int, int]] = []
+            while left < right:
+                mid = left + (right - left) // 2
+                steps.append((left, right, mid, nums[mid], nums[right]))
+                if nums[mid] > nums[right]:
+                    left = mid + 1
+                else:
+                    right = mid
+            print("STEPS:", steps, "ANS:", nums[left])
+            return nums[left]
+
+        trace_find_min([4, 5, 6, 7, 0, 1, 2])
+    output: "STEPS: [(0, 6, 3, 7, 2), (4, 6, 5, 1, 2), (4, 5, 4, 0, 1)] ANS: 0"
+    explanation: |
+      - Iteration 1: `left=0, right=6, mid=3`, `nums[3]=7 > nums[6]=2` -> `left = 4`.
+      - Iteration 2: `left=4, right=6, mid=5`, `nums[5]=1 <= nums[6]=2` -> `right = 5`.
+      - Iteration 3: `left=4, right=5, mid=4`, `nums[4]=0 <= nums[5]=1` -> `right = 4`.
+      - Loop exits at `left == right == 4`, returning `nums[4] = 0`.
+    gotcha: |
+      Notice `nums[right]` dynamically updates as `right` shrinks (`2 -> 2 -> 1`), yet comparing against fixed `nums[-1]` would also work on unique-element LC #153 (though comparing against dynamic `nums[right]` generalizes cleanly to LC #154 with duplicates).
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace `find_min` on four boundary inputs: unrotated `[11, 13, 15, 17]`, 2-element rotated `[2, 1]`, 1-element `[7]`, and min-at-end `[2, 3, 4, 5, 1]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def find_min(nums: list[int]) -> int:
+            left, right = 0, len(nums) - 1
+            while left < right:
+                mid = left + (right - left) // 2
+                if nums[mid] > nums[right]:
+                    left = mid + 1
+                else:
+                    right = mid
+            return nums[left]
+
+        print(
+            find_min([11, 13, 15, 17]),
+            find_min([2, 1]),
+            find_min([7]),
+            find_min([2, 3, 4, 5, 1]),
+        )
+    output: "11 1 7 1"
+    explanation: |
+      1. `[11, 13, 15, 17]`: `nums[mid] <= nums[right]` every step -> `right` shrinks `3 -> 1 -> 0` -> returns `nums[0] = 11`.
+      2. `[2, 1]`: `mid=0`, `nums[0]=2 > nums[1]=1` -> `left = 1` -> exits at `left == right == 1`, returns `1`.
+      3. `[7]`: `left == right == 0`, loop runs 0 times -> returns `7`.
+      4. `[2, 3, 4, 5, 1]`: `nums[mid] > 1` every step -> `left` advances `0 -> 3 -> 4`, returns `nums[4] = 1`.
+    gotcha: |
+      All four edge cases work through the exact same 7-line loop with zero special-case `if` statements.
+
+  - id: bug-compare-left-unrotated
+    type: bug-hunt
+    prompt: |
+      This `find_min` compares `nums[mid]` with `nums[left]` and returns `5` instead of `1` on `[1, 2, 3, 4, 5]` (and `2` instead of `1` on `[3, 4, 5, 1, 2]`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def find_min(nums: list[int]) -> int:
+            left, right = 0, len(nums) - 1
+            while left < right:
+                mid = left + (right - left) // 2
+                if nums[mid] >= nums[left]:
+                    left = mid + 1
+                else:
+                    right = mid
+            return nums[left]
+    good_code:
+      lang: python
+      code: |
+        def find_min(nums: list[int]) -> int:
+            left, right = 0, len(nums) - 1
+            while left < right:
+                mid = left + (right - left) // 2
+                if nums[mid] > nums[right]:
+                    left = mid + 1
+                else:
+                    right = mid
+            return nums[left]
+    bug: |
+      Comparing `nums[mid] >= nums[left]` assumes the minimum is always strictly to the right whenever `[left..mid]` is sorted. On an unrotated array `[1, 2, 3, 4, 5]`, `nums[mid] >= nums[left]` is true at every step, marching `left` all the way to `5` and discarding `1`.
+    explanation: |
+      Comparing against `nums[right]` fixes the asymmetry: on an unrotated array, `nums[mid] > nums[right]` is always `False`, so `right` shrinks leftward straight to index `0`.
+
+  - id: bug-right-mid-minus-one
+    type: bug-hunt
+    prompt: |
+      This `find_min` works on `[3, 4, 5, 1, 2]`, but returns `4` instead of `1` on `[4, 5, 1, 2, 3]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def find_min(nums: list[int]) -> int:
+            left, right = 0, len(nums) - 1
+            while left < right:
+                mid = left + (right - left) // 2
+                if nums[mid] > nums[right]:
+                    left = mid + 1
+                else:
+                    right = mid - 1
+            return nums[left]
+    good_code:
+      lang: python
+      code: |
+        def find_min(nums: list[int]) -> int:
+            left, right = 0, len(nums) - 1
+            while left < right:
+                mid = left + (right - left) // 2
+                if nums[mid] > nums[right]:
+                    left = mid + 1
+                else:
+                    right = mid
+            return nums[left]
+    bug: |
+      Setting `right = mid - 1` in the `else` branch discards `mid` when `mid` itself holds the minimum. On `[4, 5, 1, 2, 3]`, iteration 1 has `mid = 2` (`nums[2] = 1 <= 3`) and sets `right = 1`, trapping the search inside `[4, 5]` and returning `4`.
+    explanation: |
+      When `nums[mid] <= nums[right]`, we only know the minimum is at `mid` or to its left—never strictly to its left. Keeping `mid` via `right = mid` preserves the invariant.
+
+  - id: bug-neighbor-index-out-of-bounds
+    type: bug-hunt
+    prompt: |
+      This neighbor-drop `find_min` works on `[3, 4, 5, 1, 2]`, but crashes with `IndexError` on `[1]` and `[1, 2, 3]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def find_min(nums: list[int]) -> int:
+            left, right = 0, len(nums) - 1
+            while left <= right:
+                mid = (left + right) // 2
+                if nums[mid] > nums[mid + 1]:
+                    return nums[mid + 1]
+                if nums[mid - 1] > nums[mid]:
+                    return nums[mid]
+                if nums[mid] > nums[0]:
+                    left = mid + 1
+                else:
+                    right = mid - 1
+            return nums[0]
+    good_code:
+      lang: python
+      code: |
+        def find_min(nums: list[int]) -> int:
+            left, right = 0, len(nums) - 1
+            while left < right:
+                mid = left + (right - left) // 2
+                if nums[mid] > nums[right]:
+                    left = mid + 1
+                else:
+                    right = mid
+            return nums[left]
+    bug: |
+      Indexing `nums[mid + 1]` without checking `mid + 1 < len(nums)` raises `IndexError` on single-element `[1]` and unrotated `[1, 2, 3]` (when `mid` reaches `len(nums) - 1`), and `nums[mid - 1]` silently wraps around to `nums[-1]` in Python when `mid == 0`.
+    explanation: |
+      Ad-hoc neighbor-drop checks require separate guards for `len(nums) == 1`, unrotated arrays, and `mid == 0` / `mid == n - 1`. The right-endpoint invariant (`nums[mid] > nums[right]`) eliminates all neighbor indexing and boundary crashes.
+
+  - id: api-bisect-key
+    type: api
+    symbol: "bisect.bisect_left(..., key=...)"
+    signature: "bisect.bisect_left(a, x, lo=0, hi=len(a), *, key=None) -> int"
+    summary: Python 3.10+ stdlib binary search that finds the first index where `key(a[i]) >= x` in $O(\log n)$ time and $O(1)$ space.
+    when_to_use:
+      - 'Expressing any monotonic `[False, ..., False, True, ..., True]` predicate search cleanly in 1 line (`bisect_left(nums, True, key=lambda v: v <= nums[-1])`).'
+      - Quick prototyping or production code when Python 3.10+ is available and the predicate depends only on element value (not index).
+    code_examples:
+      - lang: python
+        title: One-Line Rotated Minimum via bisect_left
+        code: |
+          from bisect import bisect_left
+
+          nums = [4, 5, 6, 7, 0, 1, 2]
+          idx = bisect_left(nums, True, key=lambda x: x <= nums[-1])
+          print(idx, nums[idx])
+    alternatives:
+      - name: "Explicit while left < right loop"
+        difference: 'Preferred in interviews—works in all Python versions, avoids lambda call overhead, and directly generalizes to LC #154 (duplicates) where `right` must shrink dynamically.'
+      - name: "min(nums)"
+        difference: Linear $O(n)$ scan; violates the $O(\log n)$ constraint.
+    bidirectional: true
+    extra: |
+      `bisect_left` evaluates `key` lazily only at the $O(\log n)$ probed midpoints—it does **not** precompute `key` over the whole array!
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the main approaches for Find Minimum in Rotated Sorted Array (LeetCode #153).'
+    items:
+      - Linear Scan
+      - Compare-with-`left` + `res`
+      - Compare-with-`right` (Optimal)
+      - '`bisect_left(..., key=...)`'
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n)$'
+          - '$O(\log n)$'
+          - '$O(\log n)$'
+          - '$O(\log n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(1)$'
+          - '$O(1)$'
+          - '$O(1)$'
+          - '$O(1)$'
+      - aspect: Needs Unrotated Guard?
+        values:
+          - "No"
+          - "Yes"
+          - "No"
+          - "No"
+      - aspect: 'Generalizes to Duplicates (LC #154)?'
+        values:
+          - "Yes"
+          - Awkward
+          - 'Yes (add `elif ==: right -= 1`)'
+          - "No"
+    explanation: |
+      Comparing `nums[mid]` with `nums[right]` is the cleanest interview choice: $O(\log n)$ time, $O(1)$ space, zero special cases for unrotated arrays, and a 2-line extension to handle duplicates in LeetCode #154.
+
+  - id: trap-why-compare-right
+    type: mcq
+    prompt: |
+      Why does comparing `nums[mid]` with `nums[right]` work on **both** rotated and unrotated arrays without extra branches, whereas comparing `nums[mid]` with `nums[left]` breaks on unrotated arrays?
+    options:
+      - text: Because in an unrotated array, `nums[mid] > nums[right]` is `False` (correctly moving `right = mid` toward index `0`), whereas `nums[mid] >= nums[left]` is `True` (wrongly moving `left = mid + 1` away from index `0`).
+        correct: true
+        why: Both unrotated arrays and the right sorted segment of rotated arrays satisfy `nums[mid] <= nums[right]`, uniting both cases under the single rule `right = mid`.
+      - text: Because `nums[left]` is always the global maximum in a rotated sorted array.
+        correct: false
+        why: '`nums[left]` is only the minimum of the left segment; the global maximum sits right before the rotation pivot.'
+      - text: Because floor division `mid = (left + right) // 2` can equal `right` when `left < right`.
+        correct: false
+        why: 'Floor division guarantees `mid < right` (it can equal `left`, never `right`).'
+      - text: Because comparing with `nums[left]` runs in $O(n)$ time instead of $O(\log n)$.
+        correct: false
+        why: 'Compare-with-`left` still runs in $O(\log n)$ once you add an explicit `if nums[left] < nums[right]:` early-exit guard.'
+    explanation: |
+      The asymmetry comes from what `nums[mid] <= nums[right]` means: it is `True` whenever `[mid..right]` is sorted (whether rotated or unrotated), guaranteeing the minimum lies in `[left..mid]`.
+
+  - id: trap-duplicates-lc154
+    type: mcq
+    prompt: |
+      If duplicate values are allowed (**Find Minimum in Rotated Sorted Array II**, LeetCode #154), what happens when `nums[mid] == nums[right]`?
+    options:
+      - text: You cannot tell which side holds the minimum (e.g., `[2, 2, 2, 0, 2]` vs `[2, 0, 2, 2, 2]`), so you safely discard one duplicate via `right -= 1`, degrading worst-case time to $O(n)$.
+        correct: true
+        why: Since `nums[mid] == nums[right]`, removing `right` cannot lose the minimum value (an identical copy remains at `mid`), but on inputs like `[2, 2, 2, 0, 2]` this shrinks by 1 per step -> $O(n)$ worst case.
+      - text: You can still move `right = mid` in $O(\log n)$ worst-case time because `mid` is always in the right segment.
+        correct: false
+        why: 'On `[3, 3, 1, 3]` (`left=0, right=3, mid=1`, `nums[1] == nums[3] == 3`), setting `right = mid = 1` traps the search in `[3, 3]` and misses `1`!'
+      - text: You can safely move `left = mid + 1` because `nums[right]` is already smaller than `nums[left]`.
+        correct: false
+        why: 'On `[2, 0, 2, 2, 2]` (`mid=2`, `nums[2] == nums[4] == 2`), moving `left = mid + 1` discards `0`.'
+      - text: You can sort the array first and still stay within $O(\log n)$ time.
+        correct: false
+        why: 'Sorting takes $O(n \log n)$ time, which is even slower than a $O(n)$ linear scan.'
+    explanation: |
+      Adding `elif nums[mid] < nums[right]: right = mid` and `else: right -= 1` extends LC #153 to LC #154 cleanly, with $O(\log n)$ average and $O(n)$ worst-case time.
+
+  - id: edge-cases-rotated-min
+    type: basic
+    front: |
+      List the 5 essential edge cases for **Find Minimum in Rotated Sorted Array** (LeetCode #153) and how the optimal right-endpoint algorithm handles each.
+    back: |
+      1. **Unrotated (`n` rotations, e.g., `[11, 13, 15, 17]`):** `nums[mid] > nums[right]` is always `False` -> `right` shrinks cleanly to `0`, returning `11`.
+      2. **Single element (`[7]`):** `left == right == 0` -> loop body executes 0 times, returns `7`.
+      3. **Two elements (`[2, 1]` and `[1, 2]`):** `mid = 0` compares `nums[0]` against `nums[1]` -> `[2, 1]` sets `left = 1` (`1`); `[1, 2]` sets `right = 0` (`1`).
+      4. **Minimum at last index (`[2, 3, 4, 5, 1]`):** `nums[mid] > 1` every step -> `left` advances to `n - 1`, returning `1`.
+      5. **All negative values (`[-10, -5, -1, -20, -15]`):** Comparisons depend only on relative order, not sign -> returns `-20`.
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How do you adapt **Find Minimum in Rotated Sorted Array** (LeetCode #153) for its four classic interview follow-ups?
+    back: |
+      1. **Duplicates allowed (LeetCode #154):** Split the `else` branch into `elif nums[mid] < nums[right]: right = mid` and `else: right -= 1` ($O(\log n)$ avg, $O(n)$ worst case).
+      2. **Search for a target value (LeetCode #33):** Either find the pivot index `p` using LC #153 and binary search `[0, p - 1]` or `[p, n - 1]`, or do a single-pass binary search checking which half `[left..mid]` vs `[mid..right]` is sorted.
+      3. **Number of right-rotations:** Simply return the final index `left` (which is `0` when unrotated and `k` when right-rotated `k` times).
+      4. **Maximum element in rotated sorted array:** The maximum sits immediately before the minimum in cyclic order: `nums[(left - 1) % len(nums)]`.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Find Minimum in Rotated Sorted Array** (LeetCode #153): clarify -> baseline -> optimize -> verify.
+    back: |
+      1. **Clarify:** *"Are all elements guaranteed unique, and can the array be unrotated (rotated `n` times)? Should I return the minimum value or its index?"* (Unique, can be unrotated, return the value.)
+      2. **Baseline:** *"A linear scan finds the minimum in $O(n)$ time and $O(1)$ space, which ignores the sorted halves and violates the $O(\log n)$ requirement."*
+      3. **Optimize:** *"Comparing `nums[mid]` with `nums[right]` gives a clean `[False...False, True...True]` predicate for `nums[i] <= nums[right]`: if `nums[mid] > nums[right]`, the minimum is strictly right (`left = mid + 1`); else `mid` could be the minimum (`right = mid`). Loop `while left < right:` and return `nums[left]` in $O(\log n)$ time and $O(1)$ space."*
+      4. **Verify:** *"I'll dry-run rotated `[4, 5, 6, 7, 0, 1, 2]` (returning `0`), unrotated `[11, 13, 15, 17]` (returning `11`), and single-element `[7]` (0 loop iterations)."*

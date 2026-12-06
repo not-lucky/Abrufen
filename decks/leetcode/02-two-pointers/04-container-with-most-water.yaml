@@ -1,0 +1,592 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #11: Container With Most Water (Two Pointers #04).
+# Covers opposite-ends greedy two pointers, exchange-argument pruning proof, and sort-by-height comparison.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0011
+  name: "04. Container With Most Water"
+  summary: Maximize water container area in O(n) time and O(1) space using opposite-ends two pointers that always advance the shorter wall.
+  problem:
+    number: 11
+    title: Container With Most Water
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/container-with-most-water/
+    statement: >-
+      You are given an integer array height of length n. There are n vertical lines drawn such that
+      the two endpoints of the i-th line are (i, 0) and (i, height[i]). Find two lines that together
+      with the x-axis form a container, such that the container contains the most water. Return the
+      maximum amount of water a container can store. Notice that you may not slant the container.
+      Constraints: 2 <= len(height) <= 10^5, 0 <= height[i] <= 10^4.
+    io_examples:
+      - input: "height = [1, 8, 6, 2, 5, 4, 8, 3, 7]"
+        output: "49"
+        explanation: Lines at indices 1 (height 8) and 8 (height 7) form area (8 - 1) * min(8, 7) = 7 * 7 = 49.
+      - input: "height = [1, 1]"
+        output: "1"
+        explanation: Minimum-length array; width is 1 - 0 = 1 and limiting height is 1.
+      - input: "height = [4, 3, 2, 1, 4]"
+        output: "16"
+        explanation: Equal outer walls at indices 0 and 4 give (4 - 0) * min(4, 4) = 16.
+  tags:
+    - two-pointers
+    - greedy
+  sources:
+    - https://leetcode.com/problems/container-with-most-water/
+  related:
+    - lc.two-pointers.overview
+    - lc.0167
+    - lc.0015
+    - lc.0042
+    - lc.0121
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - two-pointers
+      - greedy
+    hint: Start with maximum width `(l = 0, r = n - 1)` and always move the **shorter** wall inward—moving the taller wall shrinks width without raising the height cap.
+    intuition: |
+      We want to maximize `area(l, r) = (r - l) * min(height[l], height[r])` over all index pairs `0 <= l < r < n` (intermediate bars do not obstruct the container).
+
+      **Constraints:** $2 \le n \le 10^5$, $0 \le \text{height}[i] \le 10^4$, so $O(n^2)$ brute force times out and we need $O(n \log n)$ or $O(n)$.
+
+      **Core invariant:** Start at maximum width `l = 0, r = n - 1`. At each step, the current container is bounded by the **shorter** wall. Any narrower container that keeps that same shorter wall has strictly smaller width and height still $\le$ that shorter wall, so it is strictly dominated and can be eliminated by advancing the shorter pointer inward.
+    approaches:
+      - name: Brute Force All Pairs
+        time: O(n^2)
+        space: O(1)
+        notes: Evaluates (r - l) * min(height[l], height[r]) for all C(n, 2) index pairs; times out for n = 10^5.
+        implementations:
+          - lang: python
+            title: Pairwise Area Scan
+            code: |
+              def max_area(height: list[int]) -> int:
+                  n = len(height)
+                  best = 0
+                  for l in range(n):
+                      for r in range(l + 1, n):
+                          area = (r - l) * min(height[l], height[r])
+                          if area > best:
+                              best = area
+                  return best
+            notes: Establishes exact area formula and motivates eliminating dominated narrower pairs.
+      - name: Sort by Height Descending + Extreme Index Tracking
+        time: O(n log n)
+        space: O(n)
+        notes: Process lines from tallest to shortest; every previously seen line has height >= current h, so the widest valid container with limiting height h pairs with min_idx or max_idx seen so far.
+        implementations:
+          - lang: python
+            title: Descending Height Sweep
+            code: |
+              def max_area(height: list[int]) -> int:
+                  order = sorted(range(len(height)), key=lambda i: height[i], reverse=True)
+                  min_idx = max_idx = order[0]
+                  best = 0
+                  for idx in order[1:]:
+                      width = max(abs(idx - min_idx), abs(max_idx - idx))
+                      area = height[idx] * width
+                      if area > best:
+                          best = area
+                      if idx < min_idx:
+                          min_idx = idx
+                      if idx > max_idx:
+                          max_idx = idx
+                  return best
+            notes: Clean O(n log n) intermediate insight; dominated by O(n) / O(1) two pointers.
+      - name: Opposite-Ends Greedy Two Pointers (Optimal)
+        time: O(n)
+        space: O(1)
+        notes: Single pass of n - 1 pointer moves; each step discards one wall proven unable to form a strictly larger container with any remaining line.
+        implementations:
+          - lang: python
+            title: Converging Two Pointers
+            code: |
+              def max_area(height: list[int]) -> int:
+                  l, r = 0, len(height) - 1
+                  best = 0
+                  while l < r:
+                      h = height[l] if height[l] < height[r] else height[r]
+                      area = (r - l) * h
+                      if area > best:
+                          best = area
+                      if height[l] < height[r]:
+                          l += 1
+                      else:
+                          r -= 1
+                  return best
+            notes: When height[l] == height[r], advancing either pointer (or both) is provably safe.
+    edge_cases:
+      - Minimum length n = 2 such as [1, 1] -> 1 or [0, 5] -> 0.
+      - All zeros such as [0, 0, 0] -> 0.
+      - Equal outer walls such as [4, 3, 2, 1, 4] -> 16 (tie-breaking on height[l] == height[r]).
+      - Tall interior spike such as [1, 2, 100, 100, 2, 1] -> 100 (optimal container is narrow, not at the ends).
+      - Strictly increasing [1, 2, 3, 4, 5] -> 6 or strictly decreasing [5, 4, 3, 2, 1] -> 6.
+      - Maximum constraints n = 10^5 and height[i] = 10^4 yield area up to 10^9 (fits in 32-bit signed int).
+    pitfalls:
+      - Advancing the taller wall instead of the shorter wall shrinks width while leaving the height bottleneck unchanged.
+      - Using width r - l + 1 instead of r - l (distance between vertical lines at x = l and x = r is r - l).
+      - Stopping early when area decreases—area is NOT unimodal, as shown by [1, 2, 100, 100, 2, 1].
+      - Confusing Container With Most Water (#11) with Trapping Rain Water (#42), where intermediate bars block water and you sum over all indices.
+    follow_ups:
+      - "Return the optimal wall indices (best_l, best_r) along with the maximum area: record (l, r) whenever area > best."
+      - "Constant-factor pruning: after computing area with h = min(height[l], height[r]), skip past any consecutive walls <= h on the moved side since they can only produce smaller width and height <= h."
+      - "Trapping Rain Water (LeetCode 42): instead of picking two walls for one rectangle, sum water above every index i as min(left_max[i], right_max[i]) - height[i] in O(n) time and O(1) space."
+      - "Largest Rectangle in Histogram (LeetCode 84): unlike #11, every intermediate bar constrains the rectangle height, requiring a monotonic stack in O(n) time."
+    extra: |
+      **Constraints to remember:** $2 \le n \le 10^5$, $0 \le \text{height}[i] \le 10^4$, **cannot slant the container**.
+
+      **Why `height[l] == height[r]` can move either (or both) pointers:** No interior line `k` (`l < k < r`) paired with `l` or `r` can exceed `(r - l) * height[l]` because its width is strictly smaller than `r - l` and its limiting height is at most `height[l] == height[r]`.
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Container With Most Water** (LeetCode #11), what are the exact constraints, what complexity ceiling do they impose, and can the maximum area overflow a 32-bit signed integer?
+    back: |
+      **Constraints:** $2 \le n \le 10^5$, $0 \le \text{height}[i] \le 10^4$.
+
+      - **Target complexity:** $n \le 10^5 \Rightarrow$ brute-force **$O(n^2)$** ($\approx 5 \times 10^9$ pairs) times out; the solution must be **$O(n \log n)$** or **$O(n)$**.
+      - **Zero heights allowed:** `height[i]` can be `0`, so `best` initializes cleanly at `0`.
+      - **Overflow check:** Maximum possible area is $(10^5 - 1) \times 10^4 < 10^9 < 2^{31} - 1 \approx 2.14 \times 10^9$, so it fits safely in a 32-bit signed integer (and arbitrarily in Python `int`).
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      What is the **Brute Force** approach for **Container With Most Water** (LeetCode #11), why is it correct, and what redundant work makes it slow?
+    back: |
+      **Approach:** Test every unordered pair of walls `0 <= l < r < n`, compute `(r - l) * min(height[l], height[r])`, and track the global maximum `best`.
+
+      - **Why it is correct:** Exhaustively inspects all $\binom{n}{2}$ possible containers, so the global maximum is guaranteed to be visited.
+      - **Redundant work:** Once a shorter wall `l` is paired with a taller wall `r` to its right, brute force still checks every narrower pair `(l, k)` with `l < k < r` even though none of them can ever beat `(l, r)`.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Brute-force **Container With Most Water** evaluates exactly {{c1::$\binom{n}{2} = \frac{n(n-1)}{2} = \Theta(n^2)$}} pairs in {{c2::$O(1)$}} auxiliary space. For $n = 10^5$, that is $\approx$ {{c3::$5 \times 10^9$}} area computations, which times out.
+    extra: |
+      Eliminating dominated pairs with opposite-ends two pointers drops the pair count from $\frac{n(n-1)}{2}$ to exactly $n - 1$.
+
+  - id: approach-sort-extremes-intuition
+    type: basic
+    front: |
+      Explain the intermediate **Sort by Height Descending + Extreme Index Tracking** approach to **Container With Most Water** (LeetCode #11).
+    back: |
+      **Idea:** Sort indices `0..n-1` in descending order of `height[i]`. Maintain `min_idx` and `max_idx` of all indices visited so far.
+
+      When visiting index `idx` with height `h = height[idx]`:
+      - Every previously visited line has height $\ge h$, so pairing `idx` with any of them yields limiting height `h`.
+      - To maximize area `h * |idx - j|`, you only need the **farthest** previously visited line: `width = max(abs(idx - min_idx), abs(max_idx - idx))`.
+      - Update `best = max(best, h * width)`, then update `min_idx` and `max_idx`.
+
+      **Why it works:** Every optimal pair `(l, r)` has a shorter wall (breaking ties arbitrarily); when that shorter wall is processed, the taller wall has already been visited, so the true width is $\le \max(|\text{idx} - \text{min\_idx}|, |\text{max\_idx} - \text{idx}|)$.
+
+  - id: approach-sort-extremes-complexity
+    type: cloze
+    text: |
+      The **Sort by Height Descending + Extreme Index Tracking** approach runs in {{c1::$O(n \log n)$}} time (dominated by sorting index-height pairs) and {{c2::$O(n)$}} auxiliary space, making it pass $n = 10^5$ but strictly dominated by optimal opposite-ends two pointers in {{c3::$O(n)$ time and $O(1)$ space}}.
+    extra: |
+      Knowing this $O(n \log n)$ approach is valuable when an interviewer asks for a stepping stone between $O(n^2)$ brute force and $O(n)$ two pointers.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      What is the core intuition of the optimal **Opposite-Ends Greedy Two Pointers** solution to **Container With Most Water** (LeetCode #11)?
+    back: |
+      Start at the **maximum possible width** (`l = 0`, `r = n - 1`). As the pointers move inward, width strictly decreases by `1` each step—so the **only** way to find a larger area is to find a strictly taller limiting wall.
+
+      At each step, the container height is capped by `min(height[l], height[r])`:
+      - Moving the **taller** wall inward reduces width while keeping the height cap $\le$ the same shorter wall (strictly worse or equal).
+      - Moving the **shorter** wall inward is the only move that can potentially increase the limiting height enough to compensate for the lost width.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Give the formal **greedy elimination proof** (correctness) and **complexity proof** for optimal two-pointer **Container With Most Water** (LeetCode #11).
+    back: |
+      **Greedy elimination (loop invariant) proof:**
+      Maintain the invariant that no optimal pair `(l*, r*)` has been discarded outside the active interval `[l, r]`.
+      - Suppose without loss of generality `height[l] <= height[r]`.
+      - For any `k` with `l < k < r`, we have `k - l < r - l` and `min(height[l], height[k]) <= height[l] = min(height[l], height[r])`.
+      - Therefore, `area(l, k) <= area(l, r)` for every remaining `k` (strictly `<` whenever `height[l] > 0`)—the current pair `(l, r)` already evaluated is at least as good as every other pair using `l`.
+      - Discarding `l` (`l += 1`) cannot eliminate any strictly better optimal pair. By symmetry, when `height[r] < height[l]`, discarding `r` (`r -= 1`) is safe.
+      - When `height[l] == height[r]`, the same argument holds for **both** `l` and `r`, so advancing either (or both) preserves the invariant.
+
+      **Complexity proof:**
+      - **Time:** `r - l` starts at `n - 1` and decreases by `1` per iteration until `l == r` -> exactly **$n - 1$ iterations**, $O(1)$ work each -> **$\Theta(n)$ time**.
+      - **Space:** Only scalar variables `l, r, best, h, area` -> **$O(1)$ auxiliary space**.
+
+  - id: invariant-shorter-wall
+    type: cloze
+    text: |
+      In **Container With Most Water**, suppose `height[l] <= height[r]`. For any interior index `l < k < r`, width satisfies {{c1::`k - l < r - l`}} and limiting height satisfies {{c2::`min(height[l], height[k]) <= height[l]`}}, so `area(l, k)` is less than or equal to {{c3::`area(l, r)`}} (strictly less whenever `height[l] > 0`). Therefore, advancing the {{c4::shorter wall (`l += 1`)}} safely eliminates all dominated pairs without missing the global optimum.
+    extra: |
+      This dominance argument is the exact reason a single $O(n)$ sweep replaces all $\binom{n}{2}$ pair checks.
+
+  - id: formula-area-and-complexity
+    type: cloze
+    text: |
+      For **Container With Most Water** (LeetCode #11):
+      - Area between walls `l` and `r`: {{c1::`(r - l) * min(height[l], height[r])`}}
+      - Number of loop iterations for length $n$: {{c2::exactly $n - 1$}} (when moving one pointer per step)
+      - Optimal time and auxiliary space: {{c3::$O(n)$ time and $O(1)$ auxiliary space}}
+    extra: |
+      Width is `r - l` (distance along the x-axis), NOT `r - l + 1` (number of bars).
+
+  - id: code-optimal-container
+    type: cloze
+    text: |
+      Complete the optimal **Container With Most Water** implementation:
+
+      ```python
+      def max_area(height: list[int]) -> int:
+          l, r = 0, len(height) - 1
+          best = 0
+          while {{c1::l < r}}:
+              area = {{c2::(r - l) * min(height[l], height[r])}}
+              best = max(best, area)
+              if {{c3::height[l] < height[r]}}:
+                  l += 1
+              else:
+                  r -= 1
+          return best
+      ```
+    extra: |
+      Using `<=` instead of `<` in `if height[l] < height[r]` is equally valid because tied walls can safely advance either pointer.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace optimal `max_area` on `height = [1, 8, 6, 2, 5, 4, 8, 3, 7]`, recording every `(l, r, area)` that strictly improves `best`. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_max_area(height: list[int]) -> int:
+            l, r = 0, len(height) - 1
+            best = 0
+            updates: list[tuple[int, int, int]] = []
+            while l < r:
+                area = (r - l) * min(height[l], height[r])
+                if area > best:
+                    best = area
+                    updates.append((l, r, area))
+                if height[l] < height[r]:
+                    l += 1
+                else:
+                    r -= 1
+            print("UPDATES:", updates, "BEST:", best)
+            return best
+
+        trace_max_area([1, 8, 6, 2, 5, 4, 8, 3, 7])
+    output: "UPDATES: [(0, 8, 8), (1, 8, 49)] BEST: 49"
+    explanation: |
+      - `(l=0, r=8)`: `min(1, 7) * 8 = 8` -> `best = 8`; `1 < 7` -> `l = 1`.
+      - `(l=1, r=8)`: `min(8, 7) * 7 = 49` -> `best = 49`; `8 >= 7` -> `r = 7`.
+      - `(l=1, r=7)`: `min(8, 3) * 6 = 18` -> `r = 6`.
+      - `(l=1, r=6)`: `min(8, 8) * 5 = 40` -> `r = 5`.
+      - Remaining widths `4, 3, 2, 1` with heights `<= 8` yield `16, 15, 4, 6`, none exceeding `49`.
+    gotcha: |
+      Even though `best = 49` is found on iteration 2, the loop cannot stop early because an interior pair of very tall walls could still exceed `49`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace optimal `max_area` on the tall-interior-spike case `[1, 2, 100, 100, 2, 1]` and the equal-ends case `[4, 3, 2, 1, 4]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def max_area(height: list[int]) -> int:
+            l, r = 0, len(height) - 1
+            best = 0
+            while l < r:
+                area = (r - l) * min(height[l], height[r])
+                if area > best:
+                    best = area
+                if height[l] < height[r]:
+                    l += 1
+                else:
+                    r -= 1
+            return best
+
+        print(max_area([1, 2, 100, 100, 2, 1]), max_area([4, 3, 2, 1, 4]))
+    output: "100 16"
+    explanation: |
+      1. On `[1, 2, 100, 100, 2, 1]`:
+         - `(0, 5)`: `1 * 5 = 5` -> `r = 4` (tie `1 == 1`).
+         - `(0, 4)`: `1 * 4 = 4` -> `l = 1`.
+         - `(1, 4)`: `2 * 3 = 6` -> `r = 3` (tie `2 == 2`).
+         - `(1, 3)`: `2 * 2 = 4` -> `l = 2`.
+         - `(2, 3)`: `100 * 1 = 100` -> `best = 100`, `r = 2` (loop ends).
+      2. On `[4, 3, 2, 1, 4]`:
+         - `(0, 4)`: `4 * 4 = 16` -> `best = 16`; inner pairs `(0, 3), (0, 2), (0, 1)` yield `3, 4, 3`.
+    gotcha: |
+      Notice on `[1, 2, 100, 100, 2, 1]` that area drops (`5 -> 4 -> 6 -> 4 -> 100`) before peaking at the final iteration—proving area is not unimodal.
+
+  - id: bug-move-taller-wall
+    type: bug-hunt
+    prompt: |
+      This two-pointer `max_area` advances the **taller** wall instead of the shorter one and returns `8` instead of `49` on `[1, 8, 6, 2, 5, 4, 8, 3, 7]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def max_area(height: list[int]) -> int:
+            l, r = 0, len(height) - 1
+            best = 0
+            while l < r:
+                area = (r - l) * min(height[l], height[r])
+                if area > best:
+                    best = area
+                if height[l] > height[r]:
+                    l += 1
+                else:
+                    r -= 1
+            return best
+    good_code:
+      lang: python
+      code: |
+        def max_area(height: list[int]) -> int:
+            l, r = 0, len(height) - 1
+            best = 0
+            while l < r:
+                area = (r - l) * min(height[l], height[r])
+                if area > best:
+                    best = area
+                if height[l] < height[r]:
+                    l += 1
+                else:
+                    r -= 1
+            return best
+    bug: |
+      The condition `if height[l] > height[r]: l += 1 else: r -= 1` moves the **taller** wall inward. On `[1, 8, 6, 2, 5, 4, 8, 3, 7]`, `l` stays stuck at index `0` (`height = 1`) while `r` shrinks all the way down, never visiting `(1, 8)` and wrongly returning `8` instead of `49`.
+    explanation: |
+      Keeping the shorter wall caps every subsequent container's height at `height[short]` while width strictly decreases. Always advance the **shorter** wall (`if height[l] < height[r]: l += 1 else: r -= 1`) so the height cap can improve.
+
+  - id: bug-width-off-by-one
+    type: bug-hunt
+    prompt: |
+      This `max_area` computes container width as `r - l + 1` (inclusive element count) instead of `r - l`. It returns `2` instead of `1` on `[1, 1]` and `56` instead of `49` on `[1, 8, 6, 2, 5, 4, 8, 3, 7]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def max_area(height: list[int]) -> int:
+            l, r = 0, len(height) - 1
+            best = 0
+            while l < r:
+                area = (r - l + 1) * min(height[l], height[r])
+                if area > best:
+                    best = area
+                if height[l] < height[r]:
+                    l += 1
+                else:
+                    r -= 1
+            return best
+    good_code:
+      lang: python
+      code: |
+        def max_area(height: list[int]) -> int:
+            l, r = 0, len(height) - 1
+            best = 0
+            while l < r:
+                area = (r - l) * min(height[l], height[r])
+                if area > best:
+                    best = area
+                if height[l] < height[r]:
+                    l += 1
+                else:
+                    r -= 1
+            return best
+    bug: |
+      Using `r - l + 1` counts the number of array elements instead of the x-axis distance between vertical lines at `x = l` and `x = r`, inflating every container width by `1`.
+    explanation: |
+      Vertical lines have zero thickness and sit at coordinates `l` and `r`, so the horizontal distance between them is `r - l` (unlike sliding-window subarray lengths, which are `r - l + 1`).
+
+  - id: bug-greedy-early-stop
+    type: bug-hunt
+    prompt: |
+      This `max_area` breaks out of the loop as soon as `area < best`, assuming area is unimodal. It fails on `[1, 2, 100, 100, 2, 1]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def max_area(height: list[int]) -> int:
+            l, r = 0, len(height) - 1
+            best = 0
+            while l < r:
+                area = (r - l) * min(height[l], height[r])
+                if area < best:
+                    break
+                best = area
+                if height[l] < height[r]:
+                    l += 1
+                else:
+                    r -= 1
+            return best
+    good_code:
+      lang: python
+      code: |
+        def max_area(height: list[int]) -> int:
+            l, r = 0, len(height) - 1
+            best = 0
+            while l < r:
+                area = (r - l) * min(height[l], height[r])
+                if area > best:
+                    best = area
+                if height[l] < height[r]:
+                    l += 1
+                else:
+                    r -= 1
+            return best
+    bug: |
+      Breaking when `area < best` stops on iteration 2 of `[1, 2, 100, 100, 2, 1]` (`area = 4 < best = 5`), missing the true optimum `100` at `(2, 3)`.
+    explanation: |
+      Area along the two-pointer trajectory is **not** unimodal—shrinking past low outer walls can temporarily decrease area before discovering much taller interior walls. The loop must continue until `l == r` (or until `max_possible_height * (r - l) <= best` if you know the global max height).
+
+  - id: api-min-max-builtins
+    type: api
+    symbol: "min() / max() built-ins"
+    signature: "min(a, b, *args, key=None) -> T; max(a, b, *args, key=None) -> T"
+    summary: Python's built-in extrema functions—$O(1)$ for two scalar arguments and $O(n)$ over an iterable, with optional `key` function.
+    when_to_use:
+      - Concise two-value comparisons like `min(height[l], height[r])` and `max(best, area)`.
+      - 'Computing a global upper bound (`max_h = max(height)`) in $O(n)$ for optional early-exit pruning (`if max_h * (r - l) <= best: break`).'
+      - 'Sorting or selecting by custom attribute with `key=lambda i: height[i]`.'
+    code_examples:
+      - lang: python
+        title: Concise vs Branch-Based Tight Loop
+        code: |
+          height = [1, 8, 6, 2, 5, 4, 8, 3, 7]
+          l, r, best = 0, len(height) - 1, 0
+          while l < r:
+              best = max(best, (r - l) * min(height[l], height[r]))
+              if height[l] < height[r]:
+                  l += 1
+              else:
+                  r -= 1
+          print(best)
+    alternatives:
+      - name: "Inline if/else comparison"
+        difference: 'Avoids Python function-call overhead in very tight loops (`if area > best: best = area`), often noticeably faster in CPython for $n = 10^5$.'
+      - name: "sorted(..., key=...)"
+        difference: Full $O(n \log n)$ ordering when you need all elements ranked rather than a single min/max.
+    bidirectional: true
+    extra: |
+      Be careful not to accidentally pass a slice like `min(height[l:r+1])` inside a loop—that copies the slice in $O(n)$ and turns an $O(n)$ algorithm into $O(n^2)$!
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three main approaches for Container With Most Water (LeetCode #11).'
+    items:
+      - Brute Force All Pairs
+      - Sort by Height + Extreme Indices
+      - Opposite-Ends Two Pointers
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^2)$'
+          - '$O(n \log n)$'
+          - '$O(n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(1)$'
+          - '$O(n)$'
+          - '$O(1)$'
+      - aspect: Mutates Input?
+        values:
+          - "No"
+          - "No"
+          - "No"
+      - aspect: Core Mechanism
+        values:
+          - Check all $\binom{n}{2}$ pairs
+          - Tallest-first sweep tracking `min_idx`/`max_idx`
+          - Start widest; discard shorter wall each step
+      - aspect: When to Pick
+        values:
+          - Baseline derivation only
+          - Intermediate insight if stuck on greedy proof
+          - Default optimal interview solution
+    explanation: |
+      **Opposite-Ends Two Pointers** strictly dominates both alternatives with $O(n)$ time, $O(1)$ space, and zero input mutation.
+
+  - id: trap-equal-heights
+    type: mcq
+    prompt: |
+      In **Container With Most Water** (LeetCode #11), when `height[l] == height[r]`, which pointer-update rule is guaranteed to preserve correctness?
+    options:
+      - text: Moving `l += 1`, moving `r -= 1`, or moving both `l += 1` and `r -= 1` are all provably correct.
+        correct: true
+        why: Let `h = height[l] == height[r]`. Any interior line `k` (`l < k < r`) paired with either `l` or `r` has width `< r - l` and height `<= h`, so neither `l` nor `r` can participate in a strictly larger container.
+      - text: You must peek at `height[l + 1]` and `height[r - 1]` and move toward whichever neighbor is taller, or you can miss the optimum.
+        correct: false
+        why: Because neither `l` nor `r` can form a strictly larger container with any interior line, peeking at neighbors is unnecessary for correctness (any optimal interior container uses indices strictly inside `(l, r)`).
+      - text: You must branch recursively and explore both `(l + 1, r)` and `(l, r - 1)` to avoid missing the optimum.
+        correct: false
+        why: Branching would explode to $O(2^n)$ time and is completely unnecessary because both `l` and `r` are dominated.
+      - text: You must stop immediately because equal walls always achieve the global maximum area.
+        correct: false
+        why: Counterexample `[1, 2, 100, 100, 2, 1]` starts with equal walls `1 == 1` (`area = 5`), yet the optimum is `100` at `(2, 3)`.
+    explanation: |
+      When `height[l] == height[r]`, **both** outer walls are simultaneously dominated for all remaining interior pairs—so advancing `l`, advancing `r`, or advancing both simultaneously never misses a strictly better container.
+
+  - id: trap-vs-trapping-rain-water
+    type: mcq
+    prompt: |
+      What is the fundamental problem-model difference between **Container With Most Water** (LeetCode #11) and **Trapping Rain Water** (LeetCode #42)?
+    options:
+      - text: '#11 picks **two** vertical lines to form one maximum-area rectangle ignoring all intermediate lines, whereas #42 sums water trapped **above every bar** where all bars act as solid obstacles.'
+        correct: true
+        why: '#11 maximizes `(r - l) * min(h[l], h[r])` over pairs; #42 sums `max(0, min(left_max[i], right_max[i]) - h[i])` across all indices `i`.'
+      - text: '#11 requires the input array to be sorted, whereas #42 works on unsorted arrays.'
+        correct: false
+        why: 'Both #11 and #42 operate on unsorted non-negative height arrays (sorting would destroy bar positions).'
+      - text: '#11 requires a monotonic stack in $O(n)$ space, whereas #42 is solved in $O(1)$ space.'
+        correct: false
+        why: 'Both #11 and #42 have $O(n)$-time, $O(1)$-space opposite-ends two-pointer solutions; neither requires a stack (though #42 also admits a stack solution).'
+      - text: '#11 allows slanting the container top between unequal walls, whereas #42 keeps water level horizontal.'
+        correct: false
+        why: Both problems keep the water surface strictly horizontal—water level is capped by `min` of the bounding walls.
+    explanation: |
+      Although both use opposite-ends two pointers in $O(n)$ time and $O(1)$ space, #11 optimizes a **single pair** `(l, r)` ignoring interior bars, whereas #42 accumulates trapped water across **every index** using running `left_max` and `right_max`.
+
+  - id: cue-greedy-two-pointers
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #11):** Unsorted non-negative height array ($n \le 10^5$); choose two indices `l < r` maximizing `(r - l) * min(height[l], height[r])` without intermediate bars interfering. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Opposite-Ends Greedy Two Pointers** starting at `(l = 0, r = n - 1)`, always advancing the **shorter** wall inward.
+
+      **Complexity:** $O(n)$ time ($n - 1$ iterations) and $O(1)$ auxiliary space.
+    hint: Maximize width * min(endpoints) -> start at max width and discard the shorter endpoint.
+
+  - id: edge-cases-container
+    type: basic
+    front: |
+      List the **5 must-test edge cases** for **Container With Most Water** (LeetCode #11) and what each verifies.
+    back: |
+      1. **`[1, 1]` and `[0, 5]` (minimum length `n = 2`):** Verifies width is `r - l = 1` (not `r - l + 1 = 2`) and zero heights return `0`.
+      2. **`[0, 0, 0]` (all zeros):** Verifies `best` initializes to `0` and loop terminates cleanly.
+      3. **`[4, 3, 2, 1, 4]` (equal outer walls):** Verifies tie-breaking when `height[l] == height[r]`.
+      4. **`[1, 2, 100, 100, 2, 1]` (tall adjacent interior spike):** Verifies no premature early exit when area dips and verifies tied outer walls don't skip the interior optimum.
+      5. **`[1, 2, 3, 4, 5]` and `[5, 4, 3, 2, 1]` (monotonic arrays):** Verifies both pointer directions (`l += 1` only vs. `r -= 1` only) converge cleanly to `6`.
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How do you handle the classic follow-ups to **Container With Most Water** (LeetCode #11): **returning the winning indices**, **skipping shorter walls**, and **related height-array problems**?
+    back: |
+      1. **Return winning wall indices `(best_l, best_r)`:** Whenever `area > best`, record `best = area; best_pair = (l, r)`—still $O(n)$ time and $O(1)$ space.
+      2. **Constant-factor skip optimization:** After evaluating `h = min(height[l], height[r])`, advance `while l < r and height[l] <= h: l += 1` (and symmetrically for `r`). Any skipped wall has smaller width AND height $\le h$, so it cannot improve `best`—still $O(n)$ worst case, often 2–3x faster in practice.
+      3. **Global max-height early exit:** If `max_h = max(height)` is precomputed, you can `break` early whenever `max_h * (r - l) <= best`.
+      4. **Related problems:**
+         - **Trapping Rain Water (#42):** Sum water above every bar using `left_max`/`right_max` two pointers ($O(n)$ time, $O(1)$ space).
+         - **Largest Rectangle in Histogram (#84):** Every intermediate bar limits height -> use a **monotonic increasing stack** ($O(n)$ time, $O(n)$ space).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Container With Most Water** (LeetCode #11): clarify -> baseline -> optimize + proof -> verify.
+    back: |
+      1. **Clarify:** *"Can heights be zero? Is `len(height) >= 2` guaranteed? Do intermediate lines block the water, and do we return only the max area or also the wall indices?"* (Heights $\ge 0$, $n \ge 2$, intermediate lines don't block, return max area.)
+      2. **Baseline:** *"Checking all $\binom{n}{2}$ pairs takes $O(n^2)$ time and $O(1)$ space, which TLEs for $n = 10^5$ because we keep testing narrower pairs bounded by the same shorter wall."*
+      3. **Optimize + proof:** *"Start at maximum width `l = 0, r = n - 1` and always move the shorter wall inward. If `height[l] <= height[r]`, any interior line `k` paired with `l` has smaller width and height still capped at `height[l]`, so `(l, r)` dominates all other pairs involving `l` and discarding `l` cannot miss the optimum. That runs in $O(n)$ time and $O(1)$ space."*
+      4. **Verify:** *"I'll dry-run `[1, 1]` (confirming width `r - l = 1`) and `[1, 2, 100, 100, 2, 1]` (confirming equal outer walls and non-unimodal interior peak)."*

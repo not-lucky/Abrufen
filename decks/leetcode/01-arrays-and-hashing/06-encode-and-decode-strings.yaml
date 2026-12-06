@@ -1,0 +1,613 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #271: Encode and Decode Strings (Arrays & Hashing #06).
+# Covers length-prefix framing, arbitrary ASCII/UTF-8 safety, empty string/list handling, and delimiter pitfalls.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0271
+  name: "06. Encode and Decode Strings"
+  summary: Serialize and deserialize a list of arbitrary strings losslessly in O(L) time using length-prefix framing.
+  problem:
+    number: 271
+    title: Encode and Decode Strings
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/encode-and-decode-strings/
+    statement: >-
+      Design an algorithm to encode a list of strings to a single string. The encoded string is
+      then sent over the network and decoded back to the original list of strings without storing
+      state in the codec object. Constraints: strings may contain any of the 256 valid ASCII
+      characters (or arbitrary UTF-8), including digits, delimiters, and empty strings;
+      0 <= len(strs) <= 200 (NeetCode allows empty list, LeetCode uses 1 <= len(strs) <= 200),
+      and 0 <= len(strs[i]) <= 200.
+    io_examples:
+      - input: 'strs = ["neet", "code", "love", "you"]'
+        output: '["neet", "code", "love", "you"]'
+        explanation: Encodes as "4#neet4#code4#love3#you" and decodes back identically.
+      - input: 'strs = ["10#abc", "", "#"]'
+        output: '["10#abc", "", "#"]'
+        explanation: Encodes as "6#10#abc0#1##"; length prefixes skip directly over digits and "#" inside payloads, and "" encodes as "0#".
+      - input: "strs = []"
+        output: "[]"
+        explanation: Empty list encodes to "" and decodes back to [] (distinct from [""], which encodes to "0#").
+  tags:
+    - string-encoding
+    - length-prefix
+    - design
+  sources:
+    - https://leetcode.com/problems/encode-and-decode-strings/
+    - https://neetcode.io/problems/string-encode-and-decode
+  related:
+    - lc.arrays-hashing.overview
+    - lc.0049
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - length-prefix-encoding
+      - two-pointers
+    hint: |
+      Any reserved delimiter character can appear inside an input string. How can the decoder know the exact number of characters to read for each string without ever scanning the payload for a delimiter?
+    intuition: |
+      Any single reserved separator (like `","`, `"#"`, or `"\0"`) fails because **any of the 256 ASCII/UTF-8 characters can appear inside the input strings**, and bare `join`/`split` also conflates `[]` with `[""]`.
+
+      - **Naive / ASCII-only sentinel:** Picking a non-ASCII delimiter like `chr(257)` passes 256-ASCII-only tests (with a special case for `[]`), but breaks immediately on arbitrary UTF-8.
+      - **Intermediate (Escape-Character Codec):** Escape `/` -> `//` and `#` -> `/#`, terminating each string with `#`. Works for all strings in $O(L)$ time, but scans every payload character on decode and can double output size.
+      - **Optimal (Length-Prefix Framing, used in Redis RESP / HTTP chunked encoding):** Prefix every string `s` with its exact length and `#`: `f"{len(s)}#{s}"`. On decode, read digits from `i` to the **first** `#` at `j`, parse `length = int(data[i:j])`, slice `data[j + 1 : j + 1 + length]` directly without scanning the payload, and jump `i = j + 1 + length`—guaranteed **$O(L)$ time** and **$O(1)$ extra space** beyond output.
+    approaches:
+      - name: Non-ASCII Sentinel Delimiter (ASCII-Only Baseline)
+        time: O(L)
+        space: O(L)
+        notes: Uses chr(257) as a separator and chr(258) for empty list; works only when inputs are restricted to 0..255 ASCII and breaks on arbitrary UTF-8.
+        implementations:
+          - lang: python
+            title: Non-ASCII Sentinel Codec (ASCII-Only)
+            code: |
+              SEP = chr(257)
+              EMPTY = chr(258)
+
+              def encode_ascii_only(strs: list[str]) -> str:
+                  if not strs:
+                      return EMPTY
+                  return SEP.join(strs)
+
+              def decode_ascii_only(data: str) -> list[str]:
+                  if data == EMPTY:
+                      return []
+                  return data.split(SEP)
+            notes: Interviewers usually reject out-of-band sentinels because real-world strings are arbitrary UTF-8; use length-prefix framing instead.
+      - name: Delimiter Escaping (Escape Character + Separator)
+        time: O(L)
+        space: O(L)
+        notes: Escapes separator and escape characters ("/" -> "//", "#" -> "/#"); works for arbitrary ASCII/UTF-8 but requires character-by-character state-machine scanning on decode.
+        implementations:
+          - lang: python
+            title: Escape-Based Codec
+            code: |
+              def encode_escaped(strs: list[str]) -> str:
+                  parts: list[str] = []
+                  for s in strs:
+                      parts.append(s.replace("/", "//").replace("#", "/#"))
+                      parts.append("#")
+                  return "".join(parts)
+
+              def decode_escaped(data: str) -> list[str]:
+                  res: list[str] = []
+                  curr: list[str] = []
+                  i = 0
+                  while i < len(data):
+                      if data[i] == "/":
+                          curr.append(data[i + 1])
+                          i += 2
+                      elif data[i] == "#":
+                          res.append("".join(curr))
+                          curr = []
+                          i += 1
+                      else:
+                          curr.append(data[i])
+                          i += 1
+                  return res
+            notes: Valid O(L) alternative for arbitrary strings, though more error-prone and up to 2x larger on escape-heavy inputs.
+      - name: Length-Prefix Framing (Optimal)
+        time: O(L)
+        space: O(L)
+        notes: Encodes each string as "<len>#<payload>"; O(L) time where L is total characters across all strings, O(1) extra space beyond output, stateless, and handles empty lists, empty strings, and arbitrary UTF-8 cleanly.
+        implementations:
+          - lang: python
+            title: Stateless Length-Prefix Codec
+            code: |
+              def encode(strs: list[str]) -> str:
+                  return "".join(f"{len(s)}#{s}" for s in strs)
+
+              def decode(data: str) -> list[str]:
+                  res: list[str] = []
+                  i = 0
+                  n = len(data)
+                  while i < n:
+                      j = data.find("#", i)
+                      length = int(data[i:j])
+                      start = j + 1
+                      end = start + length
+                      res.append(data[start:end])
+                      i = end
+                  return res
+            notes: Using "".join(...) avoids O(L^2) repeated string concatenation; data.find("#", i) locates the header delimiter at C speed.
+    edge_cases:
+      - Empty list [] encodes to "" and decodes back to [].
+      - List containing one empty string [""] encodes to "0#" and decodes to [""] (distinct from []).
+      - Multiple empty strings ["", "", ""] encode to "0#0#0#" and decode to ["", "", ""].
+      - Strings containing digits and the delimiter itself such as ["10#abc", "3#4#5#"] decode safely because only the header before the first "#" is parsed.
+      - Multi-digit string lengths such as a 120-character string ("120#...") require scanning to "#" rather than reading only 1 digit.
+      - Arbitrary ASCII/UTF-8 characters including newlines, tabs, null bytes, and emojis.
+    pitfalls:
+      - Parsing only a single digit for length (int(data[i])) breaks whenever any string has length >= 10.
+      - Building the encoded string with out += f"{len(s)}#{s}" in a loop can degrade to O(L^2) string copying.
+      - Using a bare delimiter like "#".join(strs) fails if any string contains "#" and cannot distinguish [] from [""].
+      - Storing the original list on self (stateful cheat) violates the stateless-codec requirement.
+      - Splitting by "#" during decode breaks whenever a payload contains "#".
+      - Calling data.find("#") without the start index i always returns the first "#" in the string and corrupts or crashes on the second string.
+    follow_ups:
+      - "Binary / fixed-width header variant (used in TCP/gRPC): prefix each string with a 4-byte big-endian unsigned integer length (no '#' delimiter needed at all)."
+      - "UTF-8 byte-length framing: when a wire protocol counts bytes instead of Unicode code points, encode each string to UTF-8 bytes first and prefix with len(encoded_bytes)."
+      - "Streaming network decode: length-prefix framing reveals the exact payload size before reading it, enabling bounded-buffer streaming parsers."
+    extra: |
+      **Constraints to remember:** Arbitrary 256-ASCII / UTF-8 characters (including `#` and digits), empty strings `[""]` and empty lists `[]` must round-trip distinctly, and the codec must be **stateless**.
+
+      **Why `"#"` inside a payload never fools the decoder:** The decoder *only* searches for `#` while positioned at the start of a length header (`i`). Once `j` finds `#`, the decoder jumps straight over the entire payload (`i = j + 1 + length`), landing cleanly on the next header's first digit.
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem cue:** Statelessly serialize and deserialize a list of strings containing **any** ASCII/UTF-8 characters (including digits, delimiters, and empty strings), distinguishing `[]` from `[""]`.
+    back: |
+      **Pattern:** **Length-Prefix Framing** (`f"{len(s)}#{s}"` + `"".join` on encode; `j = data.find("#", i)` and jump `i = j + 1 + length` on decode).
+
+      **Complexity:** **$O(L)$ time**, **$O(1)$ auxiliary space** beyond output ($L =$ total characters across all strings + headers).
+
+  - id: constraints-and-signals
+    type: basic
+    front: |
+      In **Encode and Decode Strings** (LeetCode #271), what are the exact constraints, what target complexity do they imply, and what cues signal **length-prefix framing**?
+    back: |
+      **Constraints:**
+      - $0 \le \text{len}(\text{strs}) \le 200$ (NeetCode allows `[]`; LeetCode uses $1 \le \text{len}(\text{strs}) \le 200$)
+      - $0 \le \text{len}(\text{strs}[i]) \le 200$ (so total characters $L = \sum |s_i| \le 4 \times 10^4$)
+      - Strings may contain **any of the 256 ASCII characters** (or arbitrary UTF-8), including digits, `#`, `,`, `\0`, and newlines.
+      - Codec must be **stateless** (no saving `self.strs` between `encode` and `decode`).
+
+      **Target complexity:** **$O(L)$ time** and **$O(L)$ output space** ($O(1)$ extra space).
+
+      **Recognition cues:** *"serialize/deserialize"*, *"any valid ASCII character"*, *"stateless"*, and needing to round-trip both `[]` and `[""]` losslessly.
+
+  - id: brute-force
+    type: basic
+    front: |
+      Why does naive single-delimiter `join`/`split` (e.g., `",".join(strs)` and `data.split(",")`) fail for **Encode and Decode Strings** (LeetCode #271), and why is a non-ASCII sentinel like `chr(257)` also fragile?
+    back: |
+      **Two fatal failures of bare `join`/`split`:**
+      1. **Payload collision:** Because any ASCII character can appear in `strs[i]`, encoding `["a,b", "c"]` produces `"a,b,c"`, which `split(",")` corrupts into `["a", "b", "c"]`.
+      2. **Empty-list ambiguity:** Both `[]` and `[""]` encode to `""`, and `"".split(",")` returns `[""]`, making `[]` impossible to recover without an extra flag.
+
+      **Why non-ASCII sentinels (like `chr(257)`) are fragile:** They rely on the artificial assumption that inputs stay within `0..255`. The moment an interviewer allows arbitrary Unicode/UTF-8, `chr(257)` can appear inside a payload and cause the exact same corruption.
+
+  - id: intermediate-approach
+    type: basic
+    front: |
+      How does the **escape-character codec** work for **Encode and Decode Strings** (LeetCode #271), what is its complexity, and how does it compare to length-prefix framing?
+    back: |
+      **Intuition:** Pick an escape character `/` and a record delimiter `#`.
+      - **Encode:** In every string, replace `/` with `//` and `#` with `/#`, then append a trailing unescaped `#`. Thus `[]` -> `""` and `[""]` -> `"#"`.
+      - **Decode:** Scan character by character: if `data[i] == "/"`, append `data[i + 1]` literally and advance `i += 2`; if `data[i] == "#"`, finish the current string and advance `i += 1`; otherwise append `data[i]` and advance `i += 1`.
+
+      **Complexity:** $O(L)$ time and $O(L)$ space.
+
+      **Trade-off vs length-prefix:** Escaping works for arbitrary UTF-8, but (1) requires a character-by-character state machine on decode, (2) expands escape-heavy strings up to **2x** in size, and (3) cannot pre-allocate or skip over payloads in streaming protocols.
+
+  - id: optimal-intuition
+    type: basic
+    front: |
+      Explain the mental model, core invariant, and complexity proof for **length-prefix framing** (`f"{len(s)}#{s}"`) in **Encode and Decode Strings** (LeetCode #271).
+    back: |
+      **Mental model:** Frame every string with a self-describing header `<length>#<payload>` (the same idea behind Redis RESP and HTTP chunked encoding).
+
+      **Core invariant:** At the start of every `while i < n` iteration in `decode`, `i` points to the **first digit of a length header**, never inside a payload. Reading digits up to the first `#` at `j` recovers the exact `length`, slicing `data[j + 1 : j + 1 + length]` extracts the exact payload without inspecting its contents, and setting `i = j + 1 + length` restores the invariant for the next string.
+
+      **Complexity proof:**
+      - Each header has $O(\log(\text{len}(s) + 1) + 1)$ characters, which is $O(\text{len}(s) + 1)$.
+      - `encode` joins all headers + payloads once in $O(L)$ time (where $L$ is total characters including empty-string headers).
+      - `decode` advances `i` strictly forward across every character of `data` at most once: **$O(L)$ time**, **$O(1)$ auxiliary space** beyond the returned list.
+
+  - id: time-complexity-proof
+    type: basic
+    front: |
+      Prove why `"".join(...)` in `encode` and the cursor loop in `decode` run in **$O(L)$ time**, whereas naive `out += f"{len(s)}#{s}"` degrades to **$O(L^2)$** in **Encode and Decode Strings** (LeetCode #271).
+    back: |
+      Let $m = \text{len}(\text{strs})$ and $L = \sum_{r=1}^{m} (|s_r| + 1)$ (total characters plus empty-string headers).
+
+      1. **Header size bound:** Each string $s_r$ adds a header of $\lfloor \log_{10}(\max(|s_r|, 1)) \rfloor + 2 = O(|s_r| + 1)$ chars. Thus total encoded length $E = \text{len}(\text{data}) = \Theta(L)$.
+      2. **Why `"".join(...)` is $O(L)$:** Python `str.join` makes **two linear passes**—Pass 1 sums the lengths of all fragments and allocates a single output buffer of size $E$; Pass 2 copies each fragment once into that buffer -> **$O(E) = O(L)$**.
+      3. **Why repeated `out += chunk` is $O(L^2)$:** Strings are immutable. Appending $m$ chunks of length $c$ copies $c + 2c + 3c + \dots + mc = c \cdot \frac{m(m+1)}{2} = \mathbf{O(L^2)}$ characters whenever the buffer cannot be resized in place (e.g., referenced elsewhere or non-CPython runtimes).
+      4. **Why `decode` is $O(L)$:** Each iteration scans digits `i..j` (cost $j - i + 1$) and copies payload `j+1..end` (cost `length`), then jumps `i = end`. These intervals are disjoint and partition `[0, E)`, so total work is $\sum (j - i + 1 + \text{length}) = E = \mathbf{O(L)}$.
+
+  - id: space-complexity-analysis
+    type: basic
+    front: |
+      Break down the exact **auxiliary space vs. output space** of `encode` and `decode` for **Encode and Decode Strings** (LeetCode #271).
+    back: |
+      Let $L$ be the total character count across all strings (including $O(1)$ header overhead per string).
+
+      - **`encode(strs)`:**
+        - **Output space:** $O(L)$ for the single encoded wire string `data`.
+        - **Auxiliary space:** `"".join(f"{len(s)}#{s}" for s in strs)` materializes the list of formatted pieces inside `str.join` before allocating the final string -> **$O(L)$ peak auxiliary space** (same order as output; $O(1)$ extra beyond the encoded buffer if streamed directly to a writer/bytearray).
+      - **`decode(data)`:**
+        - **Output space:** $O(L)$ for the returned `list[str]` containing all decoded string slices.
+        - **Auxiliary space:** Only integer cursors (`i`, `j`, `length`, `start`, `end`) -> **$O(1)$ auxiliary space** beyond the output list.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      In **Encode and Decode Strings** (LeetCode #271), where $L$ is the total characters across all strings: length-prefix `encode` using `"".join(...)` runs in {{c1::$O(L)$}} time (avoiding the {{c2::$O(L^2)$}} pitfall of repeated string `+=`), and `decode` runs in {{c3::$O(L)$}} time with {{c4::$O(1)$}} auxiliary space beyond the output list.
+
+  - id: cloze-invariant
+    type: cloze
+    text: |
+      In **Encode and Decode Strings** (LeetCode #271), length-prefix framing encodes each string `s` as {{c1::`f"{len(s)}#{s}"`}}. During decode, once `#` is found at index `j`, the payload is `data[j + 1 : j + 1 + length]` and the pointer jumps directly to {{c2::`i = j + 1 + length`}}, never scanning the payload for `#`. Empty list `[]` encodes to `""`, whereas `[""]` encodes to {{c3::`"0#"`}}.
+
+  - id: cloze-code
+    type: cloze
+    text: |
+      Fill in the critical lines of the optimal stateless **Length-Prefix Codec**:
+
+      ```python
+      def encode(strs: list[str]) -> str:
+          return {{c1::"".join(f"{len(s)}#{s}" for s in strs)}}
+
+      def decode(data: str) -> list[str]:
+          res: list[str] = []
+          i = 0
+          while i < len(data):
+              j = {{c2::data.find("#", i)}}
+              length = int(data[i:j])
+              start = j + 1
+              end = start + length
+              res.append({{c3::data[start:end]}})
+              i = end
+          return res
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace `encode` and `decode` step by step on the canonical input `["neet", "code", "love", "you"]`, printing the encoded string and each `decode` iteration's cursor positions. What does this snippet print?
+    code:
+      lang: python
+      code: |
+        def encode(strs: list[str]) -> str:
+            return "".join(f"{len(s)}#{s}" for s in strs)
+
+        def decode_trace(data: str) -> list[str]:
+            res: list[str] = []
+            i = 0
+            while i < len(data):
+                j = data.find("#", i)
+                length = int(data[i:j])
+                start = j + 1
+                end = start + length
+                token = data[start:end]
+                res.append(token)
+                print(f"i={i}, j={j}, len={length}, token={token!r}, next_i={end}")
+                i = end
+            return res
+
+        wire = encode(["neet", "code", "love", "you"])
+        print("encoded:", wire)
+        print("decoded:", decode_trace(wire))
+    output: |
+      encoded: 4#neet4#code4#love3#you
+      i=0, j=1, len=4, token='neet', next_i=6
+      i=6, j=7, len=4, token='code', next_i=12
+      i=12, j=13, len=4, token='love', next_i=18
+      i=18, j=19, len=3, token='you', next_i=23
+      decoded: ['neet', 'code', 'love', 'you']
+    explanation: |
+      1. `encode` frames each word with its length and `#`, yielding `"4#neet4#code4#love3#you"` (length 23).
+      2. Each `decode` iteration starts with `i` on the first digit of the next header (`0, 6, 12, 18`), locates `#` at `j = i + 1`, slices `length` characters from `j + 1`, and jumps `i = end`.
+      3. After `'you'`, `next_i = 23 == len(data)` and the loop terminates cleanly.
+    gotcha: |
+      Notice that `j` is always found starting from `i` (`data.find("#", i)`), and `start = j + 1` skips the `#` delimiter itself.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace `encode` and `decode` on `["10#abc", "", "#"]` (digits + `#` inside payload, empty string, and bare `#`). What does this snippet print?
+    code:
+      lang: python
+      code: |
+        def encode(strs: list[str]) -> str:
+            return "".join(f"{len(s)}#{s}" for s in strs)
+
+        def decode(data: str) -> list[str]:
+            res: list[str] = []
+            i = 0
+            while i < len(data):
+                j = data.find("#", i)
+                length = int(data[i:j])
+                start = j + 1
+                end = start + length
+                res.append(data[start:end])
+                i = end
+            return res
+
+        encoded = encode(["10#abc", "", "#"])
+        print(encoded)
+        print(decode(encoded))
+    output: |
+      6#10#abc0#1##
+      ['10#abc', '', '#']
+    explanation: |
+      1. `i = 0`: `j = data.find("#", 0) = 1`, `length = int("6") = 6`, slice `data[2:8] = "10#abc"`, jump `i = 8` (skips right over `"10#"` inside the payload).
+      2. `i = 8`: `j = data.find("#", 8) = 9`, `length = int("0") = 0`, slice `data[10:10] = ""`, jump `i = 10`.
+      3. `i = 10`: `j = data.find("#", 10) = 11`, `length = int("1") = 1`, slice `data[12:13] = "#"`, jump `i = 13 == len(data)` -> loop ends.
+    gotcha: |
+      Look at the tail `"1##"`: the first `#` at index 11 is the header delimiter, and the second `#` at index 12 is the 1-character payload. Because `decode` jumps by `length = 1`, it never confuses the payload `#` for a header.
+
+  - id: bug-hunt-1
+    type: bug-hunt
+    prompt: |
+      This `decode` function passes short test cases like `["neet", "code"]`, but crashes or corrupts output on strings of length $\ge 10$ (e.g., `["abcdefghij"]`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def decode(data: str) -> list[str]:
+            res: list[str] = []
+            i = 0
+            while i < len(data):
+                length = int(data[i])
+                start = i + 2
+                end = start + length
+                res.append(data[start:end])
+                i = end
+            return res
+    good_code:
+      lang: python
+      code: |
+        def decode(data: str) -> list[str]:
+            res: list[str] = []
+            i = 0
+            while i < len(data):
+                j = data.find("#", i)
+                length = int(data[i:j])
+                start = j + 1
+                end = start + length
+                res.append(data[start:end])
+                i = end
+            return res
+    bug: |
+      `int(data[i])` assumes the length header is always a **single digit** (`0`–`9`), so a 10-character string encoded as `"10#abcdefghij"` reads `length = 1` and slices `"#"` as the payload, then crashes parsing `"a"` as an `int`.
+    explanation: |
+      Because `0 <= len(strs[i]) <= 200`, length headers can be 1, 2, or 3 digits wide. Scanning from `i` to `#` via `j = data.find("#", i)` parses arbitrary multi-digit lengths cleanly in $O(L)$ total time.
+
+  - id: bug-hunt-2
+    type: bug-hunt
+    prompt: |
+      This `decode` function uses `data.split("#")` to unpack length-prefixed strings, but breaks whenever any payload contains `#` (e.g., `["a#b", "c"]`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def decode(data: str) -> list[str]:
+            if not data:
+                return []
+            parts = data.split("#")
+            res: list[str] = []
+            i = 0
+            while i + 1 < len(parts):
+                length = int(parts[i])
+                res.append(parts[i + 1][:length])
+                parts[i + 1] = parts[i + 1][length:]
+                i += 1
+            return res
+    good_code:
+      lang: python
+      code: |
+        def decode(data: str) -> list[str]:
+            res: list[str] = []
+            i = 0
+            while i < len(data):
+                j = data.find("#", i)
+                length = int(data[i:j])
+                start = j + 1
+                end = start + length
+                res.append(data[start:end])
+                i = end
+            return res
+    bug: |
+      `data.split("#")` splits on `#` characters **inside payloads** as well as header delimiters: `"3#a#b1#c"` splits into `["3", "a", "b1", "c"]`, truncating `"a#b"` to `"a"`, mutating `parts[1]` to `""`, and crashing on `int("")` (`ValueError`).
+    explanation: |
+      Never call `split("#")` on a length-prefixed stream. A length-prefix decoder must advance a single cursor `i`, locate only the next header delimiter `j = data.find("#", i)`, and jump directly over `length` payload characters.
+
+  - id: bug-hunt-3
+    type: bug-hunt
+    prompt: |
+      This `decode` function decodes a single-element list like `["neet"]` fine, but crashes with `ValueError` on any list with 2+ strings (e.g., `["neet", "code"]`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def decode(data: str) -> list[str]:
+            res: list[str] = []
+            i = 0
+            while i < len(data):
+                j = data.find("#")
+                length = int(data[i:j])
+                start = j + 1
+                end = start + length
+                res.append(data[start:end])
+                i = end
+            return res
+    good_code:
+      lang: python
+      code: |
+        def decode(data: str) -> list[str]:
+            res: list[str] = []
+            i = 0
+            while i < len(data):
+                j = data.find("#", i)
+                length = int(data[i:j])
+                start = j + 1
+                end = start + length
+                res.append(data[start:end])
+                i = end
+            return res
+    bug: |
+      Calling `data.find("#")` without the start index `i` always returns the index of the **very first `#`** in `data` (e.g., `j = 1`). On the second string (`i = 6`), `data[6:1]` is `""`, so `int("")` raises `ValueError` (or corrupts offsets if handled poorly).
+    explanation: |
+      Always pass the current cursor as the second argument: `j = data.find("#", i)` so the search begins at the start of the current length header rather than index `0`.
+
+  - id: stdlib-api
+    type: api
+    symbol: 'str.find(sub, start) + "".join(iterable)'
+    signature: 'str.find(sub: str, start: int = 0) -> int; str.join(iterable: Iterable[str]) -> str'
+    summary: Core linear-time Python string-framing primitives—`"".join(...)` builds the encoded wire string in $O(L)$ without quadratic copying, and `data.find("#", i)` locates the next header delimiter from cursor `i` at C speed.
+    when_to_use:
+      - Assembling many string fragments into one output string in $O(L)$ time instead of repeated `+=` concatenation.
+      - Scanning forward from a moving cursor `i` in a parser/decoder without slicing the remaining suffix `data[i:]` (which would copy $O(L)$ per iteration and degrade to $O(L^2)$).
+    code_examples:
+      - lang: python
+        title: O(L) Length-Prefix Encode and Decode
+        code: |
+          def encode(strs: list[str]) -> str:
+              return "".join(f"{len(s)}#{s}" for s in strs)
+
+          def decode(data: str) -> list[str]:
+              res: list[str] = []
+              i = 0
+              while i < len(data):
+                  j = data.find("#", i)
+                  length = int(data[i:j])
+                  res.append(data[j + 1 : j + 1 + length])
+                  i = j + 1 + length
+              return res
+    alternatives:
+      - name: 'data.index("#", i)'
+        difference: Identical search semantics, but raises `ValueError` instead of returning `-1` if `#` is missing (useful when strict malformed-input validation is desired).
+      - name: 'Manual `while data[j] != "#": j += 1` loop'
+        difference: Same asymptotic $O(L)$ complexity, but executes Python bytecode per digit whereas `str.find` scans in C.
+    bidirectional: true
+    extra: |
+      **Subtle trap:** Never write `data[i:].find("#")` inside a loop—slicing `data[i:]` copies the entire remaining suffix on every iteration, turning an $O(L)$ decoder into $O(L^2)$.
+
+  - id: tradeoff
+    type: comparison
+    prompt: 'Compare the main serialization strategies for Encode and Decode Strings (LeetCode #271).'
+    items:
+      - Bare Delimiter (",")
+      - Escape Character ("/", "#")
+      - Length-Prefix ("len#payload")
+      - Fixed 4-Byte Binary Header
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(L)$ (broken)'
+          - '$O(L)$'
+          - '$O(L)$'
+          - '$O(L)$'
+      - aspect: Scans Payload on Decode
+        values:
+          - "Yes"
+          - "Yes (every char)"
+          - "No (jumps by `length`)"
+          - "No (jumps by `length`)"
+      - aspect: Distinguishes [] vs [""]
+        values:
+          - "No"
+          - 'Yes (`""` vs `"#"`)'
+          - 'Yes (`""` vs `"0#"`)'
+          - 'Yes (`""` vs 4 zero bytes)'
+      - aspect: Arbitrary UTF-8 Safe
+        values:
+          - "No"
+          - "Yes"
+          - "Yes"
+          - "Yes (using UTF-8 byte length)"
+    explanation: |
+      **Length-prefix framing (`f"{len(s)}#{s}"`)** is the cleanest interview solution: $O(L)$ time, zero payload scanning on decode, handles all ASCII/UTF-8 characters, and cleanly distinguishes `[]` from `[""]`.
+
+  - id: complexity-trap
+    type: mcq
+    prompt: |
+      In the length-prefix `decode` function, `j = data.find("#", i)` runs inside `while i < len(data)`. Why is the total decode time $O(L)$ rather than $O(L^2)$?
+    options:
+      - text: '`data.find("#", i)` only scans the few digits of the current length header, and `i` jumps strictly forward past each payload so every character of `data` is inspected at most once.'
+        correct: true
+        why: Every index in `data` is visited once during either the header digit scan (`i..j`) or the payload slice (`j+1..end`), giving strictly linear $O(L)$ work.
+      - text: Python's `str.find` uses a hash table internally to locate `#` in $O(1)$ time.
+        correct: false
+        why: '`str.find` performs a linear scan from `i`, not a hash lookup; it is fast here only because `#` sits immediately after the header digits.'
+      - text: The `while` loop executes at most `len(strs) <= 200` times, which is a constant.
+        correct: false
+        why: Asymptotic complexity is measured in terms of total input size $L$, not the problem's specific numeric cap of 200.
+      - text: Slicing `data[start:end]` in Python is $O(1)$ zero-copy view creation.
+        correct: false
+        why: Python string slicing copies `length` characters in $O(\text{length})$ time; summing across all strings still gives $\sum \text{length} = O(L)$.
+    explanation: |
+      Both the header scans and the payload slices partition `data` into disjoint intervals whose lengths sum to `len(data) = O(L)`. By contrast, building `encode` with repeated `out += ...` can degrade to $O(L^2)$ if strings are reallocated—always use `"".join(...)`.
+
+  - id: edge-cases-drill
+    type: mcq
+    prompt: |
+      Which pair of inputs is **most commonly broken** by buggy **Encode and Decode Strings** (LeetCode #271) implementations, and how does length-prefix framing handle them?
+    options:
+      - text: '`[]` vs `[""]` — length-prefix encodes `[]` as `""` (0 iterations) and `[""]` as `"0#"` (1 iteration slicing `""`), keeping them distinct.'
+        correct: true
+        why: Bare delimiter codecs and naive `if not data` checks often conflate `[]` with `[""]`; length-prefix framing distinguishes them automatically.
+      - text: '`["a"]` vs `["a", ""]` — both encode to `"1#a"` because trailing empty strings are omitted.'
+        correct: false
+        why: '`["a", ""]` encodes to `"1#a0#"`, preserving the trailing empty string.'
+      - text: '`["10#abc"]` vs `["10", "abc"]` — both encode to `"10#abc"` because `"10#"` already looks like a length header.'
+        correct: false
+        why: '`["10#abc"]` encodes to `"6#10#abc"`, whereas `["10", "abc"]` encodes to `"2#103#abc"`.'
+      - text: '`["\n", "\0"]` — length-prefix framing fails on null bytes and newlines unless they are escaped first.'
+        correct: false
+        why: Length-prefix framing never inspects payload bytes/characters, so `\n`, `\0`, `#`, digits, and emojis all pass through untouched.
+    explanation: |
+      Always test `[]`, `[""]`, `["", ""]`, `["10#abc", "#"]`, and a string of length $\ge 10$ (multi-digit header) when verifying your codec.
+
+  - id: follow-up-deep-dive
+    type: mcq
+    prompt: |
+      You are adapting **Encode and Decode Strings** (LeetCode #271) for a real binary TCP wire protocol carrying arbitrary UTF-8 strings (including emojis like `"😀"`) with a fixed 4-byte length header (`struct.pack(">I", ...)`). Which framing rule is required so the receiver decodes exact string boundaries without corruption?
+    options:
+      - text: Encode each string to UTF-8 bytes (`b = s.encode("utf-8")`) first, prefix it with the 4-byte big-endian **byte length** `len(b)`, and decode each `length`-byte slice with `.decode("utf-8")`.
+        correct: true
+        why: Network sockets frame **bytes**, not Unicode code points—`"😀"` has `len(s) == 1` char but `len(b) == 4` UTF-8 bytes, so using code-point length would slice mid-character and corrupt the stream.
+      - text: Prefix each UTF-8 payload with the 4-byte **character count** `len(s)` so the receiver knows how many characters to read.
+        correct: false
+        why: Multi-byte UTF-8 characters (2–4 bytes each) mean `len(s) < len(b)`, causing the receiver to stop early inside a UTF-8 sequence and lose alignment for all following messages.
+      - text: Keep the `#` delimiter after the 4-byte binary header so the decoder knows where the header ends.
+        correct: false
+        why: A fixed 4-byte header has a known width (`buf[i:i+4]`), so no `#` delimiter is needed—eliminating delimiter scanning completely.
+      - text: Use a 1-byte header (`struct.pack("B", len(b))`) because LeetCode's constraint says `len(s) <= 200`.
+        correct: false
+        why: A 200-character UTF-8 string of 4-byte emojis requires up to `800` bytes, overflowing a 1-byte unsigned integer (`max = 255`).
+    explanation: |
+      On a byte stream (TCP/gRPC), always frame by **encoded UTF-8 byte length** (`len(s.encode("utf-8"))`), never by Unicode code-point count `len(s)`. A 4-byte big-endian unsigned header (`>I`) removes the `#` delimiter and supports payloads up to $2^{32} - 1$ bytes.
+
+  - id: follow-ups-drill
+    type: basic
+    front: |
+      How do you handle the three classic systems-design follow-ups for **Encode and Decode Strings** (LeetCode #271): (1) 4-byte fixed binary header, (2) UTF-8 byte-length framing, and (3) streaming network decode?
+    back: |
+      1. **4-byte fixed binary header (TCP / gRPC / Protobuf style):** Encode each string's length as a fixed 4-byte big-endian unsigned integer (`struct.pack(">I", len(b)) + b`), eliminating the `#` delimiter entirely. Decoding reads 4 bytes (`struct.unpack(">I", buf[i:i+4])[0]`), then slices `length` bytes—supports strings up to $2^{32} - 1$ bytes ($\approx 4\text{ GiB}$).
+      2. **UTF-8 byte-length framing:** In Python, `len(s)` counts Unicode code points, whereas network sockets count **bytes** (e.g., `"😀"` has `len == 1` char but `4` UTF-8 bytes). For real wire protocols, convert `b = s.encode("utf-8")` first and prefix with `len(b)`.
+      3. **Streaming network decode:** Because TCP delivers arbitrary byte chunks (splitting or coalescing messages), length-prefix framing lets a receiver read the header first, know the exact remaining payload size `length`, buffer until `length` bytes arrive, and emit each string incrementally with bounded memory.
+
+  - id: interview-progression
+    type: basic
+    front: |
+      Deliver a concise 60-second interview narration for **Encode and Decode Strings** (LeetCode #271): clarifying questions -> naive failure -> optimal design -> complexity -> edge-case check.
+    back: |
+      1. **Clarify (10s):** *"Can strings contain any ASCII/UTF-8 character including `#`, digits, and null bytes? Must `[]` and `[""]` round-trip distinctly, and must the codec be stateless?"* (Yes to all.)
+      2. **Naive failure (10s):** *"A bare delimiter like `",".join` breaks if any string contains `","` and conflates `[]` with `[""]`. Escaping works in $O(L)$ but scans every payload char and can double output size."*
+      3. **Optimal design (15s):** *"I'll use length-prefix framing: `encode` returns `"".join(f"{len(s)}#{s}" for s in strs)`. On `decode`, a cursor `i` always sits at the start of a length header—I find `j = data.find("#", i)`, parse `length = int(data[i:j])`, slice `data[j + 1 : j + 1 + length]`, and jump `i` directly past the payload."*
+      4. **Complexity (10s):** *"Both `encode` and `decode` touch every character once: **$O(L)$ time** and **$O(1)$ auxiliary space** beyond the output."*
+      5. **Edge-case dry run (15s):** *"Verify `[]` -> `""` -> `[]`, `[""]` -> `"0#"` -> `[""]`, `["10#abc", "#"]` -> `"6#10#abc1##"`, and strings of length $\ge 10$ (multi-digit headers)."*

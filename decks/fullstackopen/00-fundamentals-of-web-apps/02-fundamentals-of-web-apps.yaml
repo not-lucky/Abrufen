@@ -1,0 +1,1262 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Full Stack Open — Part 0b: Fundamentals of Web Apps.
+# Covers DevTools, HTTP GET/POST, status codes (200/201/302), headers, SSR vs. AJAX vs. SPA, XMLHttpRequest callbacks, JSON, DOM API, CSS, forms, Mermaid sequence diagrams, and JS framework history.
+schema_version: 1
+defaults:
+  difficulty: easy
+topic:
+  id: fso.00.fundamentals-of-web-apps
+  name: "0b. Fundamentals of Web Apps"
+  summary: Deep dive into browser-server HTTP communication, Chrome DevTools, traditional SSR vs. AJAX vs. SPA architectures, DOM manipulation, CSS, forms, callbacks, and sequence diagrams from Full Stack Open Part 0b.
+  tags:
+    - subpart::0b
+    - http
+    - dom
+    - spa
+    - ajax
+  sources:
+    - https://fullstackopen.com/en/part0
+    - https://fullstackopen.com/en/part0/fundamentals_of_web_apps
+  related:
+    - fso.00.general-info
+cards:
+  # ---------------------------------------------------------------------------
+  # Developer Console & Browser DevTools (8 cards)
+  # ---------------------------------------------------------------------------
+  - id: first-rule-web-dev
+    type: cloze
+    tags:
+      - topic::devtools
+    text: |
+      The **First Rule of Web Development** taught in Full Stack Open Part 0b is: always keep the browser's {{c1::Developer Console::DevTools panel}} open, opened via `Ctrl + Shift + I` on Windows/Linux or {{c2::Option + Cmd + I::macOS shortcut}} (or `Fn + F12`) on macOS.
+
+  - id: devtools-tabs-comparison
+    type: comparison
+    tags:
+      - topic::devtools
+    prompt: Compare the three primary Chrome DevTools tabs introduced in Part 0b by purpose, key features, and reload persistence.
+    items:
+      - Console
+      - Network
+      - Elements
+    criteria:
+      - aspect: Primary Purpose
+        values:
+          - View `console.log` output, errors, and run ad-hoc JS against `document`
+          - Inspect HTTP requests, status codes, headers, payloads, and responses
+          - Inspect the live DOM tree and applied CSS rules
+      - aspect: Key Part 0b Features
+        values:
+          - Expandable object/array trees; clear via `clear()` or 🚫 icon
+          - Disable cache, Preserve log, Hide extension URLs, Payload/Response tabs
+          - Temporary live editing of HTML elements and CSS rules
+      - aspect: Persists Across Reload?
+        values:
+          - "No (in-memory JS edits vanish on reload)"
+          - "Only if Preserve log is checked"
+          - "No (temporary DOM/CSS edits reset on reload)"
+    explanation: |
+      Keep **Console** open by default; switch to **Network** for HTTP traffic debugging and **Elements** for DOM/CSS inspection.
+
+  - id: network-disable-cache
+    type: basic
+    tags:
+      - topic::devtools
+    front: |
+      Why does Full Stack Open instruct you to check **Disable cache** in the DevTools Network tab when studying HTTP requests?
+    back: |
+      Without **Disable cache**, the browser may serve previously downloaded assets (`main.css`, `main.js`, images) from its local cache instead of sending fresh HTTP requests to the server, hiding parts of the request sequence.
+
+  - id: network-preserve-log
+    type: basic
+    tags:
+      - topic::devtools
+    front: |
+      Why is **Preserve log** essential in the DevTools Network tab when inspecting a traditional HTML form `POST`?
+    back: |
+      A traditional form `POST` returns HTTP `302` and triggers a full-page reload. Without **Preserve log**, DevTools wipes the Network log upon navigation, erasing the original `POST` request and its `302` response before you can inspect them.
+
+  - id: network-hide-extension-urls
+    type: basic
+    tags:
+      - topic::devtools
+    front: |
+      What is the purpose of checking **Hide extension URLs** in Chrome DevTools' Network tab?
+    back: |
+      It filters out background network requests initiated by installed browser extensions so the Network log shows only the actual HTTP traffic of the web application you are debugging.
+
+  - id: devtools-payload-vs-response
+    type: basic-reversed
+    tags:
+      - topic::devtools
+    front: |
+      In Chrome DevTools Network inspection, which sub-tab displays the data **sent by the browser** in an HTTP `POST` request body?
+    back: |
+      The **Payload** tab (while **Response** shows the body returned by the server and **Headers** shows General metadata plus Request/Response headers).
+
+  - id: ephemeral-console-dom-edits
+    type: mcq
+    tags:
+      - topic::devtools
+      - topic::dom
+    prompt: |
+      You open the DevTools Console on `/exampleapp/notes`, append a new `<li>` element to the `<ul>` list using the DOM API, and see it appear on screen. What happens when you reload the page (`Cmd + R` / `F5`)?
+    options:
+      - text: The added `<li>` disappears because DOM edits only modify the browser's in-memory tree and were never persisted to the server.
+        correct: true
+        why: Reloading fetches fresh HTML, re-executes `main.js`, and rebuilds the list strictly from `/data.json` on the server.
+      - text: The added `<li>` persists because Chrome caches DOM mutations in local storage automatically.
+        correct: false
+        why: Browsers do not persist ad-hoc DOM mutations across reloads.
+      - text: The browser automatically sends a `POST /new_note` request on unload to synchronize the DOM with the server.
+        correct: false
+        why: Changing the DOM never triggers implicit HTTP requests to the server.
+      - text: The added `<li>` persists only if **Disable cache** is unchecked in DevTools.
+        correct: false
+        why: HTTP caching stores fetched server responses, not local runtime DOM mutations.
+
+  - id: trace-console-dom-walkthrough
+    type: code-output
+    tags:
+      - topic::devtools
+      - topic::dom
+    prompt: |
+      This minimal mock replicates Part 0b's DevTools Console DOM walkthrough (`getElementsByTagName`, `createElement`, `textContent`, `appendChild`). What does it print?
+    code:
+      lang: javascript
+      code: |
+        const ul = { children: [{ textContent: 'HTML is easy' }], appendChild(el) { this.children.push(el) } }
+        const doc = {
+          getElementsByTagName: () => [ul],
+          createElement: (tag) => ({ tag, textContent: '' }),
+        }
+
+        const list = doc.getElementsByTagName('ul')[0]
+        const newElement = doc.createElement('li')
+        newElement.textContent = 'Page manipulation from console is easy'
+        list.appendChild(newElement)
+
+        console.log(list.children.length)
+        console.log(list.children[1].tag, '|', list.children[1].textContent)
+    output: |
+      2
+      li | Page manipulation from console is easy
+    explanation: |
+      Indexing `getElementsByTagName('ul')[0]` selects the first `<ul>`. Creating an `<li>`, setting its `textContent`, and calling `list.appendChild(newElement)` appends it as the second child in the live DOM tree.
+    gotcha: |
+      Calling `doc.createElement('li')` alone leaves the node detached—it only appears in the list after `list.appendChild(newElement)`.
+
+  # ---------------------------------------------------------------------------
+  # HTTP Protocol, Headers, Status Codes & Traditional SSR (13 cards)
+  # ---------------------------------------------------------------------------
+  - id: http-definition
+    type: basic-reversed
+    tags:
+      - topic::http
+    front: |
+      What protocol governs request-response communication between a web browser and a web server?
+    back: |
+      **HTTP (Hypertext Transfer Protocol)** — every page load, asset download, and form submission consists of paired HTTP requests and HTTP responses.
+
+  - id: http-get-vs-post-comparison
+    type: comparison
+    tags:
+      - topic::http
+    prompt: Compare HTTP `GET` vs. HTTP `POST` as used in Full Stack Open Part 0b.
+    items:
+      - HTTP `GET`
+      - HTTP `POST`
+    criteria:
+      - aspect: Primary Purpose
+        values:
+          - Retrieve an existing resource (HTML, CSS, JS, images, JSON)
+          - Submit new data to the server (e.g., create a new note)
+      - aspect: Request Payload Location
+        values:
+          - None (parameters, if any, go in the URL)
+          - HTTP request body (inspectable in DevTools **Payload** tab)
+      - aspect: Modifies Server State?
+        values:
+          - "No (read-only fetch)"
+          - "Yes (e.g., appends a note to the server's `notes` array)"
+      - aspect: Part 0b Examples
+        values:
+          - '`GET /exampleapp`, `GET /notes`, `GET /data.json`'
+          - '`POST /new_note` (form), `POST /new_note_spa` (JSON)'
+    explanation: |
+      Use `GET` for fetching documents, assets, and data without side effects; use `POST` to transmit a request body that creates new server-side data.
+
+  - id: homepage-two-requests
+    type: basic
+    tags:
+      - topic::http
+    front: |
+      Loading `https://studies.cs.helsinki.fi/exampleapp` triggers **two** HTTP `GET` requests. What are they, and what causes the second request?
+    back: |
+      1. `GET /exampleapp` — returns the HTML document (`Content-Type: text/html; charset=utf-8`).
+      2. `GET /exampleapp/kuva.png` — triggered automatically when the browser parses `<img src='kuva.png' width='200' />` inside the HTML body (`Content-Type: image/png`).
+
+  - id: progressive-rendering
+    type: cloze
+    tags:
+      - topic::http
+    text: |
+      When loading an HTML page containing an `<img>` tag, the browser does **not** wait for the image download to complete—it begins {{c1::rendering the HTML document::browser behavior}} before `kuva.png` finishes arriving.
+
+  - id: response-header-metadata
+    type: basic
+    tags:
+      - topic::http
+    front: |
+      Besides `Content-Type`, which two HTTP response headers report the **payload size in bytes** and the **server generation timestamp** when fetching a page or image in Part 0b?
+    back: |
+      - **`Content-Length`**: the size of the response payload in bytes (e.g., `89350` bytes for `kuva.png`).
+      - **`Date`**: the server timestamp when the response was generated.
+
+  - id: content-type-header
+    type: basic
+    tags:
+      - topic::http
+    front: |
+      What role does the `Content-Type` HTTP header play in both responses and requests?
+    back: |
+      - **In responses:** Tells the browser how to interpret the payload bytes (`text/html; charset=utf-8` → UTF-8 HTML; `image/png` → PNG image; `application/json` → JSON data).
+      - **In requests:** Tells the server how to decode the request body (`Content-Type: application/json` in an SPA `POST` so Express parses JSON).
+
+  - id: status-codes-comparison
+    type: comparison
+    tags:
+      - topic::http
+    prompt: Compare the three HTTP status codes explicitly covered in Full Stack Open Part 0b.
+    items:
+      - '200 OK'
+      - '201 Created'
+      - '302 Found'
+    criteria:
+      - aspect: Meaning
+        values:
+          - Request succeeded; response body contains the requested resource
+          - Server created a new resource successfully without redirecting
+          - URL redirect instructing the browser to issue a new `GET` request
+      - aspect: Key Response Header
+        values:
+          - '`Content-Type` (e.g., `text/html`, `application/json`)'
+          - '`Content-Type: application/json`'
+          - '`Location` (target URL for the follow-up `GET`)'
+      - aspect: Part 0b Example
+        values:
+          - '`GET /exampleapp`, `GET /notes`, `GET /data.json`'
+          - 'SPA `POST /new_note_spa`'
+          - 'Traditional form `POST /new_note` → `Location: /notes`'
+    explanation: |
+      Recognizing `302` vs. `201` immediately distinguishes a traditional redirect-and-reload form submission from a modern SPA creation call.
+
+  - id: status-302-location-cloze
+    type: cloze
+    tags:
+      - topic::http
+    text: |
+      When a server responds to a traditional `POST /new_note` with HTTP status {{c1::302::status code}}, it includes a {{c2::Location::response header}} header instructing the browser to automatically issue a new HTTP {{c3::GET::HTTP method}} request to that target URL.
+
+  - id: express-res-redirect-302
+    type: cloze
+    tags:
+      - topic::http
+      - topic::forms
+    text: |
+      In the Express backend for `/new_note`, calling `res.{{c1::redirect('/notes')::Express redirect method}}` after saving a note sends HTTP status {{c2::302 Found::status code}} with a `{{c3::Location::response header}}: /notes` header so the browser reloads the notes page.
+
+  - id: traditional-web-app-model
+    type: basic
+    tags:
+      - topic::http
+    front: |
+      How is application responsibility divided between browser and server in a **traditional multi-page web application**?
+    back: |
+      The browser acts as a "dumb" client that only requests and renders HTML documents, while **all application logic and HTML generation** run on the server (e.g., Node.js/Express, Java Spring, Python Flask, Ruby on Rails).
+
+  - id: static-vs-dynamic-html
+    type: basic
+    tags:
+      - topic::http
+    front: |
+      In the Part 0b example app, how is the homepage HTML generated, and why is it **dynamic** rather than static?
+    back: |
+      The Express server builds the HTML per request using a JavaScript **template string** (`getFrontPageHtml(notes.length)`) that interpolates `${noteCount}` before calling `res.send(page)`. Because the HTML changes whenever the server's `notes` array changes, it is generated dynamically rather than served verbatim from a static file.
+
+  - id: inline-server-html-antipattern
+    type: mcq
+    tags:
+      - topic::http
+    prompt: |
+      Why does Full Stack Open warn that `getFrontPageHtml` (interpolating HTML inside a server-side template string) is an **anti-pattern**?
+    options:
+      - text: Mixing raw HTML markup directly inside server application code creates tangled, hard-to-maintain code (historically notorious in legacy PHP).
+        correct: true
+        why: Modern server-rendered apps use dedicated templating engines, while modern full-stack apps separate JSON APIs from client-side UI libraries like React.
+      - text: Express cannot send strings containing HTML tags via `res.send()`.
+        correct: false
+        why: '`res.send()` natively sends HTML strings with `text/html` headers.'
+      - text: JavaScript template literals cannot interpolate numeric variables like `notes.length`.
+        correct: false
+        why: Template literals coerce interpolated expressions like `${noteCount}` to strings cleanly.
+      - text: Browsers reject dynamically generated HTML unless it is saved to a `.html` file first.
+        correct: false
+        why: Browsers only inspect the HTTP response headers and body; they cannot tell whether HTML came from disk or memory.
+
+  - id: non-restful-urls
+    type: basic
+    tags:
+      - topic::http
+    front: |
+      Why does Part 0b criticize endpoint paths like `/data.json`, `/new_note`, and `/new_note_spa` in the example app?
+    back: |
+      They violate modern **RESTful API** conventions by encoding actions (`new_note`) and client architecture (`_spa`) into URLs rather than modeling uniform resource nouns (e.g., `GET /api/notes` and `POST /api/notes`, covered in Part 3).
+
+  # ---------------------------------------------------------------------------
+  # Browser Logic, AJAX, JSON & Callbacks (14 cards)
+  # ---------------------------------------------------------------------------
+  - id: notes-four-requests
+    type: cloze
+    tags:
+      - topic::ajax
+    text: |
+      Opening `/exampleapp/notes` triggers **4 HTTP GET requests**: (1) `notes` (`document` HTML shell without the notes list), (2) {{c1::main.css::stylesheet}} via `<link>`, (3) {{c2::main.js::script}} via `<script>` (executed immediately upon download), and (4) {{c3::data.json::XHR JSON data}} fetched by `main.js` via `XMLHttpRequest`.
+
+  - id: notes-html-does-not-contain-list
+    type: basic
+    tags:
+      - topic::ajax
+    front: |
+      In `/exampleapp/notes`, why does the initial HTML response from `GET /notes` **not** contain any `<li>` note items?
+    back: |
+      The server returns only an HTML shell containing `<div id='notes'></div>`, `<link>`, `<script>`, and the `<form>`. The notes data is fetched separately as JSON from `/data.json` by `main.js` and rendered into `<div id='notes'>` on the client via the DOM API.
+
+  - id: why-xhr-over-fetch
+    type: basic
+    tags:
+      - topic::ajax
+    front: |
+      Why does Part 0b's `main.js` use legacy **`XMLHttpRequest`** instead of the modern **`fetch`** API?
+    back: |
+      `fetch()` relies on **JavaScript Promises**, which Full Stack Open intentionally defers until Part 2. Part 0b uses `XMLHttpRequest` with an `onreadystatechange` callback so learners can focus purely on HTTP, DOM, and event-handler mechanics first.
+
+  - id: callback-execution-order
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::ajax
+    front: |
+      In `main.js`, `xhttp.onreadystatechange = function() { ... }` is written **above** `xhttp.open(...)` and `xhttp.send()`, yet its body runs **last**. Why?
+    back: |
+      Assigning a function to `xhttp.onreadystatechange` only **registers an event handler (callback function)**—it does not call it. Execution proceeds immediately to `xhttp.open(...)` and `xhttp.send()`, and the **browser runtime** invokes the registered callback asynchronously later whenever the request's state changes.
+
+  - id: trace-xhr-async-callback-order
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::ajax
+    prompt: |
+      This snippet models an asynchronous `XMLHttpRequest` (`async = true`) using a deferred callback. In what exact order do the three `console.log` statements print?
+    code:
+      lang: javascript
+      code: |
+        const xhttp = {
+          onreadystatechange: null,
+          send() {
+            setTimeout(() => {
+              this.readyState = 4
+              this.status = 200
+              this.onreadystatechange()
+            }, 0)
+          },
+        }
+
+        console.log('A: before send')
+        xhttp.onreadystatechange = function () {
+          if (this.readyState === 4 && this.status === 200) {
+            console.log('B: inside callback')
+          }
+        }
+        xhttp.send()
+        console.log('C: after send')
+    output: |
+      A: before send
+      C: after send
+      B: inside callback
+    explanation: |
+      Assigning `xhttp.onreadystatechange` only registers the callback. `xhttp.send()` initiates the request asynchronously without blocking, so `'C: after send'` logs immediately; `'B: inside callback'` runs only after the current call stack clears and the response completes.
+    gotcha: |
+      Code written *after* `xhttp.send()` executes *before* the `onreadystatechange` callback—never read response data synchronously right after `xhttp.send()`.
+
+  - id: api-xhr-open-and-call-order
+    type: api
+    difficulty: medium
+    tags:
+      - topic::ajax
+    symbol: XMLHttpRequest.prototype.open
+    signature: 'xhttp.open(method, url, async)'
+    summary: |
+      Initializes an `XMLHttpRequest` with its HTTP method (`'GET'`/`'POST'`), target URL, and 3rd `async` boolean parameter (`true` for non-blocking asynchronous requests). Must be called before `setRequestHeader` and `send`.
+    when_to_use:
+      - Configuring an XHR request in the strict sequence `open(...)` → `setRequestHeader(...)` (if sending a body) → `send(...)`.
+    code_examples:
+      - lang: javascript
+        title: Required XHR call ordering for SPA JSON POST
+        code: |
+          // 1. Initialize method, URL, and async=true
+          xhttp.open('POST', '/new_note_spa', true)
+          // 2. Set headers ONLY after open() and before send()
+          xhttp.setRequestHeader('Content-type', 'application/json')
+          // 3. Transmit serialized JSON body
+          xhttp.send(JSON.stringify(note))
+    alternatives:
+      - name: fetch
+        difference: Modern Promise-based replacement introduced in Part 2 (`fetch(url, { method, headers, body })`).
+    bidirectional: false
+    extra: |
+      Passing `false` as the 3rd argument makes the request synchronous and freezes the browser UI thread until the server responds; always pass `true`.
+
+  - id: xhr-completion-guard
+    type: cloze
+    tags:
+      - topic::ajax
+    text: |
+      Inside an `XMLHttpRequest` `onreadystatechange` handler, you guard response parsing with `if (this.readyState == {{c1::4::DONE state}} && this.status == {{c2::200::HTTP OK}})`, where `readyState == 4` means **"the operation is complete"** and `status == 200` confirms a successful HTTP response.
+
+  - id: bug-missing-readystate-guard
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::ajax
+    prompt: |
+      This `XMLHttpRequest` callback tries to parse `responseText` on every state change without checking `readyState` or `status`. Identify the bug and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        function handleStateChange(xhr) {
+          const data = JSON.parse(xhr.responseText)
+          return data.length
+        }
+
+        // Fires at readyState 2 (HEADERS_RECEIVED) before body arrives:
+        // handleStateChange({ readyState: 2, status: 200, responseText: '' })
+    good_code:
+      lang: javascript
+      code: |
+        function handleStateChange(xhr) {
+          if (xhr.readyState === 4 && xhr.status === 200) {
+            const data = JSON.parse(xhr.responseText)
+            return data.length
+          }
+          return null
+        }
+    bug: |
+      `onreadystatechange` fires multiple times across states 1 through 4. Calling `JSON.parse(xhr.responseText)` before `readyState === 4` (or when `status !== 200`, e.g., a 404/500 HTML error page) throws a `SyntaxError` on empty or non-JSON text.
+    explanation: |
+      Always gate `JSON.parse(this.responseText)` behind `this.readyState === 4 && this.status === 200` so parsing runs only after the full successful response body has arrived.
+
+  - id: bug-xhr-send-raw-object
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::ajax
+      - topic::spa
+    prompt: |
+      This SPA `sendToServer` function sets `Content-type: application/json` but passes the JavaScript `note` object directly to `xhttp.send()`. Identify what gets sent over the wire and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        function sendToServer(xhttp, note) {
+          xhttp.open('POST', '/new_note_spa', true)
+          xhttp.setRequestHeader('Content-type', 'application/json')
+          xhttp.send(note)
+        }
+    good_code:
+      lang: javascript
+      code: |
+        function sendToServer(xhttp, note) {
+          xhttp.open('POST', '/new_note_spa', true)
+          xhttp.setRequestHeader('Content-type', 'application/json')
+          xhttp.send(JSON.stringify(note))
+        }
+    bug: |
+      Passing a plain JS object to `xhttp.send(note)` implicitly coerces it via `Object.prototype.toString()` into the literal string `"[object Object]"`, which is invalid JSON and causes the server's JSON parser to fail.
+    explanation: |
+      Always serialize JavaScript objects with `JSON.stringify(note)` before transmitting them in an HTTP request body.
+
+  - id: api-json-parse
+    type: api
+    tags:
+      - topic::ajax
+    symbol: JSON.parse
+    signature: 'JSON.parse(text) -> any'
+    summary: |
+      Parses a raw JSON-formatted string (such as `this.responseText` from `/data.json`) into native JavaScript objects, arrays, and primitives.
+    when_to_use:
+      - Converting an HTTP response string containing JSON (`'[{"content":"HTML is easy"}]'`) into iterable JavaScript data structures.
+    code_examples:
+      - lang: javascript
+        title: Parsing a JSON array of notes
+        code: |
+          const raw = '[{"content":"HTML is easy","date":"2026-01-01"}]'
+          const notes = JSON.parse(raw)
+          console.log(Array.isArray(notes), notes[0].content)
+    alternatives:
+      - name: JSON.stringify
+        difference: Performs the inverse conversion—serializing a JavaScript value into a JSON string for HTTP transmission.
+    bidirectional: true
+    extra: |
+      Without `JSON.parse`, `this.responseText` is just a plain string—you cannot iterate over it with `.forEach(...)` or read `note.content`.
+
+  - id: api-json-stringify
+    type: api
+    tags:
+      - topic::ajax
+    symbol: JSON.stringify
+    signature: 'JSON.stringify(value) -> string'
+    summary: |
+      Serializes a JavaScript object or array into a JSON string suitable for sending in an HTTP `POST` request body (e.g., `xhttp.send(JSON.stringify(note))`).
+    when_to_use:
+      - 'Preparing a JS object (`{ content, date }`) to transmit over HTTP with `Content-Type: application/json`.'
+    code_examples:
+      - lang: javascript
+        title: Serializing a note object for SPA POST
+        code: |
+          const note = { content: 'SPA note', important: true }
+          const payload = JSON.stringify(note)
+          console.log(typeof payload, payload)
+    alternatives:
+      - name: JSON.parse
+        difference: Deserializes a JSON string back into JavaScript values.
+    bidirectional: true
+    extra: |
+      Passing a raw JS object directly to `xhttp.send(note)` coerces it to `"[object Object]"` instead of valid JSON.
+
+  - id: trace-json-roundtrip
+    type: code-output
+    tags:
+      - topic::ajax
+    prompt: What does this JSON parsing and projection snippet print?
+    code:
+      lang: javascript
+      code: |
+        const raw = '[{"content":"HTML is easy","date":"2026-01-01"},{"content":"Browser runs JS","date":"2026-01-02"}]'
+        const notes = JSON.parse(raw)
+        console.log(typeof raw, typeof notes, notes.length)
+        console.log(notes.map(n => n.content).join(' | '))
+    output: |
+      string object 2
+      HTML is easy | Browser runs JS
+    explanation: |
+      `raw` starts as a JSON `string`. `JSON.parse(raw)` converts it into a JS Array (`typeof` returns `'object'`) of length `2`. Mapping `n.content` displays only the note text while ignoring `date` (matching Part 0b's `main.js`).
+    gotcha: |
+      In JavaScript, `typeof []` is `'object'`—use `Array.isArray(notes)` to test specifically for arrays.
+
+  - id: ajax-history-and-meaning
+    type: basic-reversed
+    tags:
+      - topic::ajax
+    front: |
+      What does **AJAX** stand for, when was the term coined, and what web capability did it describe?
+    back: |
+      **Asynchronous JavaScript and XML** (coined in **February 2005**) — the technique of fetching data into web pages via JavaScript without reloading or re-rendering the entire page. Today it is so ubiquitous (mostly using JSON instead of XML) that the term is rarely needed.
+
+  - id: notes-hybrid-nature
+    type: mcq
+    tags:
+      - topic::ajax
+      - topic::spa
+    prompt: |
+      Why is `/exampleapp/notes` described as a **hybrid** (early-2000s AJAX) app rather than a true Single-Page Application?
+    options:
+      - text: It fetches `data.json` asynchronously via AJAX to render the list, but creating a note still submits a traditional `<form>` POST that triggers a `302` full-page reload.
+        correct: true
+        why: A true SPA intercepts form submission with JavaScript and updates the DOM without reloading the page.
+      - text: It uses `XMLHttpRequest` instead of `fetch`, which disqualifies it from being an SPA.
+        correct: false
+        why: Part 0b's `/exampleapp/spa` also uses `XMLHttpRequest` yet is still a Single-Page Application.
+      - text: It renders both `content` and `date` on the server before sending the HTML.
+        correct: false
+        why: '`/notes` returns an empty `<div id="notes">` shell and renders only `note.content` on the client.'
+      - text: It loads CSS via `<link>` instead of inline styles.
+        correct: false
+        why: Loading external stylesheets is standard in both traditional apps and SPAs.
+
+  # ---------------------------------------------------------------------------
+  # DOM Tree, CSS & Traditional Forms (20 cards)
+  # ---------------------------------------------------------------------------
+  - id: html-implicit-tree
+    type: basic
+    tags:
+      - topic::dom
+    front: |
+      How does a web browser structurally represent an HTML document internally?
+    back: |
+      As an **implicit hierarchical tree** rooted at `html`, branching into `head` (`link`, `script`) and `body` (`div` → `h1`, `div` → `ul` → `li`..., `form` → `input`, `input`), exposed programmatically through the DOM API.
+
+  - id: dom-definition
+    type: basic-reversed
+    tags:
+      - topic::dom
+    front: |
+      What is the **Document Object Model (DOM)**, and what is the topmost node of a web page's DOM tree?
+    back: |
+      The **DOM** is an **Application Programming Interface (API)** that represents an HTML document as a tree of nodes and enables JavaScript to programmatically inspect and modify the page. Its topmost root node is the global **`document`** object.
+
+  - id: dom-node-creation-flow
+    type: cloze
+    tags:
+      - topic::dom
+    text: |
+      To build and mount a styled list of notes via the vanilla DOM API in Part 0b: create the list with `document.{{c1::createElement('ul')::create element}}`, add its CSS class with `ul.{{c2::setAttribute('class', 'notes')::set class attribute}}`, create each item's text via `document.createTextNode(note.content)`, and attach nodes into the tree with {{c3::appendChild::mount child method}}.
+
+  - id: api-document-create-element
+    type: api
+    tags:
+      - topic::dom
+    symbol: document.createElement
+    signature: 'document.createElement(tagName) -> Element'
+    summary: |
+      Creates a new, detached HTML element node (such as `'ul'` or `'li'`) in memory. The element is not visible on the page until inserted into the live DOM tree with a method like `appendChild`.
+    when_to_use:
+      - Programmatically constructing DOM elements (e.g., `ul` and `li` nodes for rendering notes in `main.js` and `spa.js`).
+    code_examples:
+      - lang: javascript
+        title: Creating a list item element
+        code: |
+          const li = document.createElement('li')
+          li.textContent = 'HTML is easy'
+          ul.appendChild(li)
+    alternatives:
+      - name: document.createTextNode
+        difference: Creates a plain text node rather than an HTML element wrapper.
+    bidirectional: true
+
+  - id: api-document-get-element-by-id
+    type: api
+    tags:
+      - topic::dom
+    symbol: document.getElementById
+    signature: 'document.getElementById(id) -> Element | null'
+    summary: |
+      Returns the single DOM element whose `id` attribute matches the given string (passed **without** a leading `#`), or `null` if no matching element exists yet.
+    when_to_use:
+      - Grabbing a unique mount container (`document.getElementById('notes')`) or form (`document.getElementById('notes_form')`).
+    code_examples:
+      - lang: javascript
+        title: Finding the notes container and form
+        code: |
+          const notesDiv = document.getElementById('notes')
+          const form = document.getElementById('notes_form')
+    alternatives:
+      - name: document.getElementsByTagName
+        difference: Matches all elements of a tag name and returns a live `HTMLCollection` instead of a single element.
+    bidirectional: true
+    extra: |
+      Returns `null` if invoked before the HTML element has been parsed (e.g., inside a `<head>` script without `window.onload`).
+
+  - id: api-element-append-child
+    type: api
+    tags:
+      - topic::dom
+    symbol: Element.prototype.appendChild
+    signature: 'parent.appendChild(childNode) -> Node'
+    summary: |
+      Inserts a newly created (or existing) DOM node as the last child of `parent`, mounting detached elements or text nodes into the live document tree.
+    when_to_use:
+      - Mounting `<li>` elements inside a `<ul>`, text nodes inside an `<li>`, or a built `<ul>` inside `<div id="notes">`.
+    code_examples:
+      - lang: javascript
+        title: Mounting a text node and list item
+        code: |
+          const li = document.createElement('li')
+          li.appendChild(document.createTextNode('Browser runs JS'))
+          ul.appendChild(li)
+    alternatives:
+      - name: Element.prototype.removeChild
+        difference: Detaches an existing child node from its parent (used in `spa.js` `redrawNotes()` before appending the new `<ul>`).
+    bidirectional: true
+
+  - id: api-event-prevent-default
+    type: api
+    tags:
+      - topic::dom
+      - topic::spa
+      - topic::forms
+    symbol: Event.prototype.preventDefault
+    signature: 'event.preventDefault() -> undefined'
+    summary: |
+      Cancels the browser's default built-in action for an event (such as submitting an HTML `<form>` via a full-page HTTP navigation) so JavaScript can handle the event instead.
+    when_to_use:
+      - First line inside an SPA `form.onsubmit` handler so the page does not reload when the user submits a form.
+    code_examples:
+      - lang: javascript
+        title: Intercepting SPA form submission
+        code: |
+          form.onsubmit = function (e) {
+            e.preventDefault()
+            // Read input, update DOM, and send JSON via XHR
+          }
+    bidirectional: true
+
+  - id: dom-selectors-comparison
+    type: comparison
+    tags:
+      - topic::dom
+    prompt: Compare the two DOM lookup methods demonstrated in Full Stack Open Part 0b (`main.js` and DevTools Console).
+    items:
+      - '`document.getElementById(''notes'')`'
+      - '`document.getElementsByTagName(''ul'')`'
+    criteria:
+      - aspect: Lookup Target
+        values:
+          - Single element matching a unique `id` attribute
+          - All elements matching a given HTML tag name
+      - aspect: Return Value
+        values:
+          - Element node (or `null` if not found)
+          - Live `HTMLCollection` (index with `[0]` to get the first `<ul>`)
+      - aspect: Part 0b Usage
+        values:
+          - Mount rendered `<ul>` into `<div id="notes">` and grab `<form id="notes_form">`
+          - Console demo grabbing the first `<ul>` (`[0]`) to append a test `<li>`
+    explanation: |
+      `getElementById` returns one element directly, while `getElementsByTagName` returns an array-like collection requiring indexing (e.g., `[0]`).
+
+  - id: bug-htmlcollection-missing-index
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::dom
+    prompt: |
+      A student tries to append a new `<li>` to the notes list from the DevTools Console using `getElementsByTagName('ul')` and gets a `TypeError`. Identify the bug and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const li = document.createElement('li')
+        li.textContent = 'Console note'
+        document.getElementsByTagName('ul').appendChild(li)
+    good_code:
+      lang: javascript
+      code: |
+        const li = document.createElement('li')
+        li.textContent = 'Console note'
+        document.getElementsByTagName('ul')[0].appendChild(li)
+    bug: |
+      `document.getElementsByTagName('ul')` returns an array-like `HTMLCollection` rather than a single element, so `.appendChild` is `undefined` and calling it throws `TypeError: ...appendChild is not a function`.
+    explanation: |
+      Index into the returned `HTMLCollection` (e.g., `[0]`) to access the actual `<ul>` element before calling `appendChild`.
+
+  - id: dom-textcontent-vs-createtextnode
+    type: basic
+    tags:
+      - topic::dom
+    front: |
+      What two ways does Part 0b demonstrate for putting text inside a newly created `<li>` DOM element?
+    back: |
+      1. Creating a separate text node and appending it: `li.appendChild(document.createTextNode(note.content))` (used in `main.js`).
+      2. Assigning `textContent` directly: `newElement.textContent = 'Page manipulation from console is easy'` (used in the Console demo).
+
+  - id: class-vs-id-attributes
+    type: basic
+    tags:
+      - topic::css
+      - topic::dom
+    front: |
+      How does Full Stack Open Part 0b distinguish the typical roles of HTML **`class`** vs. **`id`** attributes?
+    back: |
+      - **`class`** attributes (e.g., `class="container"`, `class="notes"`) are primarily used as hooks for **CSS styling** (targeted with `.` selectors) and can be shared across multiple elements.
+      - **`id`** attributes (e.g., `id="notes"`, `id="notes_form"`) uniquely identify one element so **JavaScript** can locate it via `document.getElementById(...)`.
+
+  - id: css-link-stylesheet-tag
+    type: cloze
+    tags:
+      - topic::css
+      - topic::http
+    text: |
+      To load an external CSS file in an HTML `<head>`, add `<link {{c1::rel="stylesheet"::relationship attribute}} {{c2::href="/main.css"::stylesheet URL}} />`, which causes the browser to automatically send an HTTP `GET` request for the stylesheet.
+
+  - id: css-selectors-comparison
+    type: comparison
+    tags:
+      - topic::css
+    prompt: Compare the three fundamental CSS selector types (element, class, and ID) used to target HTML elements.
+    items:
+      - Element selector (`li`)
+      - Class selector (`.notes`)
+      - ID selector (`#notes`)
+    criteria:
+      - aspect: Prefix Character
+        values:
+          - None (bare tag name)
+          - Period (`.`)
+          - Hash (`#`)
+      - aspect: Target Scope
+        values:
+          - Every element of that HTML tag type
+          - All elements sharing that `class` attribute
+          - One unique element with that `id` attribute
+      - aspect: Part 0b Convention
+        values:
+          - Broad base element rules
+          - Primary styling hook (`.container`, `.notes`)
+          - Mainly reserved for JS `getElementById` lookups
+    explanation: |
+      In Part 0b, CSS rules target reusable `.class` selectors (`.container`, `.notes`) while `id` attributes primarily identify unique elements for JavaScript.
+
+  - id: css-class-selector-syntax
+    type: cloze
+    tags:
+      - topic::css
+    text: |
+      In CSS, a **class selector** always begins with a {{c1::period (`.`)}}—for example, `.container { {{c2::padding: 10px::inner spacing}}; border: 1px solid; }` adds 10px of empty space between the element's content and its border, while `.notes { color: blue; }` styles elements with `class="notes"`.
+
+  - id: html-form-attributes
+    type: cloze
+    tags:
+      - topic::forms
+    text: |
+      In a traditional HTML form `<form {{c1::action="/new_note"::target URL attribute}} {{c2::method="POST"::HTTP verb attribute}}>`, `action` specifies the server endpoint receiving the submission and `method` specifies the HTTP verb.
+
+  - id: bug-form-input-missing-name
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::forms
+      - topic::http
+    prompt: |
+      A traditional HTML form posts to `/new_note`, where Express reads `req.body.note`, but `req.body.note` is always `undefined`. Find the HTML bug and fix it.
+    bad_code:
+      lang: html
+      code: |
+        <form action="/new_note" method="POST">
+          <input type="text">
+          <input type="submit" value="Save">
+        </form>
+    good_code:
+      lang: html
+      code: |
+        <form action="/new_note" method="POST">
+          <input type="text" name="note">
+          <input type="submit" value="Save">
+        </form>
+    bug: |
+      The text `<input>` is missing a `name="note"` attribute. Browsers only include form controls that have a `name` attribute when serializing the `POST` body, so `req.body.note` arrives as `undefined`.
+    explanation: |
+      The `<input>` element's `name` attribute becomes the key in the form-encoded POST payload (`note=...`) and in Express's parsed `req.body`.
+
+  - id: traditional-post-vs-spa-post-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::forms
+      - topic::spa
+      - topic::http
+    prompt: Compare a traditional HTML form `POST /new_note` vs. an SPA XHR `POST /new_note_spa` in Part 0b.
+    items:
+      - 'Traditional `POST /new_note`'
+      - 'SPA `POST /new_note_spa`'
+    criteria:
+      - aspect: Request `Content-Type`
+        values:
+          - '`application/x-www-form-urlencoded`'
+          - '`application/json`'
+      - aspect: Request Body Format
+        values:
+          - 'Key-value form string (e.g., `note=hello+world`)'
+          - 'JSON string (`{"content":"hello world","date":"..."}`)'
+      - aspect: Server Response Status
+        values:
+          - '`302 Found` with `Location: /notes`'
+          - '`201 Created` (JSON confirmation, no redirect)'
+      - aspect: Browser Side Effect
+        values:
+          - Follows redirect and reloads page (4 additional `GET`s)
+          - No page reload; JS already updated the DOM locally
+    explanation: |
+      Traditional form posts delegate encoding and navigation to the browser (`x-www-form-urlencoded` + `302` reload), whereas SPA posts manually serialize JSON and keep the current page alive.
+
+  - id: traditional-form-5-requests
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::forms
+      - topic::http
+    front: |
+      Trace the exact **5 HTTP requests** triggered when submitting a new note on `/exampleapp/notes`.
+    back: |
+      1. `POST /exampleapp/new_note` — sends the note text in the request body; server saves it and responds **`302 Found`** with `Location: /notes`.
+      2. `GET /exampleapp/notes` — browser follows the `302` redirect and reloads the HTML document.
+      3. `GET /exampleapp/main.css` — re-fetched due to `<link>`.
+      4. `GET /exampleapp/main.js` — re-fetched and re-executed due to `<script>`.
+      5. `GET /exampleapp/data.json` — re-fetched by `main.js` via XHR so the client redraws the updated notes list.
+
+  - id: server-in-memory-notes
+    type: basic
+    tags:
+      - topic::forms
+    front: |
+      In the Part 0b example app, how does the Express server store submitted notes, and what happens when the server restarts?
+    back: |
+      The server pushes `{ content: req.body.note, date: new Date() }` into a plain **in-memory JavaScript `notes` array** (no database). Whenever the server restarts, all user-submitted notes are lost and the array resets to its seed data.
+
+  - id: form-input-body-vs-url
+    type: mcq
+    tags:
+      - topic::forms
+      - topic::http
+    prompt: |
+      When the browser submits `<form action="/new_note" method="POST">`, where is the user's note input transmitted in the HTTP request?
+    options:
+      - text: In the HTTP **request body** (inspectable under the DevTools Network **Payload** tab and read on the server via `req.body.note`).
+        correct: true
+        why: HTTP `POST` carries form data in the request body rather than appending it to the URL.
+      - text: Inside the `Location` request header.
+        correct: false
+        why: '`Location` is a **response** header sent by the server on redirects (`302`), not a request header for form data.'
+      - text: In the HTTP response status line.
+        correct: false
+        why: The status line is returned by the server (`200`, `302`, `201`), not sent by the browser.
+      - text: Inside the HTML `<head>` of the next `GET /notes` request.
+        correct: false
+        why: '`GET /notes` occurs only after the server has already processed the `POST` body and issued a `302` redirect.'
+
+  # ---------------------------------------------------------------------------
+  # SPA Architecture, Runtime Gotchas, Sequence Diagrams & JS Libraries (16 cards)
+  # ---------------------------------------------------------------------------
+  - id: spa-definition-and-initial-load
+    type: basic
+    tags:
+      - topic::spa
+    front: |
+      What defines a **Single-Page Application (SPA)**, and how many HTTP `GET` requests occur on the initial load of `/exampleapp/spa`?
+    back: |
+      In an SPA, the server sends **only one HTML page**; all subsequent view updates and data mutations are performed dynamically in the browser by JavaScript without full page reloads. Initial load of `/exampleapp/spa` still triggers **4 `GET` requests** (`spa`, `main.css`, `spa.js`, `data.json`).
+
+  - id: spa-form-no-action-method
+    type: basic
+    tags:
+      - topic::spa
+      - topic::forms
+    front: |
+      How does the `<form>` tag in `/exampleapp/spa` differ from the `<form>` tag in `/exampleapp/notes`, and why?
+    back: |
+      In `/spa`, `<form id="notes_form">` has **no `action` or `method` attributes**. Instead of letting the browser perform a native form POST and page reload, `spa.js` locates the form by `id` and attaches a JavaScript `onsubmit` handler to manage submission and DOM updates itself.
+
+  - id: bug-script-in-head-without-onload
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::spa
+      - topic::dom
+    prompt: |
+      `spa.js` is loaded via `<script src="/spa.js">` inside `<head>`. Running `getElementById('notes_form')` at top level throws a `TypeError`. Explain why and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        // Runs immediately while <head> is still being parsed
+        const form = document.getElementById('notes_form')
+        form.onsubmit = function (e) {
+          e.preventDefault()
+        }
+    good_code:
+      lang: javascript
+      code: |
+        window.onload = function (e) {
+          const form = document.getElementById('notes_form')
+          form.onsubmit = function (e) {
+            e.preventDefault()
+          }
+        }
+    bug: |
+      Because `<script>` lives in `<head>`, top-level code runs before the browser has parsed `<body>` and `<form id="notes_form">`. `getElementById('notes_form')` returns `null`, and assigning `form.onsubmit` throws `TypeError: Cannot set properties of null`.
+    explanation: |
+      Wrapping DOM setup in `window.onload` delays querying `#notes_form` until the document has finished loading.
+
+  - id: bug-redraw-notes-duplicates-list
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::spa
+      - topic::dom
+    prompt: |
+      In `spa.js`, every time the user adds a note, `redrawNotes()` appends a duplicate copy of the entire notes list below the previous one. Identify the bug and fix `redrawNotes`.
+    bad_code:
+      lang: javascript
+      code: |
+        function redrawNotes(notesElement, ul) {
+          notesElement.appendChild(ul)
+        }
+    good_code:
+      lang: javascript
+      code: |
+        function redrawNotes(notesElement, ul) {
+          if (notesElement.hasChildNodes()) {
+            notesElement.removeChild(notesElement.childNodes[0])
+          }
+          notesElement.appendChild(ul)
+        }
+    bug: |
+      Appending the newly constructed `<ul>` without first removing the previous `<ul>` leaves stale lists stacked inside `<div id="notes">`, duplicating all prior notes on every submission.
+    explanation: |
+      `spa.js` checks `notesElement.hasChildNodes()` and removes the existing child node before calling `notesElement.appendChild(ul)` so only one up-to-date list is mounted.
+
+  - id: spa-optimistic-ui-update
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::spa
+    prompt: |
+      In `spa.js`'s `form.onsubmit` handler, why does a newly typed note appear on screen immediately even before the `POST /new_note_spa` HTTP request completes?
+    options:
+      - text: The handler pushes the note into the local `notes` array and calls `redrawNotes()` *before* `sendToServer(note)` finishes (an optimistic UI update).
+        correct: true
+        why: Updating local state and the DOM synchronously gives instant feedback without waiting for the network round-trip.
+      - text: Because `sendToServer(note)` blocks the browser thread until `201 Created` returns, then automatically triggers `redrawNotes()`.
+        correct: false
+        why: '`sendToServer` uses asynchronous XHR (`async = true`) and is invoked *after* `redrawNotes()` has already run.'
+      - text: Because the browser automatically renders form inputs into `<div id="notes">` whenever `e.preventDefault()` is called.
+        correct: false
+        why: '`e.preventDefault()` only cancels native form submission; it never mutates `<div id="notes">`.'
+      - text: Because `spa.js` re-fetches `/data.json` immediately on every keystroke.
+        correct: false
+        why: '`/spa` fetches `/data.json` once on initial load and updates the local `notes` array on form submit.'
+    explanation: |
+      Optimistic rendering feels instantaneous, though real production apps must handle error rollback if the server rejects the `POST`.
+
+  - id: trace-spa-form-input-clear
+    type: code-output
+    tags:
+      - topic::spa
+      - topic::forms
+    prompt: |
+      Trace how `spa.js`'s submit handler reads the text input via `e.target.elements[0].value`, updates `notes`, and clears the input field. What does this snippet print?
+    code:
+      lang: javascript
+      code: |
+        const notes = [{ content: 'HTML is easy' }]
+        const input = { value: 'SPA note' }
+        const fakeEvent = {
+          preventDefault() {},
+          target: { elements: [input] },
+        }
+
+        fakeEvent.preventDefault()
+        const note = { content: fakeEvent.target.elements[0].value }
+        notes.push(note)
+        fakeEvent.target.elements[0].value = ''
+
+        console.log(notes.map(n => n.content).join(', '))
+        console.log(JSON.stringify(input.value))
+    output: |
+      HTML is easy, SPA note
+      ""
+    explanation: |
+      `e.target` is the `<form>`, and `e.target.elements[0]` is its first input control. Reading `.value` into `note` *before* assigning `''` preserves the note text while resetting the input box for the next entry.
+    gotcha: |
+      Clearing `e.target.elements[0].value = ''` before constructing `note` would push an empty string `""` instead of the user's input.
+
+  - id: bug-missing-prevent-default
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::spa
+      - topic::forms
+    prompt: |
+      This SPA form submit handler omits `e.preventDefault()`. Explain what goes wrong when the user submits the form and fix the handler.
+    bad_code:
+      lang: javascript
+      code: |
+        function onFormSubmit(e, notes, redrawNotes, sendToServer) {
+          const note = { content: e.target.elements[0].value, date: new Date() }
+          notes.push(note)
+          e.target.elements[0].value = ''
+          redrawNotes()
+          sendToServer(note)
+        }
+    good_code:
+      lang: javascript
+      code: |
+        function onFormSubmit(e, notes, redrawNotes, sendToServer) {
+          e.preventDefault()
+          const note = { content: e.target.elements[0].value, date: new Date() }
+          notes.push(note)
+          e.target.elements[0].value = ''
+          redrawNotes()
+          sendToServer(note)
+        }
+    bug: |
+      Without `e.preventDefault()`, the browser executes its default HTML form submission behavior—sending a native HTTP request and triggering a full page reload, which breaks the SPA workflow and discards client-side state.
+    explanation: |
+      `e.preventDefault()` cancels default form navigation so JavaScript can push the note locally, call `redrawNotes()`, and transmit JSON via XHR without reloading the page.
+
+  - id: bug-missing-json-content-type
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::spa
+      - topic::http
+    prompt: |
+      This SPA `sendToServer` function serializes the note to JSON but forgets to set the `Content-Type` header. Explain the failure mode and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        function sendToServer(xhttp, note) {
+          xhttp.open('POST', '/new_note_spa', true)
+          xhttp.send(JSON.stringify(note))
+        }
+    good_code:
+      lang: javascript
+      code: |
+        function sendToServer(xhttp, note) {
+          xhttp.open('POST', '/new_note_spa', true)
+          xhttp.setRequestHeader('Content-type', 'application/json')
+          xhttp.send(JSON.stringify(note))
+        }
+    bug: |
+      Without `Content-Type: application/json`, the server does not know the request body contains JSON and fails to parse `note.content` and `note.date` properly.
+    explanation: |
+      Setting `Content-Type: application/json` tells Express's JSON body parser to decode the wire payload string into `req.body`.
+
+  - id: spa-note-creation-flow
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::spa
+    text: |
+      Creating a note in `/exampleapp/spa` makes only 1 HTTP request: `form.onsubmit` calls `{{c1::e.preventDefault()::stop page reload}}`, pushes the note locally, calls `{{c2::redrawNotes()::update DOM}}` to re-render the list immediately, and sends `POST /new_note_spa` with `Content-Type: {{c3::application/json::JSON MIME type}}` and `JSON.stringify(note)`; the server replies with HTTP {{c4::201 Created::status code}} and no page reload.
+
+  - id: architecture-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::spa
+      - topic::http
+    prompt: Compare the three web architectures taught in Full Stack Open Part 0b across rendering location, initial load, and note creation.
+    items:
+      - Traditional SSR (`/exampleapp`)
+      - Hybrid AJAX (`/notes`)
+      - Single-Page App (`/spa`)
+    criteria:
+      - aspect: Rendering Location
+        values:
+          - Server (dynamic HTML template string)
+          - Hybrid (server HTML shell + client DOM list)
+          - Client (single HTML shell + JS DOM updates)
+      - aspect: Initial Load GETs
+        values:
+          - '2 (`HTML`, `kuva.png`)'
+          - '4 (`HTML`, `main.css`, `main.js`, `data.json`)'
+          - '4 (`HTML`, `main.css`, `spa.js`, `data.json`)'
+      - aspect: Note Creation Requests
+        values:
+          - N/A (read-only page)
+          - '5 (`POST /new_note` → `302` → 4 reload `GET`s)'
+          - '1 (`POST /new_note_spa` JSON → `201 Created`)'
+      - aspect: Form Submission Mechanism
+        values:
+          - N/A
+          - Native `<form action method="POST">`
+          - JS `onsubmit` + `e.preventDefault()` + XHR JSON
+    explanation: |
+      Initial page load is identical (4 GETs) for `/notes` and `/spa`; the SPA payoff appears on subsequent interactions, cutting note creation from **5 requests + full reload** down to **1 JSON POST**.
+
+  - id: sequence-diagram-mental-model
+    type: basic
+    tags:
+      - topic::http
+    front: |
+      In Part 0b's Mermaid `sequenceDiagram` exercises (0.4–0.6), how is time represented, who are the participants, and what are the three scenarios modeled?
+    back: |
+      - **Time flows top-to-bottom** between `participant browser` and `participant server` (using `->>` for requests, `-->>` for responses, `activate`/`deactivate`, and `Note right of browser` for callback execution).
+      - **Exercises:**
+        - **0.4:** Traditional form submit on `/notes` (`POST` → `302` → 4 reload `GET`s + callback render).
+        - **0.5:** Initial load of `/spa` (4 `GET`s + callback render).
+        - **0.6:** Creating a note on `/spa` (`e.preventDefault()`, local redraw, single `POST /new_note_spa` → `201`).
+
+  - id: mermaid-sequence-syntax-cloze
+    type: cloze
+    tags:
+      - topic::http
+    text: |
+      In a Mermaid `sequenceDiagram`, declare actors with `{{c1::participant::actor keyword}} browser`, draw a solid request arrow with `{{c2::->>::solid arrow}}`, draw a dashed response arrow with `{{c3::-->>::dashed arrow}}`, mark server processing windows with `{{c4::activate / deactivate::lifeline bars}}`, and annotate client-side JS execution with `{{c5::Note right of browser::annotation syntax}}`.
+
+  - id: mcq-invalid-exercise-06-diagram
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::spa
+      - topic::http
+    prompt: |
+      A student submits a Mermaid `sequenceDiagram` for **Exercise 0.6** (creating a note on `/exampleapp/spa`) that shows `server-->>browser: 302 Found` followed by `browser->>server: GET /exampleapp/spa`. What is wrong with this diagram?
+    options:
+      - text: Exercise 0.6 is an SPA submission that sends a single `POST /exampleapp/new_note_spa` returning `201 Created` with no `302` redirect and no `GET /spa` reload.
+        correct: true
+        why: The diagram mistakenly describes Exercise 0.4's traditional form redirect-and-reload flow instead of the single-request SPA workflow.
+      - text: Exercise 0.6 should show `302 Found` redirecting to `/data.json` instead of `/spa`.
+        correct: false
+        why: The SPA endpoint `/new_note_spa` returns `201 Created` and never redirects.
+      - text: Exercise 0.6 should omit the `POST` request completely because SPA notes are never sent to the server.
+        correct: false
+        why: '`spa.js` still persists each new note to the server via `POST /exampleapp/new_note_spa`.'
+      - text: Mermaid `sequenceDiagram` syntax does not allow `302` or `GET` labels on arrows.
+        correct: false
+        why: Mermaid allows arbitrary message text; the error is architectural, not syntactic.
+
+  - id: vanilla-js-and-jquery
+    type: basic
+    tags:
+      - topic::spa
+    front: |
+      What is **"Vanilla JavaScript"**, why did **jQuery** become popular in the server-rendered era, and why is jQuery largely unnecessary today?
+    back: |
+      - **Vanilla JavaScript** means manipulating pages directly with plain JS and the raw DOM API without UI libraries.
+      - **jQuery** simplified verbose DOM manipulation and smoothed over **cross-browser compatibility** bugs when browsers diverged widely.
+      - Today, modern JavaScript and standardized browser APIs have eliminated most of those inconsistencies, and component libraries like React replace manual DOM manipulation.
+
+  - id: angularjs-2014-inflection
+    type: mcq
+    tags:
+      - topic::spa
+    prompt: |
+      According to Full Stack Open Part 0b, what event in **October 2014** caused AngularJS (Angular 1) to lose its dominance as the de facto SPA framework?
+    options:
+      - text: The Angular team announced that Angular 1 support would end and that **Angular 2 would not be backwards compatible**, driving developers toward alternatives like React.
+        correct: true
+        why: Breaking backwards compatibility forced costly rewrites, eroding trust and accelerating React's rise.
+      - text: Google deprecated JavaScript support in Chrome in favor of Dart.
+        correct: false
+        why: Chrome never deprecated JavaScript.
+      - text: AngularJS dropped support for `XMLHttpRequest` and HTTP `POST`.
+        correct: false
+        why: AngularJS's decline was triggered by the non-backwards-compatible Angular 2 announcement, not removal of HTTP support.
+      - text: Browser vendors removed the DOM API in favor of WebAssembly.
+        correct: false
+        why: The DOM API remains the foundation of browser rendering.
+
+  - id: modern-js-frameworks-landscape
+    type: comparison
+    tags:
+      - topic::spa
+    prompt: Compare the historical and modern client-side JavaScript libraries/frameworks surveyed in Full Stack Open Part 0b.
+    items:
+      - jQuery
+      - BackboneJS & AngularJS
+      - React
+      - VueJS
+    criteria:
+      - aspect: Historical Era
+        values:
+          - Server-rendered / early AJAX era
+          - First wave of SPA frameworks (early 2010s)
+          - Dominant modern SPA library (Meta/Facebook)
+          - Newer modern SPA contender
+      - aspect: Primary Role / Legacy
+        values:
+          - Simplified DOM API & cross-browser quirks
+          - Pioneered client-side SPAs; AngularJS fell after 2014 breaking change
+          - Component-based UI rendering (paired with Zustand in current FSO Part 6)
+          - Component-based SPA framework gaining community traction
+    explanation: |
+      Full Stack Open teaches **React** because of its industry dominance and ecosystem, while using Part 0b's raw DOM API examples so you understand what React abstracts away.

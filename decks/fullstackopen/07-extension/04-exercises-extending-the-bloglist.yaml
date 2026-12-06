@@ -1,0 +1,1099 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Full Stack Open — Part 7d: Exercises: extending the bloglist.
+# Covers Exercises 8–15 and 17–22: merging Bloglist into a single-repo setup,
+# Error Boundary placement and 404 splat routes, Prettier vs. ESLint, refactoring
+# notifications, blogs CRUD, and signed-in user state to Zustand or TanStack Query
+# + Context, Users and Individual User views with direct-reload guards, anonymous
+# comments backend/frontend, styling, and Playwright/GitHub Actions verification.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: fso.07.exercises-extending-the-bloglist
+  name: "7d. Exercises: extending the bloglist"
+  summary: "Full-stack refactoring and extension of the Bloglist application (Exercises 8–15, 17–22): monorepo migration, Error Boundary and 404 routing, Prettier formatting, Zustand vs. TanStack Query + Context state management, Users views with reload guards, anonymous comments, and E2E CI from Full Stack Open Part 7."
+  tags:
+    - subpart::7d
+    - bloglist
+    - refactoring
+    - full-stack
+    - prettier
+  sources:
+    - https://courses.mooc.fi/org/uh-cs/courses/full-stack-open-extension
+    - https://courses.mooc.fi/org/uh-cs/courses/full-stack-open-extension/chapter-5
+  related:
+    - fso.07.miscellaneous
+cards:
+  # ---------------------------------------------------------------------------
+  # Monorepo, Prettier & CI (8 cards)
+  # ---------------------------------------------------------------------------
+  - id: baby-step-refactoring-discipline
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::refactoring
+    front: |
+      When refactoring the existing Bloglist app across Exercises 8–15 and 17–21, why does Full Stack Open emphasize **baby-step refactoring**?
+    back: |
+      Migrating one cohesive slice at a time (monorepo → notifications → blogs → auth → users → comments) keeps the app compiling and runnable after every small change, preventing long broken stretches where multiple bugs compound and become hard to isolate.
+
+  - id: exercise-8-monorepo-bloglist-verify-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::monorepo
+    text: |
+      In Exercise 8 (merging Bloglist frontend and backend into `bloglist/`), verify both development mode (`{{c1::npm run dev}}` with Vite HMR) and production mode (`{{c2::npm run build && npm start}}` with Express serving the static frontend).
+
+  - id: exercise-8-clean-node-modules-troubleshooting
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::monorepo
+    front: |
+      After merging separate Bloglist frontend and backend repositories into one `bloglist/` directory in Exercise 8, what quick fix resolves mismatched or broken dependency errors?
+    back: |
+      Delete any stale `node_modules/` directories (in root, `client/`, and `server/`) and run a clean `npm install` in each workspace so paths and native binaries match the new directory layout.
+
+  - id: prettier-vs-eslint-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::prettier
+      - topic::tooling
+    prompt: Compare **Prettier** (Exercise 11) and **ESLint** in a JavaScript/React project.
+    items:
+      - Prettier
+      - ESLint
+    criteria:
+      - aspect: Primary responsibility
+        values:
+          - Opinionated code formatting (quotes, semicolons, indentation, line width)
+          - Static analysis for code quality, bugs, and React hook rules
+      - aspect: Configuration philosophy
+        values:
+          - Minimal options; enforces one consistent visual style automatically
+          - Rule-by-rule configurable linting with plugins (`react-hooks`, `security`)
+      - aspect: Conflict mitigation when using both
+        values:
+          - Runs on save (`formatOnSave`) for layout/whitespace
+          - Disable overlapping stylistic ESLint rules (e.g., via `eslint-config-prettier`)
+    explanation: |
+      Let Prettier handle formatting and ESLint handle correctness/bug detection so the two tools never fight over autofixes.
+
+  - id: prettier-vs-eslint-dueling-autofix-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::prettier
+    prompt: |
+      After adding Prettier with format-on-save in Exercise 11, saving a file alternates between single and double quotes on every save. What causes this?
+    options:
+      - text: Overlapping stylistic formatting rules remain enabled in ESLint and conflict with Prettier's formatting choices.
+        correct: true
+        why: Disable stylistic rules in ESLint (or add `eslint-config-prettier`) so Prettier is the single source of truth for code formatting.
+      - text: Prettier defaults to double quotes in `.js` files and single quotes in `.jsx` files unless configured otherwise.
+        correct: false
+        why: Prettier applies the same `singleQuote` setting consistently across `.js` and `.jsx` files.
+      - text: Vite's HMR dev server rewrites quote styles on disk whenever a module reloads.
+        correct: false
+        why: Vite transforms modules in memory for the browser and never edits source files on disk.
+      - text: ESLint automatically disables all formatting rules whenever a `.prettierrc` file is present in the project.
+        correct: false
+        why: ESLint does not read `.prettierrc`; you must disable stylistic ESLint rules manually or via `eslint-config-prettier`.
+    explanation: |
+      Separate formatting (Prettier) from code-quality linting (ESLint) to eliminate conflicting autofixes.
+
+  - id: exercise-22-bloglist-ci-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::ci
+    text: |
+      In Exercise 22 (Bloglist checkup), run the Playwright suite inside `{{c1::bloglist-tests}}/` (`npx playwright install chromium && npm test`) and enable `.github/workflows/{{c2::bloglist.yaml}}` with `branches: [main]`.
+
+  - id: bug-bloglist-monorepo-missing-spa-fallback
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::monorepo
+    prompt: |
+      In Exercise 8's production mode (`npm run build && npm start`), clicking `<Link to="/users">` works, but pressing browser Refresh on `/users` returns Express's `Cannot GET /users` 404. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        app.use('/api/blogs', blogsRouter)
+        app.use('/api/users', usersRouter)
+
+        if (process.env.NODE_ENV === 'production') {
+          app.use(express.static(path.join(__dirname, '../client/dist')))
+        }
+    good_code:
+      lang: javascript
+      code: |
+        app.use('/api/blogs', blogsRouter)
+        app.use('/api/users', usersRouter)
+
+        if (process.env.NODE_ENV === 'production') {
+          const distPath = path.join(__dirname, '../client/dist')
+          app.use(express.static(distPath))
+          app.get('/*splat', (req, res) => {
+            res.sendFile(path.join(distPath, 'index.html'))
+          })
+        }
+    bug: |
+      `express.static` only serves files that physically exist in `client/dist/`. Without the `/*splat` fallback sending `index.html`, refreshing any client-side React Router path like `/users` fails with a server 404.
+    explanation: |
+      Mount `app.get('/*splat', ...)` after all `/api/*` routers so unknown GET paths boot the React SPA and let React Router render the right view (or its `path="*"` 404 page).
+
+  - id: exercise-submission-bloglist-collaborator
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::ci
+    front: |
+      For the final Part 7 GitHub repository submission, what must be verified if your repository is private?
+    back: |
+      Add GitHub user `mattiluukkainen` as a collaborator and confirm all enabled GitHub Actions workflows (`routed-anecdotes.yaml` and `bloglist.yaml`) pass on `main`.
+
+  # ---------------------------------------------------------------------------
+  # Resilience & Routing: Error Boundary & 404 (8 cards)
+  # ---------------------------------------------------------------------------
+  - id: exercise-9-error-boundary-navbar-outside
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::error-boundaries
+    front: |
+      In Exercise 9 (adding an Error Boundary to Bloglist), why must `<Navigation />` be rendered **outside** `<ErrorBoundary>`?
+    back: |
+      Keeping the navigation bar outside `<ErrorBoundary>` ensures that if a page like `BlogList` throws a render error, the user still sees the navbar and can navigate to other working views instead of being trapped on a dead screen.
+
+  - id: bug-error-boundary-wraps-navbar-and-stuck-on-navigate
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::exercises
+      - topic::error-boundaries
+    prompt: |
+      In Exercise 9, when `BlogList` throws a simulated render error, the navigation bar disappears too—and even after moving `<Navigation />` outside, clicking `/users` keeps showing the old error fallback. Find and fix both bugs.
+    bad_code:
+      lang: javascript
+      code: |
+        const App = () => (
+          <ErrorBoundary>
+            <Navigation />
+            <Routes>
+              <Route path="/" element={<BlogList />} />
+              <Route path="/users" element={<Users />} />
+            </Routes>
+          </ErrorBoundary>
+        )
+    good_code:
+      lang: javascript
+      code: |
+        const App = () => {
+          const location = useLocation()
+          return (
+            <div>
+              <Navigation />
+              <ErrorBoundary key={location.pathname}>
+                <Routes>
+                  <Route path="/" element={<BlogList />} />
+                  <Route path="/users" element={<Users />} />
+                </Routes>
+              </ErrorBoundary>
+            </div>
+          )
+        }
+    bug: |
+      1) Wrapping `<Navigation />` inside `<ErrorBoundary>` replaces the navbar with fallback UI on crash. 2) Without `key={location.pathname}` (or explicit reset), the same `ErrorBoundary` instance stays stuck in `hasError: true` when the user navigates to `/users`.
+    explanation: |
+      Keep `<Navigation />` outside `<ErrorBoundary>` and key the boundary by `location.pathname` so navigating to another route mounts a fresh boundary cleanly.
+
+  - id: error-boundary-vs-try-catch-vs-splat-404-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::error-boundaries
+      - topic::react-router
+    prompt: Compare **Error Boundary** (Ex 9), **`try/catch`**, and **React Router `path="*"`** (Ex 10) in Bloglist.
+    items:
+      - Error Boundary
+      - "`try/catch`"
+      - "React Router `path=\"*\"`"
+    criteria:
+      - aspect: Failure mode handled
+        values:
+          - Uncaught JS exceptions during component rendering
+          - Imperative or `async/await` runtime errors (event handlers, `fetch`)
+          - Unknown / unmatched client-side URLs (404)
+      - aspect: Where it lives
+        values:
+          - Wrapper component around route views in JSX
+          - Inside event handlers, services, or store actions
+          - Fallback `<Route path="*" element={<NotFound />} />` inside `<Routes>`
+      - aspect: User-facing outcome
+        values:
+          - Renders fallback UI while preserving outer navigation
+          - Shows error notification banner or recovers gracefully
+          - Renders a friendly "Page not found" view instead of a blank page
+    explanation: |
+      Each safety net handles a distinct failure mode; production SPAs combine all three.
+
+  - id: exercise-10-react-router-splat-404-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::react-router
+    text: |
+      In Bloglist (Exercise 10), to render a 404 "Page not found" view instead of a blank screen on unknown URLs in React Router, add `<Route path="{{c1::*::wildcard splat}}" {{c2::element::component prop}}={<NotFound />} />` inside `<Routes>`.
+
+  - id: exercise-9-simulating-render-error
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::error-boundaries
+    front: |
+      How does Exercise 9 suggest manually testing your Bloglist Error Boundary during development?
+    back: |
+      Temporarily throw `new Error('simulated error')` directly inside a rendered child component (such as `BlogList`) and verify that the fallback UI renders while the navigation bar stays visible and functional.
+
+  - id: api-react-router-splat-route
+    type: api
+    difficulty: medium
+    tags:
+      - topic::react-router
+    symbol: "<Route path=\"*\" />"
+    signature: "<Routes>...<Route path=\"*\" element={<NotFound />} /></Routes>"
+    summary: |
+      React Router wildcard catch-all route that matches any URL path not matched by a more specific sibling `<Route>` inside `<Routes>`.
+    when_to_use:
+      - Displaying a clean 404 "Page not found" view with a link back home whenever a user visits an invalid URL in a React SPA.
+    code_examples:
+      - lang: javascript
+        title: Catch-all 404 route inside React Router Routes
+        code: |
+          <Routes>
+            <Route path="/" element={<BlogList />} />
+            <Route path="/users" element={<Users />} />
+            <Route path="/users/:id" element={<User />} />
+            <Route path="/blogs/:id" element={<Blog />} />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+    alternatives:
+      - name: "`<Route path=\"*\" element={<Navigate replace to=\"/\" />} />`"
+        difference: Redirects unknown URLs silently to `/` instead of informing the user with a 404 view.
+    bidirectional: true
+
+  - id: react-router-v6-splat-ranking-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::react-router
+    prompt: |
+      In React Router v6+, if `<Route path="*" element={<NotFound />} />` is placed inside `<Routes>`, why does it **not** intercept valid routes like `/users`?
+    options:
+      - text: React Router v6+ ranks routes by specificity rather than pure source order, giving `path="*"` the lowest priority so it only matches when no specific route matches.
+        correct: true
+        why: Unlike Express (which matches strictly top-to-bottom), React Router v6+ scores route specificity and treats `*` as the lowest-priority fallback.
+      - text: "`<Routes>` matches strictly top-to-bottom like Express, so `<Route path=\"*\" />` breaks `/users` unless placed last."
+        correct: false
+        why: Express matches top-to-bottom, whereas React Router v6+ ranks routes by specificity and gives `*` lowest priority regardless of order.
+      - text: "`path=\"*\"` only matches nested subpaths like `/users/123/extra` and never top-level unknown paths like `/unknown`."
+        correct: false
+        why: "`path=\"*\"` matches any unmatched path at any depth, including `/unknown`."
+      - text: "`path=\"*\"` is ignored unless paired with the legacy `exact` prop from React Router v5."
+        correct: false
+        why: React Router v6 removed the `exact` prop; route matching is exact by default.
+    explanation: |
+      Even though React Router v6 ranks `*` lowest automatically, placing `<Route path="*" />` last inside `<Routes>` remains the cleanest convention for readability.
+
+  - id: exercise-9-error-boundary-limitation-async-note
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::error-boundaries
+    front: |
+      Why does Bloglist's `<ErrorBoundary>` (Exercise 9) **not** catch a failed `POST /api/blogs` HTTP `401` inside a form submit handler, and how should Bloglist surface that error instead?
+    back: |
+      Error Boundaries only catch exceptions thrown during **rendering** (and class lifecycles/constructors), not inside event handlers or async promises. Catch failed HTTP requests with `try/catch` or TanStack Query's `onError` and dispatch an error message to Bloglist's notification store/context.
+
+  # ---------------------------------------------------------------------------
+  # State Management: Notifications & Auth (10 cards)
+  # ---------------------------------------------------------------------------
+  - id: zustand-vs-context-usereducer-client-state-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::state-management
+    prompt: Compare **Track A (Zustand)** vs. **Track B (`useReducer` + Context API)** for managing Bloglist notifications and signed-in user state (Exercises 12 & 15).
+    items:
+      - "Track A: Zustand"
+      - "Track B: `useReducer` + Context API"
+    criteria:
+      - aspect: Provider wrappers in `main.jsx`
+        values:
+          - None required
+          - Requires `<NotificationContextProvider>` and `<UserContextProvider>`
+      - aspect: State transition model
+        values:
+          - Direct action methods calling `set(...)`
+          - Pure reducer `(state, action) => nextState` invoked via `dispatch({ type, payload })`
+      - aspect: Re-render granularity
+        values:
+          - Per-selector (`useNotification()`, `useUser()`)
+          - All consumers of a Context re-render when its value changes
+    explanation: |
+      Both tracks cleanly eliminate prop drilling from `App`; pick one track consistently across Exercises 12–15.
+
+  - id: trace-usereducer-notification-state-machine
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::state-management
+    prompt: |
+      In Bloglist's `useReducer` + Context track (Exercise 12), what does this standalone Node.js trace of `notificationReducer` log across `SET`, unknown action, and `CLEAR` dispatches?
+    code:
+      lang: javascript
+      code: |
+        const notificationReducer = (state, action) => {
+          switch (action.type) {
+            case 'SET':
+              return action.payload
+            case 'CLEAR':
+              return null
+            default:
+              return state
+          }
+        }
+        let state = null
+        state = notificationReducer(state, { type: 'SET', payload: 'Blog added' })
+        console.log(state)
+        state = notificationReducer(state, { type: 'UNKNOWN' })
+        console.log(state)
+        state = notificationReducer(state, { type: 'CLEAR' })
+        console.log(state)
+    output: |
+      Blog added
+      Blog added
+      null
+    explanation: |
+      `SET` stores the message payload, an unknown action type returns existing `state` unchanged via `default`, and `CLEAR` resets the notification to `null`.
+    gotcha: |
+      Always include a `default: return state` branch in reducers so unrecognized action types never accidentally wipe state to `undefined`.
+
+  - id: bug-auth-hydration-forgets-settoken
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::exercises
+      - topic::auth
+    prompt: |
+      In Exercise 15 (signed-in user state), after refreshing the page the navbar still shows `"Matti logged in"`, yet creating or deleting a blog fails with `401 Unauthorized`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        initializeUser: () => {
+          const loggedUserJSON = window.localStorage.getItem('loggedBlogappUser')
+          if (loggedUserJSON) {
+            const user = JSON.parse(loggedUserJSON)
+            set({ user })
+          }
+        }
+    good_code:
+      lang: javascript
+      code: |
+        initializeUser: () => {
+          const loggedUserJSON = window.localStorage.getItem('loggedBlogappUser')
+          if (loggedUserJSON) {
+            const user = JSON.parse(loggedUserJSON)
+            blogService.setToken(user.token)
+            set({ user })
+          }
+        }
+    bug: |
+      Restoring `user` from `localStorage` into Zustand/Context updates the UI, but `blogService`'s module-level `token` variable resets to `null` on every page reload unless `blogService.setToken(user.token)` is also called.
+    explanation: |
+      Hydrate both the React user state **and** the HTTP service token on app startup, and clear both (`localStorage.removeItem`, `blogService.setToken(null)`, `set({ user: null })`) on logout.
+
+  - id: exercise-15-logout-three-cleanup-steps-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::auth
+    text: |
+      In Bloglist (Exercise 15), logging a user out must clear three places: remove the saved session with `window.localStorage.{{c1::removeItem}}('loggedBlogappUser')`, reset the HTTP service's auth header via `blogService.{{c2::setToken(null)::clear cached JWT}}`, and reset user state in Zustand/Context to `{{c3::null}}`.
+
+  - id: exercise-12-notification-store-timer-pattern
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+    front: |
+      In Exercise 12 (Bloglist notifications), why should `notify(message, type)` live inside the notification store/context rather than scattering `setTimeout(..., 5000)` calls across `LoginForm`, `BlogForm`, and `Blog`?
+    back: |
+      Centralizing `notify` in the store/context guarantees consistent timeout duration, lets one shared `timeoutId` cancel overlapping timers cleanly with `clearTimeout`, and keeps UI components free of timer bookkeeping.
+
+  - id: exercise-12-notification-payload-type-field
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+    front: |
+      Why is storing an object `{ message, type: 'success' | 'error' }` (or `null`) in Bloglist's notification state more useful than storing a plain string?
+    back: |
+      Bloglist displays both confirmation banners (blog added, liked, commented) and error banners (wrong credentials, failed create), so a `type` field lets the `<Notification />` component style success vs. error states cleanly.
+
+  - id: bug-logout-leaves-stale-token-in-service
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::auth
+    prompt: |
+      A user logs out of Bloglist and a second user logs in—or an unauthenticated action runs—and `blogService` still sends the previous user's JWT header if logout didn't reset it. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        logout: () => {
+          window.localStorage.removeItem('loggedBlogappUser')
+          set({ user: null })
+        }
+    good_code:
+      lang: javascript
+      code: |
+        logout: () => {
+          window.localStorage.removeItem('loggedBlogappUser')
+          blogService.setToken(null)
+          set({ user: null })
+        }
+    bug: |
+      Omitting `blogService.setToken(null)` leaves the previous user's `Bearer <token>` cached in `blogService`'s module closure until the page is reloaded.
+    explanation: |
+      Always reset `blogService.setToken(null)` during logout—and ensure `setToken(newToken)` guards falsy inputs (``token = newToken ? `Bearer ${newToken}` : null``) so it clears `token` to `null` rather than the truthy string `"Bearer null"`.
+
+  - id: exercise-15-login-credentials-stay-local
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+    front: |
+      In Exercise 15 (moving signed-in user state to Zustand or Context), where should the login form's `username` and `password` input values live?
+    back: |
+      Keep `username` and `password` in **local component state** (`useState` or `useField`) inside `LoginForm`—only the authenticated `user` object (`{ token, username, name }`) belongs in global Zustand/Context state.
+
+  - id: usereducer-context-split-hooks-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::state-management
+    prompt: |
+      When implementing Track B (Exercises 12 & 15) with `useReducer` + Context, why is exposing helper hooks like `useNotificationValue()` and `useNotify()` cleaner than passing `[state, dispatch]` directly to every component?
+    options:
+      - text: Components call semantic actions (`notify('Blog created')`) without coupling to raw action-type strings (`'SET'`, `'CLEAR'`) or `setTimeout` cleanup logic.
+        correct: true
+        why: Encapsulating `dispatch` and timer management inside custom hooks hides reducer internals and prevents typo'd action types.
+      - text: Passing `dispatch` directly through Context causes an infinite re-render loop because `dispatch` gets a new reference on every render.
+        correct: false
+        why: React guarantees that `useReducer`'s `dispatch` identity is stable across renders.
+      - text: Calling `dispatch` directly from a child component bypasses React's reducer purity checks.
+        correct: false
+        why: Whether invoked directly or via a custom hook, `dispatch` invokes the exact same reducer function.
+      - text: Separating `useNotificationValue` and `useNotify` into two hooks over the **same** single Context stops `useNotify`-only components from re-rendering.
+        correct: false
+        why: If both hooks read the same Context object, all consumers still re-render on value changes unless state and dispatch live in separate Contexts.
+    explanation: |
+      Semantic helper hooks keep action types and timer logic encapsulated in one file.
+
+  - id: exercise-12-notification-auto-clear-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::exercises
+    text: |
+      In Bloglist (Exercise 12), store notifications as an object holding both the {{c1::banner text::e.g., message}} and {{c2::severity/kind::e.g., 'success' vs. 'error'}} in Zustand or Context, and cancel any active timer via `{{c3::clearTimeout}}` before scheduling the 5-second clear.
+
+  # ---------------------------------------------------------------------------
+  # State Management: Blogs CRUD (11 cards)
+  # ---------------------------------------------------------------------------
+  - id: zustand-vs-tanstack-query-blogs-crud-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::state-management
+      - topic::zustand
+      - topic::react-query
+      - topic::exercises
+    prompt: Compare **Track A (Zustand)** vs. **Track B (TanStack Query)** for Bloglist CRUD operations (Exercises 13 & 14).
+    items:
+      - "Track A: Zustand (`useBlogStore`)"
+      - "Track B: TanStack Query (`useQuery` / `useMutation`)"
+    criteria:
+      - aspect: Fetching blogs on load
+        values:
+          - "`useEffect` calling `initializeBlogs()` async action"
+          - "`useQuery({ queryKey: ['blogs'], queryFn: blogService.getAll })`"
+      - aspect: Syncing UI after create / like / delete
+        values:
+          - "`set(state => ({ blogs: ... }))` with `concat`, `map`, `filter`"
+          - "`queryClient.invalidateQueries({ queryKey: ['blogs'] })` or `setQueryData`"
+      - aspect: Built-in loading / error / retry state
+        values:
+          - Manual (must implement in store if needed)
+          - Built-in (`isPending`, `isError`, `retry`)
+    explanation: |
+      Zustand keeps all Bloglist state in one uniform store pattern, while TanStack Query excels at server-cache synchronization and automatic refetching.
+
+  - id: bug-unpopulated-user-after-blog-put
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::exercises
+      - topic::mongoose
+    prompt: |
+      In Exercise 14 (liking a blog), clicking Like updates the like count, but the `"added by <name>"` label and the creator's Delete button immediately vanish until you reload the page. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        blogsRouter.put('/:id', async (req, res) => {
+          const updated = await Blog.findByIdAndUpdate(
+            req.params.id,
+            { likes: req.body.likes },
+            { new: true, runValidators: true }
+          )
+          res.json(updated)
+        })
+    good_code:
+      lang: javascript
+      code: |
+        blogsRouter.put('/:id', async (req, res) => {
+          const updated = await Blog.findByIdAndUpdate(
+            req.params.id,
+            { likes: req.body.likes },
+            { new: true, runValidators: true }
+          ).populate('user', { username: 1, name: 1 })
+          res.json(updated)
+        })
+    bug: |
+      Without `.populate('user', { username: 1, name: 1 })`, `PUT /api/blogs/:id` returns `blog.user` as a raw MongoDB ObjectId string instead of `{ id, username, name }`, breaking `blog.user.name` and `blog.user.username === currentUser.username` in Zustand / `setQueryData`.
+    explanation: |
+      Keep response shapes consistent across `GET`, `POST`, `PUT`, and `POST /:id/comments` by populating `user` on every blog mutation endpoint (or using `invalidateQueries` to refetch).
+
+  - id: trace-immutable-blog-like-and-sort
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::immutability
+      - topic::exercises
+    prompt: |
+      Simulating Exercise 14's immutable like update followed by descending-likes sorting, what does this Node.js snippet print?
+    code:
+      lang: javascript
+      code: |
+        const blogs = [
+          { id: '1', title: 'Alpha', likes: 3 },
+          { id: '2', title: 'Beta', likes: 5 },
+          { id: '3', title: 'Gamma', likes: 5 },
+        ]
+        const next = blogs
+          .map((b) => (b.id === '3' ? { ...b, likes: b.likes + 1 } : b))
+          .sort((a, b) => b.likes - a.likes)
+
+        console.log(next.map((b) => `${b.title}:${b.likes}`).join(', '))
+        console.log(blogs[2].likes, blogs === next)
+    output: |
+      Gamma:6, Beta:5, Alpha:3
+      5 false
+    explanation: |
+      `.map()` already allocates a brand-new array and a new object for `Gamma` (`likes: 6`) without mutating `blogs[2]` (`5`), so chaining `.sort(...)` on that fresh array reorders safely (`blogs === next` is `false`).
+    gotcha: |
+      Never call `.sort()` directly on `blogs` without `.map()`, `.slice()`, `[...blogs]`, or `.toSorted()` first—`.sort()` mutates its receiver in place.
+
+  - id: bug-zustand-blog-push-and-sort-mutation
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::zustand
+      - topic::immutability
+    prompt: |
+      In Bloglist (Exercises 13–14), this `BlogList` component sorts blogs by descending `likes` during render, mutating the Zustand store's or TanStack Query cache's array directly in place. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const BlogList = () => {
+          const blogs = useBlogs()
+          const sorted = blogs.sort((a, b) => b.likes - a.likes)
+          return sorted.map((b) => <div key={b.id}>{b.title}</div>)
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const BlogList = () => {
+          const blogs = useBlogs()
+          const sorted = [...blogs].sort((a, b) => b.likes - a.likes)
+          return sorted.map((b) => <div key={b.id}>{b.title}</div>)
+        }
+    bug: |
+      `blogs.sort(...)` mutates the cached Zustand or TanStack Query array in place during render instead of sorting a shallow copy.
+    explanation: |
+      Sort a shallow copy (`[...blogs].sort(...)` or `blogs.toSorted(...)`) so cached state arrays remain immutable.
+
+  - id: blog-delete-ownership-check-both-sides
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::security
+    front: |
+      In Exercise 14 (deleting a blog), what must the frontend check for UX and what must the backend check for security?
+    back: |
+      **Frontend (UX):** Show the Delete button only when `blog.user?.username === currentUser?.username` and confirm deletion before calling `DELETE /api/blogs/:id`. **Backend (security):** Verify the JWT `req.user` matches `blog.user.toString()` before deleting, returning `401`/`403` otherwise.
+
+  - id: blog-like-payload-user-id-pitfall-mcq
+    type: mcq
+    difficulty: hard
+    tags:
+      - topic::exercises
+      - topic::mongoose
+    prompt: |
+      When sending `PUT /api/blogs/:id` to increment `likes`, why can spreading the entire populated `blog` object (`{ ...blog, likes: blog.likes + 1 }`) cause a Mongoose `CastError` if the backend writes `req.body.user` directly to the schema?
+    options:
+      - text: "On a populated blog, `blog.user` is an object `{ id, username, name }` rather than a string `ObjectId`, so passing it raw to a Mongoose `ObjectId` field fails casting unless you send `user: blog.user.id` (or update only `likes`)."
+        correct: true
+        why: Mongoose expects an `ObjectId` string for `user`, not a nested populated user object.
+      - text: Mongoose rejects `PUT` updates whenever `req.body` includes the virtual `id` field produced by `toJSON`.
+        correct: false
+        why: "Mongoose ignores unknown fields by default under `strict: true`; the `CastError` specifically comes from passing a populated object for `user`."
+      - text: "`findByIdAndUpdate` requires `{ new: true }` to cast `user` from an object to an `ObjectId`."
+        correct: false
+        why: "`{ new: true }` only controls whether the pre- or post-update document is returned; it never extracts `_id` from a populated user object."
+      - text: Express's `express.json()` middleware cannot parse nested JSON objects inside `PUT` request bodies.
+        correct: false
+        why: "`express.json()` parses arbitrarily nested JSON objects cleanly; the failure happens later in Mongoose schema casting."
+    explanation: |
+      Send `user: blog.user.id` (or have the `PUT` endpoint update only whitelisted fields like `{ likes: req.body.likes }`) and `.populate('user')` on the response.
+
+  - id: exercise-13-keep-blog-form-inputs-local
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+    front: |
+      In Bloglist (Exercise 13), why should `BlogForm`'s `title`, `author`, and `url` input values stay in local component state rather than moving into Zustand or TanStack Query?
+    back: |
+      Draft form text is ephemeral and private to `BlogForm`; keeping it in local `useState` / `useField` avoids unnecessary global-store boilerplate and re-renders while reserving Zustand or TanStack Query for the shared `blogs` collection.
+
+  - id: tanstack-query-invalidate-vs-setquerydata-bloglist
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::react-query
+    front: |
+      In Track B (TanStack Query for Bloglist), why does `queryClient.invalidateQueries({ queryKey: ['blogs'] })` automatically avoid the "unpopulated `user` after `POST`/`PUT`" UI bug?
+    back: |
+      `invalidateQueries` triggers a fresh `GET /api/blogs` (which already runs `.populate('user')`), guaranteeing every blog in the cache has the full populated `user` object—at the small cost of one extra `GET` request.
+
+  - id: exercise-14-delete-blog-cache-update-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::exercises
+    text: |
+      After `DELETE /api/blogs/:id` succeeds, remove the blog from Zustand state via `set(state => ({ blogs: state.blogs.{{c1::filter}}(b => b.id !== id) }))` or refresh TanStack Query via `queryClient.{{c2::invalidateQueries}}({ queryKey: ['blogs'] })`.
+
+  - id: exercise-14-navigate-after-deleting-single-blog
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::react-router
+    front: |
+      When a user deletes a blog while viewing its dedicated detail page (`/blogs/:id`), what React Router action prevents them from being stranded on a deleted-blog screen?
+    back: |
+      Call `navigate('/')` (via `useNavigate()`) right after the delete succeeds so the user returns cleanly to the main blogs list.
+
+  - id: blog-post-response-populate-user
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::mongoose
+    front: |
+      When `POST /api/blogs` creates a new blog and returns `201 Created`, why should the backend call `await savedBlog.populate('user', { username: 1, name: 1 })` before `res.status(201).json(savedBlog)`?
+    back: |
+      So the newly created blog appended to Zustand or TanStack Query cache immediately displays `"added by <name>"` and enables the creator's Delete button without requiring a full page refresh.
+
+  # ---------------------------------------------------------------------------
+  # Users Views & Direct-Reload Safety (8 cards)
+  # ---------------------------------------------------------------------------
+  - id: exercise-17-users-view-backend-populate-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::mongoose
+    text: |
+      While `user.blogs.length` works on raw `ObjectId` arrays for `/users`, powering the `/users/:id` detail view (Exercise 18) with each blog's title, author, and URL requires `GET /api/users` to call `User.find({}).{{c1::populate}}('{{c2::blogs::ref field}}', { url: 1, title: 1, author: 1 })`.
+
+  - id: bug-hard-reload-crash-on-user-detail-route
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::exercises
+      - topic::react-router
+    prompt: |
+      In Exercise 18 (`/users/:id`), clicking a user's name from `/users` works, but pressing Refresh directly on `/users/65a...` crashes with `TypeError: Cannot read properties of undefined (reading 'name')`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const User = ({ users }) => {
+          const { id } = useParams()
+          const user = users.find((u) => u.id === id)
+          return (
+            <div>
+              <h2>{user.name}</h2>
+              <ul>
+                {user.blogs.map((b) => <li key={b.id}>{b.title}</li>)}
+              </ul>
+            </div>
+          )
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const User = ({ users }) => {
+          const { id } = useParams()
+          const user = users.find((u) => u.id === id)
+          if (!user) {
+            return null
+          }
+          return (
+            <div>
+              <h2>{user.name}</h2>
+              <ul>
+                {user.blogs.map((b) => <li key={b.id}>{b.title}</li>)}
+              </ul>
+            </div>
+          )
+        }
+    bug: |
+      On a hard reload of `/users/:id`, the component renders before the asynchronous `GET /api/users` request completes, so `users` is `[]` and `users.find(...)` returns `undefined`.
+    explanation: |
+      Always guard with `if (!user) return null` (or a loading indicator) on parameterized detail routes (`/users/:id`, `/blogs/:id`) before accessing properties.
+
+  - id: trace-users-blog-count-projection
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::exercises
+    prompt: |
+      Simulating Exercise 17's `/users` table projection sorted by descending blog count (including a user with `0` blogs), what does this Node.js snippet print?
+    code:
+      lang: javascript
+      code: |
+        const users = [
+          { id: '1', name: 'Arto', blogs: [{ id: 'b1' }, { id: 'b2' }] },
+          { id: '2', name: 'Ada', blogs: [] },
+          { id: '3', name: 'Matti', blogs: [{ id: 'b3' }, { id: 'b4' }, { id: 'b5' }] },
+        ]
+        const rows = users
+          .map((u) => ({ name: u.name, count: u.blogs.length }))
+          .sort((a, b) => b.count - a.count)
+
+        console.log(rows.map((r) => `${r.name}:${r.count}`).join(', '))
+    output: |
+      Matti:3, Arto:2, Ada:0
+    explanation: |
+      Each user's populated `blogs` array length gives their blog count cleanly, including `0` for users who have not posted yet.
+    gotcha: |
+      If `GET /api/users` omits `.populate('blogs')`, `user.blogs` still has ObjectId length for `/users`, **but** `/users/:id` will fail to render `blog.title` because the entries are raw IDs instead of populated blog objects.
+
+  - id: bug-users-endpoint-missing-populate-breaks-user-detail
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::mongoose
+    prompt: |
+      In Exercise 18 (`/users/:id`), the bullet list renders the right number of `<li>` elements, but every bullet is completely blank. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        usersRouter.get('/', async (req, res) => {
+          const users = await User.find({})
+          res.json(users)
+        })
+    good_code:
+      lang: javascript
+      code: |
+        usersRouter.get('/', async (req, res) => {
+          const users = await User.find({}).populate('blogs', {
+            title: 1,
+            author: 1,
+            url: 1,
+          })
+          res.json(users)
+        })
+    bug: |
+      Without `.populate('blogs', ...)`, `user.blogs` contains raw ObjectId strings rather than blog documents, so `blog.title` evaluates to `undefined` for every `<li>`.
+    explanation: |
+      Populate `blogs` on `GET /api/users` so `/users/:id` can render each blog's `title` and link to `/blogs/${blog.id}`.
+
+  - id: exercise-18-linking-user-names-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::react-router
+    text: |
+      In Bloglist's `/users` view (Exercise 18), wrap each user's name in React Router's `{{c1::Link::SPA navigation component}}` with `{{c2::to::destination prop}}` set to `` `/users/${user.id}` `` so clicking navigates without a full page reload.
+
+  - id: users-view-stale-after-new-blog-created
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::react-query
+    front: |
+      If you cache `['users']` with TanStack Query (or a Zustand store) and a user creates or deletes a blog, why might `/users` show an outdated blog count unless synchronized?
+    back: |
+      Creating or deleting a blog updates the `users` collection in MongoDB too; invalidate `['users']` alongside `['blogs']` in `onSuccess` (or re-fetch users) so blog counts stay accurate immediately.
+
+  - id: exercise-18-useparams-id-string-match
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::react-router
+    front: |
+      When looking up a user in `/users/:id` with `const { id } = useParams()`, why does `u.id === id` match directly for MongoDB/Mongoose documents without `Number(id)`?
+    back: |
+      Mongoose transforms MongoDB `_id` into a hexadecimal **string** `id` in `toJSON`, which matches the string returned by React Router's `useParams()` directly (unlike numeric IDs in small mock arrays).
+
+
+  - id: exercise-18-users-fetch-placement-reload
+    type: basic
+    difficulty: hard
+    tags:
+      - topic::exercises
+      - topic::react-router
+    front: |
+      In Bloglist (Exercises 17–18), why does adding `if (!user) return null` inside `<User />` (`/users/:id`) leave the page **permanently blank** on hard reload if `GET /api/users` is only fetched inside `<Users />`?
+    back: |
+      Reloading directly on `/users/:id` mounts `<User />` without ever mounting `<Users />`, so `GET /api/users` never runs and `users` stays empty forever. Fetch users at the app/store level (or call `useQuery({ queryKey: ['users'], ... })` inside `<User />` as well).
+
+  # ---------------------------------------------------------------------------
+  # Comments Full-Stack & Styling (11 cards)
+  # ---------------------------------------------------------------------------
+  - id: exercise-19-comments-endpoint-design-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::rest
+    text: |
+      In Exercise 19 (anonymous blog comments), add a REST endpoint `{{c1::POST}} /api/blogs/:id/{{c2::comments}}` that appends the new comment string to the blog and returns the updated blog document.
+
+  - id: embedded-comments-vs-separate-model-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::mongoose
+    prompt: "Compare storing anonymous Bloglist comments as an **embedded `comments: [String]` array** on `Blog` vs. a **separate `Comment` Mongoose model**."
+    items:
+      - "Embedded `comments: [String]` on `Blog`"
+      - Separate `Comment` collection + `ObjectId` ref
+    criteria:
+      - aspect: Schema & endpoint simplicity
+        values:
+          - "Very simple (`$push: { comments: comment }`, no extra `.populate()`)"
+          - Extra model, route wiring, and `.populate('comments')` required
+      - aspect: Unique ID per comment (for React `key` & deletion)
+        values:
+          - None (duplicate comment strings collide as React keys unless indexed or subdoc)
+          - Built-in unique `_id` per comment document
+      - aspect: Best fit for Exercise 19–20 requirements
+        values:
+          - Ideal for simple anonymous text comments belonging strictly to one blog
+          - Better if comments later gain authors, timestamps, likes, or pagination
+    explanation: |
+      Because Exercise 19 comments are anonymous strings tied to one blog, an embedded array on `Blog` keeps the implementation concise—just guard against duplicate React `key`s.
+
+  - id: bug-comment-endpoint-missing-new-true
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::exercises
+      - topic::mongoose
+    prompt: |
+      In Bloglist (Exercises 19–20), `POST /api/blogs/:id/comments` returns HTTP `201 Created`, yet the newly submitted comment does not appear on the page until you reload—even though the frontend updates state with the response. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        blogsRouter.post('/:id/comments', async (req, res) => {
+          const updated = await Blog.findByIdAndUpdate(
+            req.params.id,
+            { $push: { comments: req.body.comment } }
+          ).populate('user', { username: 1, name: 1 })
+          res.status(201).json(updated)
+        })
+    good_code:
+      lang: javascript
+      code: |
+        blogsRouter.post('/:id/comments', async (req, res) => {
+          const updated = await Blog.findByIdAndUpdate(
+            req.params.id,
+            { $push: { comments: req.body.comment } },
+            { new: true, runValidators: true }
+          ).populate('user', { username: 1, name: 1 })
+          res.status(201).json(updated)
+        })
+    bug: |
+      By default, Mongoose's `findByIdAndUpdate` returns the document **before** the update was applied; omitting `{ new: true }` sends back the old `comments` array without the newly pushed comment.
+    explanation: |
+      Always pass `{ new: true }` (plus `.populate('user', ...)`) so the response includes both the new comment and populated author metadata.
+
+  - id: bug-duplicate-comment-string-react-key
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::exercises
+    prompt: |
+      In Bloglist's anonymous comments list (Exercise 19), if two visitors both post the exact comment `"Great post!"`, React logs `Encountered two children with the same key`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        <ul>
+          {blog.comments.map((comment) => (
+            <li key={comment}>{comment}</li>
+          ))}
+        </ul>
+    good_code:
+      lang: javascript
+      code: |
+        <ul>
+          {blog.comments.map((comment, index) => (
+            <li key={`${index}-${comment}`}>{comment}</li>
+          ))}
+        </ul>
+    bug: |
+      Using the raw comment text as `key={comment}` collides whenever two identical anonymous comments are posted on the same blog.
+    explanation: |
+      For append-only anonymous string arrays without individual IDs, use a composite key (or store comment subdocuments with Mongoose `_id`s) so identical comment text never triggers duplicate-key warnings.
+
+  - id: exercise-19-legacy-blogs-missing-comments-array
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::mongoose
+    front: |
+      After adding `comments: [{ type: String }]` to your Mongoose `Blog` schema in Exercise 19, what defensive check prevents crashes on older blog documents or empty lists in JSX?
+    back: |
+      Default `comments: { type: [String], default: [] }` in the schema and guard in JSX with `(blog.comments ?? []).map(...)` so older documents without a `comments` field never throw `Cannot read properties of undefined (reading 'map')`.
+
+  - id: exercise-20-comment-form-reset-and-cache
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+    front: |
+      In Exercise 20 (adding a comment from the frontend), what three things should happen right after `POST /api/blogs/:id/comments` succeeds?
+    back: |
+      1. Update the blog in Zustand (`blogs.map(...)`) or TanStack Query (`invalidateQueries({ queryKey: ['blogs'] })` / `setQueryData`).
+      2. Clear the comment input field (`setComment('')` or `event.target.reset()`).
+      3. Optionally trigger a success notification via the notification store/context.
+
+  - id: exercise-19-anonymous-comments-no-auth-required-mcq
+    type: mcq
+    difficulty: easy
+    tags:
+      - topic::exercises
+    prompt: |
+      In Full Stack Open's Bloglist app (Exercise 19), how are comments modeled and associated with users on the backend?
+    options:
+      - text: Comments are **anonymous** (not linked to any user) and attached only to the target blog via `POST /api/blogs/:id/comments`.
+        correct: true
+        why: Exercise 19 specifies anonymous comments so no `User` reference is needed on each comment.
+      - text: Every comment stores a `user` `ObjectId` populated from the JWT `userExtractor` middleware so the commenter's name renders beside it.
+        correct: false
+        why: Comments in Exercise 19 are explicitly anonymous and do not track the authoring user.
+      - text: Comments are stored in a separate `/api/users/:id/comments` endpoint keyed by the signed-in user.
+        correct: false
+        why: Comments belong to the blog resource at `POST /api/blogs/:id/comments`, not to a user resource.
+      - text: Comments are kept only in client-side Zustand/React Query memory without a MongoDB field.
+        correct: false
+        why: Exercise 19 requires persisting comments on the backend so they survive page reloads.
+    explanation: |
+      Keeping comments anonymous lets you focus on the full-stack nested-resource endpoint (`POST /api/blogs/:id/comments`) and cache synchronization.
+
+  - id: exercise-19-validate-non-empty-comment
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+    front: |
+      What simple backend validation should `POST /api/blogs/:id/comments` perform before pushing `req.body.comment` onto the blog document?
+    back: |
+      Check that `req.body.comment` is a non-empty string (`!comment || !comment.trim()`), returning HTTP `400 Bad Request` if blank, and return `404 Not Found` if no blog matches `req.params.id`.
+
+  - id: exercise-21-styling-consistency
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::styling
+    front: |
+      In Exercise 21 (styling the new Bloglist features using Part 5 styling techniques), which newly added views and elements need styling so the app looks consistent?
+    back: |
+      The `/users` table, `/users/:id` blog list, the blog detail view's comments section and comment form, the Error Boundary fallback view, and the `path="*"` 404 Not Found view.
+
+  - id: blog-comment-push-operator-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::mongoose
+      - topic::exercises
+    text: |
+      To append a comment atomically in MongoDB/Mongoose without overwriting existing comments, pass the `{{c1::$push::MongoDB array-append operator}}` update operator to `Blog.findByIdAndUpdate` with `{ {{c2::new: true::return post-update doc}} }` so the updated blog is returned.
+
+  - id: bug-global-userextractor-blocks-anonymous-comments
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::exercises
+      - topic::express
+      - topic::auth
+    prompt: |
+      In Bloglist (Exercise 19), unauthenticated or anonymous requests to `POST /api/blogs/:id/comments` fail with `401 Unauthorized` even though comments are supposed to be anonymous. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        app.use('/api/blogs', middleware.userExtractor, blogsRouter)
+        // Inside blogsRouter:
+        blogsRouter.post('/:id/comments', async (req, res) => { /* ... */ })
+    good_code:
+      lang: javascript
+      code: |
+        app.use('/api/blogs', blogsRouter)
+        // Inside blogsRouter: apply userExtractor only to authenticated routes
+        blogsRouter.post('/', middleware.userExtractor, async (req, res) => { /* ... */ })
+        blogsRouter.delete('/:id', middleware.userExtractor, async (req, res) => { /* ... */ })
+        blogsRouter.post('/:id/comments', async (req, res) => { /* ... */ })
+    bug: |
+      Mounting `userExtractor` on the entire `/api/blogs` prefix requires a valid JWT on every sub-route, blocking anonymous `POST /api/blogs/:id/comments` (and `GET /api/blogs`).
+    explanation: |
+      Register `userExtractor` per route only on endpoints that require an authenticated user (`POST /`, `DELETE /:id`).

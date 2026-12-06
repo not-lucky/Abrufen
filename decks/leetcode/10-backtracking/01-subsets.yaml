@@ -1,0 +1,525 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #78: Subsets (Backtracking #01).
+# Covers Choose/Explore/Unchoose DFS, iterative subset cascading, bitmask enumeration, and aliasing traps.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0078
+  name: "01. Subsets"
+  summary: Generate all 2^n subsets (the power set) of a distinct integer array in O(n * 2^n) time and O(n) auxiliary space via backtracking DFS, cascading, or bitmasks.
+  problem:
+    number: 78
+    title: Subsets
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/subsets/
+    statement: >-
+      Given an integer array nums of unique elements, return all possible subsets (the power set).
+      The solution set must not contain duplicate subsets. Return the solution in any order.
+      Constraints: 1 <= len(nums) <= 10, -10 <= nums[i] <= 10, all the numbers of nums are unique.
+    io_examples:
+      - input: "nums = [1, 2, 3]"
+        output: "[[], [1], [2], [1, 2], [3], [1, 3], [2, 3], [1, 2, 3]]"
+        explanation: Every element is independently included or excluded, giving 2^3 = 8 subsets (in any order).
+      - input: "nums = [0]"
+        output: "[[], [0]]"
+        explanation: Minimum length n = 1 yields 2^1 = 2 subsets (empty set and singleton).
+  tags:
+    - backtracking
+    - subsets
+    - bit-manipulation
+  sources:
+    - https://leetcode.com/problems/subsets/
+  related:
+    - lc.backtracking.overview
+    - lc.0090
+    - lc.0039
+    - lc.0040
+    - lc.0046
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - backtracking
+      - subsets
+      - bitmask
+    hint: 'Every element is either included or excluded ($2^n$ total subsets); record `res.append(path.copy())` at each DFS node and advance `start` to `i + 1` so subsets are never duplicated in different orders.'
+    intuition: |
+      Each of the $n$ unique elements has 2 independent choices—**in** or **out**—so the power set has exactly **$2^n$** subsets.
+
+      **Constraints:** $1 \le n \le 10$, $-10 \le \text{nums}[i] \le 10$, **all elements unique** (no duplicate-skipping needed; contrast with Subsets II `#90`).
+
+      **Core invariant:** In for-loop backtracking, `path` holds a strictly ascending-index subsequence of `nums[0..start - 1]`. Every recursive call records `path.copy()` immediately and only considers indices `i >= start` (recursing with `i + 1`), guaranteeing every subset is generated **exactly once** in $O(n \cdot 2^n)$ time and $O(n)$ auxiliary space.
+    approaches:
+      - name: Iterative Cascading (Subset Doubling)
+        time: O(n * 2^n)
+        space: O(1)
+        notes: Starts with [[]] and doubles the result list for each num by appending curr + [num]; O(1) auxiliary space beyond the O(n * 2^n) output.
+        implementations:
+          - lang: python
+            title: Iterative Subset Doubling
+            code: |
+              def subsets(nums: list[int]) -> list[list[int]]:
+                  res: list[list[int]] = [[]]
+                  for num in nums:
+                      # Snapshot len(res) so newly appended subsets are not re-expanded in this pass.
+                      for i in range(len(res)):
+                          res.append(res[i] + [num])
+                  return res
+            notes: Concise iterative solution with zero recursion overhead and no temporary comprehension list.
+      - name: Bitmask Enumeration
+        time: O(n * 2^n)
+        space: O(1)
+        notes: Maps each integer mask in 0 .. (1 << n) - 1 to the subset of elements whose bit is set; O(1) auxiliary space beyond output.
+        implementations:
+          - lang: python
+            title: Bitmask Power Set
+            code: |
+              def subsets(nums: list[int]) -> list[list[int]]:
+                  n = len(nums)
+                  res: list[list[int]] = []
+                  for mask in range(1 << n):
+                      res.append([nums[i] for i in range(n) if (mask >> i) & 1])
+                  return res
+            notes: Directly reflects the bijection between subsets of an n-element set and n-bit binary strings.
+      - name: Backtracking DFS (Optimal Generalizable Template)
+        time: O(n * 2^n)
+        space: O(n)
+        notes: "O(n * 2^n) time (output-optimal) and O(n) auxiliary space (path + call stack); directly extends to #90, #39, #40, and #131."
+        implementations:
+          - lang: python
+            title: For-Loop Backtracking
+            code: |
+              def subsets(nums: list[int]) -> list[list[int]]:
+                  res: list[list[int]] = []
+                  path: list[int] = []
+
+                  def dfs(start: int) -> None:
+                      res.append(path.copy())
+                      for i in range(start, len(nums)):
+                          path.append(nums[i])
+                          dfs(i + 1)
+                          path.pop()
+
+                  dfs(0)
+                  return res
+            notes: Canonical template that extends cleanly to Subsets II (#90) by adding one duplicate-skip line.
+          - lang: python
+            title: Binary Include / Exclude DFS
+            code: |
+              def subsets(nums: list[int]) -> list[list[int]]:
+                  res: list[list[int]] = []
+                  path: list[int] = []
+
+                  def dfs(i: int) -> None:
+                      if i == len(nums):
+                          res.append(path.copy())
+                          return
+                      # Include nums[i]
+                      path.append(nums[i])
+                      dfs(i + 1)
+                      path.pop()
+                      # Exclude nums[i]
+                      dfs(i + 1)
+
+                  dfs(0)
+                  return res
+            notes: Records subsets only at leaves (depth n); clearly illustrates the 2^n binary decision tree.
+    edge_cases:
+      - Single-element array [0] returns [[], [0]] (2 subsets including the empty set).
+      - Negative numbers such as [-10, 0, 10] behave identically because subset generation depends only on indices, not signs.
+      - Maximum n = 10 produces 2^10 = 1024 subsets cleanly within milliseconds.
+    pitfalls:
+      - Writing res.append(path) instead of res.append(path.copy()) causes all 2^n entries to alias the same list and end up empty [].
+      - Forgetting path.pop() after recursing leaks chosen elements into sibling branches.
+      - Passing dfs(start + 1) instead of dfs(i + 1) inside the for-loop reuses elements and generates invalid duplicate subsets.
+    follow_ups:
+      - "Subsets II (LeetCode #90, duplicate elements in nums): sort nums and add `if i > start and nums[i] == nums[i - 1]: continue`."
+      - "Combinations of exact size k (LeetCode #77): record only when len(path) == k and prune when remaining elements < k - len(path)."
+      - "Combination Sum (#39) & II (#40): add a remaining target parameter and prune when candidates[i] > remaining."
+    extra: |
+      **Exact total copy cost:** Across all $2^n$ subsets, the average subset length is $n / 2$, so the sum of lengths of all subsets is $\sum_{k=0}^{n} k \binom{n}{k} = n \cdot 2^{n - 1} = \Theta(n \cdot 2^n)$. Thus $O(n \cdot 2^n)$ is a **tight lower bound** on any algorithm that materializes the power set.
+
+  - id: cue-subsets
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #78):** Array of $n \le 10$ **unique** integers; return all $2^n$ subsets (the power set) in any order. What are the optimal patterns and complexities?
+    back: |
+      **Patterns:** **Backtracking DFS** (`dfs(i + 1)` with `path.copy()` + `path.pop()`), **Iterative Cascading**, or **Bitmask Enumeration (`0 .. (1 << n) - 1`)**.
+
+      **Complexity:** **$\Theta(n \cdot 2^n)$** time (output lower bound); **$O(n)$** auxiliary space for DFS ($O(1)$ aux for cascading/bitmask; $O(n \cdot 2^n)$ output space).
+    hint: 'Unique elements + power set (n <= 10) -> backtracking DFS (i + 1), cascading, or bitmask.'
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Subsets** (LeetCode #78), why is $1 \le n \le 10$ the exact constraint that makes $O(n \cdot 2^n)$ feasible, and what does *"all numbers are unique"* simplify?
+    back: |
+      - **Output lower bound:** There are $2^n$ subsets with total element count $n \cdot 2^{n - 1}$. At $n = 10$, $2^{10} = 1024$ subsets ($\approx 5120$ total elements), which runs in $< 1\text{ ms}$; at $n = 30$, $2^{30} \approx 10^9$ subsets could not even fit in memory.
+      - **Unique elements:** Because no value repeats, advancing `start` to `i + 1` automatically prevents duplicate subsets—no sorting or `i > start` deduplication is needed (unlike Subsets II `#90`).
+
+  - id: approach-cascading-intuition
+    type: basic
+    front: |
+      How does **Iterative Cascading (Subset Doubling)** build the power set for **Subsets** (LeetCode #78), and what is its auxiliary vs. output space?
+    back: |
+      **Mechanism:** Initialize `res = [[]]`. For each `num` in `nums`, snapshot `len(res)` and append `res[i] + [num]` for `i in range(len(res))`—each existing subset either excludes `num` (already in `res`) or includes `num`, doubling `len(res)` on every element: $1 \to 2 \to 4 \to \dots \to 2^n$.
+
+      **Complexity:** $\sum_{k=0}^{n-1} \left(\frac{k}{2} + 1\right) 2^k = n \cdot 2^{n-1} = \Theta(n \cdot 2^n)$ time; **$O(1)$ auxiliary space** beyond the required $O(n \cdot 2^n)$ output list.
+
+  - id: approach-bitmask-intuition
+    type: basic
+    front: |
+      How does **Bitmask Enumeration** solve **Subsets** (LeetCode #78), and what bit expression tests whether `nums[i]` belongs to subset `mask`?
+    back: |
+      **Bijection:** Every integer `mask` in `0 .. (1 << n) - 1` has $n$ bits. Bit `i` is `1` iff `nums[i]` is included in that subset:
+      - Test bit `i`: **`(mask >> i) & 1`** (or `mask & (1 << i)`).
+      - Loop `for mask in range(1 << n):` and collect `[nums[i] for i in range(n) if (mask >> i) & 1]`.
+
+      **Complexity:** Exactly $2^n \times n = \Theta(n \cdot 2^n)$ time, **$O(1)$ auxiliary space** ($O(n \cdot 2^n)$ output space).
+
+  - id: approach-bitmask-complexity
+    type: cloze
+    text: |
+      Bitmask enumeration for **Subsets** loops `mask` from `0` to {{c1::`(1 << n) - 1`}}, testing bit `i` with {{c2::`(mask >> i) & 1`}}, running in {{c3::$\Theta(n \cdot 2^n)$ time and $O(1)$ auxiliary space}}.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain how **For-Loop Backtracking** avoids generating duplicate subsets like `[1, 2]` and `[2, 1]` in **Subsets** (LeetCode #78).
+    back: |
+      **Monotonic index invariant:** At every call `dfs(start)`, the loop `for i in range(start, len(nums)):` only picks elements with indices **strictly greater** than every index currently in `path`, and recurses with `dfs(i + 1)`.
+
+      Because every subset is represented by its **unique strictly increasing sequence of indices** (e.g., `(0, 1)` for `[1, 2]`, never `(1, 0)`), every one of the $2^n$ subsets is visited **once and only once**.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why the time complexity of **Subsets** (LeetCode #78) is **$\Theta(n \cdot 2^n)$** (not $O(2^n)$) and state its auxiliary vs. total space.
+    back: |
+      **Time derivation:**
+      - There are $2^n$ recursive calls (one per subset in for-loop DFS, or $2^{n+1} - 1$ nodes in binary include/exclude DFS).
+      - At each of the $2^n$ subsets, `res.append(path.copy())` copies `len(path)` elements.
+      - Summing subset sizes across the entire power set gives $\sum_{k=0}^{n} k \binom{n}{k} = n \cdot 2^{n - 1} = \Theta(n \cdot 2^n)$ total work!
+
+      **Space:** **$O(n)$ auxiliary space** (`path` length $\le n$ + call stack depth $\le n$), and **$\Theta(n \cdot 2^n)$ total space** including the returned output list.
+
+  - id: invariant-power-set
+    type: cloze
+    text: |
+      The power set of an $n$-element set has exactly {{c1::$2^n$}} subsets with total element count $\sum_{k=0}^{n} k \binom{n}{k} =$ {{c2::$n \cdot 2^{n - 1}$}}, proving that any algorithm returning all subsets has a tight lower bound of {{c3::$\Theta(n \cdot 2^n)$}} time.
+
+  - id: code-optimal-dfs
+    type: cloze
+    text: |
+      Complete the canonical for-loop backtracking solution for **Subsets** (LeetCode #78):
+
+      ```python
+      def subsets(nums: list[int]) -> list[list[int]]:
+          res: list[list[int]] = []
+          path: list[int] = []
+
+          def dfs(start: int) -> None:
+              res.append({{c1::path.copy()}})
+              for i in range(start, len(nums)):
+                  path.append(nums[i])
+                  dfs({{c2::i + 1}})
+                  {{c3::path.pop()}}
+
+          dfs(0)
+          return res
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace for-loop backtracking `subsets([1, 2, 3])`. In what exact order are the 8 subsets recorded?
+    code:
+      lang: python
+      code: |
+        def subsets(nums: list[int]) -> list[list[int]]:
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int) -> None:
+                res.append(path.copy())
+                for i in range(start, len(nums)):
+                    path.append(nums[i])
+                    dfs(i + 1)
+                    path.pop()
+
+            dfs(0)
+            return res
+
+
+        print(subsets([1, 2, 3]))
+    output: "[[], [1], [1, 2], [1, 2, 3], [1, 3], [2], [2, 3], [3]]"
+    explanation: |
+      DFS explores pre-order lexicographically by index:
+      - `dfs(0)` records `[]`.
+      - `i=0 (1)` -> records `[1]` -> `i=1 (2)` records `[1, 2]` -> `i=2 (3)` records `[1, 2, 3]`, pops `3`, pops `2` -> `i=2 (3)` records `[1, 3]`, pops `3`, pops `1`.
+      - `i=1 (2)` -> records `[2]` -> `i=2 (3)` records `[2, 3]`, pops `3`, pops `2`.
+      - `i=2 (3)` -> records `[3]`, pops `3`.
+    gotcha: |
+      Notice that every call to `dfs(start)` records `path.copy()` **immediately** on entry (not only at leaves), producing all 8 subsets in pre-order!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run bitmask `subsets` on `[0]` and `[-1, 2]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def subsets(nums: list[int]) -> list[list[int]]:
+            n = len(nums)
+            return [[nums[i] for i in range(n) if (mask >> i) & 1] for mask in range(1 << n)]
+
+
+        print(subsets([0]), subsets([-1, 2]))
+    output: "[[], [0]] [[], [-1], [2], [-1, 2]]"
+    explanation: |
+      - For `[0]`: `mask = 0` (`0b0`) -> `[]`; `mask = 1` (`0b1`) -> `[0]`.
+      - For `[-1, 2]`: `0b00 -> []`, `0b01 -> [-1]`, `0b10 -> [2]`, `0b11 -> [-1, 2]`.
+    gotcha: |
+      Bit `0` (least significant bit) corresponds to `nums[0]`, so `mask = 1` selects `nums[0]`, not `nums[-1]`.
+
+  - id: bug-append-alias
+    type: bug-hunt
+    prompt: |
+      This `subsets` implementation returns `[[], [], [], []]` instead of `[[], [1], [1, 2], [2]]` on `[1, 2]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def subsets(nums: list[int]) -> list[list[int]]:
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int) -> None:
+                res.append(path)
+                for i in range(start, len(nums)):
+                    path.append(nums[i])
+                    dfs(i + 1)
+                    path.pop()
+
+            dfs(0)
+            return res
+    good_code:
+      lang: python
+      code: |
+        def subsets(nums: list[int]) -> list[list[int]]:
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int) -> None:
+                res.append(path.copy())
+                for i in range(start, len(nums)):
+                    path.append(nums[i])
+                    dfs(i + 1)
+                    path.pop()
+
+            dfs(0)
+            return res
+    bug: |
+      `res.append(path)` appends a reference to the shared mutable `path` list. By the time `dfs(0)` returns, all elements have been popped, turning every entry in `res` into `[]`.
+    explanation: |
+      Use `res.append(path.copy())` (or `path[:]`) to capture an independent snapshot of the current subset.
+
+  - id: bug-missing-pop
+    type: bug-hunt
+    prompt: |
+      This `subsets` implementation forgets to undo its choice after recursing, returning `[[], [1], [1, 2], [1, 2, 2]]` on `[1, 2]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def subsets(nums: list[int]) -> list[list[int]]:
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int) -> None:
+                res.append(path.copy())
+                for i in range(start, len(nums)):
+                    path.append(nums[i])
+                    dfs(i + 1)
+
+            dfs(0)
+            return res
+    good_code:
+      lang: python
+      code: |
+        def subsets(nums: list[int]) -> list[list[int]]:
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int) -> None:
+                res.append(path.copy())
+                for i in range(start, len(nums)):
+                    path.append(nums[i])
+                    dfs(i + 1)
+                    path.pop()
+
+            dfs(0)
+            return res
+    bug: |
+      Missing `path.pop()` leaves `1` and `2` inside `path` when backtracking to `i = 1` at `start = 0`, polluting the second branch into `[1, 2, 2]` instead of `[2]`.
+    explanation: |
+      Every `path.append(...)` in a shared-buffer backtracking DFS must be paired with `path.pop()` immediately after the recursive call returns.
+
+  - id: bug-wrong-start-index
+    type: bug-hunt
+    prompt: |
+      This `subsets` passes `dfs(start + 1)` instead of `dfs(i + 1)`, returning `[[], [1], [1, 2], [2], [2, 2]]` on `[1, 2]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def subsets(nums: list[int]) -> list[list[int]]:
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int) -> None:
+                res.append(path.copy())
+                for i in range(start, len(nums)):
+                    path.append(nums[i])
+                    dfs(start + 1)
+                    path.pop()
+
+            dfs(0)
+            return res
+    good_code:
+      lang: python
+      code: |
+        def subsets(nums: list[int]) -> list[list[int]]:
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int) -> None:
+                res.append(path.copy())
+                for i in range(start, len(nums)):
+                    path.append(nums[i])
+                    dfs(i + 1)
+                    path.pop()
+
+            dfs(0)
+            return res
+    bug: |
+      Calling `dfs(start + 1)` instead of `dfs(i + 1)` does not advance past the chosen index `i`. When `start = 0` and `i = 1` (`nums[1] = 2`), `dfs(1)` runs `i = 1` again and generates invalid `[2, 2]`.
+    explanation: |
+      Always pass `i + 1` (the next index after the element just chosen), never `start + 1`.
+
+  - id: api-bitshift-power-set
+    type: api
+    symbol: "Bitwise shift & mask (`1 << n`, `(mask >> i) & 1`)"
+    signature: "1 << n -> int (2**n); (mask >> i) & 1 -> 0 | 1"
+    summary: Compact Python bit operations for enumerating all $2^n$ subsets without recursion.
+    when_to_use:
+      - Small sets ($n \le 20$) where iterative power-set enumeration or bitmask DP is desired.
+      - Checking membership of index `i` in a subset represented as an integer bitmask in $O(1)$.
+    code_examples:
+      - lang: python
+        title: Decode Bitmask to Subset
+        code: |
+          nums = [10, 20, 30]
+          mask = 0b101
+          print([nums[i] for i in range(len(nums)) if (mask >> i) & 1])
+    alternatives:
+      - name: "itertools.combinations(nums, r)"
+        difference: Clean stdlib generator for subsets of each length `r = 0..n`, though interviewers usually ask for backtracking from scratch.
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Subsets (LeetCode #78).'
+    items:
+      - Iterative Cascading
+      - Bitmask Enumeration
+      - Backtracking DFS
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n \cdot 2^n)$'
+          - '$O(n \cdot 2^n)$'
+          - '$O(n \cdot 2^n)$'
+      - aspect: Auxiliary Space (excl. output)
+        values:
+          - '$O(1)$'
+          - '$O(1)$'
+          - '$O(n)$ (stack + `path`)'
+      - aspect: Easy to Add Pruning / Dedup?
+        values:
+          - "Hard"
+          - "Hard"
+          - "Yes (1-line guards for #90, #39, #40)"
+      - aspect: Interview Pick
+        values:
+          - Great concise alternative
+          - Great bit-manipulation flex
+          - Canonical generalizable answer
+    explanation: |
+      All three achieve the optimal $\Theta(n \cdot 2^n)$ runtime; **Backtracking DFS** is the best primary interview choice because it adapts effortlessly to follow-ups (`#90`, `#39`, `#40`, `#77`).
+
+  - id: trap-time-complexity-n2n
+    type: mcq
+    prompt: |
+      Why is the tight time complexity of **Subsets** (LeetCode #78) **$\Theta(n \cdot 2^n)$** rather than $O(2^n)$?
+    options:
+      - text: Because there are $2^n$ subsets and copying each subset into `res` takes $O(\text{len}(path))$ time, summing to $\sum_{k=0}^{n} k \binom{n}{k} = n \cdot 2^{n - 1} = \Theta(n \cdot 2^n)$.
+        correct: true
+        why: Even though `dfs` is called $2^n$ times, each `path.copy()` takes linear time in the subset's length (average $n/2$), adding the factor of $n$.
+      - text: Because Python `list.append` takes $O(n)$ time per call.
+        correct: false
+        why: '`list.append` is amortized $O(1)$; the $O(n)$ factor comes from copying `path` of average length $n/2$.'
+      - text: Because we must sort `nums` inside every recursive call.
+        correct: false
+        why: "LeetCode #78 requires no sorting at all (all elements are unique)."
+      - text: Because there are $n \cdot 2^n$ distinct subsets in a power set.
+        correct: false
+        why: There are exactly $2^n$ distinct subsets; $n \cdot 2^{n - 1}$ is the sum of their sizes.
+    explanation: |
+      Always account for the **$O(k)$ copy cost** when outputting subsets, combinations, or permutations!
+
+  - id: trap-aux-vs-output-space
+    type: mcq
+    prompt: |
+      For **Backtracking DFS** on **Subsets** (LeetCode #78), what is the **auxiliary space** vs. **total space**?
+    options:
+      - text: '$O(n)$ auxiliary space (recursion stack + `path` buffer of max depth $n$) and $\Theta(n \cdot 2^n)$ total space (including the returned power set).'
+        correct: true
+        why: Auxiliary space excludes the required output list `res`, leaving only the recursion stack and `path` (both bounded by $n$).
+      - text: '$O(2^n)$ auxiliary space because there are $2^n$ recursive calls.'
+        correct: false
+        why: Recursive calls execute sequentially in depth-first order—at most $n$ stack frames are live simultaneously!
+      - text: '$O(1)$ total space because `path` is mutated in-place.'
+        correct: false
+        why: Total space includes the $2^n$ copied subsets in `res` ($\Theta(n \cdot 2^n)$).
+      - text: '$O(n^2)$ auxiliary space because each stack frame copies `nums`.'
+        correct: false
+        why: '`nums` is read by reference in the closure, never copied per frame.'
+    explanation: |
+      Remember: DFS stack space is bounded by tree **height** ($O(n)$), never by total tree **node count** ($2^n$).
+
+  - id: edge-cases-checklist
+    type: basic
+    front: |
+      What are the key edge cases for **Subsets** (LeetCode #78)?
+    back: |
+      1. **Minimum length (`[0]`):** Returns `[[], [0]]` (2 subsets; empty subset `[]` must be included).
+      2. **Negative values (`[-10, 0, 10]`):** Works identically since choices are index-based.
+      3. **Maximum length (`n = 10`):** Produces $2^{10} = 1024$ subsets; verifies no exponential blowup from duplicate branches.
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How do you adapt **Subsets** (LeetCode #78) for **Subsets II (#90, duplicates)** and **Combinations of size `k` (#77)**?
+    back: |
+      1. **Subsets II (LeetCode #90):** Sort `nums` first, then add `if i > start and nums[i] == nums[i - 1]: continue` inside the `for` loop.
+      2. **Combinations of exact size `k` (LeetCode #77):** Record `path.copy()` only when `len(path) == k` and return; prune the `for` loop upper bound to `n - (k - len(path)) + 1` so branches without enough remaining elements are never entered.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a 45-second **interview narration script** for **Subsets** (LeetCode #78): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Are all elements guaranteed unique, and can subsets be returned in any order (including the empty subset)?"* (Yes, unique, `1 <= n <= 10`, any order.)
+      2. **Baseline:** *"We can build the power set iteratively by doubling `res` for each element, or map `0 .. 2^n - 1` bitmasks—both take $\Theta(n \cdot 2^n)$ time."*
+      3. **Optimize / Canonical:** *"I'll use for-loop backtracking DFS: record `path.copy()` at each node, loop `i` from `start` to `n - 1`, append `nums[i]`, recurse with `i + 1`, and `pop()`. That runs in output-optimal $\Theta(n \cdot 2^n)$ time and $O(n)$ auxiliary space, and extends directly if duplicates or sum constraints are added."*
+      4. **Verify:** *"I'll dry-run `[1, 2]` (4 subsets: `[], [1], [1, 2], [2]`) and `[0]` (`[], [0]`), double-checking `path.copy()` and `dfs(i + 1)`."*

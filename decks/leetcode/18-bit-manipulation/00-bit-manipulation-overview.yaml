@@ -1,0 +1,405 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Bit Manipulation pattern-recognition overview deck (Bit Manipulation #00).
+# Synthesizes XOR cancellation, Brian Kernighan bit-counting, Bit-DP, bit-shifting, and 32-bit signed arithmetic across all 7 problems.
+schema_version: 1
+defaults:
+  difficulty: easy
+topic:
+  id: lc.bit-manipulation.overview
+  name: "00. Pattern Recognition & Overview"
+  summary: Cross-problem pattern recognition matrix, XOR/Kernighan/Bit-DP invariants, operator precedence traps, and Python 32-bit signed-int emulation across all 7 Bit Manipulation problems.
+  tags:
+    - pattern-recognition
+    - bit-manipulation
+  related:
+    - lc.0136
+    - lc.0191
+    - lc.0338
+    - lc.0190
+    - lc.0268
+    - lc.0371
+    - lc.0007
+cards:
+  - id: pattern-matrix
+    type: comparison
+    prompt: Compare the four core Bit Manipulation technique families across problem cues, complexity, key invariants, and representative problems.
+    items:
+      - XOR Cancellation
+      - Bit Counting & Bit-DP
+      - Bitwise Shift / Reversal
+      - Carry Propagation & Overflow Guards
+    criteria:
+      - aspect: Problem Cue
+        values:
+          - Every element appears twice except one, or one number missing from `0..n`
+          - Count set `1`-bits in one integer or every integer `0..n`
+          - Reverse or rearrange fixed 32-bit binary layout
+          - Add without `+`/`-` or reverse decimal digits within 32-bit signed bounds
+      - aspect: Time & Aux Space
+        values:
+          - '$O(n)$ / $O(1)$'
+          - '$O(1)$ (`#191`) or $O(n)$ (`#338`) / $O(1)$ aux'
+          - '$O(1)$ (32 iterations) / $O(1)$'
+          - '$O(1)$ (at most 32 bits or 10 digits) / $O(1)$'
+      - aspect: Key Invariant
+        values:
+          - '`x ^ x == 0` and `x ^ 0 == x` (commutative & associative)'
+          - '`n &= n - 1` clears lowest set bit; `dp[i] = dp[i >> 1] + (i & 1)`'
+          - 'Loop exactly `32` times: `res = (res << 1) | (n & 1); n >>= 1`'
+          - 'Half-adder `(a ^ b, (a & b) << 1)` with `0xFFFFFFFF` mask; pre-multiply overflow guard'
+      - aspect: Representative Problems
+        values:
+          - '#136, #268'
+          - '#191, #338'
+          - '#190'
+          - '#371, #7'
+    explanation: |
+      Bit manipulation shines when constraints demand **$O(1)$ auxiliary space** (`#136`, `#268`), forbid arithmetic operators (`#371`), or operate on fixed **32-bit** integers (`#191`, `#190`, `#7`).
+
+  - id: xor-vs-and-vs-shift
+    type: comparison
+    prompt: Compare the four fundamental bitwise operators (`^`, `&`, `|`, `<<`/`>>`) across algebraic roles, canonical idioms, and common traps.
+    items:
+      - XOR (`^`)
+      - AND (`&`)
+      - OR (`|`)
+      - Shifts (`<<`, `>>`)
+    criteria:
+      - aspect: Primary Role
+        values:
+          - Pair cancellation & carryless addition
+          - Bit masking, parity check, clearing lowest `1`-bit
+          - Setting a bit or combining shifted bits
+          - Multiplying/dividing by powers of 2 & extracting bits
+      - aspect: Canonical Idiom
+        values:
+          - '`a ^ a == 0`, `a ^ 0 == a`'
+          - '`n & 1` (LSB), `n & (n - 1)` (clear lowest `1`), `n & -n` (isolate lowest `1`)'
+          - '`res = (res << 1) | (n & 1)`'
+          - '`1 << k` (2^k mask), `(n >> i) & 1` (bit `i`)'
+      - aspect: Classic Pitfall
+        values:
+          - Confusing `^` with exponentiation (`**` in Python)
+          - Operator precedence (`+`/`-` bind tighter than `&` in Python; `==` binds tighter than `&` in C++/Java!)
+          - Using `|=` when pair cancellation (`^=`) was needed
+          - Shifting negative numbers in Python extends sign bits infinitely
+    explanation: |
+      Always parenthesize bitwise expressions mixed with arithmetic or comparisons (e.g., `(i & 1)`, `(n & 1) == 0`): `+` and `-` bind tighter than `&`, `^`, `|` in Python (and `==` binds tighter than `&` in C++/Java).
+
+  - id: constraints-to-complexity
+    type: comparison
+    prompt: Map Bit Manipulation constraints to target time/space complexity and language-specific pitfalls.
+    items:
+      - 'Fixed 32-Bit Int (`#191`, `#190`, `#371`, `#7`)'
+      - 'Pair Cancellation (`n <= 3 * 10^4`, $O(1)$ Space)'
+      - 'Counting Bits DP (`n <= 10^5`)'
+    criteria:
+      - aspect: Target Complexity
+        values:
+          - '$O(1)$ time ($\le 32$ steps), $O(1)$ space'
+          - '$O(n)$ time, $O(1)$ auxiliary space'
+          - '$O(n)$ time, $O(1)$ aux space ($O(n)$ output)'
+      - aspect: Disqualifying Approach
+        values:
+          - String conversion when bit ops are requested (or `while n:` in `#190`)
+          - Hash set / frequency map ($O(n)$ space violates $O(1)$ requirement)
+          - Calling `popcount(i)` per number ($O(n \log n)$)
+      - aspect: Python-Specific Trap
+        values:
+          - Arbitrary-precision ints need `0xFFFFFFFF` mask (`#371`) and trunc-toward-zero (`#7`)
+          - None (`^` works seamlessly on signed Python `int`s)
+          - Missing parens in `dp[i >> 1] + (i & 1)`
+    explanation: |
+      Remember that Python integers have **arbitrary precision** (infinite leading `1`s for negative numbers in two's complement), so any 32-bit signed arithmetic problem (`#371`, `#7`) requires explicit 32-bit handling in Python.
+
+  - id: progression-map
+    type: basic
+    front: |
+      How do the **7 Bit Manipulation problems** build progressively from XOR identity to 32-bit signed arithmetic?
+    back: |
+      1. **#136 Single Number:** Pure XOR pair cancellation (`a ^ a == 0`, `a ^ 0 == a`) in $O(n)$ time, $O(1)$ space.
+      2. **#191 Number of 1 Bits:** Bit shifting and Brian Kernighan's `n &= n - 1` (clears lowest set bit in $O(k)$ steps).
+      3. **#338 Counting Bits:** Lifts `#191` into $O(n)$ Bit-DP (`dp[i] = dp[i >> 1] + (i & 1)` or `dp[i & (i - 1)] + 1`).
+      4. **#190 Reverse Bits:** Fixed 32-iteration shift-and-build (`res = (res << 1) | (n & 1); n >>= 1`).
+      5. **#268 Missing Number:** Applies XOR cancellation across both indices `0..n` and values `nums[i]` (or Gauss sum $n(n+1)/2$).
+      6. **#371 Sum of Two Integers:** Full binary adder via `a ^ b` (sum without carry) and `(a & b) << 1` (carry), masked to 32 bits in Python.
+      7. **#7 Reverse Integer:** Decimal digit reversal with pre-multiplication 32-bit signed overflow guards (`[-2^31, 2^31 - 1]`).
+
+  - id: python-32bit-trap
+    type: basic
+    front: |
+      Why do **Sum of Two Integers (`#371`)** and **Reverse Integer (`#7`)** require special care in Python compared to C++/Java?
+    back: |
+      1. **Sum of Two Integers (`#371`) — infinite sign bits:** In C++/Java, 32-bit `int` overflows wrap around so `carry = (a & b) << 1` eventually shifts out of bit 31 and becomes `0`. In Python, negative numbers have infinitely many leading `1` bits, so `while b:` loops **forever** on `-1 + 1` unless you mask both `a` and `b` with `MASK = 0xFFFFFFFF` and convert back via `~(a ^ MASK)` when `a > 0x7FFFFFFF`!
+      2. **Reverse Integer (`#7`) — floor vs. truncate toward zero:** In Python, `-123 % 10 == 7` and `-123 // 10 == -13` (floor division toward $-\infty$), whereas C++/Java truncate toward zero (`-123 % 10 == -3`, `-123 / 10 == -12`). Use `int(math.fmod(x, 10))` and `int(x / 10)` (avoiding `abs(-2^31)` which overflows strict 32-bit signed integers).
+
+  - id: api-bit-count-and-mask
+    type: api
+    symbol: "int.bit_count() & 0xFFFFFFFF 32-bit mask"
+    signature: "n.bit_count() -> int (Python 3.10+); val & 0xFFFFFFFF -> uint32"
+    summary: Built-in C-speed popcount in Python 3.10+ (`int.bit_count()`) and the 32-bit unsigned bitmask (`0xFFFFFFFF`) for emulating fixed-width 32-bit integers.
+    when_to_use:
+      - Fast production popcount (though interviews for `#191`/`#338` expect `n &= n - 1` or Bit-DP from scratch).
+      - Emulating 32-bit unsigned wrap-around in Python (`#371`, `#190`).
+    code_examples:
+      - lang: python
+        title: Popcount and 32-Bit Signed Conversion
+        code: |
+          MASK, MAX_INT = 0xFFFFFFFF, 0x7FFFFFFF
+          x = (-1) & MASK
+          signed = x if x <= MAX_INT else ~(x ^ MASK)
+          print((11).bit_count(), hex(x), signed)
+    alternatives:
+      - name: "bin(n).count('1')"
+        difference: Works on older Python (< 3.10), but allocates an intermediate binary string instead of counting bits directly.
+    bidirectional: true
+
+  - id: api-operator-precedence
+    type: api
+    symbol: "Bitwise operator precedence in Python"
+    signature: "** > ~ > *, //, % > +, - > <<, >> > & > ^ > | > ==, !=, <, >"
+    summary: In Python, arithmetic (`+`, `-`) and shifts (`<<`, `>>`) bind **tighter** than `&`, `^`, `|`, while comparisons (`==`, `!=`) bind looser (unlike C++/Java where `==` binds tighter than `&`). Always parenthesize bitwise subexpressions!
+    when_to_use:
+      - Whenever combining bitwise ops with `+`, `-`, or comparisons (`dp[i >> 1] + (i & 1)`, `(n & 1) == 0`).
+      - Always parenthesizing bitwise subexpressions so code is unambiguous across Python, C++, and Java!
+    code_examples:
+      - lang: python
+        title: Precedence Trap Demo (+ vs &)
+        code: |
+          print("without parens:", 1 + 3 & 1, "with parens:", 1 + (3 & 1))
+    alternatives:
+      - name: "Explicit intermediate variables"
+        difference: Assigning `lsb = i & 1` before `dp[i >> 1] + lsb` eliminates all precedence ambiguity.
+    bidirectional: true
+
+  - id: cloze-key-invariants
+    type: cloze
+    difficulty: medium
+    text: |
+      Four load-bearing Bit Manipulation invariants:
+
+      - **XOR Cancellation (`#136`, `#268`):** `x ^ x ==` {{c1::`0`}} and `x ^ 0 ==` {{c2::`x`}} (order-independent).
+      - **Brian Kernighan (`#191`):** `n &= {{c3::n - 1}}` clears the **lowest set `1`-bit** of `n` in $O(1)$.
+      - **Bit-DP (`#338`):** `dp[i] = dp[i >> 1] + {{c4::(i & 1)}}` (or `dp[i & (i - 1)] + 1`).
+
+  - id: cloze-complexities
+    type: cloze
+    difficulty: medium
+    text: |
+      Optimal time & auxiliary space across all **7 Bit Manipulation problems**:
+
+      - **Single Number (`#136`) & Missing Number (`#268`):** {{c1::$O(n)$ time, $O(1)$ space}}
+      - **Number of 1 Bits (`#191`), Reverse Bits (`#190`), Sum of Two Integers (`#371`), Reverse Integer (`#7`):** {{c2::$O(1)$ time (fixed 32-bit), $O(1)$ space}}
+      - **Counting Bits (`#338`):** {{c3::$O(n)$ time, $O(1)$ auxiliary space}} ($O(n)$ output array)
+
+  - id: trace-kernighan
+    type: code-output
+    prompt: |
+      Trace Brian Kernighan's `n &= n - 1` loop on `n = 11` (`0b1011`), logging `bin(n)` after each clear. What does it print?
+    code:
+      lang: python
+      code: |
+        n = 11
+        steps: list[str] = []
+        while n:
+            n &= n - 1
+            steps.append(bin(n))
+        print(steps, "COUNT:", len(steps))
+    output: "['0b1010', '0b1000', '0b0'] COUNT: 3"
+    explanation: |
+      - `11 (1011) & 10 (1010)` -> `10 (1010)` (cleared bit 0).
+      - `10 (1010) & 9 (1001)` -> `8 (1000)` (cleared bit 1).
+      - `8 (1000) & 7 (0111)` -> `0 (0000)` (cleared bit 3).
+      Total iterations = `3` (number of set bits, skipping the zero bit at index 2!).
+    gotcha: |
+      `n & (n - 1)` jumps directly from one `1`-bit to the next—for `n = 128` (`0b10000000`), it finishes in just **1** iteration instead of 8 or 32!
+
+  - id: trace-sum-two-integers
+    type: code-output
+    difficulty: medium
+    prompt: |
+      Run the 32-bit masked binary adder (`#371`) on `(-1, 1)` and `(5, 7)`. What does it print?
+    code:
+      lang: python
+      code: |
+        def get_sum(a: int, b: int) -> int:
+            mask, max_int = 0xFFFFFFFF, 0x7FFFFFFF
+            while b != 0:
+                carry = ((a & b) << 1) & mask
+                a = (a ^ b) & mask
+                b = carry
+            return a if a <= max_int else ~(a ^ mask)
+
+
+        print(get_sum(-1, 1), get_sum(5, 7))
+    output: "0 12"
+    explanation: |
+      - `(-1, 1)`: `a` becomes `0xFFFFFFFF`, adding `1` ripples carry across all 32 bits until bit 32 is masked out by `& 0xFFFFFFFF`, leaving `a = 0, b = 0` -> `0`.
+      - `(5, 7)`: `0101 ^ 0111 = 0010 (2)`, carry `1010 (10)`; `0010 ^ 1010 = 1000 (8)`, carry `0100 (4)`; `1000 ^ 0100 = 1100 (12)`, carry `0` -> `12`.
+    gotcha: |
+      Without `& 0xFFFFFFFF`, `(-1, 1)` would ripple carry infinitely through Python's unbounded negative sign bits!
+
+  - id: cue-drill-1
+    type: mcq
+    prompt: |
+      Which two algebraic properties of XOR (`^`) allow **Single Number (`#136`)** and **Missing Number (`#268`)** to run in $O(n)$ time and $O(1)$ space?
+    options:
+      - text: Self-inverse (`x ^ x == 0`) with identity (`x ^ 0 == x`), combined with commutativity and associativity so paired values cancel regardless of array order.
+        correct: true
+        why: Every duplicated number cancels itself out (`a ^ b ^ a == (a ^ a) ^ b == 0 ^ b == b`), leaving only the unpaired number.
+      - text: Distributivity of XOR over addition (`(a + b) ^ c == (a ^ c) + (b ^ c)`).
+        correct: false
+        why: XOR does **not** distribute over integer addition (`(1 + 1) ^ 1 = 3`, while `(1 ^ 1) + (1 ^ 1) = 0`).
+      - text: Monotonicity (`a ^ b >= max(a, b)`).
+        correct: false
+        why: XOR is non-monotonic (`3 ^ 3 = 0 < 3`).
+      - text: Requiring the input array to be sorted in ascending order first.
+        correct: false
+        why: Because XOR is commutative and associative, no sorting is needed!
+    explanation: |
+      Whenever every element appears an **even** number of times except one odd-count element, XOR reduction is the immediate $O(n)$ / $O(1)$ weapon.
+
+  - id: cue-drill-2
+    type: mcq
+    prompt: |
+      What does the expression `n & (n - 1)` do to any positive integer `n`, and what famous $O(1)$ check does it immediately enable?
+    options:
+      - text: Clears the **lowest (rightmost) set `1`-bit** of `n`, enabling the $O(1)$ power-of-two test `n > 0 and (n & (n - 1)) == 0`.
+        correct: true
+        why: Subtracting `1` flips the rightmost `1` to `0` and all trailing `0`s to `1`s; ANDing with `n` zeroes that rightmost `1` and everything below it. A power of 2 has exactly one `1`-bit, so clearing it yields `0`.
+      - text: Isolates the **highest (most significant) set `1`-bit** of `n`.
+        correct: false
+        why: '`n & (n - 1)` clears the *lowest* set bit, leaving all higher bits intact.'
+      - text: Flips every bit of `n` (bitwise NOT).
+        correct: false
+        why: Bitwise NOT is `~n`, not `n & (n - 1)`.
+      - text: Shifts `n` right by 1 bit (`n // 2`).
+        correct: false
+        why: Right-shifting is `n >> 1`; `n & (n - 1)` can drop a bit at any position (e.g., `8 & 7 == 0`, not `4`).
+    explanation: |
+      Compare the twin idioms: **`n & (n - 1)`** *clears* the lowest set bit (`#191`, `#338`), while **`n & -n`** *isolates* the lowest set bit (Fenwick / Binary Indexed Trees).
+
+  - id: cue-drill-3
+    type: mcq
+    difficulty: medium
+    prompt: |
+      In **Sum of Two Integers (`#371`)**, why does `while b != 0: a, b = a ^ b, (a & b) << 1` hang in an **infinite loop** in Python on `a = -1, b = 1`?
+    options:
+      - text: Because Python integers have arbitrary precision (infinite leading `1` bits for negatives), so the carry bit shifts left forever instead of overflowing out of bit 31 unless masked with `0xFFFFFFFF`.
+        correct: true
+        why: Masking with `0xFFFFFFFF` restricts arithmetic to 32 bits so carry shifts out of bit 31 and terminates in $\le 32$ steps.
+      - text: Because Python does not support bitwise `&` or `^` on negative integers.
+        correct: false
+        why: Python supports `&`, `^`, `|`, and `<<` on negative integers using infinite two's complement representation.
+      - text: Because `(-1) ^ 1` raises a `ValueError`.
+        correct: false
+        why: '`(-1) ^ 1 == -2` evaluates cleanly; the bug is non-terminating carry propagation.'
+      - text: Because `(a & b) << 1` should be `(a | b) << 1`.
+        correct: false
+        why: A carry occurs only when **both** bits are `1` (`a & b`), never `a | b`.
+    explanation: |
+      Always mask with `0xFFFFFFFF` in Python whenever simulating fixed 32-bit hardware arithmetic.
+
+  - id: cue-drill-4
+    type: mcq
+    difficulty: medium
+    prompt: |
+      In **Reverse Integer (`#7`)**, how must you detect 32-bit signed overflow if your environment forbids storing 64-bit integers?
+    options:
+      - text: 'Check **before** multiplying `rev * 10 + digit`: if `rev > INT_MAX // 10` (or `rev == INT_MAX // 10 and digit > 7`), return `0` immediately.'
+        correct: true
+        why: Testing against `INT_MAX // 10 = 214748364` and last digit `7` (or `8` for `INT_MIN = -2147483648`) guarantees `rev * 10 + digit` never overflows a 32-bit signed int!
+      - text: 'Compute `rev = rev * 10 + digit` first, then check `if rev > 2**31 - 1: return 0`.'
+        correct: false
+        why: In a strict 32-bit environment (C++/Java `int`), `rev * 10 + digit` already triggers undefined behavior or wraps around *before* the `if` runs!
+      - text: Convert the integer to a string and reverse it.
+        correct: false
+        why: String reversal still requires checking whether the reversed digits exceed `"2147483647"` and adds $O(\log_{10} n)$ string space.
+      - text: Use `rev &= 0xFFFFFFFF` and return `rev`.
+        correct: false
+        why: 'LeetCode #7 specifies returning **`0`** on overflow, not a wrapped 32-bit value!'
+    explanation: |
+      The pre-multiplication check (`rev > MAX // 10 or (rev == MAX // 10 and digit > MAX % 10)`) is the exact overflow-safe pattern for `#7` and `atoi` (`#8`).
+
+  - id: cue-drill-5
+    type: mcq
+    prompt: |
+      Match **Number of 1 Bits (`#191`)**, **Counting Bits (`#338`)**, and **Reverse Bits (`#190`)** to their optimal time complexities.
+    options:
+      - text: '`#191`: $O(1)$ ($\le 32$ steps via `n &= n - 1`); `#338`: $O(n)$ (Bit-DP); `#190`: $O(1)$ (exactly 32 shifts).'
+        correct: true
+        why: Both `#191` and `#190` operate on a single fixed 32-bit integer ($O(1)$), while `#338` fills an `(n + 1)`-element DP array in $O(n)$ time.
+      - text: '`#191`: $O(n)$; `#338`: $O(n \log n)$; `#190`: $O(n)$.'
+        correct: false
+        why: '`#191` and `#190` are $O(1)$ (fixed 32 bits), and `#338` beats $O(n \log n)$ via $O(n)$ Bit-DP.'
+      - text: '`#191`: $O(\log n)$; `#338`: $O(1)$; `#190`: $O(\log n)$.'
+        correct: false
+        why: '`#338` must output an array of length $n + 1$, so $O(1)$ time is impossible.'
+      - text: All three run in $O(n^2)$ time.
+        correct: false
+        why: None of them is quadratic.
+    explanation: |
+      Fixed 32-bit integer operations are $O(1)$ worst-case time; `#338` achieves $O(n)$ by reusing `dp[i >> 1]` or `dp[i & (i - 1)]`.
+
+  - id: bug-hunt-precedence
+    type: bug-hunt
+    prompt: |
+      This **Counting Bits (`#338`)** implementation omits parentheses around `i & 1` and returns `[0, 1, 1, 0, 1, 0]` instead of `[0, 1, 1, 2, 1, 2]` on `n = 5`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def count_bits(n: int) -> list[int]:
+            dp = [0] * (n + 1)
+            for i in range(1, n + 1):
+                dp[i] = dp[i >> 1] + i & 1
+            return dp
+    good_code:
+      lang: python
+      code: |
+        def count_bits(n: int) -> list[int]:
+            dp = [0] * (n + 1)
+            for i in range(1, n + 1):
+                dp[i] = dp[i >> 1] + (i & 1)
+            return dp
+    bug: |
+      Because `+` has higher precedence than `&` in Python, `dp[i >> 1] + i & 1` parses as `(dp[i >> 1] + i) & 1`, clamping every DP entry to `0` or `1`!
+    explanation: |
+      Always write `dp[i >> 1] + (i & 1)` with explicit parentheses around bitwise subexpressions.
+
+  - id: bug-hunt-reverse-bits-loop
+    type: bug-hunt
+    prompt: |
+      This **Reverse Bits (`#190`)** implementation loops `while n:` instead of `for _ in range(32):`, returning `1` instead of `2147483648` (`2^31`) on `n = 1`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def reverse_bits(n: int) -> int:
+            res = 0
+            while n:
+                res = (res << 1) | (n & 1)
+                n >>= 1
+            return res
+    good_code:
+      lang: python
+      code: |
+        def reverse_bits(n: int) -> int:
+            res = 0
+            for _ in range(32):
+                res = (res << 1) | (n & 1)
+                n >>= 1
+            return res
+    bug: |
+      Stopping as soon as `n == 0` fails to shift in the remaining leading zeros of the 32-bit integer. On `n = 1` (`000...001`), it stops after 1 iteration and returns `1` instead of `1 << 31 = 2147483648`.
+    explanation: |
+      Always run exactly **32** iterations (`for _ in range(32):`) so bit `0` moves all the way to bit `31`.
+
+  - id: interview-checklist
+    type: basic
+    front: |
+      What is the **5-step Bit Manipulation interview diagnostic checklist**?
+    back: |
+      1. **Spot the Signature:** Paired cancellation -> XOR (`#136`, `#268`); bit counting -> `n &= n - 1` (`#191`) or Bit-DP (`#338`); fixed 32-bit layout -> `range(32)` shift (`#190`).
+      2. **Parenthesize Everything:** Always wrap `(n & 1)`, `(n & (n - 1))`, and `(a & b) << 1` to avoid `+`/`&` precedence bugs.
+      3. **Check 32-Bit Signed Boundaries:** Watch Python's arbitrary-precision ints on negative numbers (`0xFFFFFFFF` mask in `#371`; `math.fmod` / `int(x / 10)` and pre-multiply guard in `#7`).
+      4. **Separate Aux vs. Output Space:** `#338` uses $O(1)$ auxiliary space beyond the required $O(n)$ output array.
+      5. **Edge Cases:** Test `0`, `1`, powers of 2 (`128`), negative numbers (`-1`, `-2^31`), and `2^31 - 1`.

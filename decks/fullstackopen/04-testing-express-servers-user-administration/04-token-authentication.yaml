@@ -1,0 +1,1202 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Full Stack Open — Part 4d: Token authentication.
+# Covers JWT login flow with bcrypt.compare and jsonwebtoken, Authorization: Bearer header
+# extraction, JsonWebTokenError and TokenExpiredError handling, tokenExtractor and userExtractor
+# middleware scoping, stateless JWT revocation trade-offs vs. Redis server-side sessions,
+# and Blog List Exercises 4.15–4.23.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: fso.04.token-authentication
+  name: "4d. Token authentication"
+  summary: JWT token-based authentication with jsonwebtoken and bcrypt.compare, Authorization Bearer headers, JsonWebTokenError/TokenExpiredError middleware, tokenExtractor and userExtractor scoping, stateless JWT security limitations vs. Redis sessions, and Blog List Exercises 4.15–4.23 from Full Stack Open Part 4d.
+  tags:
+    - subpart::4d
+    - authentication
+    - jwt
+    - security
+    - middleware
+  sources:
+    - https://fullstackopen.com/en/part4
+    - https://fullstackopen.com/en/part4/token_authentication
+  related:
+    - fso.04.user-administration
+cards:
+  # ---------------------------------------------------------------------------
+  # Token Auth Architecture & Login Flow (10 cards)
+  # ---------------------------------------------------------------------------
+  - id: token-auth-sequence-overview
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::jwt-flow
+    front: |
+      Summarize the 4 core stages of Part 4d's token-based authentication flow between the React frontend and Express backend.
+    back: |
+      1. Frontend submits `{ username, password }` to `POST /api/login`.
+      2. Server verifies credentials and returns `200 OK` with a digitally signed JWT `{ token, username, name }`.
+      3. Browser stores the token and sends it on protected requests via the `Authorization: Bearer <token>` header.
+      4. Server verifies the token's cryptographic signature and decodes the user identity before executing the route.
+
+  - id: login-router-mount-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::login
+      - topic::express-router
+    text: |
+      In `app.js`, mount the login controller with `const loginRouter = require('./controllers/login')` and `app.use('{{c1::/api/login}}', {{c2::loginRouter}})`.
+
+  - id: api-bcrypt-compare
+    type: api
+    difficulty: easy
+    tags:
+      - topic::bcrypt
+      - topic::login
+    symbol: bcrypt.compare(plaintext, hash)
+    signature: const passwordCorrect = await bcrypt.compare(password, user.passwordHash)
+    summary: |
+      Asynchronously hashes a candidate plaintext password with the salt embedded in `user.passwordHash` and compares them in constant time, returning a boolean.
+    when_to_use:
+      - Verifying a user's submitted password against the stored `passwordHash` in `POST /api/login`.
+    code_examples:
+      - lang: javascript
+        title: Null-safe password verification in controllers/login.js
+        code: |
+          const user = await User.findOne({ username })
+          const passwordCorrect = user === null
+            ? false
+            : await bcrypt.compare(password, user.passwordHash)
+    alternatives:
+      - name: Direct string equality (`password === user.passwordHash`)
+        difference: Always fails because `passwordHash` is a salted bcrypt hash, not plaintext.
+    bidirectional: true
+
+  - id: bug-bcrypt-compare-on-null-user
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::login
+      - topic::bcrypt
+    prompt: |
+      Sending `POST /api/login` with a username that does not exist crashes with `500 TypeError: Cannot read properties of null (reading 'passwordHash')` instead of returning `401`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        loginRouter.post('/', async (request, response) => {
+          const { username, password } = request.body
+          const user = await User.findOne({ username })
+          const passwordCorrect = await bcrypt.compare(password, user.passwordHash)
+
+          if (!(user && passwordCorrect)) {
+            return response.status(401).json({ error: 'invalid username or password' })
+          }
+          // ...
+        })
+    good_code:
+      lang: javascript
+      code: |
+        loginRouter.post('/', async (request, response) => {
+          const { username, password } = request.body
+          const user = await User.findOne({ username })
+          const passwordCorrect = user === null
+            ? false
+            : await bcrypt.compare(password, user.passwordHash)
+
+          if (!(user && passwordCorrect)) {
+            return response.status(401).json({ error: 'invalid username or password' })
+          }
+          // ...
+        })
+    bug: |
+      `User.findOne({ username })` returns `null` when no user matches; dereferencing `user.passwordHash` without guarding `user === null` throws a `TypeError`.
+    explanation: |
+      Use `user === null ? false : await bcrypt.compare(password, user.passwordHash)` so nonexistent usernames cleanly fall into the `401` branch.
+
+  - id: login-401-anti-enumeration
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::security
+      - topic::login
+    front: |
+      Why does `POST /api/login` return the same generic `401 Unauthorized` message (`'invalid username or password'`) for both a nonexistent username and a wrong password?
+    back: |
+      Returning distinct messages (e.g., `'user not found'` vs. `'wrong password'`) enables **username enumeration**, letting attackers probe which accounts exist in the database.
+
+  - id: login-user-for-token-payload-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::jwt
+      - topic::login
+    text: |
+      In `controllers/login.js`, the JWT payload object `userForToken` embeds two fields: `{ {{c1::username: user.username}}, {{c2::id: user._id}} }`, and successful login responds with status `200` and `{ {{c3::token}}, username: user.username, name: user.name }`.
+
+  - id: bug-login-missing-return-on-401
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::login
+      - topic::express
+    prompt: |
+      In `POST /api/login`, submitting a **wrong password** for an existing user sends `401`, yet the server still executes `jwt.sign` and crashes with `ERR_HTTP_HEADERS_SENT`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        if (!(user && passwordCorrect)) {
+          response.status(401).json({
+            error: 'invalid username or password'
+          })
+        }
+
+        const userForToken = { username: user.username, id: user._id }
+        const token = jwt.sign(userForToken, process.env.SECRET)
+        response.status(200).send({ token, username: user.username, name: user.name })
+    good_code:
+      lang: javascript
+      code: |
+        if (!(user && passwordCorrect)) {
+          return response.status(401).json({
+            error: 'invalid username or password'
+          })
+        }
+
+        const userForToken = { username: user.username, id: user._id }
+        const token = jwt.sign(userForToken, process.env.SECRET)
+        response.status(200).send({ token, username: user.username, name: user.name })
+    bug: |
+      Omitting `return` before `response.status(401).json(...)` lets execution continue past the guard, attempting to read `user.username` / sign a token and send a second response.
+    explanation: |
+      Always `return` on error responses inside Express route handlers so no subsequent code executes.
+
+  - id: env-secret-restart-requirement
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::configuration
+      - topic::jwt
+    front: |
+      Where is the JWT signing secret (`process.env.SECRET`) stored in Part 4d, and what must you do after adding it to `.env`?
+    back: |
+      It is stored as `SECRET=...` in the `.env` file (any arbitrary secret string, never committed to Git). After editing `.env`, you must **restart the server** so `dotenv` reloads the new environment variable—otherwise `jwt.sign` throws `Error: secretOrPrivateKey must have a value`.
+
+  - id: jwt-digital-signature-guarantee
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::jwt
+      - topic::security
+    front: |
+      What does the digital signature on a JWT guarantee—and what does it **not** hide?
+    back: |
+      The signature guarantees **integrity and authenticity**: only a party knowing `process.env.SECRET` could have generated or modified a valid token. However, a standard JWT payload is only Base64URL-encoded (not encrypted), so anyone holding the token can decode its payload (e.g., on `jwt.io`)—never put secrets like passwords inside `userForToken`.
+
+  - id: login-status-code-mcq
+    type: mcq
+    difficulty: easy
+    tags:
+      - topic::login
+      - topic::http
+    prompt: Which HTTP status code pair does `POST /api/login` return for (a) valid credentials and (b) invalid credentials?
+    options:
+      - text: "`200 OK` on valid credentials and `401 Unauthorized` on invalid credentials"
+        correct: true
+        why: "`POST /api/login` returns `200` with `{ token, username, name }` on success and `401 Unauthorized` with `{ error: 'invalid username or password' }` on failure."
+      - text: "`201 Created` on valid credentials and `404 Not Found` on invalid credentials"
+        correct: false
+        why: Logging in does not create a persistent database resource (Part 4d returns `200`), and `404` would leak whether a username exists.
+      - text: "`204 No Content` on valid credentials and `400 Bad Request` on invalid credentials"
+        correct: false
+        why: The response must carry the JSON token body (`204` has no body), and authentication failures use `401`.
+      - text: "`200 OK` on valid credentials and `403 Forbidden` on invalid credentials"
+        correct: false
+        why: "`401 Unauthorized` represents missing or invalid authentication credentials; `403` represents an authenticated user lacking permission."
+
+  # ---------------------------------------------------------------------------
+  # jsonwebtoken API, Headers & Verification (10 cards)
+  # ---------------------------------------------------------------------------
+  - id: api-jwt-sign
+    type: api
+    difficulty: easy
+    tags:
+      - topic::jwt
+    symbol: jwt.sign(payload, secret, [options])
+    signature: "const token = jwt.sign(userForToken, process.env.SECRET, { expiresIn: 60*60 })"
+    summary: |
+      Creates a digitally signed JSON Web Token encoding `payload` with `secret`, optionally embedding an expiration claim (`exp`) via `expiresIn` (in seconds when given as a number).
+    when_to_use:
+      - Issuing an authentication token in `POST /api/login` after verifying a user's password.
+    code_examples:
+      - lang: javascript
+        title: Signing a 1-hour JWT in controllers/login.js
+        code: |
+          const token = jwt.sign(
+            userForToken,
+            process.env.SECRET,
+            { expiresIn: 60*60 }
+          )
+    alternatives:
+      - name: Opaque random session token stored in Redis
+        difference: Requires a server-side lookup on every request, but allows instant token revocation.
+    bidirectional: true
+
+  - id: api-jwt-verify
+    type: api
+    difficulty: easy
+    tags:
+      - topic::jwt
+    symbol: jwt.verify(token, secret)
+    signature: const decodedToken = jwt.verify(token, process.env.SECRET)
+    summary: |
+      Validates a JWT's cryptographic signature and expiration using `secret`, returning the decoded payload object (`{ username, id, iat, ... }`) or throwing `JsonWebTokenError` / `TokenExpiredError`.
+    when_to_use:
+      - Authenticating protected routes (such as `POST /api/notes`, `POST /api/blogs`, `DELETE /api/blogs/:id`) before performing mutations.
+    code_examples:
+      - lang: javascript
+        title: Verifying token and checking decoded id
+        code: |
+          const decodedToken = jwt.verify(getTokenFrom(request), process.env.SECRET)
+          if (!decodedToken.id) {
+            return response.status(401).json({ error: 'token invalid' })
+          }
+          const user = await User.findById(decodedToken.id)
+    alternatives:
+      - name: "`jwt.decode(token)`"
+        difference: Only Base64-decodes the payload **without** verifying the signature—never use `jwt.decode` for authentication!
+    bidirectional: true
+
+  - id: authorization-bearer-header-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::http
+      - topic::jwt
+    text: |
+      Clients send JWTs using the standard HTTP header `{{c1::Authorization}}: {{c2::Bearer}} <token>`, which Express reads case-insensitively with `request.get('{{c3::authorization}}')`.
+
+  - id: get-token-from-helper-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::jwt
+    text: |
+      In `getTokenFrom(request)`, check `if (authorization && authorization.{{c1::startsWith('Bearer ')}})` and return `authorization.{{c2::replace('Bearer ', '')}}`; otherwise return `{{c3::null}}`.
+
+  - id: bug-bearer-missing-trailing-space
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::jwt
+      - topic::http
+    prompt: |
+      Even with a valid `Authorization: Bearer eyJ...` header, `jwt.verify` always throws `JsonWebTokenError: jwt malformed`. Find and fix the bug in `getTokenFrom`.
+    bad_code:
+      lang: javascript
+      code: |
+        const getTokenFrom = (request) => {
+          const authorization = request.get('authorization')
+          if (authorization && authorization.startsWith('Bearer')) {
+            return authorization.replace('Bearer', '')
+          }
+          return null
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const getTokenFrom = (request) => {
+          const authorization = request.get('authorization')
+          if (authorization && authorization.startsWith('Bearer ')) {
+            return authorization.replace('Bearer ', '')
+          }
+          return null
+        }
+    bug: |
+      Omitting the trailing space in `'Bearer '` leaves a leading space (`' eyJ...'`) on the extracted token, causing `jwt.verify` to reject it as malformed.
+    explanation: |
+      Always match and strip `'Bearer '` including the space (or trim after splitting on `' '`).
+
+  - id: trace-get-token-from-cases
+    type: code-output
+    difficulty: easy
+    tags:
+      - topic::jwt
+    prompt: What does this standalone test of Part 4d's `getTokenFrom` helper print across three headers?
+    code:
+      lang: javascript
+      code: |
+        const getTokenFrom = (authorization) => {
+          if (authorization && authorization.startsWith('Bearer ')) {
+            return authorization.replace('Bearer ', '')
+          }
+          return null
+        }
+
+        console.log(getTokenFrom('Bearer abc.def.ghi'))
+        console.log(getTokenFrom('Basic dXNlcjpwYXNz'))
+        console.log(getTokenFrom(undefined))
+    output: |
+      abc.def.ghi
+      null
+      null
+    explanation: |
+      Only headers starting with `'Bearer '` yield the stripped token string; other auth schemes (`Basic`) or missing headers (`undefined`) return `null`.
+
+  - id: decoded-token-id-and-user-checks
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::jwt
+      - topic::security
+    front: |
+      After `const decodedToken = jwt.verify(token, process.env.SECRET)` succeeds without throwing, why does Part 4d still check **both** `if (!decodedToken.id)` **and** `if (!user)` after `User.findById(decodedToken.id)`?
+    back: |
+      1. `if (!decodedToken.id)` guards against a validly signed token whose payload omitted `id` (`401`).
+      2. `if (!user)` guards against a validly signed token whose user was **deleted from MongoDB** after the token was issued (`User.findById` returns `null`).
+
+  - id: expires-in-units-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::jwt
+    text: |
+      When passing a numeric value to `jwt.sign(userForToken, process.env.SECRET, { expiresIn: {{c1::60*60::1 hour in seconds}} })`, `expiresIn` is measured in **{{c2::seconds}}** (not milliseconds).
+
+  - id: jwt-verify-vs-decode-mcq
+    type: mcq
+    difficulty: hard
+    tags:
+      - topic::jwt
+      - topic::security
+    prompt: Why is replacing `jwt.verify(token, process.env.SECRET)` with `jwt.decode(token)` a critical authentication bypass vulnerability?
+    options:
+      - text: "`jwt.decode` only Base64-decodes the payload without checking the signature or expiration, letting any attacker forge a token with any user `id`"
+        correct: true
+        why: Without signature verification against `process.env.SECRET`, anyone can craft an arbitrary JSON payload and Base64URL-encode it.
+      - text: "`jwt.decode` returns a Promise instead of a plain object"
+        correct: false
+        why: Both `jwt.decode` and the 2-argument `jwt.verify` are synchronous; the flaw is skipping cryptographic verification.
+      - text: "`jwt.decode` strips the `id` property from the payload"
+        correct: false
+        why: "`jwt.decode` returns all payload fields verbatim—including forged ones."
+      - text: "`jwt.decode` deletes the user from MongoDB if the token is expired"
+        correct: false
+        why: "`jsonwebtoken` has no database access and never touches MongoDB."
+
+  - id: jwt-verify-null-token-behavior
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::jwt
+      - topic::error-handling
+    front: |
+      What happens when `getTokenFrom(request)` returns `null` (no `Authorization` header) and the route calls `jwt.verify(null, process.env.SECRET)` in Express 5?
+    back: |
+      `jwt.verify(null, ...)` throws a `JsonWebTokenError` (`jwt must be provided`). Because the route is an `async` Express 5 handler, Express catches the error automatically and forwards it to `errorHandler`, which returns `401 Unauthorized`.
+
+  # ---------------------------------------------------------------------------
+  # Error Handling & Express Middleware (11 cards)
+  # ---------------------------------------------------------------------------
+  - id: error-handler-jwt-branches-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::error-handling
+      - topic::jwt
+    text: |
+      In `utils/middleware.js`, map both JWT failures in `errorHandler` to HTTP `{{c1::401}}`: `else if (error.name === '{{c2::JsonWebTokenError}}')` for missing/tampered tokens, and `else if (error.name === '{{c3::TokenExpiredError}}')` for expired tokens.
+
+  - id: jwt-error-names-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::error-handling
+      - topic::jwt
+    prompt: Compare `JsonWebTokenError` and `TokenExpiredError` thrown by `jwt.verify(...)`.
+    items:
+      - "`JsonWebTokenError`"
+      - "`TokenExpiredError`"
+    criteria:
+      - aspect: Trigger condition
+        values:
+          - Missing (`null`), malformed, or invalidly signed token
+          - Valid signature, but current time is past the token's `exp` claim
+      - aspect: Signature validity
+        values:
+          - Missing, malformed, or invalid signature
+          - Valid signature, but past `exp` timestamp
+      - aspect: Response message in Part 4d
+        values:
+          - "`{ error: 'invalid token' }`"
+          - "`{ error: 'token expired' }`"
+    explanation: |
+      Both map to HTTP `401 Unauthorized` in `errorHandler`, preventing Express from falling through to `500 Internal Server Error` on bad or expired tokens.
+
+  - id: token-extractor-middleware-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::middleware
+      - topic::exercises
+    text: |
+      In Exercise 4.20*, refactor `getTokenFrom` into Express middleware `tokenExtractor = (request, response, next) => { ... }` that assigns the extracted Bearer token to `request.{{c1::token}}`, calls `{{c2::next()}}`, and is registered in `app.js` **{{c3::before}}** all route handlers.
+
+  - id: bug-token-extractor-after-routes
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::middleware
+    prompt: |
+      After refactoring `getTokenFrom` into `middleware.tokenExtractor` (Exercise 4.20*), `request.token` is always `undefined` inside `blogsRouter.post('/')`. Find and fix the bug in `app.js`.
+    bad_code:
+      lang: javascript
+      code: |
+        app.use(express.json())
+        app.use('/api/blogs', blogsRouter)
+        app.use('/api/users', usersRouter)
+        app.use('/api/login', loginRouter)
+        app.use(middleware.tokenExtractor)
+        app.use(middleware.unknownEndpoint)
+        app.use(middleware.errorHandler)
+    good_code:
+      lang: javascript
+      code: |
+        app.use(express.json())
+        app.use(middleware.tokenExtractor)
+        app.use('/api/blogs', blogsRouter)
+        app.use('/api/users', usersRouter)
+        app.use('/api/login', loginRouter)
+        app.use(middleware.unknownEndpoint)
+        app.use(middleware.errorHandler)
+    bug: |
+      `middleware.tokenExtractor` is registered after the routers, so route handlers execute before `request.token` is populated.
+    explanation: |
+      Register `app.use(middleware.tokenExtractor)` before mounting any routers that read `request.token`.
+
+  - id: bug-token-extractor-missing-next
+    type: bug-hunt
+    difficulty: easy
+    tags:
+      - topic::middleware
+    prompt: |
+      After registering `app.use(middleware.tokenExtractor)` before routes in `app.js`, every API request—including `GET /api/blogs` and `POST /api/login`—hangs forever. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const tokenExtractor = (request, response, next) => {
+          const authorization = request.get('authorization')
+          if (authorization && authorization.startsWith('Bearer ')) {
+            request.token = authorization.replace('Bearer ', '')
+          } else {
+            request.token = null
+          }
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const tokenExtractor = (request, response, next) => {
+          const authorization = request.get('authorization')
+          if (authorization && authorization.startsWith('Bearer ')) {
+            request.token = authorization.replace('Bearer ', '')
+          } else {
+            request.token = null
+          }
+          next()
+        }
+    bug: |
+      `tokenExtractor` never calls `next()`, blocking the Express request pipeline from ever reaching any route handler.
+    explanation: |
+      Always invoke `next()` at the end of non-terminal middleware so control passes downstream.
+
+  - id: middleware-registration-scopes-comparison
+    type: comparison
+    difficulty: hard
+    tags:
+      - topic::middleware
+      - topic::exercises
+    prompt: Compare the three Express middleware registration scopes demonstrated for `userExtractor` in Exercise 4.22*.
+    items:
+      - Global (`app.use(mw)`)
+      - Path-scoped (`app.use('/api/blogs', mw, router)`)
+      - Route-specific (`router.post('/', mw, handler)`)
+    criteria:
+      - aspect: Which requests execute `mw`
+        values:
+          - Every route in the entire app (including `/api/login`, `/api/users`)
+          - Every HTTP verb under `/api/blogs` (including `GET /api/blogs`)
+          - Only the specific verb + path (e.g., `POST /` and `DELETE /:id`)
+      - aspect: Breaks public `GET /api/blogs` if `mw` requires a token
+        values:
+          - "Yes (and breaks `/api/login` too!)"
+          - "Yes (blocks unauthenticated `GET /api/blogs`)"
+          - "No (`GET /api/blogs` remains publicly accessible)"
+      - aspect: Best fit in Exercise 4.22*
+        values:
+          - Only if `mw` silently skips missing tokens
+          - Only if `mw` skips missing tokens
+          - Cleanest fit when `POST` and `DELETE` require auth while `GET` does not
+    explanation: |
+      Exercise 4.22* explicitly requires `GET /api/blogs` to continue working without a token, making route-specific registration (`blogsRouter.post('/', userExtractor, ...)` and `blogsRouter.delete('/:id', userExtractor, ...)`) the cleanest pattern.
+
+  - id: user-extractor-route-specific-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::middleware
+      - topic::exercises
+    text: |
+      In Exercise 4.22*, attach `userExtractor` only to authenticated routes by passing it before the handler: `blogsRouter.post('/', {{c1::userExtractor}}, async (request, response) => { const user = request.{{c2::user}}; ... })`.
+
+  - id: bug-user-extractor-before-token-extractor
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::middleware
+    prompt: |
+      `userExtractor` reads `request.token` on protected blog routes, yet every authenticated `POST /api/blogs` fails with `401 invalid token` because of middleware registration order in `app.js`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        // app.js
+        app.use(express.json())
+        app.use('/api/blogs', blogsRouter) // uses route-specific userExtractor
+        app.use(middleware.tokenExtractor)
+    good_code:
+      lang: javascript
+      code: |
+        // app.js (tokenExtractor global before routes; userExtractor stays route-specific)
+        app.use(express.json())
+        app.use(middleware.tokenExtractor)
+        app.use('/api/blogs', blogsRouter)
+    bug: |
+      `userExtractor` runs before `tokenExtractor`, so `request.token` is still `undefined` when `userExtractor` calls `jwt.verify(request.token, ...)`.
+    explanation: |
+      Any middleware that depends on properties attached by an earlier middleware (`request.token`) must be registered *after* the producer middleware.
+
+  - id: bug-global-user-extractor-breaks-public-get
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::middleware
+      - topic::exercises
+    prompt: |
+      After adding `userExtractor` in Exercise 4.22*, `POST /api/blogs` and `DELETE /api/blogs/:id` work, but unauthenticated `GET /api/blogs` now fails with `401 invalid token`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        // app.js
+        app.use('/api/blogs', middleware.userExtractor, blogsRouter)
+
+        // utils/middleware.js (requires token)
+        const userExtractor = async (request, response, next) => {
+          const decodedToken = jwt.verify(request.token, process.env.SECRET)
+          request.user = await User.findById(decodedToken.id)
+          next()
+        }
+    good_code:
+      lang: javascript
+      code: |
+        // app.js
+        app.use('/api/blogs', blogsRouter)
+
+        // controllers/blogs.js (apply userExtractor only to protected routes)
+        blogsRouter.get('/', async (request, response) => {
+          const blogs = await Blog.find({}).populate('user', { username: 1, name: 1 })
+          response.json(blogs)
+        })
+        blogsRouter.post('/', middleware.userExtractor, async (request, response) => {
+          // uses request.user
+        })
+        blogsRouter.delete('/:id', middleware.userExtractor, async (request, response) => {
+          // uses request.user
+        })
+    bug: |
+      Path-scoped `app.use('/api/blogs', middleware.userExtractor, blogsRouter)` runs `userExtractor` on `GET /api/blogs` as well, rejecting unauthenticated reads with `401`.
+    explanation: |
+      Register `userExtractor` only on the specific routes that require authentication (`POST /` and `DELETE /:id`) so `GET /api/blogs` stays accessible without a token.
+
+  - id: express-jwt-mentioned-alternative
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::middleware
+      - topic::jwt
+    front: |
+      Which third-party Express middleware library does Part 4d mention as a ready-made alternative to writing custom JWT extraction/verification middleware when many routes require authentication?
+    back: |
+      `express-jwt`
+    extra: |
+      Automates Bearer token extraction and JWT signature verification across protected Express routes when many endpoints require authentication.
+
+  - id: token-extractor-must-not-throw-on-missing-header
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::middleware
+    front: |
+      Why must a globally registered `tokenExtractor` middleware assign `request.token = null` (or leave it `undefined`) and call `next()` instead of returning `401` when no `Authorization` header is present?
+    back: |
+      Because global middleware runs on **public** routes too—such as `POST /api/login`, `POST /api/users`, and `GET /api/blogs`—where clients legitimately have no token yet. Authorization enforcement belongs in protected routes or `userExtractor`.
+
+  # ---------------------------------------------------------------------------
+  # Stateless JWT Security Trade-offs, Sessions & HTTPS (9 cards)
+  # ---------------------------------------------------------------------------
+  - id: stateless-jwt-blind-trust-problem
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::security
+      - topic::jwt
+    front: |
+      What is the fundamental security flaw of purely stateless JWT authentication highlighted in Part 4d ("Problems of Token-based authentication")?
+    back: |
+      **Blind trust and inability to revoke access immediately:** once a user holds a valid signed token, the API trusts the bearer until the token expires—the server cannot immediately revoke a compromised token or a banned user's access without extra state.
+
+  - id: jwt-short-expiry-tradeoff
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::security
+      - topic::jwt
+    front: |
+      What is the trade-off of mitigating stateless JWT revocation risk by setting a short `{ expiresIn: 60*60 }` validity period?
+    back: |
+      A shorter expiration limits the window of abuse if a token is stolen or access should be revoked, **at the cost of worse UX** because legitimate users are forced to re-login frequently once the token expires.
+
+  - id: jwt-vs-server-side-sessions-comparison
+    type: comparison
+    difficulty: hard
+    tags:
+      - topic::security
+      - topic::architecture
+    prompt: Compare **stateless JWTs** vs. **server-side sessions** (Part 4d).
+    items:
+      - Stateless JWT
+      - Server-side session (e.g., Redis)
+    criteria:
+      - aspect: Immediate revocation possible
+        values:
+          - "No (valid until `exp`)"
+          - "Yes (delete/invalidate session record in DB)"
+      - aspect: Per-request DB lookup for auth
+        values:
+          - "No (fast local cryptographic verification)"
+          - "Yes (must verify session ID on every request)"
+      - aspect: Typical token format
+        values:
+          - Signed JSON payload (`{ username, id }`)
+          - Opaque random string (user identity fetched from DB)
+      - aspect: Typical HTTP transport
+        values:
+          - "`Authorization: Bearer <token>` header"
+          - HTTP cookies
+    explanation: |
+      Server-side sessions solve instant revocation at the cost of backend state and per-request database latency—which is why production systems often store sessions in Redis.
+
+  - id: why-redis-for-server-side-sessions
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::architecture
+      - topic::security
+    front: |
+      Why does Part 4d recommend **Redis** over MongoDB or a relational database for storing server-side session tokens?
+    back: |
+      Checking session validity on **every** API request adds noticeable latency with disk-backed databases like MongoDB or SQL. **Redis** is an in-memory key-value store with limited query features but extremely fast lookups, making per-request session checks practical.
+
+  - id: server-side-session-opaque-token-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::security
+      - topic::architecture
+    prompt: In Part 4d's description of server-side sessions, why does the session token usually contain a random string instead of an encoded `{ username, id }` payload?
+    options:
+      - text: Because the server already queries the session store on every request to check validity, so it simply fetches the associated user identity from the database at the same time
+        correct: true
+        why: Embedding user metadata in the token adds no benefit once the server is doing a per-request session lookup anyway.
+      - text: Because browsers cannot store JSON strings inside cookies
+        correct: false
+        why: Cookies can store arbitrary encoded strings; the choice is architectural, not a browser limit.
+      - text: Because Redis refuses to store values longer than 16 bytes
+        correct: false
+        why: Redis stores large strings and structured values easily.
+      - text: Because `jsonwebtoken` does not work with cookies
+        correct: false
+        why: JWTs can be placed in cookies, though server-side sessions typically use opaque random IDs.
+
+  - id: https-requirement-part4d
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::security
+      - topic::http
+    front: |
+      Why must an application using token authentication always run over **HTTPS** in production, and how does Fly.io handle this?
+    back: |
+      Over plain HTTP, anyone on the network can sniff plaintext login credentials (`POST /api/login`) and `Authorization: Bearer <token>` headers and impersonate users. Production traffic must be encrypted via HTTPS—either using Node's `https` module directly or via reverse-proxy TLS termination (which **Fly.io** provides automatically).
+
+  - id: jwt-stateless-vs-session-revocation-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::security
+    prompt: An employee leaves a company and their account is disabled, but their API uses stateless 24-hour JWTs with no server-side session store. What happens when they call a protected endpoint 10 minutes later?
+    options:
+      - text: If the route only verifies the JWT signature and trusts `decodedToken`, the request still succeeds until the token expires (unless the DB user is deleted or checked on every request)
+        correct: true
+        why: Stateless JWTs remain cryptographically valid until `exp`; true immediate revocation requires checking server-side state (such as a session store or DB user status).
+      - text: "`jwt.verify` automatically contacts the browser to delete the token from memory"
+        correct: false
+        why: "`jwt.verify` is a purely local cryptographic check on the server."
+      - text: Changing `bcrypt` `saltRounds` immediately invalidates all previously issued JWTs
+        correct: false
+        why: JWT signatures depend only on `process.env.SECRET`, not on `bcrypt` salt rounds.
+      - text: Express automatically revokes JWTs whenever `DELETE /api/login` is called
+        correct: false
+        why: Express has no built-in JWT revocation mechanism.
+
+  - id: rotating-secret-side-effect
+    type: basic
+    difficulty: hard
+    tags:
+      - topic::security
+      - topic::jwt
+    front: |
+      What happens to all currently logged-in users if you change `process.env.SECRET` on the server?
+    back: |
+      Every existing JWT signed with the old secret immediately fails `jwt.verify` with `JsonWebTokenError` (`invalid signature`), effectively logging out **every** user at once.
+
+  - id: token-expired-error-ux-recovery
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::jwt
+      - topic::error-handling
+    front: |
+      When `errorHandler` catches `TokenExpiredError` and returns `401 { error: 'token expired' }`, how does a user recover in Part 4d's architecture?
+    back: |
+      The client must prompt the user to **log in again** via `POST /api/login` to obtain a newly signed JWT with a fresh expiration timestamp.
+
+  # ---------------------------------------------------------------------------
+  # Subtle Pitfalls & Bug Hunts (11 cards)
+  # ---------------------------------------------------------------------------
+  - id: bug-objectid-strict-equality-delete
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::mongodb
+      - topic::exercises
+    prompt: |
+      In Exercise 4.21* (`DELETE /api/blogs/:id`), even the actual creator of a blog always gets `403 only the creator can delete a blog`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        blogsRouter.delete('/:id', userExtractor, async (request, response) => {
+          const blog = await Blog.findById(request.params.id)
+          if (!blog) {
+            return response.status(404).end()
+          }
+
+          if (blog.user === request.user.id) {
+            await Blog.findByIdAndDelete(request.params.id)
+            return response.status(204).end()
+          }
+          return response.status(403).json({ error: 'only the creator can delete a blog' })
+        })
+    good_code:
+      lang: javascript
+      code: |
+        blogsRouter.delete('/:id', userExtractor, async (request, response) => {
+          const blog = await Blog.findById(request.params.id)
+          if (!blog) {
+            return response.status(404).end()
+          }
+
+          if (blog.user.toString() === request.user.id.toString()) {
+            await Blog.findByIdAndDelete(request.params.id)
+            return response.status(204).end()
+          }
+          return response.status(403).json({ error: 'only the creator can delete a blog' })
+        })
+    bug: |
+      `blog.user` returned by `Blog.findById(...)` is a MongoDB `ObjectId` object, whereas `request.user.id` (or `decodedToken.id`) is a string—so strict equality `===` always evaluates to `false`!
+    explanation: |
+      Convert both sides with `.toString()` (`blog.user.toString() === request.user.id.toString()`) before comparing ownership.
+
+  - id: trace-objectid-vs-string-equality
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::mongodb
+      - topic::javascript
+    prompt: What does this standalone simulation of comparing a Mongoose `ObjectId` object against a string ID print?
+    code:
+      lang: javascript
+      code: |
+        const blogUserObjectId = { toString: () => '65f1a2b3c4d5e6f7a8b9c0d1' }
+        const decodedUserId = '65f1a2b3c4d5e6f7a8b9c0d1'
+
+        console.log('raw ===:', blogUserObjectId === decodedUserId)
+        console.log('toString ===:', blogUserObjectId.toString() === decodedUserId.toString())
+    output: |
+      raw ===: false
+      toString ===: true
+    explanation: |
+      An `ObjectId` instance is a JavaScript object, never strictly equal (`===`) to a primitive string until `.toString()` is called.
+
+  - id: bug-delete-blog-missing-null-check
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::error-handling
+    prompt: |
+      In Exercise 4.21*, sending `DELETE /api/blogs/:id` with a valid ObjectId that has already been deleted crashes with `500 TypeError: Cannot read properties of null (reading 'user')`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        blogsRouter.delete('/:id', userExtractor, async (request, response) => {
+          const blog = await Blog.findById(request.params.id)
+          if (blog.user.toString() !== request.user.id.toString()) {
+            return response.status(403).json({ error: 'only the creator can delete a blog' })
+          }
+          await Blog.findByIdAndDelete(request.params.id)
+          response.status(204).end()
+        })
+    good_code:
+      lang: javascript
+      code: |
+        blogsRouter.delete('/:id', userExtractor, async (request, response) => {
+          const blog = await Blog.findById(request.params.id)
+          if (!blog) {
+            return response.status(404).end()
+          }
+          if (blog.user.toString() !== request.user.id.toString()) {
+            return response.status(403).json({ error: 'only the creator can delete a blog' })
+          }
+          await Blog.findByIdAndDelete(request.params.id)
+          response.status(204).end()
+        })
+    bug: |
+      `Blog.findById` resolves to `null` if the blog does not exist, so accessing `blog.user` throws a `TypeError` before authorization is checked.
+    explanation: |
+      Guard `if (!blog) return response.status(404).end()` (or `204`) before reading `blog.user`.
+
+  - id: bug-missing-jwt-error-branches-500
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::error-handling
+      - topic::jwt
+    prompt: |
+      `POST /api/notes` calls `jwt.verify(...)` without a token, and Express responds with `500 Internal Server Error` instead of `401 Unauthorized`. Find and fix the bug in `utils/middleware.js`.
+    bad_code:
+      lang: javascript
+      code: |
+        const errorHandler = (error, request, response, next) => {
+          if (error.name === 'CastError') {
+            return response.status(400).send({ error: 'malformatted id' })
+          } else if (error.name === 'ValidationError') {
+            return response.status(400).json({ error: error.message })
+          }
+          next(error)
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const errorHandler = (error, request, response, next) => {
+          if (error.name === 'CastError') {
+            return response.status(400).send({ error: 'malformatted id' })
+          } else if (error.name === 'ValidationError') {
+            return response.status(400).json({ error: error.message })
+          } else if (error.name === 'JsonWebTokenError') {
+            return response.status(401).json({ error: 'invalid token' })
+          } else if (error.name === 'TokenExpiredError') {
+            return response.status(401).json({ error: 'token expired' })
+          }
+          next(error)
+        }
+    bug: |
+      `errorHandler` has no branches for `JsonWebTokenError` or `TokenExpiredError`, so Express's default error handler turns them into `500`.
+    explanation: |
+      Explicitly handle both `JsonWebTokenError` and `TokenExpiredError` with HTTP `401`.
+
+  - id: bug-missing-secret-env-var
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::jwt
+      - topic::http
+    front: |
+      In `getTokenFrom(request)`, why does `request.get('authorization')` match both `Authorization` and `authorization` headers, yet `authorization.startsWith('Bearer ')` fails if a client sends `'bearer <token>'`?
+    back: |
+      HTTP header **names** are case-insensitive (normalized by Express's `request.get`), whereas JavaScript's `String.prototype.startsWith('Bearer ')` performs a **case-sensitive** check on the header **value**—returning `null` for lowercase `'bearer '`.
+
+  - id: node-test-concurrency-1-pitfall
+    type: basic
+    difficulty: hard
+    tags:
+      - topic::node-test
+      - topic::concurrency
+      - topic::exercises
+    front: |
+      In Exercise 4.16*, why do multi-file `node:test` suites (`blog_api.test.js` + `user_api.test.js`) fail intermittently with random DB mismatches unless `--test-concurrency=1` is passed?
+    back: |
+      By default, `node --test` runs each test file concurrently in its own process. Because both test files share the same `TEST_MONGODB_URI` database, their `beforeEach` `deleteMany({})` and seed calls interleave and corrupt each other's state. Adding `--test-concurrency=1` forces sequential file execution.
+
+  - id: node-test-concurrency-flag-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::node-test
+      - topic::cli
+    text: |
+      Prevent parallel test files from clobbering the shared MongoDB test database in `package.json`'s `"test"` script by passing `cross-env NODE_ENV=test node --test {{c1::--test-concurrency=1}}`.
+
+  - id: bug-supertest-post-broken-after-auth
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::supertest
+      - topic::exercises
+    prompt: |
+      After adding JWT authentication to `POST /api/blogs` in Exercise 4.19, existing blog-creation integration tests fail with `401 Unauthorized` (Exercise 4.23*). Show how to attach the token with SuperTest.
+    bad_code:
+      lang: javascript
+      code: |
+        await api
+          .post('/api/blogs')
+          .send(newBlog)
+          .expect(201)
+    good_code:
+      lang: javascript
+      code: |
+        await api
+          .post('/api/blogs')
+          .set('Authorization', `Bearer ${token}`)
+          .send(newBlog)
+          .expect(201)
+    bug: |
+      The SuperTest request omits the `Authorization: Bearer <token>` header now required by `POST /api/blogs`.
+    explanation: |
+      Seed a user, log in via `POST /api/login` (or sign a token) in `beforeEach`, and chain `` .set('Authorization', `Bearer ${token}`) `` onto protected SuperTest requests.
+
+  - id: bug-missing-decoded-token-id-guard
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::jwt
+      - topic::security
+    prompt: |
+      Suppose another service shares `process.env.SECRET` and signs a token `{ role: 'guest' }` without an `id` field. What happens if `POST /api/notes` omits `if (!decodedToken.id)`?
+    bad_code:
+      lang: javascript
+      code: |
+        const decodedToken = jwt.verify(getTokenFrom(request), process.env.SECRET)
+        const user = await User.findById(decodedToken.id)
+        // proceeds without returning 401 for missing id
+    good_code:
+      lang: javascript
+      code: |
+        const decodedToken = jwt.verify(getTokenFrom(request), process.env.SECRET)
+        if (!decodedToken.id) {
+          return response.status(401).json({ error: 'token invalid' })
+        }
+        const user = await User.findById(decodedToken.id)
+    bug: |
+      `jwt.verify` succeeds (the signature is valid), `decodedToken.id` is `undefined`, and `User.findById(undefined)` returns `null`, returning `400` (or crashing) instead of `401 Unauthorized`.
+    explanation: |
+      Explicitly guard `if (!decodedToken.id)` right after `jwt.verify(...)` and return `401`.
+
+  - id: bug-error-handler-before-routes-jwt
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::middleware
+      - topic::error-handling
+    prompt: |
+      Even with `JsonWebTokenError` handled inside `middleware.errorHandler`, sending an invalid token to `POST /api/notes` still returns Express's default `500` HTML error page. Find and fix the bug in `app.js`.
+    bad_code:
+      lang: javascript
+      code: |
+        app.use(express.json())
+        app.use(middleware.errorHandler)
+        app.use('/api/notes', notesRouter)
+        app.use(middleware.unknownEndpoint)
+    good_code:
+      lang: javascript
+      code: |
+        app.use(express.json())
+        app.use('/api/notes', notesRouter)
+        app.use(middleware.unknownEndpoint)
+        app.use(middleware.errorHandler)
+    bug: |
+      `middleware.errorHandler` is registered before `notesRouter`, so errors thrown inside `notesRouter` bypass it and hit Express's default `500` error handler.
+    explanation: |
+      Error-handling middleware must always be registered **last** in `app.js`, after all routes and `unknownEndpoint`.
+
+  - id: mixing-async-await-and-then-part4d-reminder
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::async-await
+      - topic::exercises
+    front: |
+      Why does Part 4d repeat the warning against mixing `async/await` and `.then()` before Exercises 4.15–4.23?
+    back: |
+      Mixing `.then()` inside `async` auth/middleware handlers causes silent race conditions (e.g., calling `next()` before `User.findById` resolves) and breaks Express 5's automatic async error forwarding. Use `async/await` consistently across routes and middleware.
+
+  # ---------------------------------------------------------------------------
+  # Blog List Exercises (4.15–4.23) & Auth Testing (11 cards)
+  # ---------------------------------------------------------------------------
+  - id: ex4-15-bcrypt-vs-bcryptjs-windows
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::bcrypt
+    front: |
+      In Exercise 4.15, if native `bcrypt` fails to build or install on Windows, what drop-in replacement package does Part 4d recommend?
+    back: |
+      `bcryptjs`
+    extra: |
+      Uninstall native `bcrypt` (`npm uninstall bcrypt`) and install `bcryptjs` for a pure-JavaScript drop-in replacement.
+
+  - id: ex4-16-user-validation-rules-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::validation
+    text: |
+      In Exercise 4.16*, `POST /api/users` must reject invalid users with `400` when `username` or `password` is missing, shorter than `{{c1::3}}` characters, or when `username` is not `{{c2::unique}}`—with password length checked in the **{{c3::controller}}** (not `userSchema`).
+
+  - id: ex4-17-blog-user-populate-spec
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::mongoose-populate
+    front: |
+      What does Exercise 4.17 require for connecting blogs and users before login is implemented in 4.18–4.19?
+    back: |
+      Add a `user` `ObjectId` ref to `Blog` and a `blogs` array of `ObjectId` refs to `User`. Temporarily assign any user from the DB as the creator on `POST /api/blogs` (saving the blog ID into `user.blogs` as well), and use `.populate()` so `GET /api/blogs` includes creator info and `GET /api/users` includes each user's blogs.
+
+  - id: ex4-18-to-4-19-login-and-blog-creator
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::jwt
+    front: |
+      How do Exercises 4.18 and 4.19 upgrade `POST /api/blogs` from Exercise 4.17?
+    back: |
+      Exercise 4.18 adds `POST /api/login` returning a signed JWT, and Exercise 4.19 requires a valid `Authorization: Bearer <token>` header on `POST /api/blogs` so the blog's creator is derived from the verified token (`decodedToken.id`) instead of picking an arbitrary user from the DB.
+
+  - id: ex4-20-token-extractor-spec
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::middleware
+    front: |
+      What is the exact responsibility of `tokenExtractor` in Exercise 4.20*?
+    back: |
+      Extract the Bearer token from the `Authorization` header, attach it to `request.token`, and call `next()`—registered globally in `app.js` before all routes so route handlers simply read `request.token` instead of calling `getTokenFrom(request)`.
+
+  - id: ex4-21-creator-only-delete-spec
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::security
+    front: |
+      What authorization rule does Exercise 4.21* add to `DELETE /api/blogs/:id`, and what two checks must succeed before deleting?
+    back: |
+      Only the user who created a blog may delete it. The handler must:
+      1. Verify the request's JWT and identify the requesting user (`401` if missing/invalid).
+      2. Fetch the blog (`404` if absent) and verify `blog.user.toString() === user.id.toString()` (`401`/`403` if another user owns it) before calling `findByIdAndDelete`.
+
+  - id: ex4-22-user-extractor-spec
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::middleware
+    front: |
+      What does `userExtractor` do in Exercise 4.22*, and what constraint must still hold for `GET /api/blogs`?
+    back: |
+      `userExtractor` verifies `request.token`, loads the corresponding `User` document from MongoDB, and attaches it to `request.user` before calling `next()`. `GET /api/blogs` must **still work without a token**, so `userExtractor` is registered only on protected routes (`POST` and `DELETE`).
+
+  - id: ex4-23-missing-token-401-test
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::supertest
+    front: |
+      In Exercise 4.23*, besides fixing existing `POST /api/blogs` tests to send an `Authorization` header, what new test case is explicitly required?
+    back: |
+      A test verifying that calling `POST /api/blogs` **without a token** fails with HTTP status `401 Unauthorized` (and does not add a blog to the database).
+
+  - id: ex4-20-to-4-22-progression-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::middleware
+    prompt: Compare the refactoring progression across Exercises 4.19, 4.20*, and 4.22* in `controllers/blogs.js`.
+    items:
+      - Exercise 4.19 (inline)
+      - Exercise 4.20* (`tokenExtractor`)
+      - Exercise 4.22* (`userExtractor`)
+    criteria:
+      - aspect: Where token is extracted
+        values:
+          - Helper `getTokenFrom(request)` inside route
+          - Global middleware sets `request.token`
+          - Global `tokenExtractor` sets `request.token`
+      - aspect: Where `User` is loaded
+        values:
+          - Inside each protected route handler
+          - Inside each protected route handler
+          - Route-specific `userExtractor` sets `request.user`
+      - aspect: Boilerplate in `POST` / `DELETE`
+        values:
+          - Highest (repeated in every handler)
+          - Medium (still verifies JWT and queries `User`)
+          - Minimal (handler reads `request.user` directly)
+    explanation: |
+      Each exercise strips duplicate authentication boilerplate out of route handlers into focused, composable Express middleware.
+
+  - id: supertest-set-header-syntax-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::supertest
+      - topic::exercises
+    text: |
+      In SuperTest (Exercise 4.23*), attach a JWT to a protected request using `` .{{c1::set}}('{{c2::Authorization}}', `Bearer ${token}`) ``.
+
+  - id: ex4-16-to-4-23-test-setup-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::test-lifecycle
+    prompt: When updating `tests/blog_api.test.js` for Exercise 4.23*, what is the cleanest way to obtain a valid JWT for `POST /api/blogs` tests?
+    options:
+      - text: In `beforeEach`, clear users, create a test user (with bcrypt-hashed password), and either call `POST /api/login` or `jwt.sign({ username, id }, process.env.SECRET)` to obtain a fresh token for that user
+        correct: true
+        why: Every test starts with a clean DB and a valid token matching a real user document in `TEST_MONGODB_URI`.
+      - text: Hardcode a JWT copied from Postman into `test_helper.js`
+        correct: false
+        why: Once `beforeEach` deletes and recreates users, the hardcoded token's `decodedToken.id` no longer matches any user in the DB (and eventually expires).
+      - text: Disable `userExtractor` whenever `process.env.NODE_ENV === 'test'`
+        correct: false
+        why: Bypassing auth in test mode leaves authentication and authorization completely untested and breaks the Exercise 4.23* `401` test.
+      - text: Send the plaintext password in the `Authorization` header instead of a JWT
+        correct: false
+        why: "`jwt.verify` requires a valid signed JWT, not a plaintext password."

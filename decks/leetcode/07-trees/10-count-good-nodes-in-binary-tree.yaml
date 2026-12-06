@@ -1,0 +1,753 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #1448: Count Good Nodes in Binary Tree (Trees #10).
+# Covers top-down pre-order DFS with path-max state, iterative BFS/DFS space trade-offs, and negative-value traps.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.1448
+  name: "10. Count Good Nodes in Binary Tree"
+  summary: Count nodes in a binary tree whose value is at least every ancestor's value in O(n) time and O(h) space using top-down pre-order DFS.
+  problem:
+    number: 1448
+    title: Count Good Nodes in Binary Tree
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/count-good-nodes-in-binary-tree/
+    statement: >-
+      Given a binary tree root, a node X in the tree is named good if in the path from root to X
+      there are no nodes with a value greater than X. Return the number of good nodes in the
+      binary tree.
+      Constraints: The number of nodes in the binary tree is in the range [1, 10^5].
+      Each node's value is between [-10^4, 10^4].
+    io_examples:
+      - input: "root = [3, 1, 4, 3, null, 1, 5]"
+        output: "4"
+        explanation: Good nodes are root 3, left-left 3 (path 3->1->3), right 4 (path 3->4), and right-right 5 (path 3->4->5).
+      - input: "root = [3, 3, null, 4, 2]"
+        output: "3"
+        explanation: Good nodes are root 3, left child 3 (3 >= 3), and 4 (4 >= 3). Node 2 is not good because ancestor 3 > 2.
+      - input: "root = [1]"
+        output: "1"
+        explanation: The root has no ancestors, so it is always counted as good.
+  tags:
+    - trees
+    - dfs
+    - preorder
+    - bfs
+  sources:
+    - https://leetcode.com/problems/count-good-nodes-in-binary-tree/
+  related:
+    - lc.trees.overview
+    - lc.0104
+    - lc.0098
+    - lc.0199
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - trees
+      - top-down-dfs
+      - preorder
+    hint: Pass the running maximum `max_so_far` **down** from parent to children; a node is good iff `node.val >= max_so_far`.
+    intuition: |
+      A node `X` is good if and only if no ancestor on the unique path from `root` to `X` has a value strictly greater than `X.val`—equivalently, **`X.val >= max(ancestors on path)`**.
+
+      **Constraints:** $1 \le n \le 10^5$, $-10^4 \le \text{node.val} \le 10^4$. Values can be **negative**, and equality (`==`) counts as good.
+
+      **Core invariant:** Carry a single scalar `max_so_far` down the tree in **top-down pre-order DFS**. At each node, check `good = 1 if node.val >= max_so_far else 0`, compute `next_max = max(max_so_far, node.val)`, and pass `next_max` independently to `node.left` and `node.right` so sibling branches never interfere.
+    approaches:
+      - name: Brute Force Full-Path History Copy
+        time: O(n * h)
+        space: O(h^2)
+        notes: Passes a copied list of all ancestor values down each branch and computes max(path) at every node; O(n^2) time on skewed trees.
+        implementations:
+          - lang: python
+            title: DFS Copying Ancestor Path
+            code: |
+              from typing import Optional
+
+
+              class TreeNode:
+                  def __init__(
+                      self,
+                      val: int = 0,
+                      left: Optional["TreeNode"] = None,
+                      right: Optional["TreeNode"] = None,
+                  ) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              def good_nodes(root: Optional[TreeNode]) -> int:
+                  def dfs(node: Optional[TreeNode], path: list[int]) -> int:
+                      if not node:
+                          return 0
+                      good = 1 if all(v <= node.val for v in path) else 0
+                      next_path = path + [node.val]
+                      return good + dfs(node.left, next_path) + dfs(node.right, next_path)
+
+                  return dfs(root, [])
+            notes: Exposes why keeping the entire ancestor path is redundant—only its maximum matters.
+      - name: Iterative BFS with (node, max_so_far) Queue
+        time: O(n)
+        space: O(w)
+        notes: Tracks (node, max_so_far) in a deque; avoids recursion depth limits on skewed 10^5-node trees, using O(w) space (up to n/2 on balanced trees).
+        implementations:
+          - lang: python
+            title: Level-Order BFS with Path Max
+            code: |
+              from collections import deque
+              from typing import Optional
+
+
+              class TreeNode:
+                  def __init__(
+                      self,
+                      val: int = 0,
+                      left: Optional["TreeNode"] = None,
+                      right: Optional["TreeNode"] = None,
+                  ) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              def good_nodes(root: Optional[TreeNode]) -> int:
+                  if not root:
+                      return 0
+                  count = 0
+                  q: deque[tuple[TreeNode, int]] = deque([(root, root.val)])
+                  while q:
+                      node, max_so_far = q.popleft()
+                      if node.val >= max_so_far:
+                          count += 1
+                      next_max = max(max_so_far, node.val)
+                      if node.left:
+                          q.append((node.left, next_max))
+                      if node.right:
+                          q.append((node.right, next_max))
+                  return count
+            notes: Uses O(1) space on a skewed tree but O(n) space on a balanced tree's bottom level.
+      - name: Top-Down Pre-Order DFS with Scalar max_so_far (Optimal)
+        time: O(n)
+        space: O(h)
+        notes: Visits each node once in O(n) time and O(h) auxiliary space (O(log n) balanced, O(n) skewed).
+        implementations:
+          - lang: python
+            title: Recursive Pre-Order DFS
+            code: |
+              from typing import Optional
+
+
+              class TreeNode:
+                  def __init__(
+                      self,
+                      val: int = 0,
+                      left: Optional["TreeNode"] = None,
+                      right: Optional["TreeNode"] = None,
+                  ) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              def good_nodes(root: Optional[TreeNode]) -> int:
+                  if not root:
+                      return 0
+
+                  def dfs(node: Optional[TreeNode], max_so_far: int) -> int:
+                      if not node:
+                          return 0
+                      good = 1 if node.val >= max_so_far else 0
+                      next_max = max(max_so_far, node.val)
+                      return good + dfs(node.left, next_max) + dfs(node.right, next_max)
+
+                  return dfs(root, root.val)
+            notes: Initializing max_so_far to root.val (or -math.inf) handles all-negative trees cleanly.
+          - lang: python
+            title: Iterative Stack Pre-Order DFS
+            code: |
+              from typing import Optional
+
+
+              class TreeNode:
+                  def __init__(
+                      self,
+                      val: int = 0,
+                      left: Optional["TreeNode"] = None,
+                      right: Optional["TreeNode"] = None,
+                  ) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              def good_nodes(root: Optional[TreeNode]) -> int:
+                  if not root:
+                      return 0
+                  count = 0
+                  stack: list[tuple[TreeNode, int]] = [(root, root.val)]
+                  while stack:
+                      node, max_so_far = stack.pop()
+                      if node.val >= max_so_far:
+                          count += 1
+                      next_max = max(max_so_far, node.val)
+                      if node.right:
+                          stack.append((node.right, next_max))
+                      if node.left:
+                          stack.append((node.left, next_max))
+                  return count
+            notes: Safe against Python's default recursion limit (1000) on deep skewed trees up to n = 10^5.
+    edge_cases:
+      - Single-node tree ([1] or [-5]) always returns 1 because the root has no ancestors.
+      - All-negative tree (e.g., [-1, -2, -1]) must return 2 (never initialize max_so_far = 0).
+      - Equal values along a path (e.g., [3, 3, null, 3]) are ALL good because the rule is no ancestor strictly greater (node.val >= max_so_far).
+      - Strictly decreasing chain from root (e.g., [5, 4, null, 3]) returns 1 (only root).
+      - Strictly increasing chain from root (e.g., [1, 2, null, 3]) returns n (every node).
+    pitfalls:
+      - Initializing max_so_far = 0 fails whenever the entire tree has negative values (constraint allows values down to -10^4).
+      - Using strict node.val > max_so_far instead of >= misses nodes equal to their path maximum (fails on [3, 3, null, 4, 2]).
+      - Mutating a single shared nonlocal max_so_far across left and right subtrees leaks one branch's maximum into its sibling branch.
+      - Using recursive DFS in Python on a 10^5-node skewed tree can hit sys.getrecursionlimit() unless converted to an iterative stack.
+    follow_ups:
+      - "Strictly good nodes (no ancestor >= X): change the test to node.val > max_so_far (while initializing root's incoming max_so_far = -math.inf so root still counts)."
+      - "Return the list of good node values instead of their count: append node.val to a shared result list inside DFS."
+      - "Very deep skewed trees (n = 10^5): replace recursion with an explicit stack of (node, max_so_far) tuples to avoid RecursionError."
+    extra: |
+      **Top-down vs. bottom-up:** Checking whether a node is good depends on its **ancestors** (top-down state `max_so_far`), while summing total good nodes aggregates **descendant counts** (bottom-up return value).
+
+  - id: cue-good-nodes
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #1448):** Binary tree ($n \le 10^5$, values in $[-10^4, 10^4]$); count nodes `X` such that no ancestor on the root-to-`X` path has value strictly greater than `X`. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Top-Down Pre-Order DFS** passing scalar `max_so_far` down each branch (`good = node.val >= max_so_far`, `next_max = max(max_so_far, node.val)`).
+
+      **Complexity:** $O(n)$ time, $O(h)$ auxiliary space ($O(\log n)$ balanced, $O(n)$ skewed).
+    hint: Property depends on all ancestors on the root-to-node path -> top-down pre-order DFS carrying path summary state.
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Count Good Nodes in Binary Tree** (LeetCode #1448), what do the constraints $1 \le n \le 10^5$ and $-10^4 \le \text{node.val} \le 10^4$ imply for complexity, sentinels, and stack safety?
+    back: |
+      - **Time ceiling ($n \le 10^5$):** Rules out $O(n \cdot h) = O(n^2)$ path-copying or repeated ancestor scans; requires **$O(n)$** single-pass traversal.
+      - **Negative values (`-10^4 <= val <= 10^4`):** Never initialize `max_so_far = 0`! Always initialize with `root.val` or `-math.inf`.
+      - **Recursion depth (`n = 10^5`):** A skewed tree has height $h = 10^5$, which exceeds Python's default recursion limit (`1000`). In production or strict runtimes, use an **iterative stack** of `(node, max_so_far)` pairs.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      What is the brute-force approach for **Count Good Nodes in Binary Tree** (LeetCode #1448), and what redundant work does it perform?
+    back: |
+      **Approach:** Pass the full list of ancestor values `path` down from `root` (`path + [node.val]`) and check `all(v <= node.val for v in path)` at every node.
+
+      **Redundant work:** Every node copies up to $h$ ancestor values and scans all of them, even though `all(v <= node.val for v in path)` is mathematically identical to `max(path) <= node.val`. Compressing `path` to a single scalar `max_so_far` eliminates both the $O(h)$ copy and the $O(h)$ scan per node.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Copying and scanning the full root-to-node path at every node in **Count Good Nodes in Binary Tree** costs {{c1::$O(n \cdot h)$ time}} (which is {{c2::$O(n^2)$ worst case}} on a skewed tree of height $h = n$) and {{c3::$O(h^2)$ space}} across active call-stack frames.
+    extra: |
+      Compressing the path summary to a single integer `max_so_far` reduces work per node from $O(h)$ to $O(1)$.
+
+  - id: approach-bfs-intuition
+    type: basic
+    front: |
+      How does **BFS** solve **Count Good Nodes in Binary Tree** (LeetCode #1448), and how does its auxiliary space compare to DFS?
+    back: |
+      **Mechanism:** Initialize a `deque` with `(root, root.val)`. On each `popleft()`, increment `count` if `node.val >= max_so_far`, compute `next_max = max(max_so_far, node.val)`, and enqueue `(child, next_max)` for each non-null child.
+
+      **Space trade-off vs. DFS:**
+      - **BFS space:** $O(w)$, where $w$ is max tree width—$O(1)$ on a skewed chain, but **$O(n)$** ($\approx n/2$) on a balanced/complete binary tree.
+      - **DFS space:** $O(h)$, where $h$ is tree height—**$O(\log n)$** on a balanced tree, but $O(n)$ on a skewed chain.
+
+  - id: approach-bfs-complexity
+    type: cloze
+    text: |
+      Iterative BFS for **Count Good Nodes in Binary Tree** runs in {{c1::$O(n)$ time}} and {{c2::$O(w)$ auxiliary space}} (where $w$ is the maximum tree width), which is $O(1)$ on a skewed chain but {{c3::$O(n)$}} on a complete binary tree (last level holds $\lceil n/2 \rceil$ nodes).
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the mental model and state-isolation invariant of **Top-Down Pre-Order DFS** for **Count Good Nodes in Binary Tree** (LeetCode #1448).
+    back: |
+      **Mental model:** Each root-to-leaf path is an independent timeline. As you descend, `max_so_far` is the "high-water mark" of ancestors seen on the current path.
+
+      **State-isolation invariant:** Because `max_so_far` is an immutable integer passed **by value** as a function argument (or stored per tuple on an explicit stack), updating `next_max = max(max_so_far, node.val)` inside the left subtree can **never** pollute the `max_so_far` seen by the right subtree.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove the correctness and complexity of **Top-Down Pre-Order DFS** for **Count Good Nodes in Binary Tree** (LeetCode #1448).
+    back: |
+      **Inductive invariant:** Whenever `dfs(node, max_so_far)` is invoked, `max_so_far` equals the maximum value among all proper ancestors of `node` (or `root.val` at `root`).
+      - **Base case:** At `root`, `max_so_far = root.val`, so `root.val >= max_so_far` is `True` and `root` is counted (`1`).
+      - **Inductive step:** `node` has no ancestor strictly greater than `node.val` iff `node.val >= max_so_far`. Passing `next_max = max(max_so_far, node.val)` to `node.left` and `node.right` preserves the invariant for both children, and returning `good + left_count + right_count` sums all good nodes in the subtree rooted at `node`.
+      - **Complexity:** Every node is visited exactly once with $O(1)$ work $\implies$ **$\Theta(n)$ time**; call stack depth is bounded by tree height $h$ $\implies$ **$O(h)$ auxiliary space** ($O(\log n)$ balanced, $O(n)$ skewed).
+
+  - id: invariant-path-max
+    type: cloze
+    text: |
+      In **Count Good Nodes in Binary Tree** (LeetCode #1448), a node is good iff {{c1::`node.val >= max_so_far`}} (inclusive `>=`, since equal ancestors are allowed), and the value passed down to both children is {{c2::`max(max_so_far, node.val)`}}, initialized at the root to {{c3::`root.val` (or `-math.inf`)}}.
+    extra: |
+      Never initialize `max_so_far` to `0`, because node values can be as low as $-10^4$.
+
+  - id: formula-space-bounds
+    type: cloze
+    text: |
+      For a binary tree with $n$ nodes, height $h$, and max width $w$:
+      - **Pre-Order DFS** uses {{c1::$O(h)$}} space: $O(\log n)$ on a balanced tree and {{c2::$O(n)$}} on a skewed tree.
+      - **Level-Order BFS** uses {{c3::$O(w)$}} space: $O(n)$ on a balanced tree (bottom level $\approx n/2$) and $O(1)$ on a skewed chain.
+
+  - id: code-optimal-dfs
+    type: cloze
+    text: |
+      Complete the optimal top-down pre-order DFS for **Count Good Nodes in Binary Tree**:
+
+      ```python
+      def good_nodes(root: Optional[TreeNode]) -> int:
+          if not root:
+              return 0
+
+          def dfs(node: Optional[TreeNode], max_so_far: int) -> int:
+              if not node:
+                  return 0
+              good = {{c1::1 if node.val >= max_so_far else 0}}
+              next_max = {{c2::max(max_so_far, node.val)}}
+              return {{c3::good + dfs(node.left, next_max) + dfs(node.right, next_max)}}
+
+          return dfs(root, root.val)
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace top-down pre-order DFS on `root = [3, 1, 4, 3, null, 1, 5]`, logging `(node.val, max_so_far, is_good)` in pre-order. What does it print?
+    code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def trace_good_nodes(root: TreeNode) -> int:
+            log: list[tuple[int, int, bool]] = []
+
+            def dfs(node: Optional[TreeNode], max_so_far: int) -> int:
+                if not node:
+                    return 0
+                is_good = node.val >= max_so_far
+                log.append((node.val, max_so_far, is_good))
+                next_max = max(max_so_far, node.val)
+                return int(is_good) + dfs(node.left, next_max) + dfs(node.right, next_max)
+
+            ans = dfs(root, root.val)
+            print("LOG:", log, "ANS:", ans)
+            return ans
+
+
+        tree = TreeNode(3, TreeNode(1, TreeNode(3)), TreeNode(4, TreeNode(1), TreeNode(5)))
+        trace_good_nodes(tree)
+    output: "LOG: [(3, 3, True), (1, 3, False), (3, 3, True), (4, 3, True), (1, 4, False), (5, 4, True)] ANS: 4"
+    explanation: |
+      - Root `3` (`max=3`): `3 >= 3` -> Good (`1`). Passes `3` left and right.
+      - Left child `1` (`max=3`): `1 < 3` -> Not good. Passes `3` down.
+      - Left-left `3` (`max=3`): `3 >= 3` -> Good (`2`).
+      - Right child `4` (`max=3`): `4 >= 3` -> Good (`3`). Passes `4` down.
+      - Right-left `1` (`max=4`): `1 < 4` -> Not good.
+      - Right-right `5` (`max=4`): `5 >= 4` -> Good (`4`).
+    gotcha: |
+      Left-left `3` sees `max_so_far = 3` (equal -> Good), while right-left `1` sees `max_so_far = 4` (not `3`).
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run optimal `good_nodes` on an all-negative tree `[-1, -2, -1]` and a single negative node `[-5]`. What does it print?
+    code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def good_nodes(root: Optional[TreeNode]) -> int:
+            if not root:
+                return 0
+
+            def dfs(node: Optional[TreeNode], max_so_far: int) -> int:
+                if not node:
+                    return 0
+                good = 1 if node.val >= max_so_far else 0
+                next_max = max(max_so_far, node.val)
+                return good + dfs(node.left, next_max) + dfs(node.right, next_max)
+
+            return dfs(root, root.val)
+
+
+        t1 = TreeNode(-1, TreeNode(-2), TreeNode(-1))
+        t2 = TreeNode(-5)
+        print(good_nodes(t1), good_nodes(t2))
+    output: "2 1"
+    explanation: |
+      1. `[-1, -2, -1]`: root `-1` (`-1 >= -1` -> Good), left `-2` (`-2 < -1` -> Not good), right `-1` (`-1 >= -1` -> Good) -> `2`.
+      2. `[-5]`: root `-5` (`-5 >= -5` -> Good) -> `1`.
+    gotcha: |
+      Both trees would wrongly return `0` if `max_so_far` were initialized to `0` instead of `root.val` or `-math.inf`.
+
+  - id: bug-init-max-zero
+    type: bug-hunt
+    prompt: |
+      This `good_nodes` passes `[3, 1, 4, 3, null, 1, 5]`, but returns `0` instead of `2` on the all-negative tree `[-1, -2, -1]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def good_nodes(root: Optional[TreeNode]) -> int:
+            def dfs(node: Optional[TreeNode], max_so_far: int) -> int:
+                if not node:
+                    return 0
+                good = 1 if node.val >= max_so_far else 0
+                next_max = max(max_so_far, node.val)
+                return good + dfs(node.left, next_max) + dfs(node.right, next_max)
+
+            return dfs(root, 0)
+    good_code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def good_nodes(root: Optional[TreeNode]) -> int:
+            if not root:
+                return 0
+
+            def dfs(node: Optional[TreeNode], max_so_far: int) -> int:
+                if not node:
+                    return 0
+                good = 1 if node.val >= max_so_far else 0
+                next_max = max(max_so_far, node.val)
+                return good + dfs(node.left, next_max) + dfs(node.right, next_max)
+
+            return dfs(root, root.val)
+    bug: |
+      Initializing `max_so_far = 0` treats `0` as a phantom ancestor above `root`. On `[-1, -2, -1]`, every node is `< 0`, so `node.val >= 0` is always False and it returns `0` instead of `2`.
+    explanation: |
+      Node values can be negative (`[-10^4, 10^4]`). Always initialize `max_so_far` to `root.val` (or `-math.inf`), never `0`.
+
+  - id: bug-strict-greater
+    type: bug-hunt
+    prompt: |
+      This `good_nodes` fails on `[3, 3, null, 4, 2]`, returning `2` instead of `3`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import math
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def good_nodes(root: Optional[TreeNode]) -> int:
+            def dfs(node: Optional[TreeNode], max_so_far: float) -> int:
+                if not node:
+                    return 0
+                good = 1 if node.val > max_so_far else 0
+                next_max = max(max_so_far, node.val)
+                return good + dfs(node.left, next_max) + dfs(node.right, next_max)
+
+            return dfs(root, -math.inf)
+    good_code:
+      lang: python
+      code: |
+        import math
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def good_nodes(root: Optional[TreeNode]) -> int:
+            def dfs(node: Optional[TreeNode], max_so_far: float) -> int:
+                if not node:
+                    return 0
+                good = 1 if node.val >= max_so_far else 0
+                next_max = max(max_so_far, node.val)
+                return good + dfs(node.left, next_max) + dfs(node.right, next_max)
+
+            return dfs(root, -math.inf)
+    bug: |
+      Using strict `node.val > max_so_far` excludes nodes equal to an ancestor's value. On `[3, 3, null, 4, 2]`, the left child `3` has `3 > 3` (False), so it is missed and the function returns `2` instead of `3`.
+    explanation: |
+      A node is good if no ancestor is **strictly greater** than it—which means equal ancestors are valid (`node.val >= max_so_far`).
+
+  - id: bug-shared-global-max
+    type: bug-hunt
+    prompt: |
+      This `good_nodes` stores `max_so_far` as a `nonlocal` variable instead of a parameter and fails on `[3, 5, 4]` (returns `2` instead of `3`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def good_nodes(root: Optional[TreeNode]) -> int:
+            if not root:
+                return 0
+            max_so_far = root.val
+
+            def dfs(node: Optional[TreeNode]) -> int:
+                nonlocal max_so_far
+                if not node:
+                    return 0
+                good = 1 if node.val >= max_so_far else 0
+                if node.val > max_so_far:
+                    max_so_far = node.val
+                return good + dfs(node.left) + dfs(node.right)
+
+            return dfs(root)
+    good_code:
+      lang: python
+      code: |
+        from typing import Optional
+
+
+        class TreeNode:
+            def __init__(
+                self,
+                val: int = 0,
+                left: Optional["TreeNode"] = None,
+                right: Optional["TreeNode"] = None,
+            ) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def good_nodes(root: Optional[TreeNode]) -> int:
+            if not root:
+                return 0
+
+            def dfs(node: Optional[TreeNode], max_so_far: int) -> int:
+                if not node:
+                    return 0
+                good = 1 if node.val >= max_so_far else 0
+                next_max = max(max_so_far, node.val)
+                return good + dfs(node.left, next_max) + dfs(node.right, next_max)
+
+            return dfs(root, root.val)
+    bug: |
+      Mutating a single shared `nonlocal max_so_far` leaks the left subtree's maximum into the right subtree. On `[3, 5, 4]`, visiting left child `5` raises `max_so_far` to `5`, so right child `4` (whose only ancestor is `3`) is wrongly rejected (`4 < 5`), returning `2` instead of `3`.
+    explanation: |
+      Path-dependent top-down state must be scoped per root-to-node path—pass `next_max` as an immutable parameter (or pair it on an explicit stack) so sibling subtrees remain independent.
+
+  - id: api-deque-state-tuples
+    type: api
+    symbol: "collections.deque[(TreeNode, int)]"
+    signature: "deque([(root, root.val)]); q.popleft() -> tuple[TreeNode, int]"
+    summary: Pairs each tree node with its immutable path summary (`max_so_far`) in a FIFO queue for $O(n)$ iterative BFS without recursion limits.
+    when_to_use:
+      - Carrying per-path top-down state (`max_so_far`, `depth`, `(low, high)` bounds) in an iterative BFS or DFS.
+      - Avoiding Python's default recursion limit (`1000`) on skewed trees with up to $10^5$ nodes.
+    code_examples:
+      - lang: python
+        title: Pairing Node and Path Max in Deque
+        code: |
+          from collections import deque
+
+          q: deque[tuple[int, int]] = deque([(3, 3)])
+          node_val, max_so_far = q.popleft()
+          print(node_val >= max_so_far, max(max_so_far, node_val))
+    alternatives:
+      - name: Recursive DFS parameter
+        difference: Cleaner syntax and $O(\log n)$ space on balanced trees, but can hit `RecursionError` on skewed $10^5$-node trees in Python.
+      - name: "list[(TreeNode, int)] stack"
+        difference: Iterative DFS with `append`/`pop` gives both $O(h)$ space on balanced trees and immunity to recursion limits.
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the four approaches for Count Good Nodes in Binary Tree (LeetCode #1448).'
+    items:
+      - Brute Force Path Copy
+      - Recursive Pre-Order DFS
+      - Iterative Stack DFS
+      - Iterative Queue BFS
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n \cdot h)$ ($O(n^2)$ skewed)'
+          - '$O(n)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Auxiliary Space (Balanced / Skewed)
+        values:
+          - '$O(\log^2 n)$ / $O(n^2)$'
+          - '$O(\log n)$ / $O(n)$'
+          - '$O(\log n)$ / $O(n)$'
+          - '$O(n)$ / $O(1)$'
+      - aspect: Safe on Skewed 10^5 Tree (Python)?
+        values:
+          - "No"
+          - "No"
+          - "Yes"
+          - "Yes"
+      - aspect: Interview Pick
+        values:
+          - Baseline only
+          - Cleanest canonical answer
+          - Best production/deep-tree answer
+          - Good iterative alternative
+    explanation: |
+      **Recursive Pre-Order DFS** is the cleanest interview solution ($O(n)$ time, $O(h)$ space). Mentioning **Iterative Stack DFS** to avoid `RecursionError` on a $10^5$-node skewed chain is a strong senior-level follow-up point.
+
+  - id: trap-negative-values-and-equality
+    type: mcq
+    prompt: |
+      Which two conditions are **both** required for `good_nodes` (LeetCode #1448) to pass all valid inputs?
+    options:
+      - text: Initialize `max_so_far` to `root.val` (or `-math.inf`), and count a node as good when `node.val >= max_so_far`.
+        correct: true
+        why: Node values can be negative (`-10^4`), so `0` fails on all-negative trees; equal ancestors are allowed ("no node with value greater than X"), so `>=` is required.
+      - text: Initialize `max_so_far` to `0`, and count a node as good when `node.val >= max_so_far`.
+        correct: false
+        why: Fails on any all-negative tree such as `[-1, -2, -1]` (returns `0` instead of `2`).
+      - text: Initialize `max_so_far` to `root.val`, and count a node as good when `node.val > max_so_far`.
+        correct: false
+        why: Strict `>` rejects both `root` itself (`root.val > root.val` is False) and any descendant equal to its path maximum.
+      - text: Store `max_so_far` in a single `nonlocal` integer updated in pre-order across the whole tree.
+        correct: false
+        why: A shared `nonlocal` variable leaks the left subtree's maximum into the right subtree, failing on `[3, 5, 4]`.
+    explanation: |
+      Always check value sign bounds (`[-10^4, 10^4]`), tie-breaking (`>=` vs `>`), and branch state isolation when writing top-down tree DFS.
+
+  - id: trap-dfs-vs-bfs-space
+    type: mcq
+    prompt: |
+      On a **complete (balanced) binary tree** of $n = 10^5$ nodes, how does the auxiliary space of **DFS** compare to **BFS** for Count Good Nodes in Binary Tree?
+    options:
+      - text: DFS uses $O(\log n)$ space (height $\approx 17$), whereas BFS uses $O(n)$ space (last level holds $\approx 5 \times 10^4$ nodes).
+        correct: true
+        why: DFS holds only one root-to-leaf path ($O(h) = O(\log n)$), while BFS stores an entire frontier level ($O(w) = O(n/2) = O(n)$).
+      - text: BFS uses $O(\log n)$ space, whereas DFS uses $O(n)$ space.
+        correct: false
+        why: This is reversed—on a balanced tree, height is $\log n$ and max width is $n/2$.
+      - text: Both DFS and BFS use $O(1)$ auxiliary space.
+        correct: false
+        why: Neither is $O(1)$ space; both require stack or queue storage proportional to height or width.
+      - text: Both DFS and BFS use $O(\log n)$ auxiliary space on every binary tree.
+        correct: false
+        why: BFS uses $O(n)$ on balanced trees, and DFS uses $O(n)$ on skewed trees.
+    explanation: |
+      Remember the duality: **DFS = $O(h)$** (wins on wide/balanced trees), **BFS = $O(w)$** (wins on narrow/skewed trees).
+
+  - id: edge-cases-good-nodes
+    type: basic
+    front: |
+      List the 5 must-test edge cases for **Count Good Nodes in Binary Tree** (LeetCode #1448).
+    back: |
+      1. **Single node (`[1]` or `[-5]`):** Expected `1` (root is always good).
+      2. **All-negative tree (`[-1, -2, -1]`):** Expected `2` (catches `max_so_far = 0` sentinel bug).
+      3. **Duplicate values on path (`[3, 3, null, 4, 2]`):** Expected `3` (catches strict `>` instead of `>=`).
+      4. **Sibling branch independence (`[3, 5, 4]`):** Expected `3` (catches shared `nonlocal max_so_far` bug).
+      5. **Strictly decreasing chain (`[5, 4, null, 3]`):** Expected `1` (only root is good).
+
+  - id: followup-good-nodes
+    type: basic
+    front: |
+      How do you adapt **Count Good Nodes in Binary Tree** (LeetCode #1448) for: (1) **strictly good nodes**, (2) **returning the good node values**, and (3) **$10^5$-deep skewed trees in Python**?
+    back: |
+      1. **Strictly good nodes (no ancestor $\ge X$):** Initialize `max_so_far = -math.inf` at `root` and test `node.val > max_so_far`. Root still passes (`root.val > -math.inf`), while equal descendants are excluded.
+      2. **Return the good node values:** Maintain `res: list[int] = []`, append `node.val` whenever `node.val >= max_so_far`, and return `res` ($O(n)$ time, $O(n)$ output space).
+      3. **Deep skewed trees ($h = 10^5$):** Replace recursion with an explicit stack `stack = [(root, root.val)]` to avoid Python's default recursion limit (`1000`) while preserving $O(n)$ time and $O(h)$ space.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a 45-second **interview narration script** for **Count Good Nodes in Binary Tree** (LeetCode #1448): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Can node values be negative? Does a node equal to an ancestor count as good? Can the tree be empty?"* (Values in `[-10^4, 10^4]`, equal counts as good via `>=`, `n >= 1`.)
+      2. **Baseline:** *"Passing the full ancestor path list down and checking `all(v <= node.val)` at every node takes $O(n \cdot h)$ time ($O(n^2)$ skewed), which is wasteful because we only ever need the path maximum."*
+      3. **Optimize:** *"I'll run top-down pre-order DFS passing a single scalar `max_so_far` (initialized to `root.val`). At each node, add `1` if `node.val >= max_so_far`, then recurse on left and right with `max(max_so_far, node.val)`. Because `max_so_far` is passed by value, sibling branches never interfere. Time is $O(n)$ and auxiliary space is $O(h)$."*
+      4. **Verify:** *"I'll dry-run an all-negative tree `[-1, -2, -1]` (returns `2`), equal values `[3, 3, null, 4, 2]` (returns `3`), and sibling isolation `[3, 5, 4]` (returns `3`)."*

@@ -1,0 +1,681 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #74: Search a 2D Matrix (Binary Search #02).
+# Covers virtual-1D binary search via divmod(mid, cols), two-stage row+col binary search, and staircase search trade-offs.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0074
+  name: "02. Search a 2D Matrix"
+  summary: Search a globally row-major sorted m x n matrix in O(log(m * n)) time and O(1) space by mapping a virtual 1D index via divmod(mid, cols).
+  problem:
+    number: 74
+    title: Search a 2D Matrix
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/search-a-2d-matrix/
+    statement: >-
+      You are given an m x n integer matrix with two properties: (1) each row is sorted in
+      non-decreasing order, and (2) the first integer of each row is greater than the last integer
+      of the previous row. Given an integer target, return true if target is in matrix or false
+      otherwise. You must write a solution in O(log(m * n)) time complexity.
+      Constraints: m == len(matrix), n == len(matrix[0]), 1 <= m, n <= 100,
+      -10^4 <= matrix[i][j], target <= 10^4.
+    io_examples:
+      - input: "matrix = [[1, 3, 5, 7], [10, 11, 16, 20], [23, 30, 34, 60]], target = 3"
+        output: "True"
+        explanation: "3 is located at row 0, column 1."
+      - input: "matrix = [[1, 3, 5, 7], [10, 11, 16, 20], [23, 30, 34, 60]], target = 13"
+        output: "False"
+        explanation: "13 lies between 11 and 16 in row 1 and does not appear in matrix."
+      - input: "matrix = [[1]], target = 1"
+        output: "True"
+        explanation: "Minimum 1x1 matrix boundary case."
+  tags:
+    - binary-search
+    - matrix
+    - coordinate-mapping
+  sources:
+    - https://leetcode.com/problems/search-a-2d-matrix/
+  related:
+    - lc.binary-search.overview
+    - lc.0704
+    - lc.0875
+    - lc.0033
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - binary-search
+      - matrix
+    hint: 'Because `matrix[r][0] > matrix[r - 1][-1]`, the entire `m x n` grid is one sorted 1D array of length `m * n`; map flat index `mid` to `(row, col) = divmod(mid, cols)`.'
+    intuition: |
+      The two matrix properties together mean that concatenating all rows end-to-end produces a **single globally sorted 1D array** of length $m \cdot n$—without ever allocating that flattened array.
+
+      **Constraints:** $1 \le m, n \le 100$, $-10^4 \le \text{matrix}[i][j], \text{target} \le 10^4$, rows non-decreasing, `matrix[r][0] > matrix[r - 1][n - 1]`, and required runtime **$O(\log(m \cdot n))$**.
+
+      **Core invariant:** Treat indices `[0, m * n - 1]` as a virtual sorted 1D array. For any flat index `mid`, `row, col = divmod(mid, cols)` maps bijectively and monotonically to `matrix[row][col]`, so standard closed-interval binary search finds `target` in $O(\log(m \cdot n))$ time and $O(1)$ auxiliary space.
+    approaches:
+      - name: Brute Force 2D Scan
+        time: O(m * n)
+        space: O(1)
+        notes: Visits every cell row by row; ignores both row and cross-row ordering and violates O(log(m * n)).
+        implementations:
+          - lang: python
+            title: Full Grid Scan
+            code: |
+              def search_matrix(matrix: list[list[int]], target: int) -> bool:
+                  for row in matrix:
+                      for val in row:
+                          if val == target:
+                              return True
+                  return False
+            notes: Baseline correctness reference only.
+      - name: Top-Right Staircase Search
+        time: O(m + n)
+        space: O(1)
+        notes: "Starts at top-right corner and eliminates one row or column per step; optimal for LC #240, but slower than O(log(m * n)) here."
+        implementations:
+          - lang: python
+            title: Staircase Elimination
+            code: |
+              def search_matrix(matrix: list[list[int]], target: int) -> bool:
+                  rows, cols = len(matrix), len(matrix[0])
+                  r, c = 0, cols - 1
+                  while r < rows and c >= 0:
+                      val = matrix[r][c]
+                      if val == target:
+                          return True
+                      if val > target:
+                          c -= 1
+                      else:
+                          r += 1
+                  return False
+            notes: Uses only row-sorted + column-sorted properties, missing the stronger cross-row guarantee.
+      - name: Two-Stage Binary Search (Row Then Column)
+        time: O(log m + log n) = O(log(m * n))
+        space: O(1)
+        notes: Binary searches vertically to isolate the unique candidate row, then binary searches horizontally within that row; avoids m * n multiplication overflow in 32-bit languages.
+        implementations:
+          - lang: python
+            title: Row Binary Search + Column Binary Search
+            code: |
+              def search_matrix(matrix: list[list[int]], target: int) -> bool:
+                  rows, cols = len(matrix), len(matrix[0])
+                  top, bottom = 0, rows - 1
+                  while top <= bottom:
+                      mid_row = top + (bottom - top) // 2
+                      if target > matrix[mid_row][-1]:
+                          top = mid_row + 1
+                      elif target < matrix[mid_row][0]:
+                          bottom = mid_row - 1
+                      else:
+                          break
+                  else:
+                      return False
+
+                  row = top + (bottom - top) // 2
+                  left, right = 0, cols - 1
+                  while left <= right:
+                      mid = left + (right - left) // 2
+                      if matrix[row][mid] == target:
+                          return True
+                      if matrix[row][mid] < target:
+                          left = mid + 1
+                      else:
+                          right = mid - 1
+                  return False
+            notes: Same asymptotic O(log(m * n)) time as virtual-1D search and immune to m * n overflow when m and n are huge.
+      - name: Single Virtual-1D Binary Search (Optimal)
+        time: O(log(m * n))
+        space: O(1)
+        notes: Runs one binary search over [0, m * n - 1] using row, col = divmod(mid, cols).
+        implementations:
+          - lang: python
+            title: Virtual-1D Binary Search
+            code: |
+              def search_matrix(matrix: list[list[int]], target: int) -> bool:
+                  rows, cols = len(matrix), len(matrix[0])
+                  left, right = 0, rows * cols - 1
+                  while left <= right:
+                      mid = left + (right - left) // 2
+                      row, col = divmod(mid, cols)
+                      val = matrix[row][col]
+                      if val == target:
+                          return True
+                      if val < target:
+                          left = mid + 1
+                      else:
+                          right = mid - 1
+                  return False
+            notes: Cleanest single-loop implementation; always divide and mod by cols (number of columns), never rows.
+    edge_cases:
+      - Minimum 1x1 matrix where target matches ([[1]], target = 1 -> True) or misses ([[1]], target = 2 -> False).
+      - Single-row matrix (1 x n) such as [[1, 3, 5, 7]] where row is always 0.
+      - Single-column matrix (m x 1) such as [[1], [3], [5]] where col is always 0 (catches divmod(mid, rows) bugs!).
+      - Non-square rectangular matrices (m != n, e.g. 3x4 or 4x2) to verify dividing by cols rather than rows.
+      - Target strictly smaller than matrix[0][0] or strictly larger than matrix[-1][-1].
+      - Target sitting in the gap between rows (matrix[r - 1][-1] < target < matrix[r][0]).
+    pitfalls:
+      - Computing row = mid // rows and col = mid % rows instead of dividing by cols fails on every non-square matrix (rows != cols).
+      - Setting right = rows * cols instead of rows * cols - 1 with while left <= right causes IndexError when target > matrix[-1][-1].
+      - Physically flattening the matrix ([v for r in matrix for v in r]) before binary search destroys the O(log(m * n)) time and O(1) space guarantees, degrading both to O(m * n).
+      - In Two-Stage Binary Search, picking row = top instead of bottom after searching matrix[mid][0] searches the wrong row (or raises IndexError on the last row).
+    follow_ups:
+      - "Search a 2D Matrix II (LeetCode #240): rows and columns are each sorted, but matrix[r][0] is NOT guaranteed > matrix[r - 1][-1] -> virtual-1D breaks; use Top-Right Staircase Search in O(m + n) time and O(1) space."
+      - "Very large m and n (e.g., 10^5 x 10^5 in 32-bit C++/Java): rows * cols overflows 32-bit int -> prefer Two-Stage Binary Search (O(log m + log n)) or 64-bit long."
+      - "Duplicate values across row boundaries (relaxed to matrix[r][0] >= matrix[r - 1][-1]): virtual-1D binary search still works verbatim because global non-decreasing order still holds."
+    extra: |
+      **Key algebraic identity:** $\log(m \cdot n) = \log m + \log n$. Both **Virtual-1D Binary Search** and **Two-Stage Binary Search** achieve the exact same optimal $O(\log(m \cdot n))$ time and $O(1)$ space.
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Search a 2D Matrix** (LeetCode #74), what are the constraints and why do $O(m \cdot n)$, $O(m \log n)$, and $O(m + n)$ solutions all fail the problem's complexity requirement?
+    back: |
+      **Constraints:** $1 \le m, n \le 100$, $-10^4 \le \text{matrix}[i][j], \text{target} \le 10^4$, each row non-decreasing, and `matrix[r][0] > matrix[r - 1][n - 1]`.
+
+      - **Explicit requirement:** Runtime must be **$O(\log(m \cdot n))$**.
+      - **Why weaker approaches fall short:**
+        - **Brute force:** $O(m \cdot n)$ — ignores all ordering.
+        - **Binary search every row:** $O(m \log n)$ — linear in $m$, ignores cross-row ordering.
+        - **Top-right staircase:** $O(m + n)$ — linear in $m + n$, ignores that `matrix[r][0] > matrix[r - 1][-1]` makes the entire grid globally sorted.
+      - **Target:** Exploit **both** properties via **Virtual-1D** or **Two-Stage** binary search for **$O(\log(m \cdot n))$** time and **$O(1)$** space.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      What is the brute-force approach for **Search a 2D Matrix** (LeetCode #74), and what two sortedness guarantees does it waste?
+    back: |
+      **Approach:** Iterate through every row `r` and every column `c`, returning `True` if `matrix[r][c] == target`, else `False`.
+
+      - **Wasted property 1:** Each row is sorted ascending (which alone allows $O(\log n)$ search per row).
+      - **Wasted property 2:** The first element of row `r` exceeds the last element of row `r - 1` (which turns the entire $m \times n$ grid into a single sorted sequence of length $m \cdot n$, enabling $O(\log(m \cdot n))$ search).
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      A brute-force scan of an $m \times n$ matrix checks up to {{c1::$m \cdot n$}} cells in the worst case, running in {{c2::$O(m \cdot n)$}} time and {{c3::$O(1)$}} auxiliary space. Running binary search independently on every row improves this only to {{c4::$O(m \log n)$}}, still missing the required $O(\log(m \cdot n))$.
+    extra: |
+      For a $100 \times 100$ matrix, $m \cdot n = 10{,}000$ checks vs. at most $\lfloor \log_2 10{,}000 \rfloor + 1 = 14$ checks for optimal binary search.
+
+  - id: approach-staircase-intuition
+    type: basic
+    front: |
+      How does **Top-Right Staircase Search** work on **Search a 2D Matrix** (LeetCode #74), what is its complexity, and when does it become the optimal algorithm?
+    back: |
+      **Approach:** Start at top-right `(r = 0, c = cols - 1)`:
+      - If `matrix[r][c] == target`: return `True`.
+      - If `matrix[r][c] > target`: every element below in column `c` is even larger -> eliminate column `c` (`c -= 1`).
+      - If `matrix[r][c] < target`: every element left in row `r` is even smaller -> eliminate row `r` (`r += 1`).
+
+      **Complexity:** Each step advances `r` or decrements `c`, so at most $m + n$ steps -> **$O(m + n)$ time, $O(1)$ auxiliary space**.
+
+      **When it wins:** Suboptimal on **LC #74** (which guarantees global row-major order and demands $O(\log(m \cdot n))$), but **optimal** on **LC #240 (Search a 2D Matrix II)** where rows and columns are sorted individually without `matrix[r][0] > matrix[r - 1][-1]`.
+
+  - id: approach-two-stage-intuition
+    type: basic
+    front: |
+      Explain the **Two-Stage Binary Search** approach for **Search a 2D Matrix** (LeetCode #74), why its time equals $O(\log(m \cdot n))$, and one practical advantage it has over Virtual-1D search.
+    back: |
+      **Approach:**
+      1. **Stage 1 (Row search, $O(\log m)$):** Binary search `top = 0, bottom = m - 1`. At `mid_row`:
+         - If `target > matrix[mid_row][-1]`: `top = mid_row + 1`.
+         - Else if `target < matrix[mid_row][0]`: `bottom = mid_row - 1`.
+         - Else `matrix[mid_row][0] <= target <= matrix[mid_row][-1]`: candidate row found (`break`).
+         - If `top > bottom`, `target` falls outside all row ranges -> return `False`.
+      2. **Stage 2 (Column search, $O(\log n)$):** Run standard binary search inside that single row.
+
+      **Time identity:** $O(\log m) + O(\log n) = O(\log(m \cdot n))$ by the logarithm product rule, with **$O(1)$ space**.
+
+      **Practical advantage:** Never multiplies `rows * cols`, avoiding potential 32-bit signed integer overflow when $m$ and $n$ are very large in C++/Java/Rust.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      State the **bijection and loop invariant** behind **Single Virtual-1D Binary Search** for **Search a 2D Matrix** (LeetCode #74).
+    back: |
+      **Bijection:** For an $m \times n$ matrix (`rows = m`, `cols = n`), map every flat index $k \in \{0, 1, \dots, m \cdot n - 1\}$ to cell:
+      $$\text{row} = \lfloor k / n \rfloor = k \mathbin{\text{//}} \text{cols}, \qquad \text{col} = k \bmod n = k \mathbin{\%} \text{cols}$$
+
+      With inverse $k = \text{row} \cdot \text{cols} + \text{col}$. Because each row has `cols` elements, incrementing $k$ walks left-to-right across a row and wraps cleanly to column `0` of the next row.
+
+      **Loop invariant:** Because each row is sorted and `matrix[r][0] > matrix[r - 1][-1]`, the virtual sequence $A[k] = \text{matrix}[k \mathbin{\text{//}} \text{cols}][k \mathbin{\%} \text{cols}]$ is **globally non-decreasing**. Therefore closed-interval binary search on `[0, rows * cols - 1]` maintains the exact invariant that if `target` exists, its flat index lies in `[left, right]`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why `row = mid // cols` and `col = mid % cols` (using **`cols`**, not `rows`) is exact and derive the worst-case time and auxiliary space of Virtual-1D Binary Search.
+    back: |
+      **Why `cols` (not `rows`):** Each full row occupies exactly `cols` consecutive flat indices:
+      - Row `0`: indices `0 .. cols - 1`
+      - Row `1`: indices `cols .. 2 * cols - 1`
+      - Row `r`: indices `r * cols .. r * cols + (cols - 1)`
+
+      By Euclidean division, any flat index `mid = r * cols + c` with `0 <= c < cols` uniquely recovers `r = mid // cols` and `c = mid % cols`. Dividing by `rows` breaks whenever `rows != cols` (e.g., on a $3 \times 4$ matrix, `mid = 3` gives `(1, 0)` instead of `(0, 3)`).
+
+      **Complexity:**
+      - **Time:** The search space starts at $m \cdot n$ and halves every iteration -> at most $\lfloor \log_2(m \cdot n) \rfloor + 1 = O(\log(m \cdot n))$ iterations.
+      - **Auxiliary space:** **$O(1)$** — only integer pointers `left`, `right`, `mid`, `row`, `col`; no flattened copy is allocated.
+
+  - id: formula-index-mapping
+    type: cloze
+    text: |
+      In **Virtual-1D Binary Search** on an `m x n` matrix (`rows = len(matrix)`, `cols = len(matrix[0])`), initialize `left = 0` and `right =` {{c1::`rows * cols - 1`}}. Given flat midpoint `mid`, recover the 2D coordinates with `row =` {{c2::`mid // cols`}} and `col =` {{c3::`mid % cols`}} (or in one Python call: {{c4::`row, col = divmod(mid, cols)`}}).
+    extra: |
+      Memory hook: **"Each row has `cols` elements, so every `cols` steps advances 1 row."**
+
+  - id: invariant-row-selection
+    type: cloze
+    text: |
+      In **Two-Stage Binary Search** for LeetCode #74, Stage 1 isolates the unique candidate row `mid_row` by checking: if `target > matrix[mid_row][-1]`, move down (`top = mid_row + 1`); if `target < matrix[mid_row][0]`, move up (`bottom = mid_row - 1`); otherwise {{c1::`matrix[mid_row][0] <= target <= matrix[mid_row][-1]`}} holds, so `target` can **only** exist in {{c2::`mid_row`}}.
+    extra: |
+      If Stage 1 terminates with `top > bottom`, `target` lies strictly outside every row's `[first, last]` interval and you can return `False` immediately.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Search a 2D Matrix** (LeetCode #74):
+      - **Brute Force 2D Scan:** {{c1::$O(m \cdot n)$ time, $O(1)$ space}}
+      - **Top-Right Staircase Search:** {{c2::$O(m + n)$ time, $O(1)$ space}}
+      - **Two-Stage Binary Search:** {{c3::$O(\log m + \log n) = O(\log(m \cdot n))$ time, $O(1)$ space}}
+      - **Virtual-1D Binary Search:** {{c4::$O(\log(m \cdot n))$ time, $O(1)$ space}}
+    extra: |
+      Both Two-Stage and Virtual-1D share the exact same $O(\log(m \cdot n))$ asymptotic runtime because $\log m + \log n = \log(m \cdot n)$.
+
+  - id: code-optimal-core
+    type: cloze
+    text: |
+      Complete the optimal **Virtual-1D Binary Search** for LeetCode #74:
+
+      ```python
+      def search_matrix(matrix: list[list[int]], target: int) -> bool:
+          rows, cols = len(matrix), len(matrix[0])
+          left, right = 0, {{c1::rows * cols - 1}}
+          while left <= right:
+              mid = left + (right - left) // 2
+              row, col = {{c2::divmod(mid, cols)}}
+              val = matrix[row][col]
+              if val == target:
+                  return True
+              if val < target:
+                  left = {{c3::mid + 1}}
+              else:
+                  right = {{c4::mid - 1}}
+          return False
+      ```
+    extra: |
+      Notice that the loop body is identical to 1D Binary Search (LeetCode #704) except for the single coordinate-mapping line `row, col = divmod(mid, cols)`.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace Virtual-1D `search_matrix` on `matrix = [[1, 3, 5, 7], [10, 11, 16, 20], [23, 30, 34, 60]], target = 3`, logging `(mid, row, col, val)` at each probe. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_search_matrix(matrix: list[list[int]], target: int) -> bool:
+            rows, cols = len(matrix), len(matrix[0])
+            left, right = 0, rows * cols - 1
+            steps: list[tuple[int, int, int, int]] = []
+            while left <= right:
+                mid = left + (right - left) // 2
+                row, col = divmod(mid, cols)
+                val = matrix[row][col]
+                steps.append((mid, row, col, val))
+                if val == target:
+                    print("STEPS:", steps, "ANS:", True)
+                    return True
+                if val < target:
+                    left = mid + 1
+                else:
+                    right = mid - 1
+            print("STEPS:", steps, "ANS:", False)
+            return False
+
+        trace_search_matrix([[1, 3, 5, 7], [10, 11, 16, 20], [23, 30, 34, 60]], 3)
+    output: "STEPS: [(5, 1, 1, 11), (2, 0, 2, 5), (0, 0, 0, 1), (1, 0, 1, 3)] ANS: True"
+    explanation: |
+      `rows = 3, cols = 4`, so `left = 0, right = 11`:
+      - Probe 1: `mid = 5` -> `divmod(5, 4) = (1, 1)` -> `val = 11 > 3` -> `right = 4`.
+      - Probe 2: `mid = 2` -> `divmod(2, 4) = (0, 2)` -> `val = 5 > 3` -> `right = 1`.
+      - Probe 3: `mid = 0` -> `divmod(0, 4) = (0, 0)` -> `val = 1 < 3` -> `left = 1`.
+      - Probe 4: `mid = 1` -> `divmod(1, 4) = (0, 1)` -> `val = 3 == 3` -> returns `True`.
+    gotcha: |
+      On a 12-element matrix, the worst-case probe count is $\lfloor \log_2 12 \rfloor + 1 = 4$, which this trace hits cleanly.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace Virtual-1D `search_matrix` on three boundary shapes: a `3x1` single-column matrix (`[[1], [3], [5]], target = 5`), a `1x1` matrix (`[[1]], target = 1`), and an inter-row gap (`[[1, 3], [10, 12]], target = 7`). What does it print?
+    code:
+      lang: python
+      code: |
+        def search_matrix(matrix: list[list[int]], target: int) -> bool:
+            rows, cols = len(matrix), len(matrix[0])
+            left, right = 0, rows * cols - 1
+            while left <= right:
+                mid = left + (right - left) // 2
+                row, col = divmod(mid, cols)
+                val = matrix[row][col]
+                if val == target:
+                    return True
+                if val < target:
+                    left = mid + 1
+                else:
+                    right = mid - 1
+            return False
+
+        print(
+            search_matrix([[1], [3], [5]], 5),
+            search_matrix([[1]], 1),
+            search_matrix([[1, 3], [10, 12]], 7),
+        )
+    output: "True True False"
+    explanation: |
+      1. `[[1], [3], [5]], target = 5`: `cols = 1`, `right = 2`. `mid = 1 -> (1, 0) = 3 < 5 -> left = 2`; `mid = 2 -> (2, 0) = 5 == 5 -> True`.
+      2. `[[1]], target = 1`: `left = 0, right = 0` -> `mid = 0 -> (0, 0) = 1 == 1 -> True`.
+      3. `[[1, 3], [10, 12]], target = 7`: `cols = 2, right = 3`. `mid = 1 -> (0, 1) = 3 < 7 -> left = 2`; `mid = 2 -> (1, 0) = 10 > 7 -> right = 1`; `left > right -> False`.
+    gotcha: |
+      On a single-column matrix (`cols = 1`), `divmod(mid, 1)` always yields `(mid, 0)`—immediately exposing any accidental `divmod(mid, rows)` bug.
+
+  - id: bug-divide-by-rows
+    type: bug-hunt
+    prompt: |
+      This Virtual-1D `search_matrix` passes on square matrices (e.g., `2x2`, `3x3`), but returns `False` on `[[1, 3, 5, 7], [10, 11, 16, 20]], target = 7` and crashes with `IndexError` on `target = 16`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def search_matrix(matrix: list[list[int]], target: int) -> bool:
+            rows, cols = len(matrix), len(matrix[0])
+            left, right = 0, rows * cols - 1
+            while left <= right:
+                mid = left + (right - left) // 2
+                row, col = divmod(mid, rows)
+                val = matrix[row][col]
+                if val == target:
+                    return True
+                if val < target:
+                    left = mid + 1
+                else:
+                    right = mid - 1
+            return False
+    good_code:
+      lang: python
+      code: |
+        def search_matrix(matrix: list[list[int]], target: int) -> bool:
+            rows, cols = len(matrix), len(matrix[0])
+            left, right = 0, rows * cols - 1
+            while left <= right:
+                mid = left + (right - left) // 2
+                row, col = divmod(mid, cols)
+                val = matrix[row][col]
+                if val == target:
+                    return True
+                if val < target:
+                    left = mid + 1
+                else:
+                    right = mid - 1
+            return False
+    bug: |
+      Using `divmod(mid, rows)` instead of `divmod(mid, cols)` divides by the number of rows. On a `2x4` matrix (`rows = 2, cols = 4`), `mid = 5` computes `row = 2, col = 1`, immediately raising `IndexError: list index out of range`.
+    explanation: |
+      Row-major flattening places `cols` elements per row, so row index is `mid // cols` and column index is `mid % cols`. Always test with a non-square matrix (`m != n`) in interviews to catch this bug instantly.
+
+  - id: bug-wrong-right-bound
+    type: bug-hunt
+    prompt: |
+      This Virtual-1D `search_matrix` works when `target` is inside the matrix, but crashes with `IndexError` when `target` is larger than the maximum element (e.g., `[[1, 3], [5, 7]], target = 9`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def search_matrix(matrix: list[list[int]], target: int) -> bool:
+            rows, cols = len(matrix), len(matrix[0])
+            left, right = 0, rows * cols
+            while left <= right:
+                mid = left + (right - left) // 2
+                row, col = divmod(mid, cols)
+                val = matrix[row][col]
+                if val == target:
+                    return True
+                if val < target:
+                    left = mid + 1
+                else:
+                    right = mid - 1
+            return False
+    good_code:
+      lang: python
+      code: |
+        def search_matrix(matrix: list[list[int]], target: int) -> bool:
+            rows, cols = len(matrix), len(matrix[0])
+            left, right = 0, rows * cols - 1
+            while left <= right:
+                mid = left + (right - left) // 2
+                row, col = divmod(mid, cols)
+                val = matrix[row][col]
+                if val == target:
+                    return True
+                if val < target:
+                    left = mid + 1
+                else:
+                    right = mid - 1
+            return False
+    bug: |
+      Initializing `right = rows * cols` (exclusive bound) while using `while left <= right:` (inclusive guard) lets `mid` reach `rows * cols`, which maps to `row = rows, col = 0` and raises `IndexError`.
+    explanation: |
+      In an `m x n` grid, valid flat indices are `0 .. rows * cols - 1`. Closed-interval search (`while left <= right`) must initialize `right = rows * cols - 1`.
+
+  - id: bug-two-stage-row-pointer
+    type: bug-hunt
+    prompt: |
+      This Two-Stage Binary Search finds the candidate row by comparing `target` against `matrix[mid][0]`, but wrongly returns `False` on `[[1, 3, 5, 7], [10, 11, 16, 20]], target = 3` (and crashes with `IndexError` on `target = 20`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def search_matrix(matrix: list[list[int]], target: int) -> bool:
+            rows, cols = len(matrix), len(matrix[0])
+            top, bottom = 0, rows - 1
+            while top <= bottom:
+                mid = top + (bottom - top) // 2
+                if matrix[mid][0] == target:
+                    return True
+                if matrix[mid][0] < target:
+                    top = mid + 1
+                else:
+                    bottom = mid - 1
+
+            row = top
+            left, right = 0, cols - 1
+            while left <= right:
+                mid = left + (right - left) // 2
+                if matrix[row][mid] == target:
+                    return True
+                if matrix[row][mid] < target:
+                    left = mid + 1
+                else:
+                    right = mid - 1
+            return False
+    good_code:
+      lang: python
+      code: |
+        def search_matrix(matrix: list[list[int]], target: int) -> bool:
+            rows, cols = len(matrix), len(matrix[0])
+            top, bottom = 0, rows - 1
+            while top <= bottom:
+                mid = top + (bottom - top) // 2
+                if matrix[mid][0] == target:
+                    return True
+                if matrix[mid][0] < target:
+                    top = mid + 1
+                else:
+                    bottom = mid - 1
+
+            if bottom < 0:
+                return False
+
+            row = bottom
+            left, right = 0, cols - 1
+            while left <= right:
+                mid = left + (right - left) // 2
+                if matrix[row][mid] == target:
+                    return True
+                if matrix[row][mid] < target:
+                    left = mid + 1
+                else:
+                    right = mid - 1
+            return False
+    bug: |
+      After `while top <= bottom:` exits without an exact match on column 0, `top` points to the **first row with `matrix[r][0] > target`**, whereas `bottom` (`top - 1`) points to the **last row with `matrix[r][0] < target`**. Using `row = top` skips row 0 on `target = 3` (returning `False`) and indexes `matrix[rows]` on `target = 20` (`IndexError`).
+    explanation: |
+      When searching for the floor row (`matrix[r][0] <= target`), `bottom` holds the candidate row after loop exit—and you must guard `if bottom < 0: return False` so `target < matrix[0][0]` does not silently index `matrix[-1]` in Python!
+
+  - id: api-divmod
+    type: api
+    symbol: "divmod"
+    signature: "divmod(a, b) -> tuple[int, int]"
+    summary: Built-in Python function that returns `(a // b, a % b)` in a single division operation—idiomatic for 1D-to-2D row-major coordinate mapping.
+    when_to_use:
+      - Mapping a flat 1D index `mid` to 2D `(row, col)` coordinates in `m x n` matrices (`row, col = divmod(mid, cols)`).
+      - Base conversion, carry/digit extraction (`carry, digit = divmod(total, 10)`), and time conversions (`mins, secs = divmod(total_secs, 60)`).
+    code_examples:
+      - lang: python
+        title: 1D-to-2D Matrix Coordinate Mapping
+        code: |
+          matrix = [[1, 3, 5, 7], [10, 11, 16, 20], [23, 30, 34, 60]]
+          cols = len(matrix[0])
+          for mid in (0, 5, 11):
+              r, c = divmod(mid, cols)
+              print(mid, (r, c), matrix[r][c])
+    alternatives:
+      - name: "mid // cols and mid % cols"
+        difference: Computes two separate operations instead of one; semantically identical for integers, slightly more verbose.
+      - name: "bisect.bisect_right on column 0"
+        difference: 'Useful for Two-Stage Binary Search if you pre-extract first-column values, though extracting a list costs $O(m)$ time/space unless using Python 3.10+ `key=lambda row: row[0]`.'
+    bidirectional: true
+    extra: |
+      In Python 3.10+, `bisect_right(matrix, target, key=lambda r: r[0]) - 1` finds the candidate row in $O(\log m)$ time and $O(1)$ space without copying column 0.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the four approaches for Search a 2D Matrix (LeetCode #74).'
+    items:
+      - Brute Force 2D Scan
+      - Top-Right Staircase
+      - Two-Stage Binary Search
+      - Virtual-1D Binary Search
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(m \cdot n)$'
+          - '$O(m + n)$'
+          - '$O(\log m + \log n) = O(\log(m \cdot n))$'
+          - '$O(\log(m \cdot n))$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(1)$'
+          - '$O(1)$'
+          - '$O(1)$'
+          - '$O(1)$'
+      - aspect: "Meets LC #74 Requirement"
+        values:
+          - "No"
+          - "No"
+          - "Yes"
+          - "Yes"
+      - aspect: "Works on LC #240 (No Cross-Row Order)"
+        values:
+          - "Yes"
+          - "Yes (Optimal for LC #240)"
+          - "No"
+          - "No"
+      - aspect: 32-Bit m * n Overflow Risk
+        values:
+          - "No"
+          - "No"
+          - "No (never multiplies m * n)"
+          - "Yes in 32-bit C++/Java (use 64-bit)"
+    explanation: |
+      Both **Virtual-1D** and **Two-Stage** binary search meet the $O(\log(m \cdot n))$ requirement in $O(1)$ space. Pick **Virtual-1D** for the shortest single-loop code, and mention **Two-Stage** as the overflow-safe alternative for huge dimensions in fixed-width integer languages.
+
+  - id: trap-log-identity
+    type: mcq
+    prompt: |
+      A candidate claims **Two-Stage Binary Search** ($O(\log m)$ to find the row + $O(\log n)$ to search the row) is *asymptotically faster* than **Virtual-1D Binary Search** ($O(\log(m \cdot n))$). Which statement is accurate?
+    options:
+      - text: 'They have the exact same asymptotic time complexity because $\log(m \cdot n) = \log m + \log n$.'
+        correct: true
+        why: By the product rule of logarithms, searching $m$ rows then $n$ columns takes $\Theta(\log m + \log n) = \Theta(\log(m \cdot n))$ comparisons—identical to halving $m \cdot n$ directly.
+      - text: 'Two-Stage Binary Search is faster because addition ($\log m + \log n$) is strictly smaller than multiplication ($\log(m \cdot n)$).'
+        correct: false
+        why: Inside a logarithm, multiplication becomes addition ($\log(m \cdot n) = \log m + \log n$); the two quantities are algebraically equal.
+      - text: 'Virtual-1D Binary Search is faster because Two-Stage Binary Search runs in $O(m \log n)$ time.'
+        correct: false
+        why: '$O(m \log n)$ is the cost of running binary search on *every* row, not binary-searching the rows first.'
+      - text: 'Top-Right Staircase Search ($O(m + n)$) is asymptotically faster than both whenever $m = n$.'
+        correct: false
+        why: When $m = n$, staircase is $O(n)$ whereas binary search is $O(\log(n^2)) = O(\log n)$, which is exponentially faster.
+    explanation: |
+      Recognizing $\log(m \cdot n) = \log m + \log n$ lets you evaluate both optimal solutions accurately and compare their *real* differences (code simplicity vs. `m * n` overflow safety).
+
+  - id: trap-divmod-dimension
+    type: mcq
+    prompt: |
+      Why does flattening the matrix with `flat = [x for row in matrix for x in row]` followed by 1D binary search fail the complexity goal of **Search a 2D Matrix** (LeetCode #74)?
+    options:
+      - text: 'Building `flat` copies all $m \cdot n$ elements, degrading runtime to $O(m \cdot n)$ and auxiliary space to $O(m \cdot n)$ before binary search even begins.'
+        correct: true
+        why: List comprehension visits every cell once ($O(m \cdot n)$ time and space), completely dominating the $O(\log(m \cdot n))$ search that follows.
+      - text: 'List comprehension does not preserve row-major sorted order.'
+        correct: false
+        why: Iterating `for row in matrix for x in row` preserves exact row-major order, so the answer is correct—just asymptotically too slow and memory-heavy.
+      - text: 'Python lists cannot store more than $10^4$ integers.'
+        correct: false
+        why: Python lists easily hold millions of integers; the issue is violating the $O(\log(m \cdot n))$ time and $O(1)$ space targets.
+      - text: 'Binary search on a 1D list takes $O(m \cdot n)$ time.'
+        correct: false
+        why: Binary search itself takes $O(\log(m \cdot n))$ time; it is the upfront flattening step that costs $O(m \cdot n)$.
+    explanation: |
+      Virtual-1D binary search gets all the simplicity of a flattened array with **zero allocation** by computing `row, col = divmod(mid, cols)` on the fly.
+
+  - id: cue-sorted-2d-matrix
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #74):** An $m \times n$ matrix where each row is sorted ascending **and** `matrix[r][0] > matrix[r - 1][-1]`, requiring $O(\log(m \cdot n))$ search. What is the optimal pattern and coordinate formula?
+    back: |
+      **Pattern:** **Virtual-1D Binary Search** over `[0, rows * cols - 1]` (or **Two-Stage Binary Search** on rows then columns).
+
+      **Coordinate Mapping & Complexity:** `row, col = divmod(mid, cols)` (always divide by `cols`, never `rows`) -> **$O(\log(m \cdot n))$ time, $O(1)$ auxiliary space**.
+    hint: Row-sorted + first of row > last of previous row -> globally sorted 1D array via divmod(mid, cols).
+
+  - id: edge-cases-matrix
+    type: basic
+    front: |
+      List the critical **edge cases** to dry-run for **Search a 2D Matrix** (LeetCode #74) and what bug each one catches.
+    back: |
+      1. **`1 x 1` matrix** (`[[1]], target = 1` and `target = 0`): catches `while left < right` off-by-one bugs.
+      2. **Single-column `m x 1` matrix** (`[[1], [3], [5]], target = 5`): immediately catches `divmod(mid, rows)` vs. `divmod(mid, cols)`.
+      3. **Single-row `1 x n` matrix** (`[[1, 3, 5]]`): verifies `row` stays `0` across all probes.
+      4. **Non-square `m x n` (`m != n`)**: ensures coordinate mapping uses `cols` rather than `rows`.
+      5. **`target < matrix[0][0]`**: catches missing `if bottom < 0: return False` (Python negative indexing `matrix[-1]`) in Two-Stage search.
+      6. **`target > matrix[-1][-1]`**: catches `right = rows * cols` out-of-bounds bugs in Virtual-1D search and `row = top` out-of-bounds bugs in Two-Stage search.
+      7. **Inter-row gap** (`matrix[r - 1][-1] < target < matrix[r][0]`): confirms clean `False` termination without infinite loops.
+
+  - id: followup-matrix-ii
+    type: basic
+    front: |
+      How does **Search a 2D Matrix II** (LeetCode #240) relax the constraints of LeetCode #74, why does Virtual-1D Binary Search break, and how do you solve it?
+    back: |
+      **Constraint change (LC #240):** Each row is sorted left-to-right and each column is sorted top-to-bottom, **but `matrix[r][0] > matrix[r - 1][-1]` is removed** (e.g., `[[1, 4, 7], [2, 5, 8]]` has `2 < 7`).
+
+      - **Why Virtual-1D breaks:** Flattening row-by-row produces `[1, 4, 7, 2, 5, 8]`, which is **not sorted**, so 1D binary search loses its monotonicity invariant.
+      - **Optimal solution for LC #240:** **Top-Right (or Bottom-Left) Staircase Search** starting at `(0, cols - 1)`: if `val > target` move left (`c -= 1`), if `val < target` move down (`r += 1`). Each step eliminates an entire row or column -> **$O(m + n)$ time and $O(1)$ space**.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Search a 2D Matrix** (LeetCode #74).
+    back: |
+      1. **Clarify:** *"Are all rows equal length and non-empty (`m, n >= 1`)? Is the first element of each row strictly greater than the last element of the previous row? Can values be negative?"* (Rectangular `1 <= m, n <= 100`, cross-row sorted, negatives allowed.)
+      2. **Baseline:** *"A brute-force scan takes $O(m \cdot n)$ time, and top-right staircase elimination takes $O(m + n)$—neither reaches the required $O(\log(m \cdot n))$ because they don't fully exploit the cross-row ordering."*
+      3. **Optimize:** *"Together, the two properties make the matrix a single sorted 1D array of length `m * n`. I'll run one closed-interval binary search over `[0, rows * cols - 1]` and map each `mid` on the fly with `row, col = divmod(mid, cols)`—achieving $O(\log(m \cdot n))$ time and $O(1)$ auxiliary space. (In 32-bit languages with huge `m, n`, Two-Stage Binary Search achieves the same $O(\log m + \log n)$ without multiplying `m * n`.)"*
+      4. **Verify:** *"I'll dry-run a non-square matrix like `3x4` (verifying `divmod(mid, cols)` rather than `rows`) and a boundary miss (`target > matrix[-1][-1]` and `1x1`)."*

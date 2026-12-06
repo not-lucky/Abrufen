@@ -1,0 +1,536 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #121: Best Time to Buy and Sell Stock (Sliding Window #01).
+# Covers one-pass running-minimum sliding window, greedy buy-dominance proof, and Kadane's equivalence.
+schema_version: 1
+defaults:
+  difficulty: easy
+topic:
+  id: lc.0121
+  name: "01. Best Time to Buy and Sell Stock"
+  summary: Maximize single-transaction stock profit in O(n) time and O(1) space by tracking the lowest buy price seen before each sell day.
+  problem:
+    number: 121
+    title: Best Time to Buy and Sell Stock
+    difficulty: easy
+    platform: leetcode
+    url: https://leetcode.com/problems/best-time-to-buy-and-sell-stock/
+    statement: >-
+      You are given an array prices where prices[i] is the price of a given stock on the i-th day.
+      You want to maximize your profit by choosing a single day to buy one stock and choosing a
+      different day in the future to sell that stock. Return the maximum profit you can achieve
+      from this transaction. If you cannot achieve any profit, return 0.
+      Constraints: 1 <= len(prices) <= 10^5, 0 <= prices[i] <= 10^4.
+    io_examples:
+      - input: "prices = [7, 1, 5, 3, 6, 4]"
+        output: "5"
+        explanation: Buy on day 2 (price = 1) and sell on day 5 (price = 6), profit = 6 - 1 = 5. Buying on day 2 and selling on day 1 is invalid because you must buy before you sell.
+      - input: "prices = [7, 6, 4, 3, 1]"
+        output: "0"
+        explanation: Prices strictly decrease, so no profitable transaction exists and max profit is 0.
+      - input: "prices = [2, 4, 1]"
+        output: "2"
+        explanation: Buy at 2 and sell at 4 for profit 2; the later global minimum 1 has no subsequent higher sell day.
+  tags:
+    - sliding-window
+    - greedy
+    - dynamic-programming
+  sources:
+    - https://leetcode.com/problems/best-time-to-buy-and-sell-stock/
+  related:
+    - lc.sliding-window.overview
+    - lc.0003
+    - lc.0011
+    - lc.0042
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - sliding-window
+      - greedy
+      - running-min
+    hint: Track the cheapest buy day `l` seen strictly before sell day `r`; whenever `prices[r] < prices[l]`, jump `l = r`.
+    intuition: |
+      Maximizing `prices[j] - prices[i]` over `0 <= i < j < n` means fixing each sell day `j` and asking: *"what was the lowest buy price strictly before day `j`?"*
+
+      **Constraints:** $1 \le n \le 10^5$, $0 \le \text{prices}[i] \le 10^4$, **at most one buy and one sell** with `buy < sell`, and return `0` if no positive profit exists.
+
+      **Core invariant:** Maintain left pointer `l` at the minimum price in `prices[0..r - 1]` (equivalently a scalar `min_price`). As right pointer `r` scans `1..n - 1`, if `prices[r] < prices[l]` then day `r` strictly dominates day `l` as a buy day for every future sell day, so jump `l = r`; otherwise update `max_profit = max(max_profit, prices[r] - prices[l])`.
+    approaches:
+      - name: Brute Force Nested Loops
+        time: O(n^2)
+        space: O(1)
+        notes: Evaluates every valid (buy, sell) pair with buy < sell; O(1) auxiliary space but times out for n = 10^5.
+        implementations:
+          - lang: python
+            title: Pairwise Buy-Sell Search
+            code: |
+              def max_profit(prices: list[int]) -> int:
+                  n = len(prices)
+                  best = 0
+                  for buy in range(n):
+                      for sell in range(buy + 1, n):
+                          best = max(best, prices[sell] - prices[buy])
+                  return best
+            notes: Clear baseline that exposes the redundant inner scan for the best future sell price.
+      - name: Suffix Maximum Array
+        time: O(n)
+        space: O(n)
+        notes: Precomputes suffix_max[i] = max(prices[i:]) right-to-left, then computes max(suffix_max[i] - prices[i]); O(n) auxiliary space is unnecessary.
+        implementations:
+          - lang: python
+            title: Precomputed Future Peak
+            code: |
+              def max_profit(prices: list[int]) -> int:
+                  n = len(prices)
+                  suffix_max = [0] * n
+                  suffix_max[-1] = prices[-1]
+                  for i in range(n - 2, -1, -1):
+                      suffix_max[i] = max(prices[i], suffix_max[i + 1])
+                  best = 0
+                  for i in range(n):
+                      best = max(best, suffix_max[i] - prices[i])
+                  return best
+            notes: Removes the O(n) inner loop via suffix precomputation, motivating the O(1)-space prefix-minimum flip.
+      - name: One-Pass Sliding Window / Running Minimum (Optimal)
+        time: O(n)
+        space: O(1)
+        notes: Tracks the lowest buy day l (or scalar min_price) in a single left-to-right pass; O(1) auxiliary space and streaming-friendly.
+        implementations:
+          - lang: python
+            title: Two-Pointer Sliding Window
+            code: |
+              def max_profit(prices: list[int]) -> int:
+                  left = 0
+                  best = 0
+                  for right in range(1, len(prices)):
+                      if prices[right] < prices[left]:
+                          left = right
+                      else:
+                          best = max(best, prices[right] - prices[left])
+                  return best
+            notes: Jumping left = right directly skips all intermediate buy days that are strictly worse than right.
+          - lang: python
+            title: Running Minimum Scalar Form
+            code: |
+              def max_profit(prices: list[int]) -> int:
+                  min_price = prices[0]
+                  best = 0
+                  for i in range(1, len(prices)):
+                      price = prices[i]
+                      if price < min_price:
+                          min_price = price
+                      elif price - min_price > best:
+                          best = price - min_price
+                  return best
+            notes: Equivalent to the two-pointer window and directly generalizes to streaming prices with O(1) state.
+    edge_cases:
+      - Single-day input such as prices = [5] has no valid buy-sell pair and must return 0.
+      - Strictly decreasing prices such as [7, 6, 4, 3, 1] must return 0 rather than a negative loss.
+      - Late global minimum such as [2, 4, 1] must return 2 (not 4 - 1 = 3 and not 0 after min_price updates to 1).
+      - All identical prices such as [3, 3, 3] must return 0.
+      - Zero price such as [0, 5] is valid per 0 <= prices[i] <= 10^4 and must return 5.
+    pitfalls:
+      - Taking max(prices) - min(prices) ignores the chronological constraint buy < sell and fails on [7, 6, 4, 3, 1] and [2, 4, 1].
+      - Initializing min_price = 0 instead of prices[0] or math.inf causes min_price to stay 0 when all prices are positive.
+      - Incrementing left += 1 instead of jumping left = right when prices[right] < prices[left] leaves left stuck on an intermediate higher price.
+      - Resetting best = 0 when a new lower min_price is found erases an earlier optimal transaction on [2, 4, 1].
+    follow_ups:
+      - "Best Time to Buy and Sell Stock II (LeetCode #122, unlimited transactions): greedily sum every positive daily gain max(0, prices[i] - prices[i - 1]) in O(n) time, O(1) space."
+      - "Best Time to Buy and Sell Stock III & IV (LeetCode #123, #188, at most 2 or k transactions): maintain state-machine DP over transaction count and holding state."
+      - "With Cooldown (#309) or Transaction Fee (#714): track held/sold/rest DP states in O(n) time and O(1) space."
+      - "Return the actual (buy_day, sell_day) indices: record min_idx alongside min_price and save (min_idx, right) whenever best strictly improves."
+    extra: |
+      **Kadane's equivalence:** Let $d_i = \text{prices}[i] - \text{prices}[i - 1]$. Then buying on day $i$ and selling on day $j$ yields the telescoping sum $\sum_{k=i+1}^{j} d_k = \text{prices}[j] - \text{prices}[i]$. Thus LeetCode #121 is mathematically identical to **Maximum Subarray** (with empty subarray allowed for profit `0`) on the daily difference array.
+
+  - id: cue-stock-single-tx
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #121):** Unsorted array of $n \le 10^5$ daily prices; maximize `prices[j] - prices[i]` subject to strict chronological order `i < j` (or `0` if impossible). What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **One-Pass Running Minimum / Two-Pointer Sliding Window** (`left` tracks the lowest buy day before `right`; jump `left = right` whenever `prices[right] < prices[left]`).
+
+      **Complexity:** $O(n)$ time, $O(1)$ auxiliary space.
+    hint: Maximize `a[j] - a[i]` with `i < j` -> track prefix minimum while scanning `j` left to right.
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Best Time to Buy and Sell Stock** (LeetCode #121), what do the constraints $1 \le n \le 10^5$ and $0 \le \text{prices}[i] \le 10^4$ imply about target complexity and edge cases?
+    back: |
+      - **Time ceiling:** With $n \le 10^5$, an $O(n^2)$ pairwise scan performs up to $\frac{n(n-1)}{2} \approx 5 \times 10^9$ comparisons and **times out** (TLE). We need **$O(n)$** (or at worst $O(n \log n)$).
+      - **Cannot sort:** Sorting destroys chronological day order (`buy < sell`), which is the core constraint of the problem.
+      - **Edge-case cues:**
+        - $n = 1$ is valid $\Rightarrow$ must return `0` without out-of-bounds access on `prices[1]`.
+        - $\text{prices}[i] = 0$ is valid $\Rightarrow$ never use `0` as a sentinel for "uninitialized `min_price`".
+        - `best` starts at `0`, never $-\infty$, because skipping the transaction is allowed.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      Why is the brute-force approach for **Best Time to Buy and Sell Stock** (LeetCode #121) correct, and what exact redundant work makes it $O(n^2)$?
+    back: |
+      **Correctness:** Testing every pair `(buy, sell)` with `0 <= buy < sell < n` exhaustively evaluates every legally ordered transaction and keeps the maximum non-negative difference `prices[sell] - prices[buy]`.
+
+      **Redundant work:** For each sell day `sell`, the algorithm re-checks every earlier buy day `0..sell - 1` (or for each `buy`, re-scans `buy + 1..n - 1` for the max future peak). Because `min(prices[0..sell - 1])` only changes when a new lower price arrives, we do not need an $O(n)$ scan per day—a single running minimum suffices.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      The brute-force solution for **Best Time to Buy and Sell Stock** checks exactly {{c1::$\frac{n(n - 1)}{2}$}} ordered `(buy, sell)` pairs, giving {{c2::$\Theta(n^2)$ time and $O(1)$ auxiliary space}}, which exceeds typical time limits when $n = 10^5$ ($\approx 5 \times 10^9$ iterations).
+    extra: |
+      The inner loop runs $(n - 1) + (n - 2) + \dots + 1 = \frac{n(n - 1)}{2}$ times.
+
+  - id: approach-suffix-max-intuition
+    type: basic
+    front: |
+      How does the **Suffix Maximum Array** intermediate approach solve **Best Time to Buy and Sell Stock** (LeetCode #121), and why is flipping to a prefix minimum strictly better?
+    back: |
+      **Mechanism:** Precompute `suffix_max[i] = max(prices[i:])` in a right-to-left pass. Then for every buy day `i`, the best possible profit is `suffix_max[i] - prices[i]`, found in a second pass.
+
+      **Why prefix minimum wins:** Precomputing `suffix_max` requires storing all $n$ future peaks ($O(n)$ auxiliary space) and two passes (not streaming-friendly). Flipping the perspective from *"fix buy, look ahead for max"* to *"fix sell, look behind for min"* collapses the array into a **single scalar `min_price`** ($O(1)$ space, 1 pass, streaming-ready).
+
+  - id: approach-suffix-max-complexity
+    type: cloze
+    text: |
+      The **Suffix Maximum Array** approach runs in {{c1::$O(n)$ time (two passes)}} and {{c2::$O(n)$ auxiliary space}}, whereas flipping to a **running prefix minimum** preserves $O(n)$ time while reducing auxiliary space to {{c3::$O(1)$}}.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      In the two-pointer sliding window for **Best Time to Buy and Sell Stock** (`left` = buy, `right` = sell), why can we jump `left = right` directly when `prices[right] < prices[left]` instead of testing intermediate buy days?
+    back: |
+      **Greedy dominance invariant:** Suppose `prices[left]` is the minimum price in `prices[0..right - 1]`, and now `prices[right] < prices[left]`.
+      - Every intermediate index `k` with `left < k < right` satisfies `prices[k] >= prices[left] > prices[right]`.
+      - Therefore, for **any** future sell day `j > right`, buying at `right` yields `prices[j] - prices[right] > prices[j] - prices[k]`.
+      - All earlier sell days `j < right` were already evaluated against `prices[left]` (the minimum before `j`).
+
+      Hence no day in `[left..right - 1]` can ever beat `right` as a buy day for future sells, so jumping `left = right` is 100% lossless.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove correctness and exact complexity of the one-pass **running minimum** solution for **Best Time to Buy and Sell Stock** (LeetCode #121), and explain its equivalence to **Kadane's Algorithm**.
+    back: |
+      **Loop invariant:** At the start of iteration `r`, `min_price = min(prices[0..r - 1])` and `best` equals the maximum profit among all valid pairs `(i, j)` with `0 <= i < j < r` (or `0` if none is positive).
+      - **Step `r`:** Any optimal pair ending at sell day `r` must pair `r` with the minimum price strictly before `r`, which is `min_price`. Updating `best = max(best, prices[r] - min_price)` and then `min_price = min(min_price, prices[r])` restores the invariant for `r + 1`.
+      - **Complexity:** Exactly $n - 1$ iterations doing $O(1)$ comparisons/subtractions $\Rightarrow$ **$\Theta(n)$ time** (best, average, and worst case) and **$O(1)$ auxiliary space**.
+
+      **Kadane's equivalence:** Define daily changes $d_k = \text{prices}[k] - \text{prices}[k - 1]$. By telescoping, $\sum_{k=i+1}^{j} d_k = \text{prices}[j] - \text{prices}[i]$, so maximizing single-transaction profit is identical to finding the maximum subarray sum of `d` (floored at `0`).
+
+  - id: invariant-buy-dominance
+    type: cloze
+    text: |
+      In the two-pointer sliding window for **Best Time to Buy and Sell Stock**, when `prices[right] < prices[left]`, we jump {{c1::`left = right`}} because day `right` is strictly cheaper than every day in `[left..right - 1]` and therefore {{c2::strictly dominates them as a buy day for all future sell days}}.
+    extra: |
+      We never reset `best` when jumping `left = right`, because an earlier buy-sell pair (as in `[2, 4, 1]`) may still be the global optimum.
+
+  - id: formula-kadane-equivalence
+    type: cloze
+    text: |
+      For daily price differences $d_k = \text{prices}[k] - \text{prices}[k - 1]$, the telescoping sum $\sum_{k=i+1}^{j} d_k$ equals {{c1::$\text{prices}[j] - \text{prices}[i]$}}, proving that **Best Time to Buy and Sell Stock** is equivalent to {{c2::Kadane's Maximum Subarray}} on the difference array (with profit floored at `0`).
+
+  - id: code-optimal-window
+    type: cloze
+    text: |
+      Complete the optimal one-pass sliding-window solution for **Best Time to Buy and Sell Stock**:
+
+      ```python
+      def max_profit(prices: list[int]) -> int:
+          left = 0
+          best = 0
+          for right in range(1, len(prices)):
+              if {{c1::prices[right] < prices[left]}}:
+                  {{c2::left = right}}
+              else:
+                  best = {{c3::max(best, prices[right] - prices[left])}}
+          return best
+      ```
+    extra: |
+      When `len(prices) == 1`, `range(1, 1)` is empty and the function cleanly returns `0`.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace the two-pointer sliding window on `prices = [7, 1, 5, 3, 6, 4]`, recording `(right, left, best)` after each step. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_profit(prices: list[int]) -> int:
+            left = 0
+            best = 0
+            log: list[tuple[int, int, int]] = []
+            for right in range(1, len(prices)):
+                if prices[right] < prices[left]:
+                    left = right
+                else:
+                    best = max(best, prices[right] - prices[left])
+                log.append((right, left, best))
+            print("LOG:", log, "ANS:", best)
+            return best
+
+        trace_profit([7, 1, 5, 3, 6, 4])
+    output: "LOG: [(1, 1, 0), (2, 1, 4), (3, 1, 4), (4, 1, 5), (5, 1, 5)] ANS: 5"
+    explanation: |
+      - `right = 1` (`1 < 7`): jump `left = 1`, `best = 0`.
+      - `right = 2` (`5 >= 1`): `5 - 1 = 4`, `best = 4`, `left = 1`.
+      - `right = 3` (`3 >= 1`): `3 - 1 = 2`, `best` stays `4`, `left = 1`.
+      - `right = 4` (`6 >= 1`): `6 - 1 = 5`, `best = 5`, `left = 1`.
+      - `right = 5` (`4 >= 1`): `4 - 1 = 3`, `best` stays `5`, `left = 1`.
+    gotcha: |
+      Notice `left` locks onto index `1` (price `1`) for the rest of the array even when prices dip from `5` to `3`, because `3 >= 1`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run the optimal `max_profit` on three tricky edge inputs: `[2, 4, 1]` (late global min), `[7, 6, 4, 3, 1]` (strictly decreasing), and `[5]` (single day). What does it print?
+    code:
+      lang: python
+      code: |
+        def max_profit(prices: list[int]) -> int:
+            left = 0
+            best = 0
+            for right in range(1, len(prices)):
+                if prices[right] < prices[left]:
+                    left = right
+                else:
+                    best = max(best, prices[right] - prices[left])
+            return best
+
+        print(max_profit([2, 4, 1]), max_profit([7, 6, 4, 3, 1]), max_profit([5]))
+    output: "2 0 0"
+    explanation: |
+      1. `[2, 4, 1]`: `right = 1` gives `4 - 2 = 2` (`best = 2`); `right = 2` sees `1 < 2` so `left = 2`, while `best` remains `2`.
+      2. `[7, 6, 4, 3, 1]`: Every step satisfies `prices[right] < prices[left]`, so `left` chases `right` and `best` never leaves `0`.
+      3. `[5]`: `range(1, 1)` executes zero times and returns `0`.
+    gotcha: |
+      Updating `left = right` on the final day of `[2, 4, 1]` does NOT overwrite `best = 2` because `best` stores the best completed profit seen across the entire scan.
+
+  - id: bug-global-minmax
+    type: bug-hunt
+    prompt: |
+      This one-liner attempts to solve LeetCode #121 in $O(n)$ time, but returns `6` instead of `0` on `[7, 6, 4, 3, 1]` and `3` instead of `2` on `[2, 4, 1]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def max_profit(prices: list[int]) -> int:
+            return max(prices) - min(prices)
+    good_code:
+      lang: python
+      code: |
+        def max_profit(prices: list[int]) -> int:
+            min_price = prices[0]
+            best = 0
+            for i in range(1, len(prices)):
+                price = prices[i]
+                if price < min_price:
+                    min_price = price
+                else:
+                    best = max(best, price - min_price)
+            return best
+    bug: |
+      `max(prices) - min(prices)` ignores chronological order (`buy < sell`), allowing you to "buy" at a later minimum and "sell" at an earlier maximum (e.g., buying at `1` on day 3 and selling at `4` on day 2 in `[2, 4, 1]`).
+    explanation: |
+      The sell day must occur strictly **after** the buy day. Tracking `min_price` left-to-right ensures every candidate profit `price - min_price` pairs the current day only with an earlier minimum.
+
+  - id: bug-init-min-zero
+    type: bug-hunt
+    prompt: |
+      This one-pass `max_profit` returns `7` instead of `5` on `[7, 1, 5, 3, 6, 4]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def max_profit(prices: list[int]) -> int:
+            min_price = 0
+            best = 0
+            for price in prices:
+                min_price = min(min_price, price)
+                best = max(best, price - min_price)
+            return best
+    good_code:
+      lang: python
+      code: |
+        def max_profit(prices: list[int]) -> int:
+            min_price = prices[0]
+            best = 0
+            for i in range(1, len(prices)):
+                price = prices[i]
+                min_price = min(min_price, price)
+                best = max(best, price - min_price)
+            return best
+    bug: |
+      Initializing `min_price = 0` introduces a phantom buy price of `0`. Since all real prices satisfy `prices[i] >= 0`, `min_price` stays `0` forever and `price - min_price` just returns `max(prices)` (`7` instead of `5`).
+    explanation: |
+      Always initialize a running minimum to `prices[0]` (guaranteed to exist since `len(prices) >= 1`) or `math.inf` / `float("inf")`, never `0`.
+
+  - id: bug-increment-left-by-one
+    type: bug-hunt
+    prompt: |
+      This two-pointer `max_profit` passes `[7, 1, 5, 3, 6, 4]`, but returns `1` instead of `6` on `[5, 6, 1, 7]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def max_profit(prices: list[int]) -> int:
+            left = 0
+            best = 0
+            for right in range(1, len(prices)):
+                if prices[right] < prices[left]:
+                    left += 1
+                else:
+                    best = max(best, prices[right] - prices[left])
+            return best
+    good_code:
+      lang: python
+      code: |
+        def max_profit(prices: list[int]) -> int:
+            left = 0
+            best = 0
+            for right in range(1, len(prices)):
+                if prices[right] < prices[left]:
+                    left = right
+                else:
+                    best = max(best, prices[right] - prices[left])
+            return best
+    bug: |
+      Writing `left += 1` instead of `left = right` only nudges `left` forward by one step. On `[5, 6, 1, 7]`, at `right = 2` (`1 < 5`), `left += 1` moves `left` to index `1` (price `6`) instead of index `2` (price `1`), so at `right = 3` (`7 >= 6`) it computes `7 - 6 = 1` instead of `7 - 1 = 6`.
+    explanation: |
+      When `prices[right] < prices[left]` after `right` has moved ahead of `left + 1`, `left += 1` lands on an intermediate *higher* price (`6`), missing the new cheapest buy day (`1` at index `2`). Always jump `left = right`.
+
+  - id: api-math-inf-minmax
+    type: api
+    symbol: "math.inf / float('inf') with running min/max"
+    signature: "math.inf: float; min(a, b) -> T; max(a, b) -> T"
+    summary: Standard Python idioms for initializing running-extrema sentinels without hardcoded magic numbers that can collide with problem value bounds.
+    when_to_use:
+      - Initializing `min_price = math.inf` (or `prices[0]` when `len(prices) >= 1`) in single-pass greedy/sliding-window scans.
+      - 'Initializing `best = -math.inf` when negative answers are valid (unlike LC #121 where `0` is the floor).'
+      - Avoiding magic sentinels like `10**9` that silently fail if constraints grow.
+    code_examples:
+      - lang: python
+        title: Sentinel-Safe Running Minimum
+        code: |
+          import math
+
+          def max_profit(prices: list[int]) -> int:
+              min_price = math.inf
+              best = 0
+              for price in prices:
+                  if price < min_price:
+                      min_price = price
+                  elif price - min_price > best:
+                      best = price - min_price
+              return int(best)
+    alternatives:
+      - name: "prices[0] initialization"
+        difference: Keeps everything pure `int` (faster and avoids float type widening) whenever the input is guaranteed non-empty (`len(prices) >= 1`).
+      - name: "Hardcoded sentinel (e.g., 10**4 + 1)"
+        difference: Fragile if constraints change or during follow-ups with unbounded prices.
+    bidirectional: true
+    extra: |
+      In Python, `int` vs `float` comparisons work seamlessly, so `price < math.inf` is always `True` on the first element; however, `prices[0]` keeps `min_price` typed as `int` cleanly.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the four main approaches for Best Time to Buy and Sell Stock (LeetCode #121).'
+    items:
+      - Brute Force
+      - Suffix Max Array
+      - Kadane on Daily Diffs
+      - One-Pass Sliding Window / Running Min
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^2)$'
+          - '$O(n)$ (2 passes)'
+          - '$O(n)$ (1 pass)'
+          - '$O(n)$ (1 pass)'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(1)$'
+          - '$O(n)$'
+          - '$O(1)$'
+          - '$O(1)$'
+      - aspect: Streaming Input Support
+        values:
+          - "No"
+          - "No"
+          - "Yes"
+          - "Yes"
+      - aspect: Interview Pick
+        values:
+          - Baseline only
+          - Good bridge to O(1) space
+          - 'Great conceptual connection to LC #53'
+          - Canonical optimal solution
+    explanation: |
+      Both **One-Pass Running Minimum** and **Kadane on Daily Diffs** achieve optimal $O(n)$ time and $O(1)$ space in a single streaming pass; the running-minimum / two-pointer form is the most direct and easiest to prove cleanly in an interview.
+
+  - id: trap-late-global-min
+    type: mcq
+    prompt: |
+      On `prices = [2, 4, 1]`, the optimal one-pass solution updates `min_price` (or `left`) to `1` on the final day. Why does it still return the correct answer `2`?
+    options:
+      - text: Because `best` is updated monotonically (`max(best, price - min_price)`) and is never reset when a new lower `min_price` is discovered.
+        correct: true
+        why: '`best` already captured `4 - 2 = 2` on day 1; discovering `1` on day 2 only prepares a better buy price for *future* days, without erasing the best completed transaction so far.'
+      - text: Because the loop stops before the last element of `prices`.
+        correct: false
+        why: The loop must visit the last element—the optimal sell day can be the final day (e.g., `[1, 5]`).
+      - text: Because `min_price` is only updated when `price - min_price > best`.
+        correct: false
+        why: '`min_price` must update whenever `price < min_price` regardless of `best`, otherwise a sequence like `[2, 4, 1, 5]` would miss `5 - 1 = 4`.'
+      - text: Because the algorithm runs a second pass to verify `min_price` occurs before `max_price`.
+        correct: false
+        why: The optimal solution is strictly one pass; chronological order is enforced automatically because `min_price` only reflects days seen strictly earlier.
+    explanation: |
+      Separating the two state variables—**current best candidate buy (`min_price`)** and **best completed profit so far (`best`)**—is what lets a single pass handle a late global minimum without losing earlier profits.
+
+  - id: trap-complexity-space
+    type: mcq
+    prompt: |
+      Which statement about the complexity and validity of approaches to **Best Time to Buy and Sell Stock** (LeetCode #121) is **true**?
+    options:
+      - text: The one-pass running-minimum solution runs in $\Theta(n)$ time and $O(1)$ auxiliary space, and works on streaming price feeds without storing past prices.
+        correct: true
+        why: It retains only two scalars (`min_price` and `best`) and processes each day in $O(1)$ time as it arrives.
+      - text: Sorting `prices` first and returning `prices[-1] - prices[0]` gives an optimal $O(n \log n)$ solution.
+        correct: false
+        why: Sorting destroys the chronological `buy < sell` constraint and returns wrong answers on decreasing arrays like `[7, 6, 4, 3, 1]`.
+      - text: The two-pointer sliding window takes $O(n)$ auxiliary space because it stores the window between `left` and `right`.
+        correct: false
+        why: Only two integer indices (`left`, `right`) and `best` are stored—no slice or auxiliary array is allocated, so auxiliary space is $O(1)$.
+      - text: The optimal solution can terminate early in $O(1)$ best-case time whenever `prices[1] > prices[0]`.
+        correct: false
+        why: A larger profit may appear later in the array (e.g., `[2, 3, 1, 10]`), so every element must be inspected ($\Omega(n)$ lower bound).
+    explanation: |
+      Every element in `prices` could be a new peak that beats all prior profits, so $\Omega(n)$ time is a strict lower bound and the one-pass $O(n)$ time / $O(1)$ space algorithm is asymptotically optimal.
+
+  - id: edge-cases-checklist
+    type: basic
+    front: |
+      List the 5 must-test edge cases for **Best Time to Buy and Sell Stock** (LeetCode #121) and their expected outputs.
+    back: |
+      1. **Single day (`[5]`):** Expected `0` — cannot buy and sell on different days; loop `range(1, 1)` does not run.
+      2. **Strictly decreasing (`[7, 6, 4, 3, 1]`):** Expected `0` — no profitable trade exists; never return a negative loss.
+      3. **Late global minimum (`[2, 4, 1]`):** Expected `2` — updating `min_price` to `1` must not reset `best = 2`.
+      4. **All identical (`[3, 3, 3]`):** Expected `0` — zero profit; neither branch inflates `best`.
+      5. **Zero price (`[0, 5]`):** Expected `5` — `0` is a valid price (`0 <= prices[i] <= 10^4`), so `min_price` must not use `0` as a fake sentinel.
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How does **Best Time to Buy and Sell Stock** (LeetCode #121) generalize to its main interview follow-ups: **unlimited transactions (#122)**, **at most $k$ transactions (#123/#188)**, **cooldown/fee (#309/#714)**, and **returning buy/sell days**?
+    back: |
+      1. **Unlimited transactions (LC #122):** Sum every positive adjacent gain: `sum(max(0, prices[i] - prices[i - 1]) for i in range(1, len(prices)))` in $O(n)$ time, $O(1)$ space.
+      2. **At most 2 or $k$ transactions (LC #123 / #188):** State-machine DP tracking `buy[t]` (best balance after $t$-th buy) and `sell[t]` (best profit after $t$-th sell) in $O(n \cdot k)$ time and $O(k)$ space.
+      3. **Cooldown (#309) / Transaction Fee (#714):** Track constant-size DP states (`held`, `sold`, `rest`) updated each day in $O(n)$ time and $O(1)$ space.
+      4. **Return `(buy_day, sell_day)` indices:** Keep `min_idx` alongside `min_price`; whenever `prices[r] - prices[min_idx] > best`, update `best` and record `ans = (min_idx, r)`.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a 45-second **interview narration script** for **Best Time to Buy and Sell Stock** (LeetCode #121): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Can `prices` have length 1? Are prices always non-negative? If no profit is possible, should I return `0`? And we're limited to a single buy-then-sell transaction, right?"*
+      2. **Baseline:** *"Checking all `(buy, sell)` pairs with `buy < sell` takes $O(n^2)$ time and $O(1)$ space, which times out at $n = 10^5$ because we repeatedly scan for the best earlier buy or future sell."*
+      3. **Optimize:** *"Instead of precomputing a suffix-max array in $O(n)$ space, we can scan left-to-right maintaining a single `left` pointer (or `min_price`) at the cheapest buy day seen so far. If `prices[right] < prices[left]`, day `right` strictly dominates all earlier buy days for future sells so we jump `left = right`; otherwise we update `best`. That gives $\Theta(n)$ time and $O(1)$ auxiliary space."*
+      4. **Verify:** *"I'll dry-run `[2, 4, 1]` (late global minimum shouldn't erase profit `2`) and `[7, 6, 4, 3, 1]` (monotonically decreasing should return `0`), plus single-element `[5]`."*

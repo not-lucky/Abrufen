@@ -1,0 +1,501 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Tries pattern-recognition overview deck (Tries #00).
+# Synthesizes prefix-tree design, wildcard DFS, pruned grid backtracking, and Python Trie representations across all 3 Tries problems.
+schema_version: 1
+defaults:
+  difficulty: easy
+topic:
+  id: lc.tries.overview
+  name: "00. Pattern Recognition & Overview"
+  summary: Cross-problem pattern recognition matrix, Trie node representation trade-offs, wildcard DFS, and dead-branch pruning across all 3 LeetCode Tries problems.
+  tags:
+    - pattern-recognition
+    - trie
+    - prefix-tree
+  related:
+    - lc.0208
+    - lc.0211
+    - lc.0212
+    - lc.0079
+    - lc.trees.overview
+cards:
+  - id: pattern-matrix
+    type: comparison
+    prompt: Compare the four core Trie and string-dictionary technique families across problem cues, complexity, key invariants, and representative problems.
+    items:
+      - Standard Prefix Trie
+      - Wildcard DFS Trie
+      - Pruned Trie + Grid Backtracking
+      - Hash Set (Baseline Contrast)
+    criteria:
+      - aspect: Problem Cue
+        values:
+          - Dynamic insert, exact search, and prefix queries (`startsWith`)
+          - Exact word search with `'.'` single-character wildcards
+          - Find all dictionary words simultaneously on a 2D character grid
+          - Exact whole-word membership only (no prefix queries)
+      - aspect: Time & Space
+        values:
+          - '$O(L)$ per op / $O(\text{total chars})$'
+          - '$O(26^d \cdot L)$ search ($d$ dots) / $O(\text{total chars})$'
+          - '$O(m \cdot n \cdot 3^L + W \cdot L)$ / $O(W \cdot L)$'
+          - '$O(L)$ exact / $O(N \cdot L)$ prefix scan'
+      - aspect: Key Invariant
+        values:
+          - Separate `is_end` flag distinguishes words from prefixes
+          - Branch over `node.children.values()` on `'.'`; check `is_end` at leaf
+          - Clear `node.word = None` on match and delete empty branches bottom-up
+          - Full string hashed as one atomic key; no shared-prefix tree
+      - aspect: Representative Problems
+        values:
+          - '#208'
+          - '#211'
+          - '#212'
+          - '#79 (single word) / contrast to #208'
+    explanation: |
+      Reach for a **Trie** whenever queries depend on **shared prefixes** (`startsWith`, autocomplete, wildcard branching, or pruning invalid paths across thousands of target words simultaneously).
+
+  - id: node-representation
+    type: comparison
+    difficulty: medium
+    prompt: Compare the three canonical Python Trie node representations across lookup speed, memory per node, alphabet flexibility, and when to pick each.
+    items:
+      - TrieNode + dict[str, TrieNode]
+      - 'TrieNode + [None] * 26'
+      - Nested dict with Sentinel Key
+    criteria:
+      - aspect: Child Lookup Time
+        values:
+          - '$O(1)$ average (hash lookup)'
+          - '$O(1)$ worst-case (array index)'
+          - '$O(1)$ average (hash lookup)'
+      - aspect: Memory per Sparse Node
+        values:
+          - Compact (only present edges)
+          - Always 26 pointers per node
+          - Minimal (no Python class wrapper)
+      - aspect: Arbitrary / Unicode Alphabet
+        values:
+          - "Yes"
+          - "No (fixed lowercase `'a'`–`'z'`)"
+          - "Yes"
+      - aspect: When to Pick
+        values:
+          - Default cleanest choice in interviews (`#208`, `#211`)
+          - Dense lowercase tries needing zero hashing overhead
+          - Speed-critical Word Search II (`#212`) with easy leaf deletion
+    explanation: |
+      In Python, `TrieNode` with a `dict` (or a compact nested `dict` for `#212`) avoids allocating 26 `None` slots at every sparse node and generalizes cleanly beyond `'a'`–`'z'`.
+
+  - id: progression-map
+    type: basic
+    front: |
+      How do the **3 Tries problems** build progressively from core prefix storage to pruned 2D grid search?
+    back: |
+      1. **#208 Implement Trie (Prefix Tree) — Core Data Structure:** Establishes `children` edges + `is_end` boolean so `insert`, `search`, and `startsWith` all run in $O(L)$ time without scanning all stored words.
+      2. **#211 Design Add and Search Words — Wildcard DFS on a Trie:** Upgrades linear traversal into recursive DFS whenever `word[i] == "."`, branching across `node.children.values()` in $O(26^d \cdot L)$ time ($d \le 2$ dots).
+      3. **#212 Word Search II — Multi-Word Trie + Grid Backtracking + Pruning:** Indexes all $W \le 3 \times 10^4$ words into one Trie, walks the 2D board in a single shared DFS, deduplicates matches by clearing `node.word = None`, and deletes exhausted Trie branches bottom-up to avoid TLE.
+    extra: |
+      Notice the progression: linear Trie traversal (`#208`) -> branching Trie DFS (`#211`) -> Trie-guided 2D grid DFS with dynamic pruning (`#212`).
+
+  - id: python-trie-fundamentals
+    type: basic
+    front: |
+      What are the **four Python Trie implementation rules** you must know cold for interviews?
+    back: |
+      1. **Always separate `is_end` from path existence:** Walking `'a' -> 'p' -> 'p'` succeeds when `"apple"` is stored, so `startsWith("app")` is `True` while `search("app")` must check `node.is_end` (`False`).
+      2. **Never overwrite an existing child edge on `insert`:** Check `if ch not in node.children:` (or use `node.children.setdefault(ch, TrieNode())`) so inserting `"app"` after `"apple"` doesn't wipe out `'l' -> 'e'`.
+      3. **Store `word: str | None` on terminal nodes for `#212`:** Storing the complete matched word directly on the end node avoids rebuilding strings during DFS and makes deduplication a 1-line `next_node.word = None`.
+      4. **Prune dead Trie branches & mark board cells in place (`#212`):** Temporarily set `board[r][c] = "#"` (restoring on backtrack) and delete empty child nodes (`if not next_node.children: del node.children[ch]`) so matched words are never re-traversed.
+
+  - id: api-dict-setdefault-trie
+    type: api
+    symbol: "dict.setdefault(ch, TrieNode())"
+    signature: "node = node.children.setdefault(ch, TrieNode())"
+    summary: Returns `node.children[ch]` if present, or inserts and returns a fresh `TrieNode()` in one $O(1)$ average-time expression.
+    when_to_use:
+      - Compact, readable `insert(word)` loops in `#208`, `#211`, and `#212`.
+    code_examples:
+      - lang: python
+        title: Concise Trie Insertion
+        code: |
+          class TrieNode:
+              def __init__(self) -> None:
+                  self.children: dict[str, TrieNode] = {}
+                  self.is_end: bool = False
+
+          root = TrieNode()
+          cur = root
+          for ch in "app":
+              cur = cur.children.setdefault(ch, TrieNode())
+          cur.is_end = True
+          print("a" in root.children, cur.is_end)
+    alternatives:
+      - name: "if ch not in cur.children: cur.children[ch] = TrieNode()"
+        difference: Slightly faster in CPython because it avoids allocating a throwaway `TrieNode()` object when `ch` already exists in `cur.children`.
+      - name: "collections.defaultdict(TrieNode)"
+        difference: Convenient for inserts, but **dangerous** during `search()` because reading `cur.children[missing]` silently inserts empty nodes!
+    bidirectional: true
+    extra: |
+      Never use `defaultdict` for Trie lookups without `if ch not in cur.children:` guards, or failed searches will bloat the Trie with empty nodes.
+
+  - id: api-nested-dict-trie
+    type: api
+    symbol: 'Nested dict Trie with Sentinel Key ("#")'
+    signature: 'cur = cur.setdefault(ch, {}); cur["#"] = word'
+    summary: Lightweight Python Trie representation using plain nested dicts with a non-letter sentinel key (`"#"`) for terminal words, eliminating custom class attribute overhead.
+    when_to_use:
+      - 'Performance-sensitive Word Search II (`#212`) where minimal object overhead and trivial `if not next_node: del node[ch]` pruning shine.'
+    code_examples:
+      - lang: python
+        title: Nested Dict Trie with Pruning
+        code: |
+          root: dict = {}
+          for w in ["cat", "car"]:
+              cur = root
+              for ch in w:
+                  cur = cur.setdefault(ch, {})
+              cur["#"] = w
+          print("#" in root["c"]["a"]["t"], root["c"]["a"]["t"]["#"])
+    alternatives:
+      - name: "TrieNode class with __slots__"
+        difference: Cleaner static typing (`TrieNode.children`, `TrieNode.word`) while keeping low memory via `__slots__ = ("children", "word")`.
+    bidirectional: true
+    extra: |
+      Because `"#"` is not in `'a'`–`'z'`, `not next_node` is `True` iff a node has neither a terminal word nor any remaining child letters.
+
+  - id: cloze-key-invariants
+    type: cloze
+    difficulty: medium
+    text: |
+      Four load-bearing invariants across the 3 Tries problems:
+
+      - **Implement Trie (`#208`):** `startsWith(prefix)` returns `True` iff the path exists, while `search(word)` additionally requires {{c1::`node.is_end`}} to be `True`.
+      - **Wildcard Search (`#211`):** On `'.'`, try every `child in node.children.values()` and return `True` as soon as {{c2::any branch succeeds (`if dfs(i + 1, child): return True`)}}.
+      - **Word Search II (`#212`) Deduplication:** After recording `next_node.word`, immediately set {{c3::`next_node.word = None`}} and **continue** DFS (do not `return` early, so longer words sharing the prefix are still found).
+      - **Word Search II (`#212`) Pruning:** After exploring all 4 neighbors, delete empty Trie leaves via {{c4::`if not next_node.children: del node.children[ch]`}}.
+    extra: |
+      These four invariants cover every major correctness and performance trap in the Tries section.
+
+  - id: cloze-complexities
+    type: cloze
+    difficulty: medium
+    text: |
+      Optimal complexities across all **3 Tries problems**:
+
+      - **Implement Trie (`#208`):** `insert`, `search`, and `startsWith` each run in {{c1::$O(L)$}} time ($L$ = word/prefix length), using $O(\text{total inserted chars})$ worst-case space.
+      - **Add & Search Words (`#211`):** `addWord` is $O(L)$; `search` with $d$ dots (`d <= 2`) is {{c2::$O(26^d \cdot L)$}} ($O(L)$ without dots; $O(26^L)$ if unbounded dots).
+      - **Word Search II (`#212`):** Building the Trie takes $O(W \cdot L)$ time/space; grid DFS takes {{c3::$O(m \cdot n \cdot 3^L)$}} worst-case time (first step has 4 directions, subsequent steps at most {{c4::3}}), dramatically reduced in practice by dead-branch pruning.
+    extra: |
+      Contrast `#212` with running Word Search I (`#79`) per word: $O(W \cdot m \cdot n \cdot 3^L)$ multiplies by $W \le 3 \times 10^4$ and TLEs.
+
+  - id: trace-prefix-vs-word
+    type: code-output
+    prompt: |
+      Insert `"apple"`, query `search("app")` and `startsWith("app")`, then insert `"app"` and query `search("app")` and `search("apple")`. What does it print?
+    code:
+      lang: python
+      code: |
+        class TrieNode:
+            def __init__(self) -> None:
+                self.children: dict[str, TrieNode] = {}
+                self.is_end: bool = False
+
+        class Trie:
+            def __init__(self) -> None:
+                self.root = TrieNode()
+
+            def insert(self, word: str) -> None:
+                cur = self.root
+                for ch in word:
+                    cur = cur.children.setdefault(ch, TrieNode())
+                cur.is_end = True
+
+            def _find(self, s: str) -> TrieNode | None:
+                cur = self.root
+                for ch in s:
+                    if ch not in cur.children:
+                        return None
+                    cur = cur.children[ch]
+                return cur
+
+            def search(self, word: str) -> bool:
+                node = self._find(word)
+                return node is not None and node.is_end
+
+            def startsWith(self, prefix: str) -> bool:
+                return self._find(prefix) is not None
+
+        t = Trie()
+        t.insert("apple")
+        r1, r2 = t.search("app"), t.startsWith("app")
+        t.insert("app")
+        r3, r4 = t.search("app"), t.search("apple")
+        print(r1, r2, r3, r4)
+    output: "False True True True"
+    explanation: |
+      - After `insert("apple")`: path `'a'->'p'->'p'` exists (`startsWith("app") == True`), but its `is_end` is `False` (`search("app") == False`).
+      - After `insert("app")`: `setdefault` reuses the existing `'a'->'p'->'p'` nodes and sets `is_end = True` without disturbing `'l'->'e'`, so both `search("app")` and `search("apple")` return `True`.
+    gotcha: |
+      If `insert` had overwritten `cur.children[ch] = TrieNode()` unconditionally, `insert("app")` would have destroyed `"apple"`!
+
+  - id: trace-wildcard-branching
+    type: code-output
+    difficulty: medium
+    prompt: |
+      Trace wildcard Trie search (`#211`) on dictionary `["bad", "dad", "mad"]` for queries `"pad"`, `".ad"`, and `"b.."`. What does it print?
+    code:
+      lang: python
+      code: |
+        class TrieNode:
+            def __init__(self) -> None:
+                self.children: dict[str, TrieNode] = {}
+                self.is_end: bool = False
+
+        class WordDictionary:
+            def __init__(self) -> None:
+                self.root = TrieNode()
+
+            def addWord(self, word: str) -> None:
+                cur = self.root
+                for ch in word:
+                    cur = cur.children.setdefault(ch, TrieNode())
+                cur.is_end = True
+
+            def search(self, word: str) -> bool:
+                def dfs(i: int, node: TrieNode) -> bool:
+                    if i == len(word):
+                        return node.is_end
+                    ch = word[i]
+                    if ch == ".":
+                        return any(dfs(i + 1, nxt) for nxt in node.children.values())
+                    return ch in node.children and dfs(i + 1, node.children[ch])
+
+                return dfs(0, self.root)
+
+        wd = WordDictionary()
+        for w in ["bad", "dad", "mad"]:
+            wd.addWord(w)
+        print(wd.search("pad"), wd.search(".ad"), wd.search("b.."))
+    output: "False True True"
+    explanation: |
+      - `"pad"`: `'p'` not in `root.children` -> `False` immediately.
+      - `".ad"`: `'.'` tries `'b'`, follows `'a'->'d'`, hits `is_end == True` -> short-circuits `True`.
+      - `"b.."`: follows `'b'`, branches on `'.'` (`'a'`) and `'.'` (`'d'`), hits `is_end == True` -> `True`.
+    gotcha: |
+      `any(...)` short-circuits on the first matching branch while still trying all remaining siblings if an earlier branch returns `False`.
+
+  - id: cue-drill-1
+    type: mcq
+    prompt: |
+      When does a **Trie** strictly outperform a Python `set[str]` (hash set) of words?
+    options:
+      - text: When you need $O(L)$ prefix queries (`startsWith`, autocomplete), wildcard branching (`#211`), or shared-prefix pruning across thousands of target words (`#212`).
+        correct: true
+        why: A hash set hashes each whole word independently and must scan all $N$ words in $O(N \cdot L)$ for `startsWith`, whereas a Trie walks only the $L$ characters of the prefix.
+      - text: When you only ever check exact whole-word membership with no prefix or wildcard queries.
+        correct: false
+        why: For exact whole-word membership alone, a `set[str]` is simpler, uses less pointer overhead, and already runs in $O(L)$ average time.
+      - text: When you want $O(1)$ time independent of word length $L$.
+        correct: false
+        why: Both hash sets (hashing all $L$ chars) and Tries (walking $L$ edges) take $\Omega(L)$ time.
+      - text: When you need to sort arbitrary floating-point numbers in $O(n)$ time.
+        correct: false
+        why: Tries index discrete character/digit sequences, not arbitrary comparison-sorted floats.
+    explanation: |
+      A Trie's superpower is **prefix sharing**: you pay $O(L)$ to navigate a prefix once, regardless of whether the dictionary holds 10 or 100,000 words.
+
+  - id: cue-drill-2
+    type: mcq
+    prompt: |
+      After inserting `"apple"` into a Trie (`#208`), why does `startsWith("app")` return `True` while `search("app")` returns `False`?
+    options:
+      - text: The path `'a' -> 'p' -> 'p'` exists in the Trie (satisfying `startsWith`), but the `'p'` node has `is_end == False` because `"app"` was never inserted as a complete word.
+        correct: true
+        why: Only the final `'e'` node of `"apple"` was marked `is_end = True`; internal prefix nodes have `is_end = False`.
+      - text: Because `search()` requires the target node to have zero children (`not node.children`).
+        correct: false
+        why: Once `"app"` IS inserted, its `'p'` node has both `is_end == True` AND child `'l'`, so checking `not node.children` would wrongly fail `search("app")`!
+      - text: Because `startsWith()` ignores the first character of the prefix.
+        correct: false
+        why: '`startsWith()` walks every character of `prefix` starting from `root`.'
+      - text: Because Tries cannot store two words where one is a prefix of the other.
+        correct: false
+        why: Tries store prefix-overlapping words (`"app"` and `"apple"`) effortlessly via `is_end`.
+    explanation: |
+      Never test leaf status (`not node.children`) for `search()`—always test `node.is_end`.
+
+  - id: cue-drill-3
+    type: mcq
+    difficulty: medium
+    prompt: |
+      In **Design Add and Search Words (`#211`)**, the constraints state `len(word) <= 25` and **at most `2` dots `'.'`** per `search` query. What is the worst-case time complexity of `search` on a Trie of lowercase English words?
+    options:
+      - text: '$O(26^2 \cdot L) = O(676 \cdot L)$ (generally $O(26^d \cdot L)$ for $d$ dots), which is tiny when $d \le 2$ and $L \le 25$.'
+        correct: true
+        why: Each dot branches into at most 26 children, so $d \le 2$ dots create at most $26^2 = 676$ root-to-leaf paths of length $\le L$.
+      - text: '$O(L)$ worst case regardless of how many dots appear.'
+        correct: false
+        why: Each `'.'` forces branching over up to 26 children, multiplying work by up to $26$ per dot.
+      - text: '$O(26^{25})$ even with the `at most 2 dots` constraint.'
+        correct: false
+        why: Non-dot characters follow a single deterministic edge (branching factor 1), so only the $d \le 2$ dots multiply by 26.
+      - text: '$O(L \log N)$ where $N$ is the number of added words.'
+        correct: false
+        why: Trie search complexity depends on word length $L$ and dot branching $26^d$, not $\log N$.
+    explanation: |
+      Reading constraints carefully pays off in `#211`: the `at most 2 dots` bound explains why Trie + DFS is blazing fast ($26^2 \times 25 \approx 1.7 \times 10^4$ ops worst case).
+
+  - id: cue-drill-4
+    type: mcq
+    difficulty: medium
+    prompt: |
+      Why does running **Word Search I (`#79`)** independently for each word in `words` time out on **Word Search II (`#212`)**, whereas indexing `words` into a single **Trie** passes easily?
+    options:
+      - text: '`#212` has up to $W = 3 \times 10^4$ words; running `#79` per word costs $O(W \cdot m \cdot n \cdot 3^L)$ by re-exploring the same grid prefixes thousands of times, whereas one Trie matches all shared prefixes in a single grid DFS.'
+        correct: true
+        why: If 5,000 words start with `"pre"`, the Trie checks whether `"pre"` exists on the board once instead of 5,000 times, and immediately halts any grid path whose prefix isn't in the Trie.
+      - text: Because `#79` cannot handle boards larger than $4 \times 4$.
+        correct: false
+        why: Both `#79` ($6 \times 6$) and `#212` ($12 \times 12$) have small boards; the blowup in `#212` is multiplying by $W \le 3 \times 10^4$ words.
+      - text: Because a Trie reduces the board size from $m \times n$ to $O(1)$.
+        correct: false
+        why: You still start DFS from every cell `(r, c)` of the $m \times n$ board; the Trie eliminates the $W$ multiplier.
+      - text: Because `#79` allows reusing the same cell twice while `#212` forbids it.
+        correct: false
+        why: Both `#79` and `#212` forbid reusing the same board cell within a single word.
+    explanation: |
+      Whenever you need to search a grid (or text) for **many** target words simultaneously, invert the search: put all target words into a **Trie** and walk the grid once.
+
+  - id: cue-drill-5
+    type: mcq
+    difficulty: hard
+    prompt: |
+      In **Word Search II (`#212`)**, after matching `next_node.word`, why is **dead-branch pruning** (`if not next_node.children: del node.children[ch]`) critical on adversarial test cases?
+    options:
+      - text: Without pruning, once all words under a Trie subtree are found, future grid DFS paths still walk down those empty branches; deleting empty leaves shrinks the Trie to zero as words are found.
+        correct: true
+        why: On dense boards with repeated letters (e.g., all `'a'`s), pruning eliminates exponential re-traversal of already-found word paths, turning TLE into fast acceptance.
+      - text: Without pruning, the algorithm returns duplicate copies of the same word.
+        correct: false
+        why: Deduplication is handled by clearing `next_node.word = None`; pruning is the **performance** optimization that stops future DFS calls from entering exhausted subtrees.
+      - text: Without pruning, Python raises `RecursionError` on `12 x 12` boards.
+        correct: false
+        why: Word length is capped at $L \le 10$, so DFS recursion depth never exceeds 10.
+      - text: Pruning reduces worst-case Trie build time from $O(W \cdot L)$ to $O(1)$.
+        correct: false
+        why: Pruning happens during grid DFS after the Trie is already built in $O(W \cdot L)$ time.
+    explanation: |
+      Always pair **both** optimizations in `#212`: (1) `next_node.word = None` (deduplication), and (2) `if not next_node.children: del node.children[ch]` (dead-branch pruning).
+
+  - id: cue-drill-6
+    type: mcq
+    prompt: |
+      When choosing between `dict[str, TrieNode]` and `[None] * 26` for `TrieNode.children` in Python, which trade-off is accurate?
+    options:
+      - text: '`dict` saves memory on sparse nodes and supports any character set, whereas `[None] * 26` avoids hashing overhead for lowercase `''a''`–`''z''` at the cost of allocating 26 slots per node.'
+        correct: true
+        why: Most Trie nodes near the leaves have only 1–2 children, so `[None] * 26` wastes 24+ pointers per node, while `dict` stores only present edges.
+      - text: '`[None] * 26` gives $O(1)$ `insert(word)` independent of word length $L$.'
+        correct: false
+        why: Both representations walk all $L$ characters of `word`, taking $O(L)$ time.
+      - text: '`dict` degrades `search(word)` to $O(L \log L)$ because keys are kept sorted.'
+        correct: false
+        why: Python `dict` is a hash table with $O(1)$ average lookup per character -> $O(L)$ total.
+      - text: '`[None] * 26` automatically handles uppercase letters and Unicode emojis.'
+        correct: false
+        why: '`ord(ch) - ord("a")` only maps lowercase ASCII `''a''`–`''z''` (indices `0..25`).'
+    explanation: |
+      In Python interviews, `dict[str, TrieNode]` is the clean default; mention `[None] * 26` as a constant-factor optimization for dense lowercase-only tries.
+
+  - id: cue-drill-7
+    type: mcq
+    difficulty: medium
+    prompt: |
+      In **Word Search II (`#212`)**, why is mutating `board[r][c] = "#"` before recursing and restoring `board[r][c] = ch` after recursing preferred over passing a `visited | {(r, c)}` set copy?
+    options:
+      - text: In-place marking uses $O(1)$ extra space and $O(1)$ time per step (no hashing or set copying), while restoring on backtrack leaves `board` intact for all other DFS paths.
+        correct: true
+        why: Copying a set on every recursive call adds $O(L)$ allocation/hashing overhead inside an exponential $3^L$ search, whereas `board[r][c] = "#"` is a single $O(1)$ assignment (and `"#"` never exists in a lowercase Trie).
+      - text: Because Python `set` cannot store `(r, c)` integer tuples.
+        correct: false
+        why: Tuples of ints are hashable and work in a `set`; in-place marking is simply much faster and uses zero extra space.
+      - text: Because `board[r][c] = "#"` permanently deletes visited cells so no other word can ever use them.
+        correct: false
+        why: You **must** restore `board[r][c] = ch` after the recursive calls so other words (and other paths) can legally reuse that cell!
+      - text: Because `visited` sets cannot prevent revisiting cells in a 4-directional grid.
+        correct: false
+        why: A `visited` set is functionally correct; it is just slower than in-place `"#"` marking.
+    explanation: |
+      In-place sentinel marking (`board[r][c] = "#"` + restore) is the standard high-performance grid-backtracking idiom in `#79` and `#212`—just ask if mutating `board` temporarily is allowed.
+
+  - id: bug-hunt-missing-is-end
+    type: bug-hunt
+    prompt: |
+      This `Trie.search` passes `insert("apple"), search("apple")`, but wrongly returns `True` for `search("app")` even though `"app"` was never inserted. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        class TrieNode:
+            def __init__(self) -> None:
+                self.children: dict[str, TrieNode] = {}
+                self.is_end: bool = False
+
+        class Trie:
+            def __init__(self) -> None:
+                self.root = TrieNode()
+
+            def insert(self, word: str) -> None:
+                cur = self.root
+                for ch in word:
+                    cur = cur.children.setdefault(ch, TrieNode())
+                cur.is_end = True
+
+            def search(self, word: str) -> bool:
+                cur = self.root
+                for ch in word:
+                    if ch not in cur.children:
+                        return False
+                    cur = cur.children[ch]
+                return True
+    good_code:
+      lang: python
+      code: |
+        class TrieNode:
+            def __init__(self) -> None:
+                self.children: dict[str, TrieNode] = {}
+                self.is_end: bool = False
+
+        class Trie:
+            def __init__(self) -> None:
+                self.root = TrieNode()
+
+            def insert(self, word: str) -> None:
+                cur = self.root
+                for ch in word:
+                    cur = cur.children.setdefault(ch, TrieNode())
+                cur.is_end = True
+
+            def search(self, word: str) -> bool:
+                cur = self.root
+                for ch in word:
+                    if ch not in cur.children:
+                        return False
+                    cur = cur.children[ch]
+                return cur.is_end
+    bug: |
+      Returning hardcoded `True` at the end of `search` tests only prefix existence (`startsWith`), not whether `word` was actually inserted as a complete word.
+    explanation: |
+      Returning `cur.is_end` distinguishes complete inserted words (`"apple"`) from mere prefixes (`"app"`).
+
+  - id: interview-checklist
+    type: basic
+    difficulty: medium
+    front: |
+      What is the **5-step Tries interview diagnostic checklist** to run before writing code?
+    back: |
+      1. **Confirm Alphabet & Constraints:** Lowercase `'a'`–`'z'` vs. Unicode? Word length $L$, dictionary size $W$, wildcard count $d$ (`#211`: $d \le 2$)?
+      2. **Pick Node Representation:** Default to `TrieNode` with `dict[str, TrieNode]` + `is_end` (or `word: str | None` in `#212`); avoid `defaultdict` during lookups.
+      3. **Separate Prefix vs. Word (`is_end`):** Ensure `search` checks `node.is_end`, `startsWith` checks path existence, and `insert` never overwrites existing children.
+      4. **Wildcard & Grid Backtracking Guards:** On `'.'` (`#211`), return `True` iff `any` child succeeds; on `#212`, clear `next_node.word = None` without returning early, mark/restore `board[r][c] = "#"`, and prune empty Trie leaves.
+      5. **Dry-Run 3 Stress Cases:** Prefix-overlapping words (`"app"` and `"apple"`, `"oa"` and `"oath"`), unmatched prefix queries (`search("app")`), and all-wildcard / single-cell grids.

@@ -1,0 +1,584 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #90: Subsets II (Backtracking #05).
+# Covers sort + sibling duplicate skipping (i > start), iterative cascading with offset, and subset deduplication proofs.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0090
+  name: "05. Subsets II"
+  summary: Generate all unique subsets of an integer array with possible duplicates in O(n * 2^n) time by sorting first and skipping duplicate siblings when i > start.
+  problem:
+    number: 90
+    title: Subsets II
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/subsets-ii/
+    statement: >-
+      Given an integer array nums that may contain duplicates, return all possible subsets
+      (the power set). The solution set must not contain duplicate subsets. Return the solution
+      in any order.
+      Constraints: 1 <= len(nums) <= 10, -10 <= nums[i] <= 10.
+    io_examples:
+      - input: "nums = [1, 2, 2]"
+        output: "[[], [1], [1, 2], [1, 2, 2], [2], [2, 2]]"
+        explanation: Sorting groups the two 2s so [2] and [1, 2] are each generated only once while [2, 2] and [1, 2, 2] are preserved.
+      - input: "nums = [0]"
+        output: "[[], [0]]"
+        explanation: Single element produces 2^1 = 2 subsets.
+      - input: "nums = [2, 1, 2]"
+        output: "[[], [1], [1, 2], [1, 2, 2], [2], [2, 2]]"
+        explanation: Unsorted input must be sorted first so identical values become adjacent.
+  tags:
+    - backtracking
+    - subsets
+    - duplicate-skipping
+  sources:
+    - https://leetcode.com/problems/subsets-ii/
+  related:
+    - lc.backtracking.overview
+    - lc.0078
+    - lc.0040
+    - lc.0046
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - backtracking
+      - duplicate-skipping
+    hint: 'Sort `nums` first so duplicates are adjacent, then inside `for i in range(start, n):` skip sibling duplicates with `if i > start and nums[i] == nums[i - 1]: continue`.'
+    intuition: |
+      When `nums` contains duplicate values (e.g., `[1, 2, 2]`), standard subset backtracking produces identical subsets like `[1, 2]` twice (picking the first `2` vs. skipping the first `2` and picking the second `2`).
+
+      **Constraints:** $1 \le n \le 10$ ($2^{10} = 1024$ subsets max), values in $[-10, 10]$, **duplicates allowed**, no duplicate subsets in output.
+
+      **Core invariant:** Sort `nums` so equal values are contiguous. At each recursion frame `dfs(start)`, record `path[:]` and iterate `i` from `start` to `n - 1`. If `i > start and nums[i] == nums[i - 1]`, **skip `i`**: this forbids picking the *second* copy at the **same tree level** (sibling duplicate) while still allowing picking the second copy at a **deeper level** (`i == start`, forming `[2, 2]` and `[1, 2, 2]`).
+    approaches:
+      - name: Brute Force Generate All + Hash Set of Sorted Tuples
+        time: O(n * 2^n)
+        space: O(n * 2^n)
+        notes: Sorts nums once, generates all 2^n subsets, and deduplicates via a set of tuples; simple but wastes work building and hashing duplicate subsets.
+        implementations:
+          - lang: python
+            title: Tuple Set Deduplication
+            code: |
+              def subsets_with_dup(nums: list[int]) -> list[list[int]]:
+                  nums_sorted = sorted(nums)
+                  seen: set[tuple[int, ...]] = set()
+                  path: list[int] = []
+
+                  def dfs(i: int) -> None:
+                      if i == len(nums_sorted):
+                          seen.add(tuple(path))
+                          return
+                      dfs(i + 1)
+                      path.append(nums_sorted[i])
+                      dfs(i + 1)
+                      path.pop()
+
+                  dfs(0)
+                  return [list(t) for t in seen]
+            notes: Still visits all 2^n leaves even on all-duplicate inputs like [2] * 10 (where only 11 unique subsets exist).
+      - name: Iterative Cascading with Duplicate Offset
+        time: O(n * 2^n)
+        space: O(n)
+        notes: Sorts nums and builds subsets iteratively; when nums[i] == nums[i - 1], extends only the subsets created in the previous step (from prev_size onward).
+        implementations:
+          - lang: python
+            title: Iterative Cascading
+            code: |
+              def subsets_with_dup(nums: list[int]) -> list[list[int]]:
+                  nums_sorted = sorted(nums)
+                  res: list[list[int]] = [[]]
+                  prev_size = 0
+                  for i, num in enumerate(nums_sorted):
+                      start = prev_size if i > 0 and nums_sorted[i] == nums_sorted[i - 1] else 0
+                      prev_size = len(res)
+                      for j in range(start, prev_size):
+                          res.append(res[j] + [num])
+                  return res
+            notes: Zero recursion stack; generates each unique subset directly without a dedup set.
+      - name: Sort + Backtracking with Sibling Duplicate Skip (Optimal)
+        time: O(n * 2^n)
+        space: O(n)
+        notes: Prunes duplicate branches immediately at the same recursion level using i > start and nums[i] == nums[i - 1]; O(n) auxiliary stack/path space (excluding O(n * 2^n) output).
+        implementations:
+          - lang: python
+            title: Sort + Sibling-Skip Backtracking
+            code: |
+              def subsets_with_dup(nums: list[int]) -> list[list[int]]:
+                  nums_sorted = sorted(nums)
+                  n = len(nums_sorted)
+                  res: list[list[int]] = []
+                  path: list[int] = []
+
+                  def dfs(start: int) -> None:
+                      res.append(path[:])
+                      for i in range(start, n):
+                          if i > start and nums_sorted[i] == nums_sorted[i - 1]:
+                              continue
+                          path.append(nums_sorted[i])
+                          dfs(i + 1)
+                          path.pop()
+
+                  dfs(0)
+                  return res
+            notes: 'Canonical template shared with Combination Sum II (LC #40).'
+    edge_cases:
+      - Unsorted input with non-adjacent duplicates such as [2, 1, 2] requires sorting first.
+      - 'All elements identical such as [2, 2, 2] yields only n + 1 = 4 subsets: [], [2], [2, 2], [2, 2, 2].'
+      - Single element [0] yields [[], [0]].
+      - Negative values such as [-1, -1, 0] sort naturally and work identically.
+    pitfalls:
+      - Writing `i > 0` instead of `i > start` blocks using the second copy of a duplicate at a deeper recursion level, missing `[2, 2]` and `[1, 2, 2]`.
+      - Forgetting `nums.sort()` allows non-adjacent duplicates (like `[2, 1, 2]`) to bypass the adjacency check and emit duplicate subsets.
+      - Appending `path` instead of `path[:]` aliases the mutable buffer and turns all subsets into `[]`.
+    follow_ups:
+      - "Combination Sum II (LeetCode #40): exact same `sort` + `if i > start and nums[i] == nums[i - 1]: continue` sibling-skip template with a target sum."
+      - 'Exact unique-subset count with multiplicities: if distinct values have counts $c_1, c_2, \dots, c_m$, there are $\prod_{j=1}^m (c_j + 1)$ unique subsets.'
+      - "Include/Exclude binary-tree version: when excluding `nums[i]`, skip all consecutive copies with `while i + 1 < n and nums[i] == nums[i + 1]: i += 1`."
+    extra: |
+      **`i > start` vs. `i > 0` in one sentence:** `i == start` is the **first choice at a deeper level** (allowed—extends `[2]` to `[2, 2]`); `i > start` is a **sibling branch at the same level** (skipped if equal to `nums[i - 1]`).
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Subsets II** (LeetCode #90), what do `1 <= len(nums) <= 10` and *"may contain duplicates"* imply about complexity and preprocessing?
+    back: |
+      - **$n \le 10$ signals $O(n \cdot 2^n)$ power-set backtracking:** At most $2^{10} = 1024$ subsets, totaling $\le 10 \times 1024 = 10{,}240$ elements copied.
+      - **Duplicates allowed + unsorted input:** Sorting first costs only $O(n \log n)$ (completely dominated by $O(n \cdot 2^n)$) and makes identical values adjacent so duplicate sibling branches can be pruned in $O(1)$ without a hash set.
+
+  - id: approach-set-intuition
+    type: basic
+    front: |
+      What is the **Tuple-Set Deduplication** baseline for **Subsets II** (LeetCode #90), and why is pruning preferable?
+    back: |
+      **Approach:** Sort `nums`, run standard Subsets (LC #78) generating all $2^n$ subsets, insert `tuple(path)` into a `set`, and convert back to lists.
+
+      **Drawback:** It never prunes duplicate subtrees—on `[2] * 10`, there are only `11` unique subsets, yet the set-based approach still explores all `1024` leaves and allocates/hashes `1024` tuples. Sibling-skip pruning visits only `11` nodes total!
+
+  - id: approach-set-complexity
+    type: cloze
+    text: |
+      Generating all $2^n$ subsets and deduplicating with a `set` of tuples takes {{c1::$O(n \cdot 2^n)$}} time and {{c2::$O(n \cdot 2^n)$}} extra set memory (in addition to output), even when all $n$ elements are identical and only {{c3::$n + 1$}} unique subsets exist.
+    extra: |
+      Pruning duplicate branches during backtracking visits only as many recursion nodes as there are unique subsets!
+
+  - id: approach-iterative-intuition
+    type: basic
+    front: |
+      How does **Iterative Cascading with Duplicate Offset** solve **Subsets II** (LeetCode #90) without recursion?
+    back: |
+      Sort `nums` and start with `res = [[]]`. For each `num` at index `i`:
+      - If `i > 0 and nums[i] == nums[i - 1]`, only append `num` to the subsets added in the **immediately preceding step** (`j` in `range(prev_size, len(res))`).
+      - Otherwise (new distinct value), append `num` to **all** existing subsets (`j` in `range(0, len(res))`).
+
+      **Why it works:** For a value `v` repeated `c` times, copy 1 creates subsets with one `v`, copy 2 extends only those to two `v`s, copy 3 extends only those to three `v`s—so every multiplicity `0..c` is generated exactly once!
+
+  - id: approach-iterative-complexity
+    type: cloze
+    text: |
+      Iterative cascading for **Subsets II** runs in {{c1::$O(n \cdot 2^n)$}} worst-case time (when all elements are distinct) and {{c2::$O(n)$}} auxiliary space for sorting (or $O(1)$ if sorting in place, excluding the {{c3::$O(n \cdot 2^n)$}} output).
+    extra: |
+      Iterative cascading avoids recursion completely while matching backtracking's exact optimal node count.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the **sibling-skip invariant** `if i > start and nums[i] == nums[i - 1]: continue` in **Subsets II** (LeetCode #90).
+    back: |
+      Suppose `nums = [1, 2_a, 2_b]` is sorted. Inside `dfs(start)`:
+      - When `i == start`, we are picking the **first** candidate for this deeper position in `path`. Even if `nums[start] == nums[start - 1]` (e.g., `path = [2_a]`, now `start = 2` looking at `2_b`), picking `2_b` extends `[2]` into `[2, 2]`—a **brand-new** multiplicity!
+      - When `i > start` and `nums[i] == nums[i - 1]`, we **already explored** every subset starting with `path + [nums[i - 1]]` in an earlier sibling iteration of this same `for` loop. Exploring `path + [nums[i]]` would produce a strict subset of already-generated combinations, so we skip it.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why **Sort + Sibling-Skip Backtracking** generates every unique subset of `nums` **exactly once** and derive its time and space complexity.
+    back: |
+      **1. Bijection Proof:** Let a sorted array contain distinct values $v_1 < v_2 < \dots < v_m$ with multiplicities $c_1, \dots, c_m$. A unique subset is uniquely determined by choosing $k_j \in \{0, \dots, c_j\}$ copies of each $v_j$.
+      - Under `if i > start and nums[i] == nums[i - 1]: continue`, to pick $k_j \ge 1$ copies of $v_j$, you **must** pick the **first** $k_j$ contiguous indices of $v_j$ (you can never skip an earlier copy of $v_j$ and pick a later copy at the same level).
+      - Thus each multiplicity vector $(k_1, \dots, k_m)$ corresponds to **exactly one** root-to-node path in the recursion tree, yielding $\prod_{j=1}^m (c_j + 1) \le 2^n$ unique subsets with zero duplicates!
+
+      **2. Complexity:** Sorting takes $O(n \log n)$; each unique subset is copied in $O(n)$ -> **$O(n \cdot 2^n)$** worst-case time, **$O(n)$** auxiliary space (stack + `path`), **$O(n \cdot 2^n)$** total space with output.
+
+  - id: invariant-sibling-vs-depth
+    type: cloze
+    text: |
+      In **Subsets II** (`nums` sorted, `for i in range(start, n):`):
+      - Duplicate skipping checks {{c1::`if i > start and nums[i] == nums[i - 1]: continue`}}.
+      - Using `i > start` (rather than `i > 0`) skips duplicate **siblings** at the same tree level while still permitting duplicate values along a **vertical path** (depth increase, where {{c2::`i == start`}}).
+    extra: |
+      This exact `i > start` guard is identical in Combination Sum II (LC #40).
+
+  - id: formula-unique-subset-count
+    type: cloze
+    text: |
+      If `nums` contains $m$ distinct values with multiplicities $c_1, c_2, \dots, c_m$ ($\sum c_j = n$), the exact number of unique subsets returned by **Subsets II** is {{c1::$\prod_{j=1}^{m} (c_j + 1)$}}, which ranges from {{c2::$n + 1$}} (all elements identical) up to {{c3::$2^n$}} (all elements distinct).
+    extra: |
+      For `[1, 2, 2]`, counts are $c_1 = 1, c_2 = 2$, giving $(1 + 1)(2 + 1) = 6$ unique subsets.
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the optimal **Subsets II** backtracking implementation:
+
+      ```python
+      def subsets_with_dup(nums: list[int]) -> list[list[int]]:
+          nums_sorted = {{c1::sorted(nums)}}
+          res: list[list[int]] = []
+          path: list[int] = []
+
+          def dfs(start: int) -> None:
+              res.append({{c2::path[:]}})
+              for i in range(start, len(nums_sorted)):
+                  if {{c3::i > start and nums_sorted[i] == nums_sorted[i - 1]}}:
+                      continue
+                  path.append(nums_sorted[i])
+                  dfs({{c4::i + 1}})
+                  path.pop()
+
+          dfs(0)
+          return res
+      ```
+    extra: |
+      Recording `res.append(path[:])` on entry to `dfs` collects every prefix (including `[]`) without needing a separate leaf-only base case.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Run optimal `subsets_with_dup` on `nums = [1, 2, 2]`. What exact list of subsets does it print?
+    code:
+      lang: python
+      code: |
+        def subsets_with_dup(nums: list[int]) -> list[list[int]]:
+            nums_sorted = sorted(nums)
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int) -> None:
+                res.append(path[:])
+                for i in range(start, len(nums_sorted)):
+                    if i > start and nums_sorted[i] == nums_sorted[i - 1]:
+                        continue
+                    path.append(nums_sorted[i])
+                    dfs(i + 1)
+                    path.pop()
+
+            dfs(0)
+            return res
+
+        print(subsets_with_dup([1, 2, 2]))
+    output: "[[], [1], [1, 2], [1, 2, 2], [2], [2, 2]]"
+    explanation: |
+      - `dfs(0)`: records `[]`.
+      - `i=0 (1)`: `path=[1]`, `dfs(1)` records `[1]`. Inside `dfs(1)`: `i=1 (2)` -> `[1, 2]` -> `dfs(2)` has `i=2 == start` (allowed!) -> `[1, 2, 2]`; back in `dfs(1)`, `i=2 > start=1` and `nums[2] == nums[1]` -> skipped!
+      - `i=1 (2)`: `path=[2]`, `dfs(2)` records `[2]`, then `i=2 == start` -> `[2, 2]`.
+      - `i=2 > start=0` and `nums[2] == nums[1]` -> skipped!
+    gotcha: |
+      Notice the two skipped calls were both `i = 2` when `start < 2`—preventing duplicate `[1, 2]` and duplicate `[2]`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `subsets_with_dup` on unsorted `[2, 1, 2]` and all-identical `[2, 2, 2]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def subsets_with_dup(nums: list[int]) -> list[list[int]]:
+            nums_sorted = sorted(nums)
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int) -> None:
+                res.append(path[:])
+                for i in range(start, len(nums_sorted)):
+                    if i > start and nums_sorted[i] == nums_sorted[i - 1]:
+                        continue
+                    path.append(nums_sorted[i])
+                    dfs(i + 1)
+                    path.pop()
+
+            dfs(0)
+            return res
+
+        print(subsets_with_dup([2, 1, 2]), subsets_with_dup([2, 2, 2]))
+    output: "[[], [1], [1, 2], [1, 2, 2], [2], [2, 2]] [[], [2], [2, 2], [2, 2, 2]]"
+    explanation: |
+      1. `[2, 1, 2]` sorts to `[1, 2, 2]`, producing the exact 6 unique subsets.
+      2. `[2, 2, 2]` produces only $3 + 1 = 4$ subsets (`[]`, `[2]`, `[2, 2]`, `[2, 2, 2]`), visiting only 4 DFS nodes instead of $2^3 = 8$.
+    gotcha: |
+      Even though worst-case is $2^n$, sorting + sibling-skip makes all-duplicate inputs run in $O(n^2)$ instead of $O(n \cdot 2^n)$.
+
+  - id: bug-skip-i-gt-zero
+    type: bug-hunt
+    prompt: |
+      This `subsets_with_dup` writes `i > 0` instead of `i > start` and returns only `[[], [1], [1, 2], [2]]` (missing `[1, 2, 2]` and `[2, 2]`) on `[1, 2, 2]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def subsets_with_dup(nums: list[int]) -> list[list[int]]:
+            nums_sorted = sorted(nums)
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int) -> None:
+                res.append(path[:])
+                for i in range(start, len(nums_sorted)):
+                    if i > 0 and nums_sorted[i] == nums_sorted[i - 1]:
+                        continue
+                    path.append(nums_sorted[i])
+                    dfs(i + 1)
+                    path.pop()
+
+            dfs(0)
+            return res
+    good_code:
+      lang: python
+      code: |
+        def subsets_with_dup(nums: list[int]) -> list[list[int]]:
+            nums_sorted = sorted(nums)
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int) -> None:
+                res.append(path[:])
+                for i in range(start, len(nums_sorted)):
+                    if i > start and nums_sorted[i] == nums_sorted[i - 1]:
+                        continue
+                    path.append(nums_sorted[i])
+                    dfs(i + 1)
+                    path.pop()
+
+            dfs(0)
+            return res
+    bug: |
+      `i > 0` skips `nums_sorted[2] == 2` even when `i == start == 2`, forbidding the second `2` from ever being chosen at all and dropping `[1, 2, 2]` and `[2, 2]`.
+    explanation: |
+      Change `i > 0` to `i > start` so duplicates are skipped **only among siblings** in the same loop frame, never across deeper recursion levels.
+
+  - id: bug-missing-sort
+    type: bug-hunt
+    prompt: |
+      This `subsets_with_dup` forgets to sort `nums` and produces duplicate subsets on `[2, 1, 2]` (8 subsets instead of 6). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def subsets_with_dup(nums: list[int]) -> list[list[int]]:
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int) -> None:
+                res.append(path[:])
+                for i in range(start, len(nums)):
+                    if i > start and nums[i] == nums[i - 1]:
+                        continue
+                    path.append(nums[i])
+                    dfs(i + 1)
+                    path.pop()
+
+            dfs(0)
+            return res
+    good_code:
+      lang: python
+      code: |
+        def subsets_with_dup(nums: list[int]) -> list[list[int]]:
+            nums_sorted = sorted(nums)
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int) -> None:
+                res.append(path[:])
+                for i in range(start, len(nums_sorted)):
+                    if i > start and nums_sorted[i] == nums_sorted[i - 1]:
+                        continue
+                    path.append(nums_sorted[i])
+                    dfs(i + 1)
+                    path.pop()
+
+            dfs(0)
+            return res
+    bug: |
+      Without sorting `nums` first, the two `2`s in `[2, 1, 2]` are not adjacent, so `nums[i] == nums[i - 1]` is never true and both `[2]` and `[2, 1]`/`[1, 2]` appear as duplicates.
+    explanation: |
+      The adjacency check `nums[i] == nums[i - 1]` works **only** when equal elements are grouped together by `sorted(nums)` (or `nums.sort()`).
+
+  - id: bug-append-path-alias
+    type: bug-hunt
+    prompt: |
+      This `subsets_with_dup` returns `[[], [], [], [], [], []]` on `[1, 2, 2]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def subsets_with_dup(nums: list[int]) -> list[list[int]]:
+            nums_sorted = sorted(nums)
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int) -> None:
+                res.append(path)
+                for i in range(start, len(nums_sorted)):
+                    if i > start and nums_sorted[i] == nums_sorted[i - 1]:
+                        continue
+                    path.append(nums_sorted[i])
+                    dfs(i + 1)
+                    path.pop()
+
+            dfs(0)
+            return res
+    good_code:
+      lang: python
+      code: |
+        def subsets_with_dup(nums: list[int]) -> list[list[int]]:
+            nums_sorted = sorted(nums)
+            res: list[list[int]] = []
+            path: list[int] = []
+
+            def dfs(start: int) -> None:
+                res.append(path[:])
+                for i in range(start, len(nums_sorted)):
+                    if i > start and nums_sorted[i] == nums_sorted[i - 1]:
+                        continue
+                    path.append(nums_sorted[i])
+                    dfs(i + 1)
+                    path.pop()
+
+            dfs(0)
+            return res
+    bug: |
+      `res.append(path)` stores aliases to the single mutable `path` buffer, which becomes `[]` when backtracking finishes.
+    explanation: |
+      Copy the list with `path[:]` (or `path.copy()`) whenever saving a subset into `res`.
+
+  - id: api-sorted-copy
+    type: api
+    symbol: "sorted(nums) + path[:]"
+    signature: "sorted(iterable) -> list[T]; path[:] -> list[T]"
+    summary: Non-mutating Timsort (`O(n log n)`) paired with shallow list slicing (`O(len(path))`) to keep caller inputs and saved backtracking snapshots isolated.
+    when_to_use:
+      - Duplicate-pruning backtracking (`#90` Subsets II, `#40` Combination Sum II, `#47` Permutations II) without mutating the caller's list.
+      - Snapshotting a mutable `path` buffer into `res` at every valid state.
+    code_examples:
+      - lang: python
+        title: Non-Mutating Sort and Safe Snapshot
+        code: |
+          raw = [2, 1, 2]
+          ordered = sorted(raw)
+          path = [1, 2]
+          snap = path[:]
+          path.pop()
+          print(raw, ordered, snap)
+    alternatives:
+      - name: "nums.sort()"
+        difference: Sorts in place ($O(n)$ Timsort merge buffer), mutating the caller's input list.
+      - name: "path.copy()"
+        difference: Identical $O(k)$ shallow copy to `path[:]` and equally idiomatic.
+    bidirectional: true
+    extra: |
+      Since `path` holds immutable `int`s, a shallow copy (`path[:]` or `path.copy()`) is completely safe and much faster than `copy.deepcopy`.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Subsets II (LeetCode #90).'
+    items:
+      - Brute Force + Tuple Set
+      - Iterative Cascading
+      - Sort + Sibling-Skip Backtracking
+    criteria:
+      - aspect: Worst-Case Time
+        values:
+          - '$O(n \cdot 2^n)$'
+          - '$O(n \cdot 2^n)$'
+          - '$O(n \cdot 2^n)$'
+      - aspect: Auxiliary Space (Excl. Output)
+        values:
+          - '$O(n \cdot 2^n)$ (dedup set)'
+          - '$O(n)$ (sort)'
+          - '$O(n)$ (sort + stack)'
+      - aspect: Prunes Duplicate Branches?
+        values:
+          - "No"
+          - "Yes"
+          - "Yes"
+      - aspect: When to Pick
+        values:
+          - Baseline only
+          - When recursion must be avoided
+          - 'Standard interview template (shared with LC #40)'
+    explanation: |
+      Both **Iterative Cascading** and **Sort + Sibling-Skip Backtracking** prune duplicate work directly and avoid extra hash-set memory; backtracking is the canonical template shared across LC #90 and LC #40.
+
+  - id: trap-i-gt-start-vs-zero
+    type: mcq
+    prompt: |
+      In **Subsets II** (LeetCode #90) on sorted `nums = [1, 2, 2]`, why must the duplicate-skip condition be `if i > start and nums[i] == nums[i - 1]: continue` rather than `if i > 0 and nums[i] == nums[i - 1]: continue`?
+    options:
+      - text: Because `i > 0` blocks using the second `2` even when `i == start` (deeper recursion level), eliminating valid multi-copy subsets like `[2, 2]` and `[1, 2, 2]`.
+        correct: true
+        why: '`i == start` means we already chose the first `2` in an ancestor frame and are now legally choosing the second `2` at a deeper level; `i > start` skips only duplicate siblings at the same level.'
+      - text: Because `i > 0` causes an `IndexError` when `start == 0`.
+        correct: false
+        why: '`i > 0` guarantees `i - 1 >= 0`, so it never raises `IndexError`; the bug is over-pruning valid subsets.'
+      - text: Because `i > start` allows duplicate subsets when `nums` is unsorted.
+        correct: false
+        why: Sorting is still required for `i > start`; `i > start` distinguishes sibling duplicates from vertical depth duplicates.
+      - text: Because `start` is always `0` in Subsets II.
+        correct: false
+        why: '`start` increments to `i + 1` on every recursive call.'
+    explanation: |
+      Remember the tree geometry: **same level (`i > start`) = skip duplicate sibling; next level (`i == start`) = allow additional copy**.
+
+  - id: trap-include-exclude-dedup
+    type: mcq
+    prompt: |
+      If you implement **Subsets II** using the binary **Include / Exclude** recursion (`dfs(i)` either includes `nums[i]` or excludes `nums[i]`), how do you prevent duplicate subsets on sorted `nums`?
+    options:
+      - text: 'On the **exclude** branch, advance `i` past all consecutive copies of `nums[i]` (`while i + 1 < n and nums[i] == nums[i + 1]: i += 1`) before calling `dfs(i + 1)`.'
+        correct: true
+        why: Once you decide to exclude a value `v`, you must exclude *all* remaining copies of `v` so you never generate the same multiplicity via two different subsets of indices.
+      - text: On the **include** branch, skip all consecutive copies of `nums[i]`.
+        correct: false
+        why: Skipping on the include branch would prevent ever including two copies of `v` (like `[2, 2]`).
+      - text: Simply omit the `exclude` branch whenever `nums[i] == nums[i - 1]`.
+        correct: false
+        why: That would force including the second `2` even when you wanted only one `2`, missing `[1, 2]` and `[2]`.
+      - text: Include / Exclude cannot solve Subsets II without a hash set.
+        correct: false
+        why: Advancing past equal values on the exclude branch produces the exact same duplicate-free bijection in $O(n \cdot 2^n)$ time and $O(n)$ auxiliary space.
+    explanation: |
+      Both the `for`-loop sibling-skip (`i > start`) and the binary Include/Exclude skip-on-exclude enforce the exact same canonical rule: if you take $k$ copies of `v`, take the first $k$ copies and skip the rest.
+
+  - id: cue-subsets-with-duplicates
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #90):** Return all **unique subsets** (power set) of an array ($n \le 10$) that **may contain duplicates**. What is the optimal pattern and guard?
+    back: |
+      **Pattern:** **Sort + Backtracking with Sibling Duplicate Skip**.
+
+      **Guard:** `if i > start and nums[i] == nums[i - 1]: continue` inside `for i in range(start, n):`. **Complexity:** $O(n \cdot 2^n)$ time, $O(n)$ auxiliary space.
+    hint: Unique subsets with duplicates -> sort + skip i > start when nums[i] == nums[i - 1].
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **Subsets II** (LeetCode #90)?
+    back: |
+      **Edge Cases:**
+      - Unsorted input (`[2, 1, 2]`): must sort first so identical elements become adjacent.
+      - All elements identical (`[2, 2, 2]`): yields $n + 1 = 4$ subsets (`[]`, `[2]`, `[2, 2]`, `[2, 2, 2]`).
+      - Single element (`[0]`): yields `[[], [0]]`.
+
+      **Follow-Ups:**
+      1. **Combination Sum II (LeetCode #40):** Identical `sort` + `i > start` sibling-skip template, adding `if rem == 0: res.append(path[:])` and `if nums[i] > rem: break` early pruning.
+      2. **Subsets (LeetCode #78 — distinct elements):** Same template without sorting or the `i > start` skip.
+      3. **Non-recursive requirement:** Use Iterative Cascading with `start = prev_size` on duplicates.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Subsets II** (LeetCode #90).
+    back: |
+      1. **Clarify:** *"Is the input sorted? Can elements be negative, and does output order matter?"* (Unsorted, negatives allowed, any order.)
+      2. **Baseline:** *"Generating all $2^n$ subsets and deduplicating with a `set` of sorted tuples works in $O(n \cdot 2^n)$ time, but wastes extra $O(n \cdot 2^n)$ set space and explores redundant branches."*
+      3. **Optimize:** *"Sort `nums` in $O(n \log n)$ so duplicates are adjacent, then backtrack with `dfs(start)`: record `path[:]`, loop `i` from `start` to `n - 1`, and skip `if i > start and nums[i] == nums[i - 1]: continue`. That prunes duplicate sibling branches while preserving multi-copy subsets at deeper levels, in $O(n \cdot 2^n)$ time and $O(n)$ auxiliary space."*
+      4. **Verify:** *"I'll dry-run `[2, 1, 2]` (sorts to `[1, 2, 2]`, confirming `[1, 2, 2]` and `[2, 2]` are kept while duplicate `[1, 2]` and `[2]` are skipped)."*

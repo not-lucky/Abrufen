@@ -1,0 +1,682 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #417: Pacific Atlantic Water Flow (Graphs #06).
+# Covers reverse uphill traversal from both ocean borders, set intersection, and equal-height plateau handling.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0417
+  name: "06. Pacific Atlantic Water Flow"
+  summary: Find all cells that can flow to both the Pacific and Atlantic oceans in O(mn) time by running reverse uphill DFS/BFS from both ocean borders and intersecting the reachable sets.
+  problem:
+    number: 417
+    title: Pacific Atlantic Water Flow
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/pacific-atlantic-water-flow/
+    statement: >-
+      There is an m x n rectangular island that borders both the Pacific Ocean (top and left edges)
+      and the Atlantic Ocean (bottom and right edges). Rain water can flow to neighboring cells
+      directly north, south, east, and west if the neighboring cell's height is less than or equal
+      to the current cell's height. Water can flow from any cell adjacent to an ocean into the
+      ocean. Return a 2D list of grid coordinates result where result[i] = [r_i, c_i] denotes that
+      rain water can flow from cell (r_i, c_i) to both the Pacific and Atlantic oceans.
+      Constraints: 1 <= m, n <= 200, 0 <= heights[r][c] <= 10^5.
+    io_examples:
+      - input: "heights = [[1,2,2,3,5],[3,2,3,4,4],[2,4,5,3,1],[6,7,1,4,5],[5,1,1,2,4]]"
+        output: "[[0,4],[1,3],[1,4],[2,2],[3,0],[3,1],[4,0]]"
+        explanation: Each listed cell has a non-increasing 4-directional path to the top/left edge AND to the bottom/right edge.
+      - input: "heights = [[1]]"
+        output: "[[0,0]]"
+        explanation: Single cell borders both the Pacific and Atlantic oceans directly.
+      - input: "heights = [[1,1,1],[1,1,1],[1,1,1]]"
+        output: "[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]]"
+        explanation: Water flows across equal-height plateaus (<=), so all 9 cells reach both oceans.
+  tags:
+    - dfs
+    - bfs
+    - reverse-graph
+    - grid-graph
+  sources:
+    - https://leetcode.com/problems/pacific-atlantic-water-flow/
+  related:
+    - lc.graphs.overview
+    - lc.0200
+    - lc.0130
+    - lc.0286
+    - lc.0994
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - reverse-graph
+      - dfs
+      - bfs
+    hint: Invert the flow direction—start from the **Pacific border** (top row + left col) and **Atlantic border** (bottom row + right col), walk **uphill** (`heights[nr][nc] >= heights[r][c]`), and return the intersection `pacific & atlantic`.
+    intuition: |
+      Testing every cell `(r, c)` downhill toward both oceans repeats the same paths over and over ($O((mn)^2)$). Instead, **reverse the flow**: water can flow downhill from `A` to an ocean iff we can climb **uphill** (`>=`) from that ocean's border to `A`!
+
+      **Constraints:** $1 \le m, n \le 200$ ($mn \le 4 \times 10^4$), $0 \le \text{heights}[r][c] \le 10^5$, equal-height flow allowed (`<=` downhill $\iff$ `>=` uphill).
+
+      **Core invariant:** Maintain two independent sets, `pacific` and `atlantic`:
+      - Seed `pacific` from top row `r == 0` and left column `c == 0`; expand uphill (`heights[nr][nc] >= heights[r][c]`).
+      - Seed `atlantic` from bottom row `r == rows - 1` and right column `c == cols - 1`; expand uphill (`heights[nr][nc] >= heights[r][c]`).
+      - Every cell in `pacific & atlantic` has a valid downhill path to both oceans.
+    approaches:
+      - name: Brute Force Downhill BFS From Every Cell
+        time: O((mn)^2)
+        space: O(mn)
+        notes: Runs a fresh downhill BFS (<=) from every cell to check if it reaches both ocean borders; times out at m = n = 200.
+        implementations:
+          - lang: python
+            title: Per-Cell Downhill Search
+            code: |
+              from collections import deque
+
+
+              def pacific_atlantic(heights: list[list[int]]) -> list[list[int]]:
+                  rows, cols = len(heights), len(heights[0])
+                  res: list[list[int]] = []
+                  for sr in range(rows):
+                      for sc in range(cols):
+                          q: deque[tuple[int, int]] = deque([(sr, sc)])
+                          visited: set[tuple[int, int]] = {(sr, sc)}
+                          reach_p = reach_a = False
+                          while q:
+                              r, c = q.popleft()
+                              if r == 0 or c == 0:
+                                  reach_p = True
+                              if r == rows - 1 or c == cols - 1:
+                                  reach_a = True
+                              if reach_p and reach_a:
+                                  res.append([sr, sc])
+                                  break
+                              for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                                  nr, nc = r + dr, c + dc
+                                  if 0 <= nr < rows and 0 <= nc < cols and (nr, nc) not in visited and heights[nr][nc] <= heights[r][c]:
+                                      visited.add((nr, nc))
+                                      q.append((nr, nc))
+                  return res
+            notes: Up to 40,000 cells each traversing 40,000 cells -> 1.6e9 steps; motivates reversing flow from the two ocean borders.
+      - name: Reverse Uphill Multi-Source BFS From Both Oceans
+        time: O(mn)
+        space: O(mn)
+        notes: Iterative multi-source BFS climbing uphill (>=) from Pacific borders and Atlantic borders separately; recursion-safe even on 200x200 snake grids.
+        implementations:
+          - lang: python
+            title: Reverse Uphill Multi-Source BFS
+            code: |
+              from collections import deque
+
+
+              def pacific_atlantic(heights: list[list[int]]) -> list[list[int]]:
+                  rows, cols = len(heights), len(heights[0])
+
+                  def bfs(starts: list[tuple[int, int]]) -> set[tuple[int, int]]:
+                      visited = set(starts)
+                      q: deque[tuple[int, int]] = deque(starts)
+                      while q:
+                          r, c = q.popleft()
+                          for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                              nr, nc = r + dr, c + dc
+                              if (
+                                  0 <= nr < rows
+                                  and 0 <= nc < cols
+                                  and (nr, nc) not in visited
+                                  and heights[nr][nc] >= heights[r][c]
+                              ):
+                                  visited.add((nr, nc))
+                                  q.append((nr, nc))
+                      return visited
+
+                  pac_starts = [(0, c) for c in range(cols)] + [(r, 0) for r in range(rows)]
+                  atl_starts = [(rows - 1, c) for c in range(cols)] + [(r, cols - 1) for r in range(rows)]
+                  pacific = bfs(pac_starts)
+                  atlantic = bfs(atl_starts)
+                  return [[r, c] for r, c in (pacific & atlantic)]
+            notes: Visits each cell at most twice (once per ocean) and never risks Python RecursionError on 200x200 monotone snakes.
+      - name: Reverse Uphill DFS From Both Ocean Borders (Optimal)
+        time: O(mn)
+        space: O(mn)
+        notes: Runs uphill DFS (>=) from top/left for Pacific and bottom/right for Atlantic, then intersects both reachable sets in O(mn) time and space.
+        implementations:
+          - lang: python
+            title: Reverse Uphill Border DFS
+            code: |
+              def pacific_atlantic(heights: list[list[int]]) -> list[list[int]]:
+                  rows, cols = len(heights), len(heights[0])
+                  pacific: set[tuple[int, int]] = set()
+                  atlantic: set[tuple[int, int]] = set()
+
+                  def dfs(r: int, c: int, visited: set[tuple[int, int]], prev_h: int) -> None:
+                      if (
+                          r < 0
+                          or r >= rows
+                          or c < 0
+                          or c >= cols
+                          or (r, c) in visited
+                          or heights[r][c] < prev_h
+                      ):
+                          return
+                      visited.add((r, c))
+                      h = heights[r][c]
+                      dfs(r + 1, c, visited, h)
+                      dfs(r - 1, c, visited, h)
+                      dfs(r, c + 1, visited, h)
+                      dfs(r, c - 1, visited, h)
+
+                  for c in range(cols):
+                      dfs(0, c, pacific, heights[0][c])
+                      dfs(rows - 1, c, atlantic, heights[rows - 1][c])
+                  for r in range(rows):
+                      dfs(r, 0, pacific, heights[r][0])
+                      dfs(r, cols - 1, atlantic, heights[r][cols - 1])
+
+                  return [[r, c] for r, c in (pacific & atlantic)]
+            notes: Concise O(mn) interview classic; prefer the iterative BFS variant if an adversarial 200x200 spiral could exceed Python's ~1000 recursion limit.
+    edge_cases:
+      - 1x1 grid [[1]] borders both oceans directly -> [[0, 0]].
+      - 1xN or Nx1 strip—every single cell touches both Pacific and Atlantic borders -> returns all cells.
+      - Flat plateau of equal heights (e.g., 3x3 all 1s)—requires >= (not strict >) so interior cell [1, 1] is included.
+      - Opposite corners (0, cols - 1) and (rows - 1, 0) always touch both oceans regardless of their height!
+      - Strictly monotonic staircase grid (e.g., 200x200 spiral) can exceed Python's 1000 recursion limit in recursive DFS -> BFS is recursion-safe.
+    pitfalls:
+      - Using downhill condition `heights[nr][nc] <= heights[r][c]` when starting from the ocean borders instead of uphill `>=`.
+      - Using strict `>` instead of `>=`, which breaks equal-height plateaus like `[[1, 1, 1], [1, 1, 1], [1, 1, 1]]`.
+      - Sharing a single `visited` set between Pacific and Atlantic traversals blocks the second ocean from entering shared cells.
+      - Forgetting either the column border loop or the row border loop misses half of each ocean's shoreline.
+    follow_ups:
+      - "Surrounded Regions (LeetCode #130): same reverse-from-border insight—mark border-connected 'O's safe instead of testing interior regions."
+      - "Memory optimization: replace two Python `set[tuple[int, int]]` objects with a single `rows x cols` bitmask grid (`1` = Pacific, `2` = Atlantic, `3` = both) for lower constant memory."
+      - "Recursion safety on 200x200 adversarial spirals: switch from recursive DFS to iterative multi-source BFS (same O(mn) time, zero call-stack risk)."
+    extra: |
+      **Two free cells on every grid:** Top-right `(0, cols - 1)` and bottom-left `(rows - 1, 0)` touch **both** ocean borders simultaneously, so they are ALWAYS in the answer regardless of `heights`!
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #417):** Given a height grid where flow moves downhill (`<=`) toward two distinct border regions (Pacific & Atlantic), find all cells that can reach **both** borders. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Reverse-Flow Multi-Source BFS / DFS From Both Borders** climbing **uphill (`>=`)** into two separate `visited` sets (`pacific`, `atlantic`), then returning their intersection `pacific & atlantic`.
+
+      **Complexity:** $O(mn)$ time and $O(mn)$ auxiliary space.
+    hint: Find all cells reaching both borders under downhill flow -> reverse direction and climb uphill (`>=`) from each border separately, then intersect.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Pacific Atlantic Water Flow** (LeetCode #417), what do `1 <= m, n <= 200` and `0 <= heights[r][c] <= 10^5` imply about brute force vs. reverse traversal and Python recursion?
+    back: |
+      **Constraints:** $1 \le m, n \le 200$ ($mn \le 4 \times 10^4$), $0 \le \text{heights}[r][c] \le 10^5$.
+
+      - **Why $O((mn)^2)$ fails:** $(4 \times 10^4)^2 = 1.6 \times 10^9$ cell visits -> TLE.
+      - **Why $O(mn)$ passes:** Reverse traversal from each ocean border visits every cell at most **twice** ($\le 8 \times 10^4$ visits).
+      - **Recursion-depth caution:** On a $200 \times 200$ monotone snake/spiral grid, recursive DFS depth can reach $40{,}000 > 1000$ (Python's default recursion limit), so iterative **Multi-Source BFS** is strictly safer in production Python.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      What is the brute-force approach to **Pacific Atlantic Water Flow** (LeetCode #417), and why does naive memoization fail on equal-height plateaus?
+    back: |
+      **Approach:** From every cell `(sr, sc)`, run a downhill BFS/DFS (`heights[nr][nc] <= heights[r][c]`) to test whether both a Pacific border (`r == 0 or c == 0`) and an Atlantic border (`r == m - 1 or c == n - 1`) are reachable.
+
+      - **Why naive DFS memoization fails:** Equal-height neighbors (`heights[a] == heights[b]`) form **cycles** (`a -> b -> a`), so you cannot simply memoize `can_reach(a)` in a single top-down DAG DP pass without SCC contraction. Reversing the graph from the oceans avoids all cycle/memoization headaches in $O(mn)$!
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Brute-force downhill BFS from every cell in **Pacific Atlantic Water Flow** takes {{c1::$O((mn)^2)$}} time and {{c2::$O(mn)$}} space, whereas reversing the flow from both ocean borders visits each cell at most {{c3::twice}} for {{c4::$O(mn)$}} total time.
+    extra: |
+      Because equal-height cells create bidirectional edges, reverse graph search from the two ocean borders is far cleaner than trying to memoize forward DFS.
+
+  - id: approach-bfs-intuition
+    type: basic
+    front: |
+      How does **Reverse Uphill Multi-Source BFS** solve **Pacific Atlantic Water Flow** (LeetCode #417), and why is it safer than recursive DFS in Python?
+    back: |
+      **Approach:**
+      1. Seed `pac_starts` with all cells on row `0` and column `0`; run BFS expanding to any unvisited 4-neighbor with `heights[nr][nc] >= heights[r][c]` to build `pacific`.
+      2. Seed `atl_starts` with all cells on row `rows - 1` and column `cols - 1`; run the same BFS to build `atlantic`.
+      3. Return `[[r, c] for r, c in (pacific & atlantic)]`.
+
+      **Why safer than recursive DFS:** Uses an explicit heap-allocated `deque` instead of Python's call stack, so even a $200 \times 200$ ascending spiral never hits `RecursionError`.
+
+  - id: approach-bfs-complexity
+    type: cloze
+    text: |
+      Reverse Uphill Multi-Source BFS runs in {{c1::$O(mn)$}} time (each cell enters `pacific` at most once and `atlantic` at most once) and {{c2::$O(mn)$}} auxiliary space for the two reachable sets and queue.
+    extra: |
+      Intersecting `pacific & atlantic` takes $O(\min(|\text{pacific}|, |\text{atlantic}|)) = O(mn)$ time.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the **graph-reversal duality** that makes **Pacific Atlantic Water Flow** (LeetCode #417) solvable in $O(mn)$ time.
+    back: |
+      Model the grid as a directed graph where an edge `u -> v` exists iff water can flow from `u` to `v` (`heights[v] <= heights[u]`).
+
+      - Forward question: *"For which cells `u` does a directed path exist from `u` to `Pacific` AND from `u` to `Atlantic`?"*
+      - **Reversed-edge equivalence:** Flip every edge (`v -> u` iff `heights[u] >= heights[v]`). A path `u -> ... -> Ocean` exists in the original graph **if and only if** a path `Ocean -> ... -> u` exists in the reversed graph!
+      - Now two single-pass traversals from the two ocean borders immediately identify `pacific` and `atlantic`, and their intersection is the exact answer.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove **correctness** and **$O(mn)$ complexity** for Reverse Uphill Border Search in **Pacific Atlantic Water Flow** (LeetCode #417).
+    back: |
+      **Correctness:** A sequence of 4-adjacent cells $c_0, c_1, \dots, c_k$ is a valid downhill water path from $c_0$ to a Pacific border cell $c_k$ iff $h(c_0) \ge h(c_1) \ge \dots \ge h(c_k)$ and $c_k \in \text{PacificBorder}$. Reading the exact same sequence backward ($c_k, c_{k-1}, \dots, c_0$) gives a valid uphill path ($h(c_{i-1}) \ge h(c_i)$) starting at $c_k \in \text{PacificBorder}$ and ending at $c_0$. Hence $c_0 \in \text{pacific}$ iff $c_0$ can flow to the Pacific. The identical argument holds for `atlantic`, so `pacific & atlantic` is exact.
+
+      **Complexity:** Each cell is added to `pacific` at most once and to `atlantic` at most once, examining at most 4 neighbors per visit -> **$O(mn)$ time** and **$O(mn)$ space**.
+
+  - id: invariant-uphill-and-two-sets
+    type: cloze
+    text: |
+      In reverse-flow **Pacific Atlantic Water Flow** (#417):
+      - Because water flows downhill (`<=`), the reverse border traversal climbs uphill with {{c1::`heights[nr][nc] >= heights[r][c]`}} (never strict `>`).
+      - You must keep {{c2::two separate `visited` sets (`pacific` and `atlantic`)}} and return their intersection {{c3::`pacific & atlantic`}}.
+    extra: |
+      Using strict `>` drops equal-height plateaus; sharing one `visited` set drops every cell reachable by both oceans!
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      For **Pacific Atlantic Water Flow** (LeetCode #417) on an $m \times n$ grid:
+      - **Downhill search from every cell:** {{c1::$O((mn)^2)$ time, $O(mn)$ space}}
+      - **Reverse uphill BFS / DFS from both borders:** {{c2::$O(mn)$ time, $O(mn)$ space}}
+    extra: |
+      Each ocean traversal visits at most $mn$ cells, so total work is bounded by $2 \cdot 4mn = O(mn)$.
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the reverse uphill BFS helper for **Pacific Atlantic Water Flow**:
+
+      ```python
+      def bfs(starts: list[tuple[int, int]]) -> set[tuple[int, int]]:
+          visited = set(starts)
+          q = deque(starts)
+          while q:
+              r, c = q.popleft()
+              for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                  nr, nc = r + dr, c + dc
+                  if (0 <= nr < rows and 0 <= nc < cols
+                          and (nr, nc) not in visited
+                          and {{c1::heights[nr][nc] >= heights[r][c]}}):
+                      visited.add((nr, nc))
+                      q.append((nr, nc))
+          return visited
+
+      pacific = bfs({{c2::[(0, c) for c in range(cols)] + [(r, 0) for r in range(rows)]}})
+      atlantic = bfs({{c3::[(rows - 1, c) for c in range(cols)] + [(r, cols - 1) for r in range(rows)]}})
+      return [[r, c] for r, c in {{c4::pacific & atlantic}}]
+      ```
+    extra: |
+      Corner `(0, 0)` appears twice in `pac_starts`, and `visited = set(starts)` deduplicates it—though initializing `q = deque(visited)` avoids even popping `(0, 0)` twice.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Run reverse uphill `pacific_atlantic` on the 3x3 grid `[[1, 2, 2], [3, 2, 3], [2, 4, 5]]` and print the sorted coordinates reaching both oceans. What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def pacific_atlantic(heights: list[list[int]]) -> list[list[int]]:
+            rows, cols = len(heights), len(heights[0])
+
+            def bfs(starts: list[tuple[int, int]]) -> set[tuple[int, int]]:
+                visited = set(starts)
+                q: deque[tuple[int, int]] = deque(visited)
+                while q:
+                    r, c = q.popleft()
+                    for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        nr, nc = r + dr, c + dc
+                        if 0 <= nr < rows and 0 <= nc < cols and (nr, nc) not in visited and heights[nr][nc] >= heights[r][c]:
+                            visited.add((nr, nc))
+                            q.append((nr, nc))
+                return visited
+
+            pacific = bfs([(0, c) for c in range(cols)] + [(r, 0) for r in range(rows)])
+            atlantic = bfs([(rows - 1, c) for c in range(cols)] + [(r, cols - 1) for r in range(rows)])
+            return sorted([r, c] for r, c in (pacific & atlantic))
+
+
+        print(pacific_atlantic([[1, 2, 2], [3, 2, 3], [2, 4, 5]]))
+    output: "[[0, 1], [0, 2], [1, 0], [1, 1], [1, 2], [2, 0], [2, 1], [2, 2]]"
+    explanation: |
+      - `pacific` reaches all 9 cells (climbing uphill from top/left borders reaches `5` via `1->2->2->3->5` and `4` via `2->4`).
+      - `atlantic` starts at bottom/right (`(0,2)=2, (1,2)=3, (2,0)=2, (2,1)=4, (2,2)=5`), climbs uphill from `(2,0)=2` to `(1,0)=3`, and climbs across equal height `2 >= 2` from `(0,2)` to `(0,1)` and `(1,1)`—only `(0,0)=1` is unreachable.
+    gotcha: |
+      Notice `(0, 1)` has height `2 == heights[0][2]`, so Atlantic actually climbs from `(0, 2)` to `(0, 1)` too! Always trace equal-height neighbors carefully!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `pacific_atlantic` on `[[1]]` (1x1) and `[[1, 1, 1], [1, 1, 1], [1, 1, 1]]` (3x3 flat plateau). What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def pacific_atlantic(heights: list[list[int]]) -> list[list[int]]:
+            rows, cols = len(heights), len(heights[0])
+
+            def bfs(starts: list[tuple[int, int]]) -> set[tuple[int, int]]:
+                visited = set(starts)
+                q: deque[tuple[int, int]] = deque(visited)
+                while q:
+                    r, c = q.popleft()
+                    for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        nr, nc = r + dr, c + dc
+                        if 0 <= nr < rows and 0 <= nc < cols and (nr, nc) not in visited and heights[nr][nc] >= heights[r][c]:
+                            visited.add((nr, nc))
+                            q.append((nr, nc))
+                return visited
+
+            pacific = bfs([(0, c) for c in range(cols)] + [(r, 0) for r in range(rows)])
+            atlantic = bfs([(rows - 1, c) for c in range(cols)] + [(r, cols - 1) for r in range(rows)])
+            return sorted([r, c] for r, c in (pacific & atlantic))
+
+
+        print(pacific_atlantic([[1]]), len(pacific_atlantic([[1, 1, 1], [1, 1, 1], [1, 1, 1]])))
+    output: "[[0, 0]] 9"
+    explanation: |
+      1. `[[1]]`: `(0, 0)` is on both Pacific and Atlantic borders -> `[[0, 0]]`.
+      2. 3x3 flat plateau: `>=` allows climbing across equal heights into `(1, 1)` from both borders -> all `9` cells qualify.
+    gotcha: |
+      If you accidentally wrote `>` instead of `>=`, neither ocean could step across equal heights at all, so the 3x3 flat plateau would return only `2` (`[[0, 2], [2, 0]]`) instead of `9`.
+
+  - id: bug-downhill-instead-of-uphill
+    type: bug-hunt
+    prompt: |
+      This reverse-border `pacific_atlantic` checks `heights[nr][nc] <= heights[r][c]` (downhill) instead of `>=` (uphill), missing `[1, 1]` on `[[1, 2], [2, 3]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def pacific_atlantic(heights: list[list[int]]) -> list[list[int]]:
+            rows, cols = len(heights), len(heights[0])
+
+            def bfs(starts: list[tuple[int, int]]) -> set[tuple[int, int]]:
+                visited = set(starts)
+                q: deque[tuple[int, int]] = deque(visited)
+                while q:
+                    r, c = q.popleft()
+                    for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        nr, nc = r + dr, c + dc
+                        if 0 <= nr < rows and 0 <= nc < cols and (nr, nc) not in visited and heights[nr][nc] <= heights[r][c]:
+                            visited.add((nr, nc))
+                            q.append((nr, nc))
+                return visited
+
+            pacific = bfs([(0, c) for c in range(cols)] + [(r, 0) for r in range(rows)])
+            atlantic = bfs([(rows - 1, c) for c in range(cols)] + [(r, cols - 1) for r in range(rows)])
+            return sorted([r, c] for r, c in (pacific & atlantic))
+    good_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def pacific_atlantic(heights: list[list[int]]) -> list[list[int]]:
+            rows, cols = len(heights), len(heights[0])
+
+            def bfs(starts: list[tuple[int, int]]) -> set[tuple[int, int]]:
+                visited = set(starts)
+                q: deque[tuple[int, int]] = deque(visited)
+                while q:
+                    r, c = q.popleft()
+                    for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        nr, nc = r + dr, c + dc
+                        if 0 <= nr < rows and 0 <= nc < cols and (nr, nc) not in visited and heights[nr][nc] >= heights[r][c]:
+                            visited.add((nr, nc))
+                            q.append((nr, nc))
+                return visited
+
+            pacific = bfs([(0, c) for c in range(cols)] + [(r, 0) for r in range(rows)])
+            atlantic = bfs([(rows - 1, c) for c in range(cols)] + [(r, cols - 1) for r in range(rows)])
+            return sorted([r, c] for r, c in (pacific & atlantic))
+    bug: |
+      When starting FROM the ocean borders, you must flip the inequality to **uphill** (`heights[nr][nc] >= heights[r][c]`). Using `<=` blocks Pacific from climbing from `2` up to `[1, 1]` (height `3`), wrongly returning `[[0, 0], [0, 1], [1, 0]]` instead of `[[0, 1], [1, 0], [1, 1]]`!
+    explanation: |
+      Water flows downhill (`from >= to`), so reversing the path from the ocean back to the source requires climbing uphill (`neighbor >= current`).
+
+  - id: bug-strict-greater-misses-plateaus
+    type: bug-hunt
+    prompt: |
+      This `pacific_atlantic` uses strict `>` (`heights[nr][nc] > heights[r][c]`) instead of `>=`, returning only 2 cells (`[[0, 2], [2, 0]]`) instead of 9 on the flat plateau `[[1, 1, 1], [1, 1, 1], [1, 1, 1]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def pacific_atlantic(heights: list[list[int]]) -> list[list[int]]:
+            rows, cols = len(heights), len(heights[0])
+
+            def bfs(starts: list[tuple[int, int]]) -> set[tuple[int, int]]:
+                visited = set(starts)
+                q: deque[tuple[int, int]] = deque(visited)
+                while q:
+                    r, c = q.popleft()
+                    for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        nr, nc = r + dr, c + dc
+                        if 0 <= nr < rows and 0 <= nc < cols and (nr, nc) not in visited and heights[nr][nc] > heights[r][c]:
+                            visited.add((nr, nc))
+                            q.append((nr, nc))
+                return visited
+
+            pacific = bfs([(0, c) for c in range(cols)] + [(r, 0) for r in range(rows)])
+            atlantic = bfs([(rows - 1, c) for c in range(cols)] + [(r, cols - 1) for r in range(rows)])
+            return sorted([r, c] for r, c in (pacific & atlantic))
+    good_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def pacific_atlantic(heights: list[list[int]]) -> list[list[int]]:
+            rows, cols = len(heights), len(heights[0])
+
+            def bfs(starts: list[tuple[int, int]]) -> set[tuple[int, int]]:
+                visited = set(starts)
+                q: deque[tuple[int, int]] = deque(visited)
+                while q:
+                    r, c = q.popleft()
+                    for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        nr, nc = r + dr, c + dc
+                        if 0 <= nr < rows and 0 <= nc < cols and (nr, nc) not in visited and heights[nr][nc] >= heights[r][c]:
+                            visited.add((nr, nc))
+                            q.append((nr, nc))
+                return visited
+
+            pacific = bfs([(0, c) for c in range(cols)] + [(r, 0) for r in range(rows)])
+            atlantic = bfs([(rows - 1, c) for c in range(cols)] + [(r, cols - 1) for r in range(rows)])
+            return sorted([r, c] for r, c in (pacific & atlantic))
+    bug: |
+      Using strict `>` prevents traversal across equal-height cells, so on `[[1, 1, 1], [1, 1, 1], [1, 1, 1]]` the center cell `[1, 1]` is never visited (and only `[0, 2]` and `[2, 0]` intersect!).
+    explanation: |
+      The problem explicitly allows water to flow to neighbors with height **less than or equal** (`<=`), so reverse traversal must use **greater than or equal** (`>=`).
+
+  - id: bug-shared-visited-set
+    type: bug-hunt
+    prompt: |
+      This DFS `pacific_atlantic` shares a single `visited` set across both ocean traversals, returning `[]` on `[[1]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def pacific_atlantic(heights: list[list[int]]) -> list[list[int]]:
+            rows, cols = len(heights), len(heights[0])
+            visited: set[tuple[int, int]] = set()
+            pacific: set[tuple[int, int]] = set()
+            atlantic: set[tuple[int, int]] = set()
+
+            def dfs(r: int, c: int, ocean: set[tuple[int, int]], prev_h: int) -> None:
+                if r < 0 or r >= rows or c < 0 or c >= cols or (r, c) in visited or heights[r][c] < prev_h:
+                    return
+                visited.add((r, c))
+                ocean.add((r, c))
+                for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    dfs(r + dr, c + dc, ocean, heights[r][c])
+
+            for c in range(cols):
+                dfs(0, c, pacific, heights[0][c])
+                dfs(rows - 1, c, atlantic, heights[rows - 1][c])
+            for r in range(rows):
+                dfs(r, 0, pacific, heights[r][0])
+                dfs(r, cols - 1, atlantic, heights[r][cols - 1])
+            return sorted([r, c] for r, c in (pacific & atlantic))
+    good_code:
+      lang: python
+      code: |
+        def pacific_atlantic(heights: list[list[int]]) -> list[list[int]]:
+            rows, cols = len(heights), len(heights[0])
+            pacific: set[tuple[int, int]] = set()
+            atlantic: set[tuple[int, int]] = set()
+
+            def dfs(r: int, c: int, ocean: set[tuple[int, int]], prev_h: int) -> None:
+                if r < 0 or r >= rows or c < 0 or c >= cols or (r, c) in ocean or heights[r][c] < prev_h:
+                    return
+                ocean.add((r, c))
+                for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    dfs(r + dr, c + dc, ocean, heights[r][c])
+
+            for c in range(cols):
+                dfs(0, c, pacific, heights[0][c])
+                dfs(rows - 1, c, atlantic, heights[rows - 1][c])
+            for r in range(rows):
+                dfs(r, 0, pacific, heights[r][0])
+                dfs(r, cols - 1, atlantic, heights[r][cols - 1])
+            return sorted([r, c] for r, c in (pacific & atlantic))
+    bug: |
+      Sharing one `visited` set causes the Pacific search to mark `(0, 0)` visited first, blocking the Atlantic search from ever adding `(0, 0)` to `atlantic` -> `pacific & atlantic` is always empty!
+    explanation: |
+      Each ocean reachability search is independent and must check `(r, c) in ocean` against its **own** reachable set.
+
+  - id: api-set-intersection
+    type: api
+    symbol: "set & set (Set Intersection)"
+    signature: "a & b -> set[T]"
+    summary: Computes the intersection of two Python sets in $O(\min(|a|, |b|))$ average time—ideal for combining independent reachability sets like `pacific & atlantic`.
+    when_to_use:
+      - 'Combining two independent reachability traversals (Pacific Atlantic Water Flow #417).'
+      - Finding common elements between two collections in linear time without nested loops.
+    code_examples:
+      - lang: python
+        title: Intersecting Reachability Sets
+        code: |
+          pacific = {(0, 0), (0, 1), (1, 0), (1, 1)}
+          atlantic = {(0, 1), (1, 0), (1, 1)}
+          print(sorted([r, c] for r, c in (pacific & atlantic)))
+    alternatives:
+      - name: "2D bitmask grid (mask[r][c] |= bit)"
+        difference: Uses a compact `rows x cols` integer matrix (`1` for Pacific, `2` for Atlantic, `3` for both) with lower constant-factor memory than two tuple hash sets.
+    bidirectional: true
+    extra: |
+      `a & b` iterates over the **smaller** set and probes the larger set in $O(1)$ average time per element.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Pacific Atlantic Water Flow (LeetCode #417) on an $m \times n$ grid.'
+    items:
+      - Per-Cell Downhill BFS
+      - Reverse Uphill DFS
+      - Reverse Uphill Multi-Source BFS
+    criteria:
+      - aspect: Worst-Case Time
+        values:
+          - '$O((mn)^2)$'
+          - '$O(mn)$'
+          - '$O(mn)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(mn)$'
+          - '$O(mn)$ (sets + call stack)'
+          - '$O(mn)$ (sets + queue)'
+      - aspect: Recursion-Safe at $200 \times 200$?
+        values:
+          - "Yes"
+          - "No (spiral depth up to $40{,}000$)"
+          - "Yes"
+      - aspect: When to Pick
+        values:
+          - Baseline only
+          - Cleanest short interview code
+          - Production-safe optimal solution
+    explanation: |
+      Both reverse-border approaches achieve optimal $O(mn)$ time; iterative Multi-Source BFS additionally avoids `RecursionError` on adversarial $200 \times 200$ ascending spirals.
+
+  - id: trap-why-reverse-works
+    type: mcq
+    prompt: |
+      Why is reversing the search to start from the **Pacific and Atlantic borders** strictly better than searching downhill from every cell in **Pacific Atlantic Water Flow** (LeetCode #417)?
+    options:
+      - text: 'It drops time from $O((mn)^2)$ to $O(mn)$ because each cell is visited at most once per ocean, and avoids cycle/memoization pitfalls on equal-height plateaus.'
+        correct: true
+        why: 'Downhill flow from `u` to an ocean is equivalent to uphill (`>=`) reachability from that ocean to `u`, needing only two $O(mn)$ traversals.'
+      - text: 'Because water flows uphill in the problem statement.'
+        correct: false
+        why: 'Water flows downhill (`<=`); we traverse uphill (`>=`) strictly because we inverted the graph edges.'
+      - text: 'Because reverse traversal uses $O(1)$ space.'
+        correct: false
+        why: 'Reverse traversal still uses $O(mn)$ auxiliary space for the two reachability sets (or bitmask grid).'
+      - text: 'Because downhill BFS cannot find paths on grids with equal heights.'
+        correct: false
+        why: 'Downhill BFS handles equal heights fine with a `visited` set—it is simply $O((mn)^2)$ too slow.'
+    explanation: |
+      Graph reversal ("search backward from the target set") is one of the highest-leverage tricks in grid-graph interviews (see also Surrounded Regions #130 and Walls and Gates #286).
+
+  - id: trap-always-included-corners
+    type: mcq
+    prompt: |
+      On **any** $m \times n$ grid in **Pacific Atlantic Water Flow** (LeetCode #417), which cells are **guaranteed** to appear in the output regardless of their heights?
+    options:
+      - text: 'The top-right corner `(0, n - 1)` and the bottom-left corner `(m - 1, 0)`.'
+        correct: true
+        why: '`(0, n - 1)` lies on both the top edge (Pacific) and right edge (Atlantic); `(m - 1, 0)` lies on both the left edge (Pacific) and bottom edge (Atlantic).'
+      - text: 'The top-left corner `(0, 0)` and the bottom-right corner `(m - 1, n - 1)`.'
+        correct: false
+        why: 'On `[[1, 5], [5, 1]]`, `(0, 0)` is surrounded by taller `5`s and can only reach Pacific, while `(1, 1)` can only reach Atlantic.'
+      - text: 'Every cell on the outer perimeter of the grid.'
+        correct: false
+        why: 'A low perimeter cell like `(0, 0) = 1` bordered by `5`s cannot flow to the opposite ocean.'
+      - text: 'Only the single global maximum cell of the grid.'
+        correct: false
+        why: 'Even a height-`0` cell at `(0, n - 1)` borders both oceans directly and is always included.'
+    explanation: |
+      Always sanity-check that `(0, cols - 1)` and `(rows - 1, 0)` appear in your traced output!
+
+  - id: edge-cases-pacific-atlantic
+    type: basic
+    front: |
+      List the **5 key edge cases** for **Pacific Atlantic Water Flow** (LeetCode #417).
+    back: |
+      1. **1x1 grid (`[[1]]`):** Single cell borders both oceans -> `[[0, 0]]`.
+      2. **1xN or Nx1 grid:** Every cell touches both borders -> all cells returned.
+      3. **Flat equal-height plateau (`3x3` all `1`s):** Requires `>=` (not `>`) so all 9 cells are returned.
+      4. **Two guaranteed corners:** `(0, cols - 1)` and `(rows - 1, 0)` are ALWAYS in the answer regardless of height.
+      5. **200x200 ascending spiral:** Tests stack safety—iterative BFS avoids Python's `RecursionError`.
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How does **Pacific Atlantic Water Flow (#417)** generalize to **Surrounded Regions (#130)**, **bitmask space optimization**, and **$k$ target borders**?
+    back: |
+      1. **Surrounded Regions (LeetCode #130):** Same reverse-border trick—start DFS/BFS from border `'O'` cells to mark safe cells, then flip all unmarked `'O'` cells.
+      2. **Bitmask optimization:** Replace two `set[tuple[int, int]]` hash sets with a single `m x n` byte/int array (`mask[r][c] |= 1` for Pacific, `|= 2` for Atlantic; return cells with `mask[r][c] == 3`).
+      3. **$k$ distinct target regions:** Run one reverse search per target region setting bit `1 << i` in `mask[r][c]`, and return cells where `mask[r][c] == (1 << k) - 1` in $O(k \cdot mn)$ time.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Pacific Atlantic Water Flow** (LeetCode #417): clarify -> baseline -> optimize -> verify.
+    back: |
+      1. **Clarify:** *"Can water flow across equal-height cells (`<=`)? Are movements strictly 4-directional, and can output coordinates be returned in any order?"* (Yes to all; $1 \le m, n \le 200$.)
+      2. **Baseline:** *"Running a downhill BFS from every cell to check if it reaches both borders takes $O((mn)^2)$ time and times out at $200 \times 200$."*
+      3. **Optimize:** *"Reverse the flow: start two separate uphill (`>=`) traversals—one from the Pacific border (row `0`, col `0`) into `pacific`, and one from the Atlantic border (row `m-1`, col `n-1`) into `atlantic`—then return `pacific & atlantic`. Each cell is visited at most twice, giving $O(mn)$ time and $O(mn)$ space (using BFS avoids recursion limits on 200x200 spirals)."*
+      4. **Verify:** *"I'll dry-run `[[1]]` (`[[0, 0]]`) and a 3x3 all-`1` plateau (confirming `>=` includes center `[1, 1]`)."*

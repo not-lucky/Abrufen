@@ -1,0 +1,592 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #621: Task Scheduler (Heap / Priority Queue #05).
+# Covers max-heap + cooldown queue simulation, cycle-chunk heap scheduling, and the O(m) closed-form greedy frame formula.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0621
+  name: "05. Task Scheduler"
+  summary: Compute the minimum CPU intervals to finish all tasks with cooldown n using either a max-heap + cooldown queue or the O(m) greedy frame formula.
+  problem:
+    number: 621
+    title: Task Scheduler
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/task-scheduler/
+    statement: >-
+      You are given an array of CPU tasks represented by uppercase English letters A to Z and a
+      cooling interval n. Each cycle allows completion of one task or idling. Identical tasks must
+      be separated by at least n intervals. Return the minimum number of CPU intervals required to
+      complete all tasks.
+      Constraints: 1 <= tasks.length <= 10^4, tasks[i] is an uppercase English letter, 0 <= n <= 100.
+    io_examples:
+      - input: 'tasks = ["A","A","A","B","B","B"], n = 2'
+        output: "8"
+        explanation: 'A -> B -> idle -> A -> B -> idle -> A -> B takes 8 intervals.'
+      - input: 'tasks = ["A","C","A","B","D","B"], n = 1'
+        output: "6"
+        explanation: 'No idle slots needed (e.g., A -> B -> C -> D -> A -> B), so total intervals equals len(tasks) = 6.'
+      - input: 'tasks = ["A","A","A","B","B","B"], n = 3'
+        output: "10"
+        explanation: 'A -> B -> idle -> idle -> A -> B -> idle -> idle -> A -> B takes 10 intervals.'
+  tags:
+    - heap
+    - max-heap
+    - greedy
+    - queue
+    - math
+  sources:
+    - https://leetcode.com/problems/task-scheduler/
+  related:
+    - lc.heap-priority-queue.overview
+    - lc.0215
+    - lc.0347
+    - lc.0355
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - max-heap
+      - greedy
+      - cooldown-queue
+    hint: Always schedule the **most frequent available task** first (max-heap + cooldown `deque`), or compute directly in $O(m)$ via `max(len(tasks), (max_freq - 1) * (n + 1) + count_max)`.
+    intuition: |
+      The bottleneck is always the task(s) with the **highest remaining frequency**—delaying them creates forced idle gaps at the end.
+
+      **Constraints:** $1 \le m = \text{len}(\text{tasks}) \le 10^4$, uppercase letters `'A'`–`'Z'` ($\le 26$ distinct tasks), $0 \le n \le 100$.
+
+      **Two complementary invariants:**
+      1. **Max-Heap + Cooldown Queue:** On every tick `time`, pop the highest-remaining-count task from a max-heap, decrement its count, and if remaining $> 0$, place it in a FIFO `cooldown` queue with release time `time + n`. Whenever `cooldown[0]` reaches `time`, push it back into the heap.
+      2. **Closed-Form Greedy Frame Math ($O(m)$ time, $O(1)$ space):** Let `max_freq` be the maximum task frequency and `count_max` be how many tasks tie for `max_freq`. Arrange `max_freq - 1` frames of length `n + 1`, plus `count_max` slots in the final frame, yielding `(max_freq - 1) * (n + 1) + count_max`—floored by `len(tasks)` when abundant distinct tasks fill all idle gaps!
+    approaches:
+      - name: Max-Heap + Cooldown Queue Simulation
+        time: O(T) (T = output intervals <= m * (n + 1))
+        space: O(1) (at most 26 distinct letters)
+        notes: Simulates each CPU tick with a negated max-heap and FIFO cooldown deque; easily extends to outputting the actual schedule.
+        implementations:
+          - lang: python
+            title: Max-Heap and Cooldown Deque
+            code: |
+              from collections import Counter, deque
+              import heapq
+
+
+              def least_interval(tasks: list[str], n: int) -> int:
+                  max_heap = [-cnt for cnt in Counter(tasks).values()]
+                  heapq.heapify(max_heap)
+                  cooldown: deque[tuple[int, int]] = deque()
+                  time = 0
+                  while max_heap or cooldown:
+                      time += 1
+                      if max_heap:
+                          remaining = heapq.heappop(max_heap) + 1
+                          if remaining < 0:
+                              cooldown.append((remaining, time + n))
+                      if cooldown and cooldown[0][1] == time:
+                          heapq.heappush(max_heap, cooldown.popleft()[0])
+                  return time
+            notes: Heap size <= 26 so each push/pop is O(log 26) = O(1); runs one tick per output interval T.
+      - name: Greedy Cycle-Chunk Max-Heap Simulation
+        time: O(m)
+        space: O(1)
+        notes: Processes full (n + 1)-slot cycles at a time without stepping through individual idle ticks.
+        implementations:
+          - lang: python
+            title: Cycle-Chunk Max-Heap
+            code: |
+              from collections import Counter
+              import heapq
+
+
+              def least_interval(tasks: list[str], n: int) -> int:
+                  max_heap = [-cnt for cnt in Counter(tasks).values()]
+                  heapq.heapify(max_heap)
+                  time = 0
+                  while max_heap:
+                      temp: list[int] = []
+                      cycle = n + 1
+                      worked = 0
+                      while cycle > 0 and max_heap:
+                          remaining = heapq.heappop(max_heap) + 1
+                          if remaining < 0:
+                              temp.append(remaining)
+                          worked += 1
+                          cycle -= 1
+                      for item in temp:
+                          heapq.heappush(max_heap, item)
+                      time += (n + 1) if max_heap else worked
+                  return time
+            notes: Only adds full (n + 1) when more tasks remain; on the final round adds only `worked` (no trailing idles).
+      - name: Closed-Form Greedy Frame Formula (Optimal)
+        time: O(m)
+        space: O(1)
+        notes: Counts frequencies in a single pass and computes max(len(tasks), (max_freq - 1) * (n + 1) + count_max) in O(m) time and O(1) space.
+        implementations:
+          - lang: python
+            title: Greedy Frame Formula
+            code: |
+              from collections import Counter
+
+
+              def least_interval(tasks: list[str], n: int) -> int:
+                  counts = Counter(tasks).values()
+                  max_freq = max(counts)
+                  count_max = sum(1 for c in counts if c == max_freq)
+                  return max(len(tasks), (max_freq - 1) * (n + 1) + count_max)
+            notes: Fastest and cleanest solution when only the minimum interval count (not the actual schedule) is needed.
+    edge_cases:
+      - Zero cooldown (n = 0) requires no idling and always returns len(tasks).
+      - Single task (["A"], n = 10) returns 1 (no trailing idle after the last task).
+      - Abundant distinct tasks (["A","C","A","B","D","B"], n = 1) overflow frame slots and return len(tasks) = 6.
+      - Multiple tasks tied for max_freq (["A","A","A","B","B","B"], n = 2) append count_max = 2 tasks to the final frame -> 8.
+      - All identical tasks (["A","A","A"], n = 2) require (3 - 1) * 3 + 1 = 7 intervals.
+    pitfalls:
+      - Omitting `max(len(tasks), ...)` returns a number SMALLER than `len(tasks)` whenever tasks fill and exceed the idle slots.
+      - Writing `+ 1` instead of `+ count_max` fails whenever 2 or more tasks tie for `max_freq`.
+      - Setting cooldown release time to `time + n + 1` instead of `time + n` adds 1 extra idle slot per cycle.
+      - Forgetting that `remaining` is negative in Python's negated max-heap (decrementing remaining count means `remaining + 1`, checking `remaining < 0`).
+    follow_ups:
+      - "Return an actual valid task schedule (not just the count): must use the Max-Heap + Cooldown Queue (storing `(neg_cnt, task_char)`), since the math formula only gives the length."
+      - "Task Scheduler II (LeetCode #2365 — tasks MUST execute in given order): no heap needed; use a hash map `next_avail[task]` and jump `time = max(time + 1, next_avail[task])`."
+      - "Rearrange String k Distance Apart (LeetCode #358): same max-heap + cooldown queue with `k - 1` gap; return empty string if heap empties while queue is non-empty."
+    extra: |
+      **Constraints to remember:** $1 \le m \le 10^4$, 26 uppercase letters, $0 \le n \le 100$.
+
+      **Visualizing the frame formula:** For `A:3, B:3, n=2`: `[A, B, _] [A, B, _] [A, B]` -> `2` full frames of size `2 + 1 = 3`, plus `count_max = 2` in the last row = `2 * 3 + 2 = 8`.
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #621):** Schedule tasks (`'A'`–`'Z'`) in any order such that identical tasks are separated by at least $n$ cooldown intervals; return the minimum total intervals. What are the two optimal patterns?
+    back: |
+      **Patterns:**
+      1. **Closed-Form Greedy Math ($O(m)$ time, $O(1)$ space):** `max(len(tasks), (max_freq - 1) * (n + 1) + count_max)`.
+      2. **Max-Heap + Cooldown `deque` ($O(T)$ time, $O(1)$ space):** Greedily pop the highest-remaining-count task and release from cooldown at `time + n` (also builds the actual schedule).
+    hint: Cooldown task scheduling -> greedy highest-frequency-first (max-heap + cooldown queue) or frame formula.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Task Scheduler** (LeetCode #621), what do the constraints (`1 <= len(tasks) <= 10^4`, `'A'`–`'Z'`, `0 <= n <= 100`) imply about heap cost and space?
+    back: |
+      **Constraints:** $1 \le m \le 10^4$, alphabet size $|\Sigma| \le 26$, $0 \le n \le 100$.
+
+      - **Fixed alphabet $|\Sigma| \le 26$:** Both the frequency map and the max-heap hold at most 26 entries, so auxiliary space is **$O(1)$** and each heap push/pop is $O(\log 26) = O(1)$!
+      - **Simulation vs. Math:** Even though each heap step is $O(1)$, tick-by-tick simulation runs $T \le m \cdot (n + 1)$ ticks ($\le 10^6$), whereas the closed-form math formula runs in strict **$O(m)$** regardless of $n$ (even if $n = 10^9$!).
+
+  - id: approach-heap-queue-intuition
+    type: basic
+    front: |
+      Explain how the **Max-Heap + Cooldown Queue** simulates **Task Scheduler** (LeetCode #621) greedily, and why the cooldown queue is FIFO.
+    back: |
+      - **Why Max-Heap:** Always pick the available task with the **highest remaining count** so bottleneck tasks start their cooldowns as early as possible (minimizing tail idles).
+      - **Why FIFO `deque` for cooldown:** Every task enters cooldown at the current `time` with release time `time + n`. Because `time` strictly increases by `1` per tick and `n` is constant, release times are automatically in **non-decreasing order**—so only `cooldown[0]` ever needs to be checked each tick!
+      - **Note on `time + n`:** A task run at tick `t` must wait `n` ticks (`t+1 .. t+n`) and becomes eligible again at tick `t + n + 1`, so releasing it at the *end* of tick `t + n` makes it ready for tick `t + n + 1`.
+
+  - id: approach-heap-queue-complexity
+    type: cloze
+    text: |
+      In the **Max-Heap + Cooldown Queue** simulation for **Task Scheduler** (#621), because there are at most 26 distinct uppercase letters, every heap operation costs {{c1::$O(\log 26) = O(1)$::per-tick cost}}, auxiliary space is {{c2::$O(1)$::space}}, and total time is {{c3::$O(T)$::total time}} where $T$ is the number of output intervals (up to $m \cdot (n + 1)$).
+    extra: |
+      If `n` were huge (e.g., $n = 10^9$), tick-by-tick simulation would TLE unless you fast-forward `time = cooldown[0][1]` when `max_heap` is empty—or use the $O(m)$ math formula!
+
+  - id: approach-cycle-chunk-intuition
+    type: basic
+    front: |
+      How does **Cycle-Chunk Max-Heap Simulation** avoid stepping through individual idle ticks in **Task Scheduler** (#621)?
+    back: |
+      Group execution into cycles of length **`n + 1`** (since any task executed in this cycle cannot run again until the next cycle):
+      1. Pop up to `n + 1` distinct tasks from `max_heap`, decrementing each and saving still-remaining tasks in `temp`.
+      2. Push all tasks in `temp` back into `max_heap`.
+      3. If `max_heap` is **still non-empty**, this cycle must pad any unused slots with idles -> `time += n + 1`. If `max_heap` is **now empty** (final cycle), add only `worked` (no trailing idles!).
+
+      **Complexity:** Runs in **$O(m)$** time (each task occurrence is popped once) and **$O(1)$** space—independent of how large `n` is!
+
+  - id: approach-optimal-math-intuition
+    type: basic
+    front: |
+      Derive the visual **frame-and-slot intuition** behind the $O(m)$ formula `max(len(tasks), (max_freq - 1) * (n + 1) + count_max)` for **Task Scheduler** (#621).
+    back: |
+      Let `max_freq` be the highest frequency among all tasks, and `count_max` be the number of distinct tasks that appear `max_freq` times.
+
+      1. Place the `max_freq` copies of the most frequent task(s) as the left column(s) of `max_freq` rows:
+         - The first `max_freq - 1` rows each need width **`n + 1`** to satisfy the cooldown gap `n`.
+         - The last row needs only **`count_max`** slots (all tasks tied at `max_freq`, with no trailing idles).
+         - Frame skeleton length: `(max_freq - 1) * (n + 1) + count_max`.
+      2. **Two regimes:**
+         - **Idle-bound:** Remaining tasks fit inside the empty slots of the `max_freq - 1` rows -> answer is the frame length.
+         - **Task-bound:** Remaining tasks exceed the empty slots -> simply widen the first `max_freq - 1` rows beyond `n + 1` (round-robin column by column), leaving **0 idle slots** -> answer is `len(tasks)`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why `max(len(tasks), (max_freq - 1) * (n + 1) + count_max)` is both a **strict lower bound** and **always achievable** for **Task Scheduler** (#621).
+    back: |
+      - **Lower bound:**
+        1. We must execute all `len(tasks)` tasks (1 per interval) -> $\text{ans} \ge \text{len}(\text{tasks})$.
+        2. Any task with frequency `max_freq` has `max_freq - 1` gaps of at least `n` intervals between consecutive runs. The last of the `count_max` most-frequent tasks must start at or after slot `count_max` and finish at or after `(max_freq - 1) * (n + 1) + count_max`.
+      - **Achievability:**
+        - Lay out `max_freq` rows and fill the `count_max` max-frequency tasks into the first `count_max` columns of all `max_freq` rows.
+        - Fill all remaining tasks (each has frequency $\le \text{max\_freq} - 1$) **column-by-column** across the first `max_freq - 1` rows (extending past column `n + 1` if needed).
+        - Because every remaining task has count $\le \text{max\_freq} - 1$, it appears **at most once per row**, so identical tasks are separated by at least the row width $\ge n + 1$ -> valid schedule with zero wasted slots!
+
+  - id: invariant-frame-formula
+    type: cloze
+    text: |
+      In the closed-form formula for **Task Scheduler** (#621):
+      - Total minimum intervals = {{c1::`max(len(tasks), (max_freq - 1) * (n + 1) + count_max)`::full formula}}.
+      - `(max_freq - 1)` is the number of {{c2::full cooldown frames::meaning}}, `(n + 1)` is the {{c3::width of each frame::meaning}}, and `count_max` is the number of tasks tied for {{c4::`max_freq`::meaning}}.
+    extra: |
+      Never forget the outer `max(len(tasks), ...)`—when `n = 0` or many distinct tasks exist, the frame skeleton is smaller than `len(tasks)`.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexities across the three approaches to **Task Scheduler** (#621, $m = \text{len}(\text{tasks})$, $T$ = output intervals, $|\Sigma| \le 26$):
+
+      - **Max-Heap + Cooldown Queue:** {{c1::$O(T)$ time, $O(1)$ space}}
+      - **Cycle-Chunk Max-Heap:** {{c2::$O(m)$ time, $O(1)$ space}}
+      - **Closed-Form Greedy Frame Formula:** {{c3::$O(m)$ time, $O(1)$ space}}
+    extra: |
+      For an unbounded alphabet $|\Sigma| = k$ instead of 26 letters, heap approaches take $O(m \log k)$ time and $O(k)$ space, while the math formula stays $O(m)$ time and $O(k)$ space!
+
+  - id: cloze-code-heap-queue
+    type: cloze
+    text: |
+      Complete the **Max-Heap + Cooldown Queue** loop for **Task Scheduler**:
+
+      ```python
+      while max_heap or cooldown:
+          time += 1
+          if max_heap:
+              remaining = {{c1::heapq.heappop(max_heap) + 1}}
+              if remaining < 0:
+                  cooldown.append((remaining, {{c2::time + n}}))
+          if cooldown and {{c3::cooldown[0][1] == time}}:
+              heapq.heappush(max_heap, cooldown.popleft()[0])
+      ```
+    extra: |
+      Remember `remaining` is **negative** in Python's negated max-heap, so completing one unit adds `+ 1` toward `0`.
+
+  - id: cloze-code-math
+    type: cloze
+    text: |
+      Complete the optimal $O(m)$ **Greedy Frame Formula** for **Task Scheduler**:
+
+      ```python
+      from collections import Counter
+
+      def least_interval(tasks: list[str], n: int) -> int:
+          counts = Counter(tasks).values()
+          max_freq = {{c1::max(counts)}}
+          count_max = {{c2::sum(1 for c in counts if c == max_freq)}}
+          return {{c3::max(len(tasks), (max_freq - 1) * (n + 1) + count_max)}}
+      ```
+    extra: |
+      4 lines of Python, $O(m)$ time, $O(1)$ space (at most 26 keys in `Counter`).
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace the Max-Heap + Cooldown Queue simulation on `tasks = ["A", "A", "A", "B", "B", "B"], n = 2`, logging `"RUN"` vs `"IDLE"` at each tick and the final `time`. What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import Counter, deque
+        import heapq
+
+        def trace_scheduler(tasks: list[str], n: int) -> int:
+            max_heap = [-cnt for cnt in Counter(tasks).values()]
+            heapq.heapify(max_heap)
+            cooldown: deque[tuple[int, int]] = deque()
+            log: list[str] = []
+            time = 0
+            while max_heap or cooldown:
+                time += 1
+                if max_heap:
+                    rem = heapq.heappop(max_heap) + 1
+                    log.append("RUN")
+                    if rem < 0:
+                        cooldown.append((rem, time + n))
+                else:
+                    log.append("IDLE")
+                if cooldown and cooldown[0][1] == time:
+                    heapq.heappush(max_heap, cooldown.popleft()[0])
+            print(log, time)
+            return time
+
+        trace_scheduler(["A", "A", "A", "B", "B", "B"], 2)
+    output: "['RUN', 'RUN', 'IDLE', 'RUN', 'RUN', 'IDLE', 'RUN', 'RUN'] 8"
+    explanation: |
+      - `t=1`: run A (rem=-2, ready after t=3).
+      - `t=2`: run B (rem=-2, ready after t=4).
+      - `t=3`: heap empty -> IDLE; A released at end of t=3.
+      - `t=4`: run A (rem=-1, ready after t=6); B released at end of t=4.
+      - `t=5`: run B (rem=-1, ready after t=7).
+      - `t=6`: heap empty -> IDLE; A released at end of t=6.
+      - `t=7`: run A (rem=0, done!); B released at end of t=7.
+      - `t=8`: run B (rem=0, done!) -> both empty, returns `8`.
+    gotcha: |
+      Notice that releasing at the end of tick `t + n` ensures `n = 2` full ticks (`t=2, t=3`) pass between A's run at `t=1` and A's next run at `t=4`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Evaluate the optimal math formula on three edge cases: `n = 0` (`["A","A","B"]`), task-bound overflow (`["A","C","A","B","D","B"], n = 1`), and single task (`["A"], n = 10`). What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import Counter
+
+        def least_interval(tasks: list[str], n: int) -> int:
+            counts = Counter(tasks).values()
+            max_freq = max(counts)
+            count_max = sum(1 for c in counts if c == max_freq)
+            return max(len(tasks), (max_freq - 1) * (n + 1) + count_max)
+
+        print(
+            least_interval(["A", "A", "B"], 0),
+            least_interval(["A", "C", "A", "B", "D", "B"], 1),
+            least_interval(["A"], 10),
+        )
+    output: "3 6 1"
+    explanation: |
+      - `["A","A","B"], n=0`: frame = `1*1 + 1 = 2`, `max(3, 2) = 3`.
+      - `["A","C","A","B","D","B"], n=1`: `max_freq=2, count_max=2`, frame = `1*2 + 2 = 4`, `max(6, 4) = 6`.
+      - `["A"], n=10`: `max_freq=1, count_max=1`, frame = `0*11 + 1 = 1`, `max(1, 1) = 1`.
+    gotcha: |
+      In both the first and second cases, the raw frame formula is strictly *less* than `len(tasks)`, proving why `max(len(tasks), ...)` is indispensable.
+
+  - id: bug-forgetting-max-len-tasks
+    type: bug-hunt
+    prompt: |
+      This math solution omits `max(len(tasks), ...)` and returns `4` instead of `6` on `["A", "C", "A", "B", "D", "B"], n = 1`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import Counter
+
+        def least_interval(tasks: list[str], n: int) -> int:
+            counts = Counter(tasks).values()
+            max_freq = max(counts)
+            count_max = sum(1 for c in counts if c == max_freq)
+            return (max_freq - 1) * (n + 1) + count_max
+    good_code:
+      lang: python
+      code: |
+        from collections import Counter
+
+        def least_interval(tasks: list[str], n: int) -> int:
+            counts = Counter(tasks).values()
+            max_freq = max(counts)
+            count_max = sum(1 for c in counts if c == max_freq)
+            return max(len(tasks), (max_freq - 1) * (n + 1) + count_max)
+    bug: |
+      When distinct tasks outnumber the idle slots inside the `(max_freq - 1)` frames, `(max_freq - 1) * (n + 1) + count_max` evaluates to `4 < len(tasks) = 6`—impossible since you must execute all 6 tasks!
+    explanation: |
+      Wrapping with `max(len(tasks), ...)` handles the task-bound regime (and `n = 0`) cleanly where zero idle slots are needed.
+
+  - id: bug-cooldown-release-off-by-one
+    type: bug-hunt
+    prompt: |
+      This Max-Heap + Cooldown Queue simulation sets the release time to `time + n + 1` instead of `time + n`, returning `4` instead of `3` on `["A", "A"], n = 1`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import Counter, deque
+        import heapq
+
+        def least_interval(tasks: list[str], n: int) -> int:
+            max_heap = [-cnt for cnt in Counter(tasks).values()]
+            heapq.heapify(max_heap)
+            cooldown: deque[tuple[int, int]] = deque()
+            time = 0
+            while max_heap or cooldown:
+                time += 1
+                if max_heap:
+                    rem = heapq.heappop(max_heap) + 1
+                    if rem < 0:
+                        cooldown.append((rem, time + n + 1))
+                if cooldown and cooldown[0][1] == time:
+                    heapq.heappush(max_heap, cooldown.popleft()[0])
+            return time
+    good_code:
+      lang: python
+      code: |
+        from collections import Counter, deque
+        import heapq
+
+        def least_interval(tasks: list[str], n: int) -> int:
+            max_heap = [-cnt for cnt in Counter(tasks).values()]
+            heapq.heapify(max_heap)
+            cooldown: deque[tuple[int, int]] = deque()
+            time = 0
+            while max_heap or cooldown:
+                time += 1
+                if max_heap:
+                    rem = heapq.heappop(max_heap) + 1
+                    if rem < 0:
+                        cooldown.append((rem, time + n))
+                if cooldown and cooldown[0][1] == time:
+                    heapq.heappush(max_heap, cooldown.popleft()[0])
+            return time
+    bug: |
+      Because cooldown release happens at the **end** of the tick (making the task available for the **next** tick), storing `time + n + 1` forces `n + 1` idle ticks instead of `n`—returning `4` (`A -> idle -> idle -> A`) instead of `3` (`A -> idle -> A`) on `["A", "A"], n = 1`.
+    explanation: |
+      When `A` runs at `time = 1` with `n = 1`, it should be released at the end of `time = 1 + 1 = 2` so it can run on `time = 3`.
+
+  - id: bug-forgetting-count-max-ties
+    type: bug-hunt
+    prompt: |
+      This math solution assumes only one task achieves `max_freq` (`+ 1` instead of `+ count_max`), returning `7` instead of `8` on `["A", "A", "A", "B", "B", "B"], n = 2`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import Counter
+
+        def least_interval(tasks: list[str], n: int) -> int:
+            counts = Counter(tasks).values()
+            max_freq = max(counts)
+            return max(len(tasks), (max_freq - 1) * (n + 1) + 1)
+    good_code:
+      lang: python
+      code: |
+        from collections import Counter
+
+        def least_interval(tasks: list[str], n: int) -> int:
+            counts = Counter(tasks).values()
+            max_freq = max(counts)
+            count_max = sum(1 for c in counts if c == max_freq)
+            return max(len(tasks), (max_freq - 1) * (n + 1) + count_max)
+    bug: |
+      Adding `+ 1` instead of `+ count_max` forgets that **every** task tied for `max_freq` requires its own slot in the final row—giving `(3 - 1) * 3 + 1 = 7` instead of `8` when both `'A'` and `'B'` appear 3 times.
+    explanation: |
+      In the final partial row, all `count_max` tasks that reached `max_freq` must execute once more, contributing `+ count_max` slots.
+
+  - id: api-counter-and-negated-heap
+    type: api
+    symbol: "Counter + Negated heapq Max-Heap"
+    signature: "max_heap = [-c for c in Counter(tasks).values()]; heapq.heapify(max_heap)"
+    summary: Idiomatic $O(m)$ setup for a frequency-ordered max-heap in Python (`heapq` is min-only, so negating integer counts yields a max-heap in $O(k)$ via `heapify`).
+    when_to_use:
+      - Greedy frequency scheduling (`#621` Task Scheduler, `#358` Rearrange String k Distance Apart, `#767` Reorganize String).
+      - Remembering that decrementing a remaining count means **`+ 1`** (moving toward `0`) and checking **`< 0`**.
+    code_examples:
+      - lang: python
+        title: Negated Frequency Max-Heap
+        code: |
+          from collections import Counter
+          import heapq
+
+          h = [-c for c in Counter(["A", "A", "A", "B", "B"]).values()]
+          heapq.heapify(h)
+          top = heapq.heappop(h) + 1
+          print("popped_remaining:", -top, "next_max:", -h[0])
+    alternatives:
+      - name: Push one-by-one loop `heapq.heappush`
+        difference: $O(k \log k)$ instead of Floyd's $O(k)$ `heapify` (negligible for $k \le 26$, significant when $k = n$).
+    bidirectional: true
+    extra: |
+      Watch the sign! In a negated max-heap, `rem = heapq.heappop(h) + 1` decreases the magnitude by 1, and `rem < 0` means units still remain.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches to Task Scheduler (LeetCode #621), where $m = \text{len}(\text{tasks})$ and $T$ = output intervals.'
+    items:
+      - Max-Heap + Cooldown Deque
+      - Cycle-Chunk Max-Heap
+      - Greedy Frame Formula
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(T)$ (scales with idle ticks)'
+          - '$O(m)$ (skips idle ticks)'
+          - '$O(m)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(1)$ ($\le 26$ letters)'
+          - '$O(1)$ ($\le 26$ letters)'
+          - '$O(1)$ ($\le 26$ letters)'
+      - aspect: Can Output Actual Schedule?
+        values:
+          - "Yes (with `(neg_cnt, char)`)"
+          - "Yes"
+          - "No (count only)"
+      - aspect: Safe for $n = 10^9$?
+        values:
+          - "No (unless fast-forwarding)"
+          - "Yes"
+          - "Yes"
+    explanation: |
+      Use the **Greedy Frame Formula** for the fastest, cleanest $O(m)$ count; use **Max-Heap + Cooldown Deque** when an interviewer asks to also emit the actual execution order.
+
+  - id: trap-why-max-len-tasks-needed
+    type: mcq
+    prompt: |
+      In **Task Scheduler (`#621`)**, when `(max_freq - 1) * (n + 1) + count_max < len(tasks)`, why is `len(tasks)` guaranteed to be achievable with **zero idle slots**?
+    options:
+      - text: 'Because placing the `max_freq` tasks in the first `count_max` columns and filling all remaining tasks (each with count $\le \text{max\_freq} - 1$) column-by-column across the first `max_freq - 1` rows widens every row to $\ge n + 1$, separating every duplicate by at least $n$ slots with zero idles.'
+        correct: true
+        why: 'Widening the rows beyond `n + 1` only increases the gap between identical tasks, so no cooldown constraint can ever be violated.'
+      - text: 'Because whenever `len(tasks)` is larger, `n` is automatically treated as `0`.'
+        correct: false
+        why: 'The cooldown constraint `n` still strictly applies; zero idles are achieved because there are enough distinct tasks to fill and expand every frame.'
+      - text: 'Because duplicate tasks can run back-to-back once all idle slots are full.'
+        correct: false
+        why: 'Identical tasks must always remain at least `n` intervals apart.'
+      - text: 'Because `len(tasks)` is only an approximation and can underestimate the true answer.'
+        correct: false
+        why: '`max(len(tasks), (max_freq - 1) * (n + 1) + count_max)` is proven exact for all valid inputs.'
+    explanation: |
+      Whenever there are enough non-bottleneck tasks to fill the idle gaps, expanding the frames round-robin eliminates all idling completely.
+
+  - id: trap-time-complexity-26-alphabet
+    type: mcq
+    prompt: |
+      Why is the auxiliary space of **Task Scheduler (`#621`)** $O(1)$ (not $O(m)$) for both the heap simulation and the math formula?
+    options:
+      - text: 'Because `tasks[i]` is restricted to the 26 uppercase English letters `A`–`Z`, so `Counter`, `max_heap`, and `cooldown` each hold at most 26 entries regardless of `len(tasks)`.'
+        correct: true
+        why: 'Fixed alphabet size $|\Sigma| = 26$ bounds every auxiliary data structure to a constant number of entries (and each heap push/pop to $O(\log 26) = O(1)$).'
+      - text: 'Because Python''s `Counter` uses $O(1)$ memory for any number of distinct keys.'
+        correct: false
+        why: 'For an unbounded alphabet of $k$ distinct tasks, `Counter` and the heap use $O(k)$ auxiliary space.'
+      - text: 'Because `heapq.heapify` mutates the input `tasks` list in place.'
+        correct: false
+        why: '`max_heap` is built from `Counter(tasks).values()`, not from `tasks` directly.'
+      - text: 'Because `n <= 100` bounds the length of `tasks` to at most 100.'
+        correct: false
+        why: '`len(tasks)` can be up to $10^4$; it is the 26-letter alphabet that bounds auxiliary space to $O(1)$.'
+    explanation: |
+      Always state both the fixed-alphabet bound ($O(1)$ for 26 letters) and the general bound ($O(k)$ space, $O(m \log k)$ heap time for $k$ distinct task types).
+
+  - id: edge-cases-drill
+    type: basic
+    front: |
+      What are the **five edge cases** to verify for **Task Scheduler** (LeetCode #621)?
+    back: |
+      1. **Zero cooldown (`n = 0`):** Every task runs back-to-back -> `len(tasks)`.
+      2. **Single task (`["A"], n = 10`):** No trailing cooldown after the last task -> `1`.
+      3. **All identical (`["A","A","A"], n = 2`):** `A _ _ A _ _ A` -> `(3 - 1) * 3 + 1 = 7`.
+      4. **Multiple tasks tied for `max_freq` (`["A","A","A","B","B","B"], n = 2`):** `count_max = 2` -> `8`.
+      5. **More distinct tasks than idle slots (`["A","C","A","B","D","B"], n = 1`):** Frame gives `4`, outer `max(len(tasks), 4)` returns `6`.
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How does **Task Scheduler (#621)** adapt to **returning the actual schedule**, **Task Scheduler II (#2365)**, and **Rearrange String k Distance Apart (#358)**?
+    back: |
+      1. **Emit the actual schedule:** Store `(-cnt, task_char)` in `max_heap` and append `task_char` (or `"idle"`) to `schedule` on each tick of the Max-Heap + Cooldown Queue simulation.
+      2. **Task Scheduler II (`#2365` — tasks MUST run in given array order):** No heap needed! Maintain `next_ready: dict[int, int]`; for each `task`, set `day = max(day + 1, next_ready.get(task, 1))` and update `next_ready[task] = day + space + 1` in $O(m)$ time.
+      3. **Rearrange String $k$ Distance Apart (`#358` — no idles allowed):** Run the same max-heap + cooldown queue with gap `k - 1`; if `max_heap` becomes empty while `cooldown` still holds characters, no valid rearrangement exists -> return `""`.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Task Scheduler** (LeetCode #621): clarify -> baseline -> optimize -> verify.
+    back: |
+      1. **Clarify:** *"Are tasks always uppercase `A`–`Z`? Can `n` be `0`? Do we only need the minimum interval count, or also the actual schedule?"* (`A`–`Z`, `n >= 0`, count only.)
+      2. **Baseline:** *"Greedily run the most frequent available task using a max-heap and a FIFO cooldown queue releasing tasks at `time + n`. Because $|\Sigma| \le 26$, each tick is $O(1)$ and space is $O(1)$, taking $O(T)$ total time."*
+      3. **Optimize:** *"Since we only need the count, arrange the `max_freq` bottleneck tasks into `max_freq - 1` frames of width `n + 1` plus `count_max` slots in the final row. Flooring by `len(tasks)` for the zero-idle overflow regime gives `max(len(tasks), (max_freq - 1) * (n + 1) + count_max)` in $O(m)$ time and $O(1)$ space."*
+      4. **Verify:** *"Dry-run `["A","A","A","B","B","B"], n = 2 -> 8` (ties for `max_freq`), `["A","C","A","B","D","B"], n = 1 -> 6` (overflow), and `["A"], n = 10 -> 1`."*

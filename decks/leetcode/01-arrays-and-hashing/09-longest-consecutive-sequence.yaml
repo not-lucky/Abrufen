@@ -1,0 +1,621 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #128: Longest Consecutive Sequence (Arrays & Hashing #09).
+# Covers O(n) hash-set sequence-start detection, why the nested while loop is O(n), and the O(n^2) duplicate-start bug.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0128
+  name: "09. Longest Consecutive Sequence"
+  summary: Find the length of the longest consecutive integer run in an unsorted array in O(n) average time using hash-set sequence-start detection.
+  problem:
+    number: 128
+    title: Longest Consecutive Sequence
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/longest-consecutive-sequence/
+    statement: >-
+      Given an unsorted array of integers nums, return the length of the longest consecutive
+      elements sequence. You must write an algorithm that runs in O(n) time. Constraints:
+      0 <= nums.length <= 10^5, -10^9 <= nums[i] <= 10^9.
+    io_examples:
+      - input: "nums = [100, 4, 200, 1, 3, 2]"
+        output: "4"
+        explanation: "The longest consecutive elements sequence is [1, 2, 3, 4], which has length 4."
+      - input: "nums = [0, 3, 7, 2, 5, 8, 4, 6, 0, 1]"
+        output: "9"
+        explanation: "Consecutive run 0..8 has length 9; the duplicate 0 does not increase the length."
+      - input: "nums = []"
+        output: "0"
+        explanation: "Empty array is allowed by constraints (0 <= n) and has longest consecutive length 0."
+  tags:
+    - hash-set
+    - sequence-start
+    - amortized-linear
+  sources:
+    - https://leetcode.com/problems/longest-consecutive-sequence/
+  related:
+    - lc.arrays-hashing.overview
+    - lc.0217
+    - lc.0001
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - hash-set
+      - sequence-start-detection
+    hint: |
+      Put all elements in a `set` for $O(1)$ membership checks, then only start counting upward (`num, num + 1, ...`) when `num` has **no left neighbor** (`(num - 1) not in num_set`). Iterate over the **deduplicated** set!
+    intuition: |
+      Sorting takes $O(n \log n)$, which violates the strict **$O(n)$ time** requirement. Put all elements into a hash set `num_set = set(nums)` for $O(1)$ average membership checks.
+
+      **Core invariant (Sequence-Start Guard):** Only start counting upward (`num, num + 1, num + 2, ...`) when `num` is the **true start** of a consecutive run—meaning **`(num - 1) not in num_set`**.
+
+      **Why the nested `while` loop is strictly $O(n)$ average time:** Every element in `num_set` is checked once by the outer `for` loop, and entered by the inner `while` loop **at most once** (only from its unique sequence start). Crucially, you MUST iterate over **`num_set`** (deduplicated), NOT `nums`, or repeated start elements trigger the same $O(n)$ walk repeatedly and degrade to $O(n^2)$!
+    approaches:
+      - name: Brute Force Linear Search per Element
+        time: O(n^3)
+        space: O(1)
+        notes: For every element num, repeatedly checks whether num + 1, num + 2, ... exist via O(n) linear scan in nums; O(n) starts x O(n) streak x O(n) membership = O(n^3).
+        implementations:
+          - lang: python
+            title: Linear-Scan Streak Expansion
+            code: |
+              def longest_consecutive(nums: list[int]) -> int:
+                  best = 0
+                  for num in nums:
+                      curr = num
+                      length = 1
+                      while (curr + 1) in nums:
+                          curr += 1
+                          length += 1
+                      if length > best:
+                          best = length
+                  return best
+            notes: Shows both bottlenecks eliminated by the optimal solution (O(n) membership checks and redundant mid-sequence starts).
+      - name: Sort and Linear Scan
+        time: O(n log n)
+        space: O(n)
+        notes: Deduplicates and sorts the array, then scans streaks in one linear pass; clean fallback, but O(n log n) violates the required O(n) time bound.
+        implementations:
+          - lang: python
+            title: Sorted Streak Scan
+            code: |
+              def longest_consecutive(nums: list[int]) -> int:
+                  if not nums:
+                      return 0
+                  ordered = sorted(set(nums))
+                  best = 1
+                  streak = 1
+                  for i in range(1, len(ordered)):
+                      if ordered[i] == ordered[i - 1] + 1:
+                          streak += 1
+                          if streak > best:
+                              best = streak
+                      else:
+                          streak = 1
+                  return best
+            notes: Easy to implement and O(1) extra space if sorting nums in-place while skipping duplicates, but O(n log n) time.
+      - name: Boundary-Length Hash Map (Online / Streaming)
+        time: O(n)
+        space: O(n)
+        notes: Maps each sequence endpoint to its current run length, merging left and right runs in O(1) average time per new unique element; supports online streaming insertions.
+        implementations:
+          - lang: python
+            title: Endpoint-Length Merging Map
+            code: |
+              def longest_consecutive(nums: list[int]) -> int:
+                  lengths: dict[int, int] = {}
+                  best = 0
+                  for num in nums:
+                      if num in lengths:
+                          continue
+                      left = lengths.get(num - 1, 0)
+                      right = lengths.get(num + 1, 0)
+                      total = left + 1 + right
+                      lengths[num] = total
+                      lengths[num - left] = total
+                      lengths[num + right] = total
+                      if total > best:
+                          best = total
+                  return best
+            notes: Only boundary keys need accurate lengths because future merges only query endpoints (num - 1 and num + 1).
+      - name: Hash Set with Sequence-Start Guard (Optimal)
+        time: O(n)
+        space: O(n)
+        notes: Deduplicates via num_set and expands upward only when (num - 1) not in num_set; each unique element is visited at most twice total.
+        implementations:
+          - lang: python
+            title: Deduplicated Sequence-Start Hash Set
+            code: |
+              def longest_consecutive(nums: list[int]) -> int:
+                  num_set = set(nums)
+                  best = 0
+                  for num in num_set:
+                      if (num - 1) not in num_set:
+                          length = 1
+                          while (num + length) in num_set:
+                              length += 1
+                          if length > best:
+                              best = length
+                  return best
+            notes: Iterating over num_set (not nums) guarantees O(n) average time even with many duplicate start values.
+    edge_cases:
+      - Empty array [] must return 0.
+      - Single-element array such as [42] returns 1.
+      - Duplicate elements such as [1, 2, 0, 1] must count distinct consecutive integers (returns 3, not 4).
+      - Many duplicate sequence starts such as [1] * 50000 + list(range(1, 50001)) must stay O(n) by iterating over num_set instead of nums.
+      - Negative integers crossing zero such as [-2, -1, 0, 1] form a single consecutive sequence of length 4.
+      - All elements identical such as [5, 5, 5] returns 1.
+    pitfalls:
+      - Iterating "for num in nums:" instead of "for num in num_set:" re-walks the entire sequence on every duplicate of the start element, degrading to O(n^2) and causing TLE.
+      - Forgetting the "(num - 1) not in num_set" guard causes every element in a run of length k to walk to the end, degrading to O(n^2).
+      - Using a direct boolean array or counting sort fails because values span [-10^9, 10^9].
+      - Returning 1 instead of 0 on an empty input array [].
+    follow_ups:
+      - "Union-Find (Disjoint Set Union): union num with num + 1 in O(n * alpha(n)) time; more code than hash-set start detection, useful when edges arrive dynamically."
+      - "Streaming / online insertions (maintaining boundary-length map): store endpoints in a dict mapping boundary -> run length so each new num merges left and right runs in O(1) average time."
+      - "Binary Tree Longest Consecutive Sequence (LeetCode 298): tree-based DFS variant tracking parent value + 1."
+    extra: |
+      **Constraints to remember:** $0 \le n \le 10^5$ (**empty array is allowed!**), $-10^9 \le \text{nums}[i] \le 10^9$, **strictly $O(n)$ time required**.
+
+      **Amortized proof in one sentence:** Building `num_set` takes $n$ hash inserts, and each unique element $x \in \text{num\_set}$ ($u \le n$) is inspected once in the outer loop and touched at most once by an inner `while` loop (only when starting from its unique run head $h$ where $h - 1 \notin \text{num\_set}$), so total hash operations ($n$ inserts + $2u$ lookups) are $\le 3n = O(n)$.
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (#128):** Find the length of the longest consecutive integer run in an **unsorted** array (values in $[-10^9, 10^9]$, duplicates allowed) in strictly **$O(n)$ time**.
+    back: |
+      **Pattern:** **Deduplicated Hash Set + Sequence-Start Guard**
+      - Build `num_set = set(nums)`, iterate `for num in num_set:`, and expand `while (num + length) in num_set:` **only** when `(num - 1) not in num_set`.
+      - **Complexity:** $O(n)$ average time ($\le 3n$ hash ops), $O(n)$ space.
+
+  - id: constraints-and-signals
+    type: basic
+    front: |
+      What are the exact constraints of **Longest Consecutive Sequence (LeetCode #128)**, and what techniques do they rule in or out?
+    back: |
+      **Constraints:**
+      - $0 \le n \le 10^5$ (**empty array `[]` is valid** $\implies$ must return `0`).
+      - $-10^9 \le \text{nums}[i] \le 10^9$ (huge range including **negatives** and **duplicates**).
+      - **Must run in $O(n)$ time.**
+
+      **What these constraints signal:**
+      - **Strict $O(n)$** rules out comparison sorting ($O(n \log n)$).
+      - **$[-10^9, 10^9]$ range** rules out direct-addressed boolean arrays or counting sort (would require $2 \times 10^9$ slots).
+      - **Unsorted + $O(n)$ + $O(1)$ neighbor lookup** points directly to a **hash set** (`num_set = set(nums)`) with a **sequence-start guard** (`(num - 1) not in num_set`).
+
+  - id: brute-force
+    type: basic
+    front: |
+      What are the two **brute-force** bottlenecks in Longest Consecutive Sequence (#128) ($O(n^3)$ without a set vs. $O(n^2)$ with a set but no start guard)?
+    back: |
+      **1. Naive linear-scan brute force — $O(n^3)$ time, $O(1)$ space:**
+      - For each `num in nums`, expand `curr + 1` while `(curr + 1) in nums`.
+      - $n$ outer elements $\times$ up to $n$ streak extensions $\times$ $O(n)$ list membership check $= O(n^3)$.
+
+      **2. Hash-set expansion WITHOUT the start guard — $O(n^2)$ time, $O(n)$ space:**
+      - Replacing `nums` with `num_set` makes membership $O(1)$, cutting $O(n^3) \to O(n^2)$.
+      - **Still bottlenecks:** On a single run `[1, 2, ..., n]`, starting from `1` walks $n$ steps, starting from `2` walks $n - 1$ steps, ..., totaling $\frac{n(n+1)}{2} = \Theta(n^2)$ work (TLE at $n = 10^5$).
+
+      **Takeaway:** You need **both** $O(1)$ hash-set lookups **and** the `(num - 1) not in num_set` start guard (iterating over `num_set`) to achieve $O(n)$.
+
+  - id: intermediate-approach
+    type: basic
+    front: |
+      How do the **Sorting ($O(n \log n)$)** and **Boundary-Length Hash Map / Union-Find** approaches work for Longest Consecutive Sequence (#128), and what are their trade-offs?
+    back: |
+      **1. Sort + Linear Scan ($O(n \log n)$ time, $O(1)$–$O(n)$ space):**
+      - Sort `nums` (or `sorted(set(nums))`), then walk left-to-right: increment `streak` if `a[i] == a[i-1] + 1`, skip duplicates (`a[i] == a[i-1]`), else reset `streak = 1`.
+      - Simple, but **violates the $O(n)$ time constraint**.
+
+      **2. Boundary-Length Hash Map ($O(n)$ average time, $O(n)$ space):**
+      - For each unseen `num`, read `left = lengths.get(num - 1, 0)` and `right = lengths.get(num + 1, 0)`, compute `total = left + 1 + right`, and update **both endpoints** `lengths[num - left] = total` and `lengths[num + right] = total` (plus `lengths[num] = total` to mark seen).
+      - **Advantage:** Supports **online streaming** insertions in $O(1)$ per element.
+
+      **3. Union-Find / DSU ($O(n \cdot \alpha(n))$ time, $O(n)$ space):**
+      - Union `num` with `num + 1` when present and track component sizes; heavier code than the hash-set guard.
+
+  - id: optimal-intuition
+    type: basic
+    front: |
+      Prove why the **deduplicated hash-set + sequence-start guard** solution for Longest Consecutive Sequence (#128) runs in **$O(n)$ average time** despite having a `while` loop inside a `for` loop.
+    back: |
+      **Algorithm:** Build `num_set = set(nums)`, then loop `for num in num_set:` and **only** run the inner `while (num + length) in num_set:` when `(num - 1) not in num_set`.
+
+      **Aggregate $O(n)$ proof (let $u = |\text{num\_set}| \le n$):**
+      - Partition `num_set` into maximal disjoint consecutive runs $R_1, R_2, \dots, R_k$ with $\sum_{j=1}^k |R_j| = u$.
+      - Every run $R_j$ has **exactly one** head $h_j = \min(R_j)$ satisfying $(h_j - 1) \notin \text{num\_set}$.
+      - Because we iterate over **`num_set`** (no duplicates), each $h_j$ triggers the `while` loop **exactly once**, performing $|R_j|$ lookups (including the final miss).
+      - Total work across the entire algorithm:
+        - Build `num_set`: $n$ inserts.
+        - Outer `for` loop: $u$ checks of `(num - 1) not in num_set`.
+        - All inner `while` loops combined: $\sum_{j=1}^k |R_j| = u$ lookups.
+      - **Total:** $n + 2u \le 3n = O(n)$ average time, $O(n)$ space.
+
+  - id: time-complexity-proof
+    type: basic
+    front: |
+      Derive the exact **time complexity** across all four approaches to Longest Consecutive Sequence (#128), highlighting the aggregate $O(n)$ proof for the optimal hash-set solution.
+    back: |
+      Let $n = \text{len}(\text{nums})$ and $u = |\text{set}(\text{nums})| \le n$:
+
+      1. **Brute Force Linear Search — $O(n^3)$:** $n$ starts $\times$ up to $n$ streak increments $\times$ $O(n)$ list membership scan.
+      2. **Hash Set without Start Guard (or iterating `nums` with duplicate starts) — $\Theta(n^2)$:** On `[1..n]` without the guard, work is $\sum_{i=1}^n i = \frac{n(n+1)}{2} = \Theta(n^2)$. On `[0]*(n/2) + range(n/2)` iterating `nums`, work is $\frac{n}{2} \cdot \frac{n}{2} = \Theta(n^2)$.
+      3. **Sort + Linear Scan — $O(n \log n)$:** Comparison sort dominates the $O(n)$ streak scan; violates the $O(n)$ requirement.
+      4. **Deduplicated Hash Set + Start Guard — $O(n)$ average (Optimal):**
+         - Build `num_set`: $n$ inserts ($O(n)$ average).
+         - Outer loop over `num_set`: $u$ checks of `(num - 1) not in num_set`.
+         - Inner `while` loops summed over all disjoint runs $R_1, \dots, R_k$: each run head $h_j$ executes $(|R_j| - 1)$ hits + $1$ miss $= |R_j|$ lookups, so $\sum_{j=1}^k |R_j| = u$.
+         - **Total hash operations:** $n + 2u \le 3n = O(n)$ average ($O(n^2)$ pathological hash-collision worst case).
+
+  - id: space-complexity-analysis
+    type: basic
+    front: |
+      Analyze the **space complexity trade-offs** across the Hash Set, Boundary-Length Map, In-Place Sort, and Direct-Boolean-Array approaches for Longest Consecutive Sequence (#128).
+    back: |
+      Let $n = \text{len}(\text{nums})$ and $u = |\text{set}(\text{nums})| \le n$:
+
+      - **Deduplicated Hash Set (`set(nums)`):** **$O(u) \le O(n)$** auxiliary space. Stores only unique integers (lower constant factor than a `dict` or DSU).
+      - **Boundary-Length Hash Map (`dict[int, int]`):** **$O(u) \le O(n)$** auxiliary space. Stores both key and length per seen unique integer (higher per-entry memory than `set`, traded for $O(1)$ online streaming).
+      - **Sort In-Place + Scan (`nums.sort()`):** **$O(1)$** extra space in languages with in-place introsort/heapsort (**$O(n)$** worst-case temporary buffer in Python's Timsort), mutates the caller's input, and degrades time to **$O(n \log n)$**.
+      - **Direct Boolean Array / Counting Sort:** **Infeasible** — values span $[-10^9, 10^9]$ ($2 \times 10^9 + 1$ slots $\approx 2\text{ GB}$ even at 1 byte per slot).
+
+  - id: cloze-invariant
+    type: cloze
+    text: |
+      In Longest Consecutive Sequence (#128), an element `num` is the unique start of a consecutive run if and only if {{c1::`(num - 1) not in num_set`::left-neighbor guard}}. To prevent duplicate start values from degrading runtime to $O(n^2)$, the outer loop must iterate over {{c2::`num_set`::deduplicated collection}} rather than `nums`, bounding total hash operations (inserts + lookups) to at most {{c3::$3n$::tight linear bound}}.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Time and space complexities for Longest Consecutive Sequence (#128):
+      - Brute force (linear scan): {{c1::$O(n^3)$::time}} time, $O(1)$ space.
+      - Sort + linear scan: {{c2::$O(n \log n)$::time}} time, $O(1)$–$O(n)$ space (violates $O(n)$ rule).
+      - Hash set missing start guard (or looping over `nums`): {{c3::$O(n^2)$::degraded time}} time, $O(n)$ space.
+      - Deduplicated hash set + start guard: {{c4::$O(n)$::average time}} average time, $O(n)$ space.
+
+  - id: cloze-code
+    type: cloze
+    text: |
+      Complete the optimal $O(n)$ implementation of Longest Consecutive Sequence (#128):
+      ```python
+      def longest_consecutive(nums: list[int]) -> int:
+          num_set = set(nums)
+          best = 0
+          for num in {{c1::num_set}}:
+              if {{c2::(num - 1) not in num_set}}:
+                  length = 1
+                  while {{c3::(num + length) in num_set}}:
+                      length += 1
+                  best = max(best, length)
+          return best
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace the optimal hash-set algorithm on `nums = [0, 3, -1, 2, 1, 0, -2, 10]` (negatives, zero, and a duplicate), counting total `while`-condition lookups. What does this snippet print?
+    code:
+      lang: python
+      code: |
+        nums = [0, 3, -1, 2, 1, 0, -2, 10]
+        num_set = set(nums)
+        starts = []
+        while_checks = 0
+        best = 0
+        for num in sorted(num_set):
+            if (num - 1) not in num_set:
+                length = 1
+                while True:
+                    while_checks += 1
+                    if (num + length) in num_set:
+                        length += 1
+                    else:
+                        break
+                starts.append((num, length))
+                best = max(best, length)
+        print("unique:", len(num_set), "while_checks:", while_checks)
+        print("starts:", starts, "best:", best)
+    output: |
+      unique: 7 while_checks: 7
+      starts: [(-2, 6), (10, 1)] best: 6
+    explanation: |
+      - `num_set` deduplicates the repeated `0`, leaving 7 unique values: `{-2, -1, 0, 1, 2, 3, 10}`.
+      - `-2`: `-3 not in num_set` $\implies$ starts run `-2, -1, 0, 1, 2, 3` (5 hits + 1 miss at `4` = 6 checks, `length = 6`).
+      - `-1, 0, 1, 2, 3`: each has `num - 1` present $\implies$ skipped immediately.
+      - `10`: `9 not in num_set` $\implies$ 0 hits + 1 miss at `11` = 1 check (`length = 1`).
+    gotcha: |
+      Notice `while_checks == len(num_set) == 7` **exactly**! Every maximal run of length $L$ performs $(L - 1)$ hits plus $1$ terminating miss $= L$ lookups, so the sum across all runs always equals $|\text{num\_set}|$ exactly.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace which elements of `nums = [100, 4, 200, 1, 3, 2]` pass the sequence-start guard and enter the `while` loop. What does this snippet print?
+    code:
+      lang: python
+      code: |
+        nums = [100, 4, 200, 1, 3, 2]
+        num_set = set(nums)
+        runs = []
+        best = 0
+        for num in sorted(num_set):
+            if (num - 1) not in num_set:
+                length = 1
+                while (num + length) in num_set:
+                    length += 1
+                runs.append((num, length))
+                best = max(best, length)
+        print("runs:", runs)
+        print("best:", best)
+    output: |
+      runs: [(1, 4), (100, 1), (200, 1)]
+      best: 4
+    explanation: |
+      - `1`: `0 not in num_set` $\implies$ **enters `while`**, checks `2, 3, 4` (hit) and `5` (miss) $\implies$ `(1, 4)`.
+      - `2, 3, 4`: `1, 2, 3` are in `num_set` $\implies$ **skipped in $O(1)$** (never enter `while`).
+      - `100`: `99 not in num_set` $\implies$ **enters `while`**, checks `101` (miss) $\implies$ `(100, 1)`.
+      - `200`: `199 not in num_set` $\implies$ **enters `while`**, checks `201` (miss) $\implies$ `(200, 1)`.
+    gotcha: |
+      In the real optimal code we iterate `for num in num_set:` (unsorted, $O(n)$)—`sorted(num_set)` is used here purely so the printed trace order is deterministic. Notice the sum of all run lengths is $4 + 1 + 1 = 6 = |\text{num\_set}|$.
+
+  - id: bug-hunt-1
+    type: bug-hunt
+    prompt: |
+      This `longest_consecutive` implementation returns the right answer on small inputs, but triggers **Time Limit Exceeded ($O(n^2)$)** on inputs with many duplicate start values like `[0] * 50000 + list(range(50000))`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def longest_consecutive(nums: list[int]) -> int:
+            num_set = set(nums)
+            best = 0
+            for num in nums:
+                if (num - 1) not in num_set:
+                    length = 1
+                    while (num + length) in num_set:
+                        length += 1
+                    if length > best:
+                        best = length
+            return best
+    good_code:
+      lang: python
+      code: |
+        def longest_consecutive(nums: list[int]) -> int:
+            num_set = set(nums)
+            best = 0
+            for num in num_set:
+                if (num - 1) not in num_set:
+                    length = 1
+                    while (num + length) in num_set:
+                        length += 1
+                    if length > best:
+                        best = length
+            return best
+    bug: |
+      The outer loop iterates over `nums` instead of `num_set`. Every duplicate copy of a sequence start (e.g., `0` repeated $50{,}000$ times) passes `(num - 1) not in num_set` and re-runs the entire $50{,}000$-step `while` loop, turning runtime into $O(n^2)$.
+    explanation: |
+      Iterating over the deduplicated `num_set` guarantees each sequence start is processed **at most once**, preserving the strict $O(n)$ average-time bound even on adversarial duplicate-heavy inputs.
+
+  - id: bug-hunt-2
+    type: bug-hunt
+    prompt: |
+      This `longest_consecutive` implementation uses `num_set` and returns the right answer on small arrays, but degrades to **$O(n^2)$ TLE** on `list(range(100000))`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def longest_consecutive(nums: list[int]) -> int:
+            num_set = set(nums)
+            best = 0
+            for num in num_set:
+                length = 1
+                while (num + length) in num_set:
+                    length += 1
+                if length > best:
+                    best = length
+            return best
+    good_code:
+      lang: python
+      code: |
+        def longest_consecutive(nums: list[int]) -> int:
+            num_set = set(nums)
+            best = 0
+            for num in num_set:
+                if (num - 1) not in num_set:
+                    length = 1
+                    while (num + length) in num_set:
+                        length += 1
+                    if length > best:
+                        best = length
+            return best
+    bug: |
+      Missing the sequence-start guard `if (num - 1) not in num_set:` causes every element inside a run of length $k$ to walk all the way to the end of the run, doing $k + (k-1) + \dots + 1 = \Theta(k^2)$ work.
+    explanation: |
+      Without the left-neighbor guard, `0..99999` performs $\approx 5 \times 10^9$ hash lookups instead of $\approx 2 \times 10^5$. Checking `(num - 1) not in num_set` ensures only `0` enters the `while` loop.
+
+  - id: bug-hunt-3
+    type: bug-hunt
+    prompt: |
+      This `longest_consecutive` implementation passes every non-empty test case, but fails on `nums = []` by returning `1` instead of `0`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def longest_consecutive(nums: list[int]) -> int:
+            num_set = set(nums)
+            best = 1
+            for num in num_set:
+                if (num - 1) not in num_set:
+                    length = 1
+                    while (num + length) in num_set:
+                        length += 1
+                    if length > best:
+                        best = length
+            return best
+    good_code:
+      lang: python
+      code: |
+        def longest_consecutive(nums: list[int]) -> int:
+            num_set = set(nums)
+            best = 0
+            for num in num_set:
+                if (num - 1) not in num_set:
+                    length = 1
+                    while (num + length) in num_set:
+                        length += 1
+                    if length > best:
+                        best = length
+            return best
+    bug: |
+      Initializing `best = 1` assumes the array is non-empty, but LeetCode #128 explicitly allows $0 \le \text{nums.length} \le 10^5$, so an empty `nums = []` skips the loop and wrongly returns `1`.
+    explanation: |
+      Initialize `best = 0` so empty input naturally returns `0` without needing a separate `if not nums: return 0` guard.
+
+  - id: stdlib-api
+    type: api
+    symbol: set(nums)
+    signature: num_set = set(nums); (num - 1) not in num_set
+    summary: Deduplicates `nums` in $O(n)$ average time into a hash table supporting $O(1)$ average membership checks and duplicate-free iteration.
+    when_to_use:
+      - Eliminating both $O(n)$ list-membership scans (`x in nums`) and duplicate-triggered redundant work in sequence-start detection.
+      - Any unsorted-array problem requiring fast neighbor lookups (`num - 1`, `num + 1`) over a sparse value range like $[-10^9, 10^9]$.
+    code_examples:
+      - lang: python
+        title: Deduplicated Membership & Start Detection
+        code: |
+          nums = [1, 2, 0, 1]
+          num_set = set(nums)
+          starts = [x for x in num_set if (x - 1) not in num_set]
+          assert num_set == {0, 1, 2}
+          assert starts == [0]
+    alternatives:
+      - name: dict[int, int] (boundary-length map)
+        difference: Supports $O(1)$ online streaming insertions by storing endpoint run lengths, at slightly higher memory and code complexity.
+      - name: sorted(set(nums))
+        difference: Produces ordered unique values for simple streak scanning, but costs $O(n \log n)$ time and violates the $O(n)$ requirement.
+    bidirectional: true
+    extra: |
+      Always iterate over `num_set` (not `nums`) once constructed—iterating over `nums` throws away deduplication and reintroduces $O(n^2)$ behavior on repeated start elements.
+
+  - id: tradeoff
+    type: comparison
+    prompt: 'Compare the main approaches for Longest Consecutive Sequence (LeetCode #128).'
+    items:
+      - Hash Set (Start Guard)
+      - Boundary-Length Map
+      - Union-Find (DSU)
+      - Sort + Linear Scan
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n)$ average'
+          - '$O(n)$ average'
+          - '$O(n \cdot \alpha(n))$'
+          - '$O(n \log n)$'
+      - aspect: Space Complexity
+        values:
+          - '$O(n)$'
+          - '$O(n)$'
+          - '$O(n)$'
+          - '$O(1)$–$O(n)$'
+      - aspect: Supports Online Streaming
+        values:
+          - "No (needs full set upfront)"
+          - "Yes (O(1) per insert)"
+          - "Yes (O(alpha(n)) per insert)"
+          - "No (re-sort needed)"
+      - aspect: Interview Selection
+        values:
+          - Best default optimal solution
+          - Best for streaming follow-up
+          - Overkill unless dynamic graph
+          - Violates O(n) requirement
+    explanation: |
+      Use **Hash Set with sequence-start guard** (`(num - 1) not in num_set` over `num_set`) as the standard interview solution; pivot to the **boundary-length hash map** if asked to support online streaming insertions.
+
+  - id: complexity-trap
+    type: mcq
+    prompt: |
+      Despite having a `while` loop nested inside a `for` loop, why does the hash-set solution for Longest Consecutive Sequence (#128) run in **$O(n)$ average time**?
+    options:
+      - text: The inner `while` loop only launches from sequence starts (`(num - 1) not in num_set`) over deduplicated `num_set`, so every unique element is visited by the `while` loop at most once across the entire run.
+        correct: true
+        why: Each of the $u \le n$ unique numbers is checked once in the outer loop and stepped over at most once by an inner `while` loop, capping total work at $O(n)$.
+      - text: The `while` loop terminates early as soon as `length` exceeds $\sqrt{n}$.
+        correct: false
+        why: There is no $\sqrt{n}$ cap; a single consecutive run can have length $n$, and the other $n - 1$ elements will skip the `while` loop entirely.
+      - text: Python's `set` keeps integers sorted in a red-black tree, allowing binary search inside the `while` loop.
+        correct: false
+        why: Python `set` is an unordered hash table with $O(1)$ average membership checks, not a sorted tree.
+      - text: The outer `for` loop deletes elements from `num_set` while iterating so it shrinks by half each step.
+        correct: false
+        why: Mutating a Python `set` during iteration raises `RuntimeError`, and no elements are deleted.
+    explanation: |
+      Aggregate/amortized analysis counts **total** inner-loop steps across all outer iterations: because maximal runs are disjoint and each starts at a unique head, the sum of all `while` iterations across the entire algorithm is bounded by $n$.
+
+  - id: edge-cases-drill
+    type: mcq
+    prompt: |
+      Which return values are correct for the three edge-case inputs `[]`, `[1, 2, 0, 1]`, and `[-2, -1, 0, 1]` in Longest Consecutive Sequence (#128)?
+    options:
+      - text: '`0`, `3`, and `4`'
+        correct: true
+        why: Empty array has length `0`; `[1, 2, 0, 1]` deduplicates to `{0, 1, 2}` (length `3`, duplicate `1` ignored); `[-2, -1, 0, 1]` crosses zero cleanly for length `4`.
+      - text: '`1`, `4`, and `4`'
+        correct: false
+        why: Initializing `best = 1` breaks empty input `[]` (must return `0`), and duplicates like the second `1` do not extend a consecutive sequence.
+      - text: '`0`, `3`, and `2`'
+        correct: false
+        why: Negative numbers and zero are consecutive integers (`-2 -> -1 -> 0 -> 1` has length `4`, not split at `0`).
+      - text: '`0`, `4`, and `3`'
+        correct: false
+        why: Duplicates are never double-counted (`[0, 1, 2]` has length `3`), and `[-2, -1, 0, 1]` contains 4 consecutive integers.
+    explanation: |
+      Always initialize `best = 0` (so `[]` returns `0`), deduplicate via `set(nums)` (so duplicates neither inflate length nor cause $O(n^2)$ starts), and never assume values are non-negative.
+
+  - id: follow-up-deep-dive
+    type: mcq
+    prompt: |
+      In the **online streaming boundary-length hash map** (`lengths: dict[int, int]`), when a newly arriving unseen integer `num` bridges a left run of length `left` and a right run of length `right` into `total = left + 1 + right`, which keys MUST be updated so future merges stay $O(1)$?
+    options:
+      - text: '`lengths[num] = total` (to mark `num` as seen), `lengths[num - left] = total` (new left boundary), and `lengths[num + right] = total` (new right boundary).'
+        correct: true
+        why: Any future unseen number can only attach adjacent to the outer endpoints `num - left` or `num + right`, never to an interior element; marking `lengths[num]` ensures duplicate arrivals of `num` are skipped.
+      - text: Every key in `range(num - left, num + right + 1)` must be updated to `total`.
+        correct: false
+        why: Updating all interior keys turns each merge into $O(n)$ work and degrades the streaming algorithm to $O(n^2)$ total time.
+      - text: Only `lengths[num - 1] = total` and `lengths[num + 1] = total` need to be updated.
+        correct: false
+        why: '`num - 1` and `num + 1` become interior elements once merged; the outer endpoints `num - left` and `num + right` would retain stale lengths.'
+      - text: Only `lengths[num] = total` needs to be written because `left` and `right` are recomputed by scanning outward.
+        correct: false
+        why: Scanning outward defeats $O(1)$ per-insert merging and degrades to $O(n^2)$ on sequential insertions.
+    explanation: |
+      The boundary-length invariant is that **every outer endpoint of a maximal run stores the exact run length**, while interior keys only need to exist in `lengths` so duplicates (`if num in lengths: continue`) are ignored in $O(1)$.
+
+  - id: follow-ups-drill
+    type: basic
+    front: |
+      How do you adapt Longest Consecutive Sequence (#128) for **online streaming insertions** (`add(x)` + `get_longest()`), and how does **Union-Find (DSU)** compare?
+    back: |
+      **1. Online Streaming — Boundary-Length Hash Map (`O(1)` average per `add(x)`):**
+      - Maintain `lengths: dict[int, int]` where every **endpoint** of a maximal run stores that run's length, and `best = 0`.
+      - On `add(num)`:
+        - If `num in lengths`: return (duplicate, already accounted for).
+        - `left = lengths.get(num - 1, 0)` and `right = lengths.get(num + 1, 0)`.
+        - `total = left + 1 + right`.
+        - Update `lengths[num] = total`, `lengths[num - left] = total`, `lengths[num + right] = total`, and `best = max(best, total)`.
+      - **Why interior nodes don't need updating:** Any future unseen integer can only attach to an **outer boundary** (`num - left - 1` or `num + right + 1`), never an interior element.
+
+      **2. Union-Find (Disjoint Set Union) — $O(\alpha(n))$ per `add(x)`:**
+      - Store `parent` and `size` maps; on unseen `num`, create singleton `{num}` and union with `num - 1` and `num + 1` if present, updating `best`.
+      - Slightly more boilerplate than the boundary map, but naturally generalizes if you also need to query **which component/run** an arbitrary element belongs to (`find(x)`).
+
+  - id: interview-progression
+    type: basic
+    front: |
+      Give the concise **60-second interview narration script** for Longest Consecutive Sequence (LeetCode #128) from clarification to edge-case walkthrough.
+    back: |
+      1. **Clarify (5s):** Confirm `nums` can be empty ($0 \le n \le 10^5$), contains negatives and duplicates, spans $[-10^9, 10^9]$ (ruling out counting arrays), and requires $O(n)$ time.
+      2. **Baseline & bottleneck (10s):** Sorting + scanning is $O(n \log n)$ (violates $O(n)$); expanding from every element in a hash set is $O(n^2)$ because mid-sequence elements re-walk the same runs.
+      3. **Optimal insight (15s):** Build `num_set = set(nums)`, iterate over **`num_set`** (not `nums`!), and only expand `while (num + length) in num_set` when `(num - 1) not in num_set` (unique run head).
+      4. **Complexity proof (15s):** Building `num_set` takes $n$ inserts, and every unique element is checked once in the outer loop and stepped over at most once by an inner `while` loop across all disjoint runs, totaling $\le 3n$ hash operations ($O(n)$ average time) and $O(n)$ space.
+      5. **Edge-case walkthrough (15s):** Check `[] -> 0` (initialize `best = 0`), `[1, 2, 0, 1] -> 3` (deduplication), `[-2, -1, 0, 1] -> 4` (crossing zero), and `[0]*50000 + range(50000)` (stays $O(n)$ because we loop over `num_set`).

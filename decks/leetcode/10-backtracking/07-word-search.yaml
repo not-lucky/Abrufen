@@ -1,0 +1,713 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #79: Word Search (Backtracking #07).
+# Covers grid DFS backtracking, in-place board cell marking/restoration, and frequency + rarer-end pruning.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0079
+  name: "07. Word Search"
+  summary: Search for a word in an m x n character grid without reusing cells in O(m * n * 3^L) time and O(L) space using in-place DFS backtracking with frequency and rarer-end pruning.
+  problem:
+    number: 79
+    title: Word Search
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/word-search/
+    statement: >-
+      Given an m x n grid of characters board and a string word, return true if word exists in
+      the grid. The word can be constructed from letters of sequentially adjacent cells, where
+      adjacent cells are horizontally or vertically neighboring. The same letter cell may not be
+      used more than once.
+      Constraints: m == len(board), n == len(board[i]), 1 <= m, n <= 6, 1 <= len(word) <= 15,
+      board and word consist of only lowercase and uppercase English letters.
+    io_examples:
+      - input: 'board = [["A","B","C","E"],["S","F","C","S"],["A","D","E","E"]], word = "ABCCED"'
+        output: "True"
+        explanation: Path (0,0)->(0,1)->(0,2)->(1,2)->(2,2)->(2,1) spells "ABCCED" without revisiting any cell.
+      - input: 'board = [["A","B","C","E"],["S","F","C","S"],["A","D","E","E"]], word = "SEE"'
+        output: "True"
+        explanation: Path (1,3)->(2,3)->(2,2) spells "SEE".
+      - input: 'board = [["A","B","C","E"],["S","F","C","S"],["A","D","E","E"]], word = "ABCB"'
+        output: "False"
+        explanation: After (0,0)->(0,1)->(0,2), cell (0,1) ('B') cannot be reused.
+  tags:
+    - backtracking
+    - grid-dfs
+    - pruning
+  sources:
+    - https://leetcode.com/problems/word-search/
+  related:
+    - lc.backtracking.overview
+    - lc.0212
+    - lc.0200
+    - lc.0051
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - backtracking
+      - grid-dfs
+    hint: From every cell matching `word[0]`, run DFS marking `board[r][c] = "#"` before exploring 4 neighbors and **restoring** `board[r][c] = saved` on backtrack; pre-prune with character counts and reverse `word` if `word[0]` is more frequent than `word[-1]`.
+    intuition: |
+      Finding `word` in an $m \times n$ grid without revisiting cells is a **path-existence backtracking search**: try every cell `(r, c)` as the start, match `word[idx]`, mark `(r, c)` as visited along the active path, recurse on its 4 orthogonal neighbors for `idx + 1`, and **unmark** `(r, c)` when backtracking so alternate paths can still use it.
+
+      **Constraints:** $1 \le m, n \le 6$ (at most $36$ cells), $1 \le L = \text{len}(\text{word}) \le 15$, case-sensitive English letters (`'a'..'z'`, `'A'..'Z'`).
+
+      **Core invariant:** After matching `board[r][c] == word[idx]`, temporarily overwrite `board[r][c] = "#"` (guaranteed not to match any English letter) so no descendant call can revisit `(r, c)`. Always restore `board[r][c] = saved` before returning so the board stays clean for sibling branches and the caller.
+    approaches:
+      - name: Grid DFS Backtracking with Visited Set
+        time: O(m * n * 3^L)
+        space: O(L)
+        notes: Tracks active path cells in a visited set of (r, c) tuples; non-mutating and clean, with O(L) space for visited + recursion stack (L = len(word)).
+        implementations:
+          - lang: python
+            title: Visited-Set Grid Backtracking
+            code: |
+              def exist(board: list[list[str]], word: str) -> bool:
+                  rows, cols = len(board), len(board[0])
+                  visited: set[tuple[int, int]] = set()
+
+                  def dfs(r: int, c: int, idx: int) -> bool:
+                      if idx == len(word):
+                          return True
+                      if (
+                          r < 0
+                          or r >= rows
+                          or c < 0
+                          or c >= cols
+                          or (r, c) in visited
+                          or board[r][c] != word[idx]
+                      ):
+                          return False
+                      visited.add((r, c))
+                      found = (
+                          dfs(r + 1, c, idx + 1)
+                          or dfs(r - 1, c, idx + 1)
+                          or dfs(r, c + 1, idx + 1)
+                          or dfs(r, c - 1, idx + 1)
+                      )
+                      visited.remove((r, c))
+                      return found
+
+                  for r in range(rows):
+                      for c in range(cols):
+                          if dfs(r, c, 0):
+                              return True
+                  return False
+            notes: Avoids mutating board, at the cost of tuple hashing on every step.
+      - name: In-Place Board Marking Backtracking
+        time: O(m * n * 3^L)
+        space: O(L)
+        notes: Marks board[r][c] = "#" in place and restores it on backtrack; eliminates set hashing overhead with O(L) call-stack space.
+        implementations:
+          - lang: python
+            title: In-Place Sentinel Backtracking
+            code: |
+              def exist(board: list[list[str]], word: str) -> bool:
+                  rows, cols = len(board), len(board[0])
+
+                  def dfs(r: int, c: int, idx: int) -> bool:
+                      if idx == len(word):
+                          return True
+                      if r < 0 or r >= rows or c < 0 or c >= cols or board[r][c] != word[idx]:
+                          return False
+                      saved = board[r][c]
+                      board[r][c] = "#"
+                      found = (
+                          dfs(r + 1, c, idx + 1)
+                          or dfs(r - 1, c, idx + 1)
+                          or dfs(r, c + 1, idx + 1)
+                          or dfs(r, c - 1, idx + 1)
+                      )
+                      board[r][c] = saved
+                      return found
+
+                  for r in range(rows):
+                      for c in range(cols):
+                          if dfs(r, c, 0):
+                              return True
+                  return False
+            notes: Fast, clean, and restores board completely before returning.
+      - name: Frequency & Rarer-End Pruned In-Place Backtracking (Optimal)
+        time: O(m * n * 3^L)
+        space: O(L)
+        notes: Pre-checks Counter(word) <= Counter(board) and reverses word if word[0] is more frequent on the board than word[-1]; same worst-case bound but orders of magnitude faster on adversarial grids.
+        implementations:
+          - lang: python
+            title: Pruned In-Place Backtracking
+            code: |
+              from collections import Counter
+
+
+              def exist(board: list[list[str]], word: str) -> bool:
+                  rows, cols = len(board), len(board[0])
+                  if len(word) > rows * cols:
+                      return False
+                  board_cnt = Counter(ch for row in board for ch in row)
+                  word_cnt = Counter(word)
+                  if any(word_cnt[ch] > board_cnt[ch] for ch in word_cnt):
+                      return False
+                  if board_cnt[word[0]] > board_cnt[word[-1]]:
+                      word = word[::-1]
+
+                  def dfs(r: int, c: int, idx: int) -> bool:
+                      if idx == len(word):
+                          return True
+                      if r < 0 or r >= rows or c < 0 or c >= cols or board[r][c] != word[idx]:
+                          return False
+                      saved = board[r][c]
+                      board[r][c] = "#"
+                      found = (
+                          dfs(r + 1, c, idx + 1)
+                          or dfs(r - 1, c, idx + 1)
+                          or dfs(r, c + 1, idx + 1)
+                          or dfs(r, c - 1, idx + 1)
+                      )
+                      board[r][c] = saved
+                      return found
+
+                  for r in range(rows):
+                      for c in range(cols):
+                          if board[r][c] == word[0] and dfs(r, c, 0):
+                              return True
+                  return False
+            notes: Reversing "AAAAAAAAAB" to "BAAAAAAAAA" starts from the single 'B' instead of branching exponentially from every 'A'.
+    edge_cases:
+      - 1x1 board such as [["A"]], word = "A" must return True (base case idx == len(word) MUST run before out-of-bounds checks!).
+      - Word longer than total cells (len(word) > m * n) immediately returns False.
+      - "Case sensitivity: 'a' != 'A' (board and word can mix upper and lower case)."
+      - Path requiring backtrack & reuse of a previously explored dead-end cell (e.g., [["C","A","A"],["A","A","A"],["B","C","D"]], word = "AAB").
+      - Adversarial repeated-character board like all 'A's with a single 'B' at the end of word.
+    pitfalls:
+      - Forgetting to restore `board[r][c] = saved` after DFS returns `False` permanently corrupts the grid and blocks alternate valid paths!
+      - 'Checking bounds *before* `if idx == len(word): return True` fails on a 1x1 board `[["A"]], "A"` because all 4 neighbor calls are out of bounds.'
+      - Omitting cell marking allows bouncing back to the parent cell, wrongly returning `True` on `"ABCB"`.
+      - Assuming branching factor is $4^L$ instead of $3^L$ (you can never go back to the cell you just came from).
+    follow_ups:
+      - 'Word Search II (LeetCode #212 — search for up to $3 \times 10^4$ words simultaneously): build a Trie of all words and run one shared grid DFS, pruning dead Trie branches.'
+      - 'Allowing diagonal movement (8 directions): add the 4 diagonal deltas `(±1, ±1)` -> branching factor becomes $7^L$.'
+      - 'Read-only board (no in-place mutation allowed): use a `visited` set (or 64-bit integer bitmask since $m \cdot n \le 36$!).'
+    extra: |
+      **Why $3^L$ and not $4^L$:** From the starting cell you have up to $4$ directions, but at every subsequent step the cell you just arrived from is marked `"#"`, leaving at most **$3$** unvisited orthogonal neighbors -> $O(m \cdot n \cdot 3^L)$ time.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Word Search** (LeetCode #79), what do the tiny bounds (`1 <= m, n <= 6`, `1 <= len(word) <= 15`) tell you about time complexity and pruning?
+    back: |
+      - **$m, n \le 6$ (at most $36$ cells) and $L \le 15$:** Explicitly designed for exponential DFS backtracking ($O(m \cdot n \cdot 3^L)$).
+      - **Adversarial worst case:** $36 \times 3^{15} \approx 5 \times 10^8$ can still be sluggish in Python on grids of all `'A'`s searching for `"AAAAAAAAAAAAAB"`—which is why **character-frequency pruning** and **reversing `word` to start from the rarer endpoint** cut runtime by $1000\times$!
+      - **Bitmask bonus:** Since $m \cdot n \le 36 < 64$, a single 64-bit integer bitmask can even replace `visited` if mutating `board` is forbidden.
+
+  - id: approach-visited-set-intuition
+    type: basic
+    front: |
+      How does **Visited-Set Grid Backtracking** solve **Word Search** (LeetCode #79), and what is its trade-off vs. in-place marking?
+    back: |
+      **Approach:** Maintain a `visited: set[tuple[int, int]]` of cells currently on the active DFS path. Add `(r, c)` before recursing on the 4 neighbors and `visited.remove((r, c))` on return.
+
+      **Trade-off:**
+      - **Pro:** Never mutates the caller's `board` (thread-safe / read-only friendly).
+      - **Con:** Allocates and hashes `(r, c)` tuples on every DFS node—noticeably slower in Python than overwriting `board[r][c] = "#"`.
+
+  - id: approach-visited-set-complexity
+    type: cloze
+    text: |
+      Grid DFS backtracking for **Word Search** (LeetCode #79) on an $m \times n$ board with word length $L$ runs in {{c1::$O(m \cdot n \cdot 3^L)$}} worst-case time and {{c2::$O(L)$}} auxiliary space (recursion depth $L$ plus up to $L$ entries in `visited`).
+    extra: |
+      Why $3^L$ instead of $4^L$? Because after step 0, the parent cell is already marked visited, leaving at most 3 candidate neighbors per step.
+
+  - id: approach-inplace-intuition
+    type: basic
+    front: |
+      How does **In-Place Board Marking** eliminate the `visited` set in **Word Search** (LeetCode #79), and why must you always restore `board[r][c]`?
+    back: |
+      **Mechanism:** Save `saved = board[r][c]`, overwrite `board[r][c] = "#"` (a sentinel outside `'A'..'Z'`/`'a'..'z'`), explore the 4 neighbors, and restore `board[r][c] = saved` before returning.
+
+      **Why restoration is mandatory:** Unlike island-counting DFS (LC #200, where each cell is visited once globally), **Word Search** is **path backtracking**—a cell visited on a failed prefix might be needed later by a different valid path! Restoring `saved` also returns the caller's `board` unmodified.
+
+  - id: approach-inplace-complexity
+    type: cloze
+    text: |
+      In-place board marking for **Word Search** keeps worst-case time at {{c1::$O(m \cdot n \cdot 3^L)$}} while using only {{c2::$O(L)$}} auxiliary space for the call stack (zero `visited` set memory, where $L = \text{len}(\text{word}) \le m \cdot n$).
+    extra: |
+      Note that the recursion stack can never exceed $\min(L, m \cdot n) \le 15$ frames.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      What are the **two $O(m \cdot n + L)$ pre-pruning optimizations** that turn **Word Search** (LeetCode #79) from slow to near-instant on adversarial test cases?
+    back: |
+      1. **Frequency feasibility check (`Counter(word) <= Counter(board)`):** If any character appears more times in `word` than on the entire `board`, return `False` immediately in $O(m \cdot n + L)$ time without running a single DFS!
+      2. **Rarer-endpoint reversal:** A word exists on the board iff its reverse `word[::-1]` exists. If `board_cnt[word[0]] > board_cnt[word[-1]]`, reverse `word` so DFS starts from the **rarer** letter (e.g., turning `"AAAAAAAAAB"` into `"BAAAAAAAAA"`, launching 1 DFS from `'B'` instead of 35 exponential DFS trees from `'A'`).
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why **reversing `word`** preserves exact correctness in **Word Search** (LeetCode #79), and prove the **$O(m \cdot n \cdot 3^L)$** worst-case time bound.
+    back: |
+      1. **Reversal equivalence:** Adjacency on an undirected grid is symmetric: $(r_0, c_0) \to (r_1, c_1) \to \dots \to (r_{L-1}, c_{L-1})$ is a simple (no-repeat) path spelling `word` **if and only if** $(r_{L-1}, c_{L-1}) \to \dots \to (r_0, c_0)$ is a simple path spelling `word[::-1]`.
+      2. **Time bound ($O(m \cdot n \cdot 3^L)$):**
+         - There are $m \cdot n$ starting cells.
+         - From the start (`idx = 0`), step 1 explores up to $4$ orthogonal neighbors (for $L = 1$, $0$ steps $\implies 1$ check per cell).
+         - At each subsequent step `2..L - 1` ($L - 2$ remaining steps for $L \ge 2$), the cell we just stepped from is marked `"#"`, so at most $3$ orthogonal neighbors can be explored.
+         - Total work $\le m \cdot n \cdot 4 \cdot 3^{L - 2} = \mathbf{O(m \cdot n \cdot 3^L)}$ (for $L \ge 2$), with **$O(L)$** call-stack space (plus $O(1)$ alphabet counter since $|\Sigma| \le 52$).
+
+  - id: invariant-base-case-order
+    type: cloze
+    text: |
+      In **Word Search** `dfs(r, c, idx)`:
+      - Always check {{c1::`if idx == len(word): return True`}} **before** checking grid bounds `r < 0 or r >= rows ...`, otherwise a 1x1 board `[["A"]], "A"` fails because all 4 neighbor calls are out of bounds!
+      - Before recursing on the 4 neighbors, mark {{c2::`board[r][c] = "#"`}}, and immediately afterward restore {{c3::`board[r][c] = saved`}}.
+    extra: |
+      Alternatively, check `if idx == len(word) - 1: return True` *after* confirming `board[r][c] == word[idx]`, which also avoids making 4 extra out-of-bounds calls at the last letter.
+
+  - id: formula-branching-factor
+    type: cloze
+    text: |
+      On an $m \times n$ grid searching for a word of length $L$ without cell reuse, **Word Search** explores at most $4$ directions on step 1 and at most {{c1::$3$}} directions on each subsequent step (since the parent cell is marked visited), giving {{c2::$O(m \cdot n \cdot 3^L)$}} worst-case time and {{c3::$O(L)$}} auxiliary recursion-stack space.
+    extra: |
+      If diagonal moves were also allowed (8 neighbors), the branching factor would be $7^L$ instead of $3^L$.
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the core DFS of in-place **Word Search**:
+
+      ```python
+      def dfs(r: int, c: int, idx: int) -> bool:
+          if {{c1::idx == len(word)}}:
+              return True
+          if r < 0 or r >= rows or c < 0 or c >= cols or board[r][c] != word[idx]:
+              return False
+          saved = board[r][c]
+          board[r][c] = {{c2::"#"}}
+          found = (
+              dfs(r + 1, c, idx + 1)
+              or dfs(r - 1, c, idx + 1)
+              or dfs(r, c + 1, idx + 1)
+              or dfs(r, c - 1, idx + 1)
+          )
+          {{c3::board[r][c] = saved}}
+          return found
+      ```
+    extra: |
+      Python's short-circuit `or` stops exploring remaining directions the instant any neighbor returns `True`, while still executing `board[r][c] = saved` before returning!
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Run `exist` on the classic 3x4 board for `"ABCCED"`, `"SEE"`, and `"ABCB"`. What does it print?
+    code:
+      lang: python
+      code: |
+        def exist(board: list[list[str]], word: str) -> bool:
+            rows, cols = len(board), len(board[0])
+
+            def dfs(r: int, c: int, idx: int) -> bool:
+                if idx == len(word):
+                    return True
+                if r < 0 or r >= rows or c < 0 or c >= cols or board[r][c] != word[idx]:
+                    return False
+                saved = board[r][c]
+                board[r][c] = "#"
+                found = (
+                    dfs(r + 1, c, idx + 1)
+                    or dfs(r - 1, c, idx + 1)
+                    or dfs(r, c + 1, idx + 1)
+                    or dfs(r, c - 1, idx + 1)
+                )
+                board[r][c] = saved
+                return found
+
+            for r in range(rows):
+                for c in range(cols):
+                    if dfs(r, c, 0):
+                        return True
+            return False
+
+        grid = [
+            ["A", "B", "C", "E"],
+            ["S", "F", "C", "S"],
+            ["A", "D", "E", "E"],
+        ]
+        print(exist(grid, "ABCCED"), exist(grid, "SEE"), exist(grid, "ABCB"))
+    output: "True True False"
+    explanation: |
+      1. `"ABCCED"`: `(0,0)->(0,1)->(0,2)->(1,2)->(2,2)->(2,1)` succeeds (`True`), restoring all cells back to original characters.
+      2. `"SEE"`: `(1,3)->(2,3)->(2,2)` succeeds (`True`).
+      3. `"ABCB"`: `(0,0)->(0,1)->(0,2)` marks `(0,1)` as `"#"`, so moving left back to `(0,1)` fails (`False`).
+    gotcha: |
+      Reusing the exact same `grid` across all 3 calls works **only** because `board[r][c] = saved` restores every cell even when `found` is `True`!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run pruned `exist` on a 1x1 board `[["A"]], "A"`, a backtrack-reuse grid `[["C","A","A"],["A","A","A"],["B","C","D"]], "AAB"`, and a length-exceeded case `[["A"]], "AA"`. What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import Counter
+
+
+        def exist(board: list[list[str]], word: str) -> bool:
+            rows, cols = len(board), len(board[0])
+            if len(word) > rows * cols:
+                return False
+            board_cnt = Counter(ch for row in board for ch in row)
+            word_cnt = Counter(word)
+            if any(word_cnt[ch] > board_cnt[ch] for ch in word_cnt):
+                return False
+            if board_cnt[word[0]] > board_cnt[word[-1]]:
+                word = word[::-1]
+
+            def dfs(r: int, c: int, idx: int) -> bool:
+                if idx == len(word):
+                    return True
+                if r < 0 or r >= rows or c < 0 or c >= cols or board[r][c] != word[idx]:
+                    return False
+                saved = board[r][c]
+                board[r][c] = "#"
+                found = (
+                    dfs(r + 1, c, idx + 1)
+                    or dfs(r - 1, c, idx + 1)
+                    or dfs(r, c + 1, idx + 1)
+                    or dfs(r, c - 1, idx + 1)
+                )
+                board[r][c] = saved
+                return found
+
+            for r in range(rows):
+                for c in range(cols):
+                    if board[r][c] == word[0] and dfs(r, c, 0):
+                        return True
+            return False
+
+        g2 = [["C", "A", "A"], ["A", "A", "A"], ["B", "C", "D"]]
+        print(exist([["A"]], "A"), exist(g2, "AAB"), exist([["A"]], "AA"))
+    output: "True True False"
+    explanation: |
+      1. `[["A"]], "A"`: matches `(0, 0)`, calls `dfs(1, 0, 1)` which hits `idx == len(word)` *before* bounds check -> `True`.
+      2. `g2, "AAB"`: `board_cnt['A'] = 5 > board_cnt['B'] = 1`, so `word` reverses to `"BAA"` and immediately finds `(2,0)->(1,0)->(1,1)` -> `True`.
+      3. `[["A"]], "AA"`: `len(word) = 2 > 1 * 1` -> early exit `False`.
+    gotcha: |
+      Reversing `"AAB"` to `"BAA"` starts from the single `'B'` instead of trying all 5 `'A'` cells first.
+
+  - id: bug-missing-cell-restore
+    type: bug-hunt
+    prompt: |
+      This `exist` marks `board[r][c] = "#"` like an island-flood-fill DFS without restoring it on backtrack, wrongly returning `False` on `[["C","A","A"],["A","A","A"],["B","C","D"]], "AAB"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def exist(board: list[list[str]], word: str) -> bool:
+            rows, cols = len(board), len(board[0])
+
+            def dfs(r: int, c: int, idx: int) -> bool:
+                if idx == len(word):
+                    return True
+                if r < 0 or r >= rows or c < 0 or c >= cols or board[r][c] != word[idx]:
+                    return False
+                board[r][c] = "#"
+                return (
+                    dfs(r + 1, c, idx + 1)
+                    or dfs(r - 1, c, idx + 1)
+                    or dfs(r, c + 1, idx + 1)
+                    or dfs(r, c - 1, idx + 1)
+                )
+
+            for r in range(rows):
+                for c in range(cols):
+                    if dfs(r, c, 0):
+                        return True
+            return False
+    good_code:
+      lang: python
+      code: |
+        def exist(board: list[list[str]], word: str) -> bool:
+            rows, cols = len(board), len(board[0])
+
+            def dfs(r: int, c: int, idx: int) -> bool:
+                if idx == len(word):
+                    return True
+                if r < 0 or r >= rows or c < 0 or c >= cols or board[r][c] != word[idx]:
+                    return False
+                saved = board[r][c]
+                board[r][c] = "#"
+                found = (
+                    dfs(r + 1, c, idx + 1)
+                    or dfs(r - 1, c, idx + 1)
+                    or dfs(r, c + 1, idx + 1)
+                    or dfs(r, c - 1, idx + 1)
+                )
+                board[r][c] = saved
+                return found
+
+            for r in range(rows):
+                for c in range(cols):
+                    if dfs(r, c, 0):
+                        return True
+            return False
+    bug: |
+      Not restoring `board[r][c] = saved` permanently destroys cells explored by failed starting paths (e.g., starting at `(0, 1)` overwrites `(0, 1)`, `(1, 1)`, and `(0, 2)` with `"#"`), blocking the valid path `(1, 1)->(1, 0)->(2, 0)`!
+    explanation: |
+      Graph/island DFS marks cells permanently; **path backtracking** must always unmark cells (`board[r][c] = saved`) when unwinding.
+
+  - id: bug-missing-visited-check
+    type: bug-hunt
+    prompt: |
+      This `exist` omits cell marking altogether and wrongly returns `True` instead of `False` on the classic 3x4 grid for `"ABCB"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def exist(board: list[list[str]], word: str) -> bool:
+            rows, cols = len(board), len(board[0])
+
+            def dfs(r: int, c: int, idx: int) -> bool:
+                if idx == len(word):
+                    return True
+                if r < 0 or r >= rows or c < 0 or c >= cols or board[r][c] != word[idx]:
+                    return False
+                return (
+                    dfs(r + 1, c, idx + 1)
+                    or dfs(r - 1, c, idx + 1)
+                    or dfs(r, c + 1, idx + 1)
+                    or dfs(r, c - 1, idx + 1)
+                )
+
+            for r in range(rows):
+                for c in range(cols):
+                    if dfs(r, c, 0):
+                        return True
+            return False
+    good_code:
+      lang: python
+      code: |
+        def exist(board: list[list[str]], word: str) -> bool:
+            rows, cols = len(board), len(board[0])
+
+            def dfs(r: int, c: int, idx: int) -> bool:
+                if idx == len(word):
+                    return True
+                if r < 0 or r >= rows or c < 0 or c >= cols or board[r][c] != word[idx]:
+                    return False
+                saved = board[r][c]
+                board[r][c] = "#"
+                found = (
+                    dfs(r + 1, c, idx + 1)
+                    or dfs(r - 1, c, idx + 1)
+                    or dfs(r, c + 1, idx + 1)
+                    or dfs(r, c - 1, idx + 1)
+                )
+                board[r][c] = saved
+                return found
+
+            for r in range(rows):
+                for c in range(cols):
+                    if dfs(r, c, 0):
+                        return True
+            return False
+    bug: |
+      Without marking `(r, c)` on the active path, DFS walks `(0, 0) 'A' -> (0, 1) 'B' -> (0, 2) 'C' -> (0, 1) 'B'`, illegally reusing cell `(0, 1)` and returning `True` for `"ABCB"`.
+    explanation: |
+      Mark `board[r][c] = "#"` before recursing and restore `board[r][c] = saved` afterward to enforce simple (no-repeat) paths.
+
+  - id: bug-base-case-after-bounds
+    type: bug-hunt
+    prompt: |
+      This `exist` checks grid bounds *before* `if idx == len(word): return True`, failing on `board = [["A"]], word = "A"` (returns `False` instead of `True`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def exist(board: list[list[str]], word: str) -> bool:
+            rows, cols = len(board), len(board[0])
+
+            def dfs(r: int, c: int, idx: int) -> bool:
+                if r < 0 or r >= rows or c < 0 or c >= cols:
+                    return False
+                if idx == len(word):
+                    return True
+                if board[r][c] != word[idx]:
+                    return False
+                saved = board[r][c]
+                board[r][c] = "#"
+                found = (
+                    dfs(r + 1, c, idx + 1)
+                    or dfs(r - 1, c, idx + 1)
+                    or dfs(r, c + 1, idx + 1)
+                    or dfs(r, c - 1, idx + 1)
+                )
+                board[r][c] = saved
+                return found
+
+            for r in range(rows):
+                for c in range(cols):
+                    if dfs(r, c, 0):
+                        return True
+            return False
+    good_code:
+      lang: python
+      code: |
+        def exist(board: list[list[str]], word: str) -> bool:
+            rows, cols = len(board), len(board[0])
+
+            def dfs(r: int, c: int, idx: int) -> bool:
+                if idx == len(word):
+                    return True
+                if r < 0 or r >= rows or c < 0 or c >= cols or board[r][c] != word[idx]:
+                    return False
+                saved = board[r][c]
+                board[r][c] = "#"
+                found = (
+                    dfs(r + 1, c, idx + 1)
+                    or dfs(r - 1, c, idx + 1)
+                    or dfs(r, c + 1, idx + 1)
+                    or dfs(r, c - 1, idx + 1)
+                )
+                board[r][c] = saved
+                return found
+
+            for r in range(rows):
+                for c in range(cols):
+                    if dfs(r, c, 0):
+                        return True
+            return False
+    bug: |
+      On a 1x1 board `[["A"]], "A"`, matching `(0, 0)` calls `dfs(1, 0, 1)`, `dfs(-1, 0, 1)`, `dfs(0, 1, 1)`, `dfs(0, -1, 1)`—all 4 are out of bounds! Checking bounds before `idx == len(word)` rejects all 4 before recognizing that the word is already complete.
+    explanation: |
+      Always check `if idx == len(word): return True` **first** (or return `True` immediately when `idx == len(word) - 1` right after matching `board[r][c] == word[idx]`).
+
+  - id: api-counter-grid-pruning
+    type: api
+    symbol: "collections.Counter (grid frequency pruning)"
+    signature: "board_cnt = Counter(ch for row in board for ch in row); word_cnt = Counter(word)"
+    summary: Builds character frequency maps across a 2D grid and target word in $O(m \cdot n + L)$ time to instantly reject impossible words and orient DFS from the rarer endpoint.
+    when_to_use:
+      - Pre-pruning grid backtracking (`#79` Word Search) against adversarial repeated-letter boards.
+      - Comparing multiset containment (`all(word_cnt[c] <= board_cnt[c] for c in word_cnt)` or Python 3.10+ `word_cnt <= board_cnt`).
+    code_examples:
+      - lang: python
+        title: Grid Frequency Check & Rarer-End Orientation
+        code: |
+          from collections import Counter
+
+          board = [["A", "A", "A"], ["A", "A", "B"]]
+          word = "AAAAB"
+          bc = Counter(ch for row in board for ch in row)
+          wc = Counter(word)
+          possible = all(wc[c] <= bc[c] for c in wc)
+          oriented = word[::-1] if bc[word[0]] > bc[word[-1]] else word
+          print(possible, oriented)
+    alternatives:
+      - name: "No pre-pruning (raw DFS)"
+        difference: Correct, but can be orders of magnitude slower on adversarial boards like `"AAAAAAAAAB"`.
+    bidirectional: true
+    extra: |
+      In Python 3.10+, `Counter` supports `wc <= bc` directly as a multiset subset check (`True` iff `wc[k] <= bc[k]` for all `k`).
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three backtracking variants for Word Search (LeetCode #79).'
+    items:
+      - Visited-Set DFS
+      - In-Place Marking DFS
+      - Frequency + Rarer-End Pruned DFS
+    criteria:
+      - aspect: Worst-Case Time
+        values:
+          - '$O(m \cdot n \cdot 3^L)$'
+          - '$O(m \cdot n \cdot 3^L)$'
+          - '$O(m \cdot n \cdot 3^L)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(L)$ (set + stack)'
+          - '$O(L)$ (stack only)'
+          - '$O(L)$ (stack + $O(1)$ Counter)'
+      - aspect: Mutates Board Temporarily?
+        values:
+          - "No"
+          - "Yes (restored)"
+          - "Yes (restored)"
+      - aspect: Fast on Adversarial Grids?
+        values:
+          - "No"
+          - "No"
+          - "Yes (prunes & reverses)"
+    explanation: |
+      All three share the same theoretical worst-case bound $O(m \cdot n \cdot 3^L)$, but **in-place marking + frequency/rarer-end pruning** is dramatically faster in practice while keeping auxiliary space $O(L)$.
+
+  - id: trap-why-3-to-the-L
+    type: mcq
+    prompt: |
+      Why is the worst-case time complexity of **Word Search** (LeetCode #79) written as **$O(m \cdot n \cdot 3^L)$** rather than $O(m \cdot n \cdot 4^L)$?
+    options:
+      - text: Because after the first step from the starting cell, the cell you just arrived from is marked visited, leaving at most **3** unvisited orthogonal neighbors at every subsequent step.
+        correct: true
+        why: 'A length-$L$ word ($L \ge 2$) takes $L - 1$ steps: step 1 has at most 4 branches and steps $2..L - 1$ each have at most 3 branches, giving $m \cdot n \cdot 4 \cdot 3^{L - 2} = O(m \cdot n \cdot 3^L)$ ($1$ per cell for $L = 1$).'
+      - text: Because a 6x6 grid only has 3 directions available on average.
+        correct: false
+        why: Interior cells have 4 orthogonal neighbors; the reduction from 4 to 3 comes strictly from forbidding immediate backtracking to the parent cell.
+      - text: Because `word` can contain at most 3 distinct letters.
+        correct: false
+        why: '`word` can contain up to 15 distinct English letters.'
+      - text: Because DFS only checks right, down, and left (never up).
+        correct: false
+        why: DFS checks all 4 directions (up, down, left, right); one of the 4 is always the already-visited predecessor.
+    explanation: |
+      Citing $O(m \cdot n \cdot 3^L)$ and explaining *"at most 3 unvisited neighbors after step 0"* is a classic strong interview signal.
+
+  - id: trap-island-dfs-vs-backtracking
+    type: mcq
+    prompt: |
+      Why does **Number of Islands** (LeetCode #200) mark grid cells visited **permanently**, whereas **Word Search** (LeetCode #79) **must unmark** cells when DFS returns?
+    options:
+      - text: Because Number of Islands only cares about connected-component reachability (visiting each cell once globally), whereas Word Search searches for a specific ordered path where a cell abandoned on a failed prefix may be needed by another path.
+        correct: true
+        why: In Word Search, visiting `(r, c)` at index `k` and failing does not rule out using `(r, c)` at a different index or from a different starting cell.
+      - text: Because Word Search allows visiting the same cell multiple times within a single word.
+        correct: false
+        why: Word Search explicitly forbids reusing the same cell within a single path—unmarking only frees it for **different** paths after backtracking.
+      - text: Because Python strings are mutable while lists are immutable.
+        correct: false
+        why: It is the opposite (strings are immutable, lists are mutable), and the distinction is algorithmic, not syntactic.
+      - text: Because Number of Islands runs in $O(3^L)$ time.
+        correct: false
+        why: Permanent marking is precisely what keeps Number of Islands linear at $O(m \cdot n)$.
+    explanation: |
+      **Graph traversal** = permanent `visited` ($O(V + E)$); **Path backtracking** = temporary `visited` with undo on return (exponential).
+
+  - id: cue-grid-word-path
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #79):** Given a small $m \times n$ letter grid ($m, n \le 6$) and target `word` ($L \le 15$), check if `word` exists along a 4-connected path with **no cell reuse**. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **In-Place Grid DFS Backtracking** (`board[r][c] = "#"`, restore `saved` on return) + **Frequency & Rarer-End Reversal Pruning**.
+
+      **Complexity:** $O(m \cdot n \cdot 3^L)$ worst-case time, $O(L)$ auxiliary space.
+    hint: Grid path without cell reuse -> in-place DFS marking + restore on backtrack + Counter pruning.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **Word Search** (LeetCode #79)?
+    back: |
+      **Edge Cases:**
+      - `1x1` board `[["A"]], "A"` -> `True` (catches bounds-before-base-case bugs).
+      - `len(word) > m * n` -> immediate `False`.
+      - Backtrack-reuse grid `[["C","A","A"],["A","A","A"],["B","C","D"]], "AAB"` -> catches missing cell restoration.
+      - Mixed case (`'a' != 'A'`).
+
+      **Follow-Ups:**
+      1. **Word Search II (LeetCode #212 — many words):** Insert all words into a **Trie** and run a single grid DFS walking Trie edges simultaneously, pruning empty Trie nodes as words are found.
+      2. **Read-only board:** Replace in-place `"#"` marking with a `visited` set or a single 64-bit integer bitmask (`mask | (1 << (r * cols + c))` since $m \cdot n \le 36$).
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Word Search** (LeetCode #79).
+    back: |
+      1. **Clarify:** *"Are only 4 orthogonal directions allowed (no diagonals), is matching case-sensitive, and may I temporarily mark cells on `board` if I restore them?"* (4-way, case-sensitive, yes.)
+      2. **Baseline:** *"Try every cell matching `word[0]` as a starting point and run DFS with a `visited` set of `(r, c)` tuples, unmarking on backtrack—$O(m \cdot n \cdot 3^L)$ time and $O(L)$ space."*
+      3. **Optimize:** *"Mark `board[r][c] = "#"` in place and restore `saved` on unwind to remove set hashing, and pre-prune with `Counter(word) <= Counter(board)` plus reversing `word` when `word[0]` is more frequent than `word[-1]`."*
+      4. **Verify:** *"I'll dry-run `[["A"]], "A"` (verifying `idx == len(word)` runs before bounds check) and `"ABCB"` (verifying cell marking prevents bouncing back)."*

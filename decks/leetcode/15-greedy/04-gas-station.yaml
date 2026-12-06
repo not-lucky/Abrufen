@@ -1,0 +1,529 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #134: Gas Station (Greedy #04).
+# Covers circular brute-force simulation, minimum prefix-sum start trick, and one-pass O(n) / O(1) tank reset.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0134
+  name: "04. Gas Station"
+  summary: Find the unique starting gas station completing a circular circuit in O(n) time and O(1) space using total surplus verification and greedy tank reset.
+  problem:
+    number: 134
+    title: Gas Station
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/gas-station/
+    statement: >-
+      There are n gas stations along a circular route, where the amount of gas at the i-th station
+      is gas[i]. You have a car with an unlimited gas tank and it costs cost[i] of gas to travel
+      from the i-th station to its next (i + 1)-th station. You begin the journey with an empty
+      tank at one of the gas stations. Given two integer arrays gas and cost, return the starting
+      gas station's index if you can travel around the circuit once in the clockwise direction,
+      otherwise return -1. If there exists a solution, it is guaranteed to be unique.
+      Constraints: n == len(gas) == len(cost), 1 <= n <= 10^5, 0 <= gas[i], cost[i] <= 10^4.
+    io_examples:
+      - input: "gas = [1, 2, 3, 4, 5], cost = [3, 4, 5, 1, 2]"
+        output: "3"
+        explanation: "Start at index 3: tank evolves 0 -> 3 -> 6 -> 4 -> 2 -> 0, completing the circuit."
+      - input: "gas = [2, 3, 4], cost = [3, 4, 3]"
+        output: "-1"
+        explanation: "Total gas (9) < total cost (10), so no starting station can complete the circuit."
+      - input: "gas = [5], cost = [4]"
+        output: "0"
+        explanation: "Single station with surplus +1 completes the circuit starting at index 0."
+  tags:
+    - greedy
+    - prefix-sum
+    - circular-array
+  sources:
+    - https://leetcode.com/problems/gas-station/
+  related:
+    - lc.greedy.overview
+    - lc.0053
+    - lc.0055
+    - lc.0045
+    - lc.0846
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - greedy
+      - prefix-sum
+    hint: 'If `sum(gas) < sum(cost)`, return `-1` immediately; otherwise a valid start **must** exist—scan once tracking `tank += gas[i] - cost[i]`, and whenever `tank < 0`, reset `tank = 0` and set `start = i + 1`.'
+    intuition: |
+      Define the net fuel change at station `i` as `diff[i] = gas[i] - cost[i]`. Two theorems solve the problem in a single pass:
+      1. **Global existence:** A circular tour exists **if and only if** `sum(diff) >= 0`.
+      2. **Segment elimination:** If starting at `start` runs out of gas at station `i` (`tank < 0`), then **no** station `k` in `[start .. i]` can reach `i + 1` either (because reaching `k` from `start` had `tank >= 0`, so starting fresh at `k` with `0` has even *less* fuel!).
+
+      **Constraints:** $1 \le n \le 10^5$, $0 \le \text{gas}[i], \text{cost}[i] \le 10^4$, unique solution if one exists.
+
+      **Core invariant:** Maintain `total` (overall surplus), `tank` (surplus from candidate `start`), and `start = 0`. Whenever `tank < 0`, discard all stations `start..i`, reset `tank = 0`, and set `start = i + 1`. At the end, return `start if total >= 0 else -1`.
+    approaches:
+      - name: Brute Force Circular Simulation
+        time: O(n^2)
+        space: O(1)
+        notes: Simulates a full circular trip starting from every index 0..n - 1; times out for n = 10^5.
+        implementations:
+          - lang: python
+            title: Try Every Starting Station
+            code: |
+              def can_complete_circuit(gas: list[int], cost: list[int]) -> int:
+                  n = len(gas)
+                  for start in range(n):
+                      tank = 0
+                      ok = True
+                      for step in range(n):
+                          idx = (start + step) % n
+                          tank += gas[idx] - cost[idx]
+                          if tank < 0:
+                              ok = False
+                              break
+                      if ok:
+                          return start
+                  return -1
+            notes: Clear baseline; motivates skipping the entire failed segment [start..i] instead of advancing start by 1.
+      - name: Minimum Prefix-Sum Valley Index
+        time: O(n)
+        space: O(1)
+        notes: Tracks cumulative prefix sum; the station immediately after the global minimum prefix valley starts at the lowest dip and never drops below 0 if total >= 0.
+        implementations:
+          - lang: python
+            title: Minimum Prefix Valley Start
+            code: |
+              def can_complete_circuit(gas: list[int], cost: list[int]) -> int:
+                  total = 0
+                  min_prefix = 0
+                  min_idx = -1
+                  for i, (g, c) in enumerate(zip(gas, cost)):
+                      total += g - c
+                      if total < min_prefix:
+                          min_prefix = total
+                          min_idx = i
+                  return -1 if total < 0 else (min_idx + 1) % len(gas)
+            notes: Beautiful geometric proof—shifting the prefix-sum curve upward by -min_prefix keeps the entire circular curve >= 0!
+      - name: One-Pass Greedy Tank Reset (Canonical Optimal)
+        time: O(n)
+        space: O(1)
+        notes: Discards failed prefixes [start..i] in O(1) whenever tank < 0 and verifies global feasibility via total >= 0.
+        implementations:
+          - lang: python
+            title: One-Pass Greedy Tank Reset
+            code: |
+              def can_complete_circuit(gas: list[int], cost: list[int]) -> int:
+                  total = 0
+                  tank = 0
+                  start = 0
+                  for i, (g, c) in enumerate(zip(gas, cost)):
+                      diff = g - c
+                      total += diff
+                      tank += diff
+                      if tank < 0:
+                          tank = 0
+                          start = i + 1
+                  return start if total >= 0 else -1
+            notes: Single pass, O(1) space, zero wraparound simulation needed once total >= 0 is verified.
+    edge_cases:
+      - "Single station with surplus ([5], [4] -> 0), exact tie ([4], [4] -> 0), or deficit ([3], [4] -> -1)."
+      - "Total gas < total cost ([2, 3, 4], [3, 4, 3] -> -1): must check total >= 0 before returning start."
+      - "Valid start hits tank == 0 mid-circuit ([2, 3, 1], [2, 2, 2] -> 0): must reset ONLY on tank < 0, never tank <= 0!"
+      - "Solution is the very last index n - 1 ([1, 1, 5], [2, 2, 1] -> 2)."
+      - "All zeros ([0, 0, 0], [0, 0, 0] -> 0)."
+    pitfalls:
+      - "Returning `start` without verifying `total >= 0` returns a bogus index instead of `-1` when no solution exists."
+      - "Resetting on `tank <= 0` instead of `tank < 0` falsely rejects valid starts that touch `0` fuel (and can return `start == n`!)."
+      - "Setting `start = i` instead of `start = i + 1` retries the failing station `i` itself."
+      - "Thinking you must simulate wrapping around from `start` back to `start - 1`—if `total >= 0` and `start` survives to `n - 1`, wrapping around is mathematically guaranteed!"
+    follow_ups:
+      - "Why don't we need a second wraparound pass to verify `start`? Because `total >= 0` guarantees the surplus built on `[start..n-1]` covers the entire deficit of `[0..start-1]`."
+      - "Maximum Subarray (Kadane's Algorithm, LeetCode #53): identical prefix-reset structure (resetting running sum to 0 when negative)."
+      - "What if multiple valid starting stations exist (uniqueness dropped)? Both greedy tank reset and minimum-prefix-valley still return a valid starting station (specifically the one right after the deepest valley)."
+    extra: |
+      **Connection to Kadane's Algorithm (`#53`):** Just like Kadane resets `curr = 0` whenever a prefix becomes negative (since a negative prefix only hurts any future subarray), Gas Station resets `tank = 0` and `start = i + 1` whenever `tank < 0`!
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Gas Station** (LeetCode #134), what do the constraints ($n \le 10^5$, $0 \le \text{gas}[i], \text{cost}[i] \le 10^4$, unique solution if any) rule out and enable?
+    back: |
+      - **$n \le 10^5$:** Rules out $O(n^2)$ circular simulation ($\approx 5 \times 10^9$ steps -> TLE) and targets **$O(n)$ time, $O(1)$ space**.
+      - **Zero values allowed (`gas[i] == cost[i] == 0`):** Valid trips can have `tank == 0` at intermediate stations, so failure is strictly `tank < 0`.
+      - **Uniqueness guarantee:** Eliminates ambiguity when returning the single valid starting index (though the greedy proof guarantees a valid start whenever `total >= 0` even without uniqueness).
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does **Brute Force Circular Simulation** solve **Gas Station** (LeetCode #134), and what wasted work does it repeat?
+    back: |
+      **Approach:** For each candidate `start` in `0..n - 1`, walk `n` steps around `(start + step) % n`, adding `gas[idx] - cost[idx]`; if `tank` stays `>= 0` for all `n` steps, return `start`.
+
+      - **Wasted work:** If `start = 0` succeeds through stations `0, 1, ..., i - 1` and fails at `i`, brute force tries `start = 1`, `start = 2`, ..., `start = i`—all of which are **guaranteed to fail at or before `i`**!
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Brute-force circular simulation for **Gas Station** takes {{c1::$O(n^2)$}} worst-case time (e.g., `[0, 0, ..., 0, 1]` vs `[0, 0, ..., 1, 0]`) and {{c2::$O(1)$}} space. Eliminating failed segments `[start..i]` in one jump reduces time to {{c3::$O(n)$}} with the same $O(1)$ space.
+    extra: |
+      Each station is visited once in the greedy sweep instead of up to $n$ times.
+
+  - id: approach-min-prefix-intuition
+    type: basic
+    front: |
+      Explain the **Minimum Prefix-Sum Valley** view of **Gas Station** (LeetCode #134)—why is `(min_idx + 1) % n` guaranteed to be a valid start whenever `total >= 0`?
+    back: |
+      Plot the cumulative prefix sum `P[k] = sum_{i=0..k} (gas[i] - cost[i])` for `k = 0..n - 1`, and let `min_idx` be the index achieving the lowest point `min_prefix`.
+      - Starting the circular tour at `s = (min_idx + 1) % n` shifts the entire prefix curve **upward** by `-min_prefix` (setting the lowest valley to `0`):
+        - For every `k >= s`: `P[k] - P[min_idx] >= 0` (by definition of minimum).
+        - Wrapping around to `k <= min_idx`: remaining fuel is `(P[n - 1] - P[min_idx]) + P[k] = P[n - 1] + (P[k] - P[min_idx]) >= 0` because `P[n - 1] = total >= 0` and `P[k] >= P[min_idx]`!
+      - Therefore the tank **never drops below `0`** anywhere on the circle!
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      State the **two-part greedy invariant** of the **One-Pass Tank Reset** solution to **Gas Station** (LeetCode #134).
+    back: |
+      1. **Segment elimination:** If starting at `start` gives `tank >= 0` for all `k` in `[start .. i - 1]` and drops `< 0` at `i`, then for any `k` in `[start + 1 .. i]`, the sub-segment sum from `k` to `i` equals `sum(start..i) - sum(start..k - 1) < 0 - (>= 0) < 0`. Thus **no** station in `[start..i]` can reach `i + 1`, so jumping directly to `start = i + 1` skips zero valid starts.
+      2. **No wraparound check needed:** If `total = sum(gas) - sum(cost) >= 0`, the final surviving `start` (which never dipped `< 0` on `[start..n - 1]`) is **guaranteed** to complete `[0..start - 1]` as well!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why the final surviving `start` in **One-Pass Tank Reset** is guaranteed to wrap around `[0..start - 1]` without a second pass whenever `total >= 0`.
+    back: |
+      Let `S` be the final value of `start` after the loop (`total >= 0`).
+      - **On `[S .. n - 1]`:** By construction, `tank` never dipped below `0` from `S` through `n - 1`, ending at `tank_end = sum(diff[S..n-1]) >= 0`.
+      - **On `[0 .. S - 1]`:** The prefix `[0 .. S - 1]` partitions into consecutive failed segments, each ending at a reset where the segment sum dipped `< 0`. By the segment-elimination lemma, every non-empty suffix of a failed segment is strictly `< 0`, so for any `r < S - 1`, `sum(diff[r + 1 .. S - 1]) < 0` (and `0` when `r = S - 1`, where the slice is empty).
+      - Therefore, the fuel remaining after wrapping around through station `r` is `sum(diff[S .. n - 1]) + sum(diff[0 .. r]) = total - sum(diff[r + 1 .. S - 1]) >= total >= 0` (strictly `> total` for `r < S - 1`, equal to `total` at `r = S - 1`)!
+
+  - id: invariant-tank-reset
+    type: cloze
+    text: |
+      In one-pass **Gas Station**, accumulate `diff = gas[i] - cost[i]` into both `total` and `tank`. Whenever {{c1::`tank < 0`}} (strict `<`, never `<=`), reset `tank = 0` and set `start =` {{c2::`i + 1`}}. After the loop, return {{c3::`start if total >= 0 else -1`}}.
+    extra: |
+      Checking `total >= 0` at the end handles impossible circuits cleanly without an extra pre-pass `sum(gas) < sum(cost)`.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Gas Station** (LeetCode #134):
+      - **Brute Force Circular Simulation:** {{c1::$O(n^2)$ time, $O(1)$ space}}
+      - **One-Pass Greedy Tank Reset / Min Prefix Valley:** {{c2::$O(n)$ time, $O(1)$ space}}
+    extra: |
+      Both $O(n)$ solutions examine each station once with only 3 scalar variables.
+
+  - id: code-optimal-gas-station
+    type: cloze
+    text: |
+      Complete the one-pass **Gas Station** solution:
+
+      ```python
+      def can_complete_circuit(gas: list[int], cost: list[int]) -> int:
+          total = tank = start = 0
+          for i, (g, c) in enumerate(zip(gas, cost)):
+              diff = g - c
+              total += diff
+              tank += diff
+              if {{c1::tank < 0}}:
+                  tank = 0
+                  {{c2::start = i + 1}}
+          return {{c3::start if total >= 0 else -1}}
+      ```
+    extra: |
+      If `total >= 0`, `start` is guaranteed to be `< len(gas)` because the last station cannot cause a reset unless `total < 0`!
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace one-pass `can_complete_circuit` on `gas = [1, 2, 3, 4, 5], cost = [3, 4, 5, 1, 2]`, printing `(i, diff, tank, start)` at every step and the final result. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_gas(gas: list[int], cost: list[int]) -> int:
+            total = tank = start = 0
+            steps: list[tuple[int, int, int, int]] = []
+            for i, (g, c) in enumerate(zip(gas, cost)):
+                diff = g - c
+                total += diff
+                tank += diff
+                if tank < 0:
+                    tank = 0
+                    start = i + 1
+                steps.append((i, diff, tank, start))
+            ans = start if total >= 0 else -1
+            print("STEPS:", steps, "ANS:", ans)
+            return ans
+
+
+        trace_gas([1, 2, 3, 4, 5], [3, 4, 5, 1, 2])
+    output: "STEPS: [(0, -2, 0, 1), (1, -2, 0, 2), (2, -2, 0, 3), (3, 3, 3, 3), (4, 3, 6, 3)] ANS: 3"
+    explanation: |
+      - `i = 0, 1, 2`: each has `diff = -2`, immediately dropping `tank < 0` and advancing `start` to `1, 2, 3`.
+      - `i = 3`: `diff = +3` -> `tank = 3`, `start = 3`.
+      - `i = 4`: `diff = +3` -> `tank = 6`, `total = -6 + 6 = 0 >= 0` -> returns `3`.
+    gotcha: |
+      Notice `total == 0` is **sufficient**—the circuit ends back at station `3` with exact `0` gas left!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `can_complete_circuit` on impossible `([2, 3, 4], [3, 4, 3])`, zero-touch `([2, 3, 1], [2, 2, 2])`, and single-station `([5], [4])`. What does it print?
+    code:
+      lang: python
+      code: |
+        def can_complete_circuit(gas: list[int], cost: list[int]) -> int:
+            total = tank = start = 0
+            for i, (g, c) in enumerate(zip(gas, cost)):
+                diff = g - c
+                total += diff
+                tank += diff
+                if tank < 0:
+                    tank = 0
+                    start = i + 1
+            return start if total >= 0 else -1
+
+
+        print(
+            can_complete_circuit([2, 3, 4], [3, 4, 3]),
+            can_complete_circuit([2, 3, 1], [2, 2, 2]),
+            can_complete_circuit([5], [4]),
+        )
+    output: "-1 0 0"
+    explanation: |
+      - `([2, 3, 4], [3, 4, 3])`: `total = -1 < 0` -> `-1`.
+      - `([2, 3, 1], [2, 2, 2])`: `diffs = [0, +1, -1]` -> `tank` touches `0` at `i = 0` and `i = 2`, never `< 0` -> `0`.
+      - `([5], [4])`: `diff = +1` -> `0`.
+    gotcha: |
+      Case 2 (`diffs = [0, +1, -1]`) breaks any implementation that resets on `tank <= 0`!
+
+  - id: bug-missing-total-check
+    type: bug-hunt
+    prompt: |
+      This `can_complete_circuit` tracks `tank` and `start`, but forgets to verify `total >= 0`. It fails on `gas = [2, 3, 4], cost = [3, 4, 3]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def can_complete_circuit(gas: list[int], cost: list[int]) -> int:
+            tank = start = 0
+            for i, (g, c) in enumerate(zip(gas, cost)):
+                tank += g - c
+                if tank < 0:
+                    tank = 0
+                    start = i + 1
+            return start
+    good_code:
+      lang: python
+      code: |
+        def can_complete_circuit(gas: list[int], cost: list[int]) -> int:
+            total = tank = start = 0
+            for i, (g, c) in enumerate(zip(gas, cost)):
+                diff = g - c
+                total += diff
+                tank += diff
+                if tank < 0:
+                    tank = 0
+                    start = i + 1
+            return start if total >= 0 else -1
+    bug: |
+      Without checking `total >= 0`, on `gas = [2, 3, 4], cost = [3, 4, 3]` (`diffs = [-1, -1, +1]`), index `2` survives with `tank = 1`, wrongly returning `2` instead of `-1` even though `sum(gas) = 9 < sum(cost) = 10`!
+    explanation: |
+      `start` is only guaranteed to wrap around when the global surplus `total >= 0`; otherwise no solution exists and you must return `-1`.
+
+  - id: bug-reset-on-le-zero
+    type: bug-hunt
+    prompt: |
+      This `can_complete_circuit` resets on `tank <= 0` instead of `tank < 0`. It fails on `gas = [2, 3, 1], cost = [2, 2, 2]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def can_complete_circuit(gas: list[int], cost: list[int]) -> int:
+            total = tank = start = 0
+            for i, (g, c) in enumerate(zip(gas, cost)):
+                diff = g - c
+                total += diff
+                tank += diff
+                if tank <= 0:
+                    tank = 0
+                    start = i + 1
+            return start if total >= 0 else -1
+    good_code:
+      lang: python
+      code: |
+        def can_complete_circuit(gas: list[int], cost: list[int]) -> int:
+            total = tank = start = 0
+            for i, (g, c) in enumerate(zip(gas, cost)):
+                diff = g - c
+                total += diff
+                tank += diff
+                if tank < 0:
+                    tank = 0
+                    start = i + 1
+            return start if total >= 0 else -1
+    bug: |
+      Resetting on `tank <= 0` falsely rejects stations that arrive at the next stop with exact `0` fuel! On `[2, 3, 1], [2, 2, 2]` (`diffs = [0, 1, -1]`), `i = 2` hits `tank == 0` and sets `start = 3` (out of bounds!) instead of `0`.
+    explanation: |
+      Arriving at a station with `0` gas is completely legal (you immediately refuel there); only `tank < 0` means you ran out of gas on the road.
+
+  - id: bug-start-i-not-i-plus-1
+    type: bug-hunt
+    prompt: |
+      This `can_complete_circuit` sets `start = i` instead of `start = i + 1` on reset. It fails on `gas = [1, 2, 3, 4, 5], cost = [3, 4, 5, 1, 2]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def can_complete_circuit(gas: list[int], cost: list[int]) -> int:
+            total = tank = start = 0
+            for i, (g, c) in enumerate(zip(gas, cost)):
+                diff = g - c
+                total += diff
+                tank += diff
+                if tank < 0:
+                    tank = 0
+                    start = i
+            return start if total >= 0 else -1
+    good_code:
+      lang: python
+      code: |
+        def can_complete_circuit(gas: list[int], cost: list[int]) -> int:
+            total = tank = start = 0
+            for i, (g, c) in enumerate(zip(gas, cost)):
+                diff = g - c
+                total += diff
+                tank += diff
+                if tank < 0:
+                    tank = 0
+                    start = i + 1
+            return start if total >= 0 else -1
+    bug: |
+      Setting `start = i` keeps the very station `i` that just caused `tank < 0`! On `[1, 2, 3, 4, 5], [3, 4, 5, 1, 2]`, station `2` (`diff = -2`) fails, so `start = 2` is set and wrongly returned instead of `3`.
+    explanation: |
+      Station `i` itself has `diff[i] < 0` (since entering `i` had `tank >= 0` and leaving `i` dropped `< 0`), so the earliest viable next candidate is strictly `i + 1`.
+
+  - id: api-enumerate-zip
+    type: api
+    symbol: "enumerate(zip(gas, cost))"
+    signature: "for i, (g, c) in enumerate(zip(gas, cost)): ..."
+    summary: Pairs index `i` with corresponding elements `(g, c)` from two parallel lists in a single $O(1)$-space lazy pass.
+    when_to_use:
+      - 'Parallel-array greedy sweeps (`#134 Gas Station`, `#853 Car Fleet`) needing index `i` alongside both values.'
+      - Avoiding repetitive `gas[i] - cost[i]` indexing boilerplate.
+    code_examples:
+      - lang: python
+        title: Indexed Parallel Iteration
+        code: |
+          gas, cost = [1, 2, 3], [3, 2, 1]
+          print([(i, g - c) for i, (g, c) in enumerate(zip(gas, cost))])
+    alternatives:
+      - name: "for i in range(len(gas)):"
+        difference: Equally $O(n)$ / $O(1)$ and slightly faster in CPython without tuple unpacking; either style is clean in interviews.
+    bidirectional: true
+    extra: |
+      Remember parentheses around `(g, c)` in `for i, (g, c) in enumerate(zip(...)):` because `enumerate` yields a 2-tuple `(index, (g, c))`.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Gas Station (LeetCode #134).'
+    items:
+      - Brute Force Simulation
+      - Min Prefix-Sum Valley
+      - One-Pass Tank Reset
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^2)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(1)$'
+          - '$O(1)$'
+          - '$O(1)$'
+      - aspect: Needs Wraparound Modulo?
+        values:
+          - "Yes (`(start + step) % n`)"
+          - "Yes (`(min_idx + 1) % n`)"
+          - "No"
+      - aspect: When to Pick
+        values:
+          - Baseline only (TLEs for $n = 10^5$)
+          - Great for visual prefix-sum proof
+          - Cleanest canonical interview code
+    explanation: |
+      Both **One-Pass Tank Reset** and **Min Prefix-Sum Valley** run in optimal **$O(n)$ time and $O(1)$ space**—and the min-prefix view makes proving correctness effortless!
+
+  - id: trap-why-skip-entire-segment
+    type: mcq
+    prompt: |
+      In **Gas Station** (LeetCode #134), suppose starting at station `0` stays `>= 0` through stations `0, 1, 2` and runs out of gas (`tank < 0`) at station `3`. Why can we jump `start` directly to `4` without testing stations `1`, `2`, or `3`?
+    options:
+      - text: 'Because we reached each `k` in `{1, 2, 3}` with `tank >= 0` from station `0` and still failed at `3`; starting fresh at `k` with `tank = 0` gives **less or equal** fuel, so it is guaranteed to fail at or before `3`.'
+        correct: true
+        why: 'Mathematically, `sum(diff[k..3]) = sum(diff[0..3]) - sum(diff[0..k-1]) < 0 - (>= 0) < 0` for every `k` in `[1..3]`.'
+      - text: 'Because `gas[k] == 0` for every station `k` in `{1, 2, 3}`.'
+        correct: false
+        why: 'Stations `1` and `2` may have positive surplus (`gas > cost`), yet starting there still cannot overcome the deficit at `3`.'
+      - text: 'Because the unique solution is always at index `n - 1`.'
+        correct: false
+        why: 'The unique solution can be any index `0..n - 1`.'
+      - text: 'Because station `4` always has the largest `gas[i]` value.'
+        correct: false
+        why: 'Station `4` is simply the earliest station not yet proven impossible—it may itself fail later and advance `start` again.'
+    explanation: |
+      This segment-elimination lemma is the exact reason Gas Station drops from $O(n^2)$ to a single $O(n)$ pass.
+
+  - id: trap-total-zero-feasible
+    type: mcq
+    prompt: |
+      If `sum(gas) == sum(cost)` (i.e., `total == 0`) in **Gas Station** (LeetCode #134), is completing the circular circuit guaranteed to be possible?
+    options:
+      - text: 'Yes—a valid starting station **always** exists whenever `sum(gas) >= sum(cost)`, including exact equality `total == 0` (the car finishes back at `start` with `0` fuel left).'
+        correct: true
+        why: 'Example 1 (`gas = [1, 2, 3, 4, 5], cost = [3, 4, 5, 1, 2]`) literally has `sum(gas) = 15 == sum(cost) = 15` (`total = 0`) and succeeds from index `3`!'
+      - text: 'No—you strictly need `sum(gas) > sum(cost)` to complete the circuit.'
+        correct: false
+        why: 'Touching `0` fuel upon arriving at a station (or back at `start`) is completely valid.'
+      - text: 'No—`total == 0` only works when `gas[i] == cost[i]` at every station.'
+        correct: false
+        why: 'Example 1 has non-zero diffs `[-2, -2, -2, +3, +3]` summing to `0` and still succeeds.'
+      - text: 'It depends on whether `n` is odd or even.'
+        correct: false
+        why: 'Parity of `n` has no effect on circuit feasibility.'
+    explanation: |
+      Always check `total >= 0` (never `total > 0`)—exact-zero total surplus is feasible and appears in Example 1!
+
+  - id: cue-circular-prefix-reset
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #134):** Circular route of $n \le 10^5$ stations with `gas[i]` and `cost[i]`; find the unique starting index whose running fuel stays `>= 0` all the way around (or `-1`). What is the optimal pattern?
+    back: |
+      **Pattern:** **One-Pass Greedy Tank Reset** (`tank += gas[i] - cost[i]`; if `tank < 0`, reset `tank = 0, start = i + 1`; return `start if total >= 0 else -1`).
+
+      **Complexity:** **$O(n)$ time** and **$O(1)$ auxiliary space**.
+    hint: Circular non-negative prefix sum -> total >= 0 guarantees existence; reset start = i + 1 whenever tank < 0.
+
+  - id: edge-cases-134
+    type: basic
+    front: |
+      List the **4 key edge cases** to verify for **Gas Station** (LeetCode #134).
+    back: |
+      1. **`([2, 3, 4], [3, 4, 3])` (`total < 0`):** Catches missing `total >= 0` check -> `-1`.
+      2. **`([2, 3, 1], [2, 2, 2])` (`tank` hits `0` mid-trip):** Catches `tank <= 0` reset bug -> `0`.
+      3. **`([1, 2, 3, 4, 5], [3, 4, 5, 1, 2])` (`total == 0`):** Catches `total > 0` bug and `start = i` bug -> `3`.
+      4. **`([5], [4])` and `([3], [4])` ($n = 1$):** Verifies single-station surplus (`0`) and deficit (`-1`).
+
+  - id: followup-kadane-and-nonunique
+    type: basic
+    front: |
+      How does **Gas Station (`#134`)** relate to **Kadane's Algorithm (`#53`)**, and what happens if multiple valid starting stations exist?
+    back: |
+      1. **Kadane's Algorithm (`#53`):** Both scan left-to-right maintaining a running sum and reset to `0` when `< 0` because a negative prefix can never help a subsequent suffix.
+      2. **Multiple valid starts (uniqueness dropped):** Both **One-Pass Tank Reset** and **Min Prefix-Sum Valley** still return a **valid** starting index whenever `total >= 0`—specifically, Min Prefix-Sum Valley returns the start immediately after a global minimum prefix valley, which mathematically keeps all shifted prefix sums `>= 0`.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Gas Station** (LeetCode #134).
+    back: |
+      1. **Clarify:** *"Is arriving at a station with exactly `0` gas allowed, and is the valid start guaranteed unique if one exists?"* (Yes to both.)
+      2. **Baseline:** *"Simulating a full circular trip from every station takes $O(n^2)$ time, which TLEs for $n = 10^5$."*
+      3. **Optimize + proof:** *"First, a tour exists iff `total = sum(gas[i] - cost[i]) >= 0`. Second, if starting at `start` runs out of gas at `i` (`tank < 0`), no station in `[start..i]` can reach `i + 1` because we reached each intermediate station with `>= 0` fuel and still failed—so we reset `tank = 0` and jump `start = i + 1`. At the end, return `start if total >= 0 else -1` in **$O(n)$ time and $O(1)$ space**."*
+      4. **Verify:** *"I'll dry-run `[2, 3, 4], [3, 4, 3]` (`total = -1 -> -1`) and `[2, 3, 1], [2, 2, 2]` (hits `tank == 0` -> stays at `0`)."*

@@ -1,0 +1,655 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #131: Palindrome Partitioning (Backtracking #08).
+# Covers prefix-cut backtracking, O(n^2) palindrome DP precomputation, shallow-copy path trap, and O(n * 2^n) output-bound analysis.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0131
+  name: "08. Palindrome Partitioning"
+  summary: Return all ways to partition a string s into palindromic substrings in O(n * 2^n) time using prefix-cut backtracking accelerated by an O(n^2) palindrome DP table.
+  problem:
+    number: 131
+    title: Palindrome Partitioning
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/palindrome-partitioning/
+    statement: >-
+      Given a string s, partition s such that every substring of the partition is a palindrome.
+      Return all possible palindrome partitioning of s.
+      Constraints: 1 <= len(s) <= 16, s contains only lowercase English letters.
+    io_examples:
+      - input: 's = "aab"'
+        output: '[["a", "a", "b"], ["aa", "b"]]'
+        explanation: Two valid palindromic partitions exist for "aab".
+      - input: 's = "a"'
+        output: '[["a"]]'
+        explanation: A single character is always a palindrome.
+      - input: 's = "aba"'
+        output: '[["a", "b", "a"], ["aba"]]'
+        explanation: Either split into single characters or keep the entire 3-char palindrome.
+  tags:
+    - backtracking
+    - dfs
+    - palindrome
+    - dynamic-programming
+  sources:
+    - https://leetcode.com/problems/palindrome-partitioning/
+  related:
+    - lc.backtracking.overview
+    - lc.0078
+    - lc.0039
+    - lc.0125
+    - lc.0017
+    - lc.0051
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - backtracking
+      - dfs
+      - dynamic-programming
+    hint: At index `start`, try every `end` from `start` to `n - 1`; if `s[start..end]` is a palindrome (checked in $O(1)$ via precomputed `is_pal[start][end]`), append it to `path`, recurse on `end + 1`, and `path.pop()`.
+    intuition: |
+      Partitioning `s` into palindromes is a sequence of **cut decisions**: starting at index `start`, choose the next cut `end >= start` such that `s[start..end]` is a palindrome, then recursively partition the remaining suffix `s[end + 1..]`.
+
+      **Constraints:** $1 \le n \le 16$, lowercase English letters. Because $n \le 16$, there are at most $2^{n - 1} \le 32{,}768$ possible partitions—confirming exponential backtracking is intended.
+
+      **Core invariant:** Every recursive call `dfs(start)` holds a valid palindromic partition of `s[0..start - 1]` in `path`. Precomputing `is_pal[l][r]` in $O(n^2)$ makes every palindrome test $O(1)$, pruning non-palindromic branches immediately. When `start == n`, append `path.copy()` to `res`.
+    approaches:
+      - name: Bitmask Cut Enumeration (Brute Force)
+        time: O(n * 2^n)
+        space: O(n)
+        notes: Enumerates all 2^(n-1) cut bitmasks over the n - 1 gaps between characters and checks every piece; cannot prune invalid prefixes early. Auxiliary space O(n), output space O(n * 2^n).
+        implementations:
+          - lang: python
+            title: All-Cuts Bitmask Enumeration
+            code: |
+              def partition(s: str) -> list[list[str]]:
+                  n = len(s)
+                  res: list[list[str]] = []
+                  for mask in range(1 << (n - 1)):
+                      parts: list[str] = []
+                      start = 0
+                      valid = True
+                      for i in range(n - 1):
+                          if mask & (1 << i):
+                              piece = s[start : i + 1]
+                              if piece != piece[::-1]:
+                                  valid = False
+                                  break
+                              parts.append(piece)
+                              start = i + 1
+                      if valid:
+                          last = s[start:]
+                          if last == last[::-1]:
+                              parts.append(last)
+                              res.append(parts)
+                  return res
+            notes: Always iterates through all 2^(n-1) masks even when s has zero multi-char palindromes (e.g., "abcdefghijklmnop").
+      - name: Backtracking with On-the-Fly Palindrome Check
+        time: O(n * 2^n)
+        space: O(n)
+        notes: Prunes non-palindromic prefixes immediately via two-pointer check; O(n) auxiliary space (recursion depth + path), O(n * 2^n) output space.
+        implementations:
+          - lang: python
+            title: Backtracking with Two-Pointer Check
+            code: |
+              def partition(s: str) -> list[list[str]]:
+                  n = len(s)
+                  res: list[list[str]] = []
+                  path: list[str] = []
+
+                  def is_pal(l: int, r: int) -> bool:
+                      while l < r:
+                          if s[l] != s[r]:
+                              return False
+                          l += 1
+                          r -= 1
+                      return True
+
+                  def dfs(start: int) -> None:
+                      if start == n:
+                          res.append(path.copy())
+                          return
+                      for end in range(start, n):
+                          if is_pal(start, end):
+                              path.append(s[start : end + 1])
+                              dfs(end + 1)
+                              path.pop()
+
+                  dfs(0)
+                  return res
+            notes: Cleanest O(n)-auxiliary-space solution; re-checks the same substring (start, end) across multiple branches.
+      - name: Backtracking with Precomputed Palindrome DP Table (Optimal)
+        time: O(n * 2^n)
+        space: O(n^2)
+        notes: Precomputes is_pal[l][r] in O(n^2) so every palindrome query in DFS is O(1); O(n^2) auxiliary space, O(n * 2^n) worst-case time & output space.
+        implementations:
+          - lang: python
+            title: DP-Accelerated Backtracking
+            code: |
+              def partition(s: str) -> list[list[str]]:
+                  n = len(s)
+                  is_pal = [[False] * n for _ in range(n)]
+                  for l in range(n - 1, -1, -1):
+                      for r in range(l, n):
+                          if s[l] == s[r] and (r - l <= 2 or is_pal[l + 1][r - 1]):
+                              is_pal[l][r] = True
+
+                  res: list[list[str]] = []
+                  path: list[str] = []
+
+                  def dfs(start: int) -> None:
+                      if start == n:
+                          res.append(path.copy())
+                          return
+                      for end in range(start, n):
+                          if is_pal[start][end]:
+                              path.append(s[start : end + 1])
+                              dfs(end + 1)
+                              path.pop()
+
+                  dfs(0)
+                  return res
+            notes: Eliminates repeated O(n) palindrome checks across branches; note l must loop downward so is_pal[l + 1][r - 1] is already computed.
+    edge_cases:
+      - 'Single character (s = "a"): returns [["a"]].'
+      - 'All identical characters (s = "aaa"): every substring is a palindrome, yielding the maximum 2^(n - 1) = 4 partitions.'
+      - 'All distinct characters (s = "abc"): only 1-char substrings are palindromes, returning [["a", "b", "c"]].'
+      - 'Even-length palindrome (s = "abba"): tests r - l <= 2 base case for "bb" and DP lookup is_pal[1][2] for "abba".'
+    pitfalls:
+      - Calling res.append(path) instead of res.append(path.copy()) stores aliases to the mutable path list, which ends up empty after backtracking finishes!
+      - Forgetting path.pop() after dfs(end + 1) leaks substrings from earlier branches into sibling partitions.
+      - Filling is_pal[l][r] with l looping forward (0 to n - 1) reads uncomputed is_pal[l + 1][r - 1], missing palindromes of length >= 4.
+      - Assuming DP precomputation drops worst-case time from O(n * 2^n) to polynomial—enumerating up to 2^(n - 1) partitions of total length n still requires Omega(n * 2^n) time.
+    follow_ups:
+      - "Palindrome Partitioning II (LeetCode #132): asks only for the minimum number of cuts—use O(n^2) DP (no backtracking needed!)."
+      - "Count total palindrome partitions without listing them: 1D DP dp[i] = sum(dp[j + 1] for j >= i if is_pal[i][j]) in O(n^2) time."
+      - "Why n <= 16: for n = 30 on 'a' * 30, 2^29 ~ 5.3 * 10^8 partitions cannot even fit in memory."
+    extra: |
+      **Why $2^{n - 1}$ partitions:** Between $n$ characters there are $n - 1$ gaps, and each gap independently either receives a cut or does not ($2^{n - 1}$ choices).
+
+  - id: constraints-and-signals
+    type: basic
+    front: |
+      For **Palindrome Partitioning** (LeetCode #131), what does the tiny constraint $1 \le n \le 16$ tell you about the problem structure and target complexity?
+    back: |
+      **Constraints:** $1 \le n \le 16$, lowercase English letters, must **return all** valid partitions.
+
+      - **Exact output ceiling:** Between $n$ characters there are $n - 1$ gaps, giving at most $2^{n - 1}$ partitions (for $n = 16$, $2^{15} = 32{,}768$ partitions on `"a" * 16`).
+      - **Complexity implication:** Any algorithm that enumerates all valid partitions has an $\Omega(n \cdot 2^n)$ output lower bound. The tiny $n \le 16$ bound is the unmistakable signal for **backtracking** (accelerated with $O(n^2)$ palindrome DP).
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does **Bitmask Cut Enumeration** solve **Palindrome Partitioning** (#131), and why is backtracking strictly better in practice?
+    back: |
+      **Mechanism:** Represent each of the $n - 1$ gaps between adjacent characters as a bit in `mask` (`0 .. 2^(n-1) - 1`). Split `s` at every set bit and check if all resulting pieces are palindromes.
+
+      **Why backtracking wins:** Bitmask enumeration tests all $2^{n - 1}$ masks even on `"abcdefghijklmnop"` (where only 1 partition is valid). Backtracking **prunes immediately** whenever a prefix `s[start..end]` is not a palindrome, skipping entire exponential subtrees.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      A string of length $n$ has {{c1::$n - 1$}} gaps between characters, giving {{c2::$2^{n - 1}$}} total ways to cut it. Checking each cut bitmask takes $O(n)$ time, yielding {{c3::$O(n \cdot 2^n)$}} time and {{c4::$O(n)$}} auxiliary space (excluding output).
+    extra: |
+      Both brute-force bitmasking and backtracking share the same $O(n \cdot 2^n)$ worst-case bound (triggered by `"a" * n`), but backtracking is dramatically faster on typical strings due to prefix pruning.
+
+  - id: approach-backtrack-twoptr-intuition
+    type: basic
+    front: |
+      How does **Backtracking with On-the-Fly Two-Pointer Palindrome Checks** solve **Palindrome Partitioning** (#131), and what redundant work remains?
+    back: |
+      **Mechanism:** At `dfs(start)`, loop `end` from `start` to `n - 1`. Run a two-pointer palindrome check on `(start, end)`; if true, `path.append(s[start : end + 1])`, recurse `dfs(end + 1)`, and `path.pop()`.
+
+      **Remaining redundancy:** Different partition paths of `s[0..start - 1]` all arrive at the same `start` index and re-verify `is_pal(start, end)` in $O(n)$ time over and over. Precomputing `is_pal[l][r]` in $O(n^2)$ eliminates this repeated scanning.
+
+  - id: approach-dp-backtrack-intuition
+    type: basic
+    front: |
+      How does **DP-Accelerated Backtracking** eliminate repeated palindrome checks in **Palindrome Partitioning** (#131)?
+    back: |
+      **Precomputation ($O(n^2)$ time & space):** Build a boolean table `is_pal[l][r]` where:
+      - `is_pal[l][r] = True` iff `s[l] == s[r]` and either `r - l <= 2` (lengths 1, 2, or 3) or `is_pal[l + 1][r - 1]` is `True`.
+      - Fill `l` **from `n - 1` down to `0`** and `r` from `l` to `n - 1` so `is_pal[l + 1][r - 1]` is always computed before `is_pal[l][r]`.
+
+      **Backtracking:** Every `if is_pal[start][end]:` check inside `dfs(start)` now takes **$O(1)$ time** instead of $O(n)$.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Derive the exact **worst-case time**, **auxiliary space**, and **output space** complexity of DP-accelerated **Palindrome Partitioning** (#131).
+    back: |
+      - **Worst-case input:** `s = "a" * n`, where **every** substring is a palindrome, so all $2^{n - 1}$ partitions are valid.
+      - **Time complexity ($O(n \cdot 2^n)$):** Precomputing `is_pal` takes $O(n^2)$. The DFS explores all $2^{n - 1}$ valid partitions; at each leaf `start == n`, copying `path` and slicing substrings totaling length $n$ costs $O(n)$ -> $O(n^2 + n \cdot 2^n) = O(n \cdot 2^n)$.
+      - **Auxiliary space:** $O(n^2)$ for `is_pal` + $O(n)$ recursion depth and `path` = **$O(n^2)$** (or $O(n)$ without the DP table).
+      - **Output space:** Storing up to $2^{n - 1}$ partitions of total character length $n$ takes **$O(n \cdot 2^n)$**.
+
+  - id: invariant-cut-backtracking
+    type: cloze
+    text: |
+      In **Palindrome Partitioning** (#131), `dfs(start)` maintains the invariant that `path` holds a valid palindromic partition of `s[0..start - 1]`:
+      - Base case: when `start == len(s)`, append {{c1::`path.copy()`}} (never bare `path`) to `res`.
+      - Transition: for each `end` in `range(start, n)` where `is_pal[start][end]` holds, {{c2::`path.append(s[start : end + 1])`}}, call {{c3::`dfs(end + 1)`}}, and undo with {{c4::`path.pop()`}}.
+    extra: |
+      Always follow the symmetric **choose -> explore -> unchoose** discipline when sharing a mutable `path` list across DFS calls.
+
+  - id: formula-palindrome-dp
+    type: cloze
+    text: |
+      In the $O(n^2)$ palindrome DP table for **Palindrome Partitioning** (#131):
+      - `is_pal[l][r]` is `True` iff {{c1::`s[l] == s[r] and (r - l <= 2 or is_pal[l + 1][r - 1])`}}.
+      - Because `(l, r)` depends on `(l + 1, r - 1)`, the outer loop over `l` must iterate {{c2::downward (`range(n - 1, -1, -1)`)}} (or iterate by increasing substring length `r - l`).
+    extra: |
+      The `r - l <= 2` short-circuit cleanly covers length-1 (`"a"`), length-2 (`"aa"`), and length-3 (`"aba"`) substrings without indexing out of bounds.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Palindrome Partitioning** (LeetCode #131):
+      - **Bitmask Cut Enumeration:** {{c1::$O(n \cdot 2^n)$ time, $O(n)$ aux space (no prefix pruning)}}
+      - **Backtracking + Two-Pointer Check:** {{c2::$O(n \cdot 2^n)$ time, $O(n)$ aux space}}
+      - **Backtracking + Palindrome DP Table:** {{c3::$O(n \cdot 2^n)$ time, $O(n^2)$ aux space ($O(1)$ per palindrome check)}}
+    extra: |
+      All three have $O(n \cdot 2^n)$ output space because up to $2^{n - 1}$ partitions of length $n$ must be returned.
+
+  - id: code-optimal-core
+    type: cloze
+    text: |
+      Complete the DP table and DFS loop for **Palindrome Partitioning** (#131):
+
+      ```python
+      for l in range({{c1::n - 1, -1, -1}}):
+          for r in range(l, n):
+              if s[l] == s[r] and ({{c2::r - l <= 2 or is_pal[l + 1][r - 1]}}):
+                  is_pal[l][r] = True
+
+      def dfs(start: int) -> None:
+          if start == n:
+              res.append({{c3::path.copy()}})
+              return
+          for end in range(start, n):
+              if is_pal[start][end]:
+                  path.append(s[start : end + 1])
+                  dfs(end + 1)
+                  {{c4::path.pop()}}
+      ```
+    extra: |
+      `s[start : end + 1]` is only sliced when `is_pal[start][end]` is `True`, avoiding unnecessary string allocations on pruned branches.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace DP-accelerated `partition` on `s = "aab"`. What does it print?
+    code:
+      lang: python
+      code: |
+        def partition(s: str) -> list[list[str]]:
+            n = len(s)
+            is_pal = [[False] * n for _ in range(n)]
+            for l in range(n - 1, -1, -1):
+                for r in range(l, n):
+                    if s[l] == s[r] and (r - l <= 2 or is_pal[l + 1][r - 1]):
+                        is_pal[l][r] = True
+            res: list[list[str]] = []
+            path: list[str] = []
+
+            def dfs(start: int) -> None:
+                if start == n:
+                    res.append(path.copy())
+                    return
+                for end in range(start, n):
+                    if is_pal[start][end]:
+                        path.append(s[start : end + 1])
+                        dfs(end + 1)
+                        path.pop()
+
+            dfs(0)
+            return res
+
+
+        print(partition("aab"))
+    output: "[['a', 'a', 'b'], ['aa', 'b']]"
+    explanation: |
+      - `start = 0`:
+        - `end = 0 ("a")` is pal -> `dfs(1)` -> `end = 1 ("a")` -> `dfs(2)` -> `end = 2 ("b")` -> records `['a', 'a', 'b']`. At `dfs(1)`, `end = 2 ("ab")` is not pal (pruned).
+        - `end = 1 ("aa")` is pal -> `dfs(2)` -> `end = 2 ("b")` -> records `['aa', 'b']`.
+        - `end = 2 ("aab")` is not pal (pruned).
+    gotcha: |
+      Notice `"ab"` and `"aab"` are pruned immediately before making any deeper recursive calls.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `partition` on three edge cases: `"a"`, `"aba"`, and `"aaa"`. What does it print for the number of partitions of each and the partitions of `"aba"`?
+    code:
+      lang: python
+      code: |
+        def partition(s: str) -> list[list[str]]:
+            n = len(s)
+            is_pal = [[False] * n for _ in range(n)]
+            for l in range(n - 1, -1, -1):
+                for r in range(l, n):
+                    if s[l] == s[r] and (r - l <= 2 or is_pal[l + 1][r - 1]):
+                        is_pal[l][r] = True
+            res: list[list[str]] = []
+            path: list[str] = []
+
+            def dfs(start: int) -> None:
+                if start == n:
+                    res.append(path.copy())
+                    return
+                for end in range(start, n):
+                    if is_pal[start][end]:
+                        path.append(s[start : end + 1])
+                        dfs(end + 1)
+                        path.pop()
+
+            dfs(0)
+            return res
+
+
+        print([len(partition("a")), len(partition("aba")), len(partition("aaa"))], partition("aba"))
+    output: "[1, 2, 4] [['a', 'b', 'a'], ['aba']]"
+    explanation: |
+      - `"a"` has $2^0 = 1$ partition (`[['a']]`).
+      - `"aba"` has 2 valid partitions: `['a', 'b', 'a']` and `['aba']` (`"ab"` and `"ba"` are pruned).
+      - `"aaa"` has all $2^{3 - 1} = 4$ possible cut combinations valid: `['a','a','a']`, `['a','aa']`, `['aa','a']`, `['aaa']`.
+    gotcha: |
+      All-equal strings like `"aaa"` always attain the exact theoretical maximum of $2^{n - 1}$ partitions.
+
+  - id: bug-shallow-path-append
+    type: bug-hunt
+    prompt: |
+      This `partition` function uses `res.append(path)` instead of `res.append(path.copy())`, returning `[[], []]` instead of `[['a', 'a', 'b'], ['aa', 'b']]` on `"aab"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def partition(s: str) -> list[list[str]]:
+            n = len(s)
+            res: list[list[str]] = []
+            path: list[str] = []
+
+            def dfs(start: int) -> None:
+                if start == n:
+                    res.append(path)
+                    return
+                for end in range(start, n):
+                    sub = s[start : end + 1]
+                    if sub == sub[::-1]:
+                        path.append(sub)
+                        dfs(end + 1)
+                        path.pop()
+
+            dfs(0)
+            return res
+    good_code:
+      lang: python
+      code: |
+        def partition(s: str) -> list[list[str]]:
+            n = len(s)
+            res: list[list[str]] = []
+            path: list[str] = []
+
+            def dfs(start: int) -> None:
+                if start == n:
+                    res.append(path.copy())
+                    return
+                for end in range(start, n):
+                    sub = s[start : end + 1]
+                    if sub == sub[::-1]:
+                        path.append(sub)
+                        dfs(end + 1)
+                        path.pop()
+
+            dfs(0)
+            return res
+    bug: |
+      `res.append(path)` stores a **reference** to the single mutable `path` list. As DFS unwinds, `path.pop()` empties `path`, turning every previously saved entry in `res` into `[]`.
+    explanation: |
+      Always snapshot mutable backtracking buffers with `path.copy()` (or `list(path)` / `path[:]`) when recording a complete solution.
+
+  - id: bug-missing-pop-backtrack
+    type: bug-hunt
+    prompt: |
+      This `partition` function forgets `path.pop()` after `dfs(end + 1)`, returning `[['a', 'a', 'b'], ['a', 'a', 'b', 'aa', 'b']]` on `"aab"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def partition(s: str) -> list[list[str]]:
+            n = len(s)
+            res: list[list[str]] = []
+            path: list[str] = []
+
+            def dfs(start: int) -> None:
+                if start == n:
+                    res.append(path.copy())
+                    return
+                for end in range(start, n):
+                    sub = s[start : end + 1]
+                    if sub == sub[::-1]:
+                        path.append(sub)
+                        dfs(end + 1)
+
+            dfs(0)
+            return res
+    good_code:
+      lang: python
+      code: |
+        def partition(s: str) -> list[list[str]]:
+            n = len(s)
+            res: list[list[str]] = []
+            path: list[str] = []
+
+            def dfs(start: int) -> None:
+                if start == n:
+                    res.append(path.copy())
+                    return
+                for end in range(start, n):
+                    sub = s[start : end + 1]
+                    if sub == sub[::-1]:
+                        path.append(sub)
+                        dfs(end + 1)
+                        path.pop()
+
+            dfs(0)
+            return res
+    bug: |
+      Omitting `path.pop()` leaves `['a', 'a', 'b']` inside `path` when exploring the sibling branch `end = 1 ("aa")`, corrupting the second partition to `['a', 'a', 'b', 'aa', 'b']`.
+    explanation: |
+      Every mutation to shared state (`path.append(...)`) must be paired symmetrically with its inverse (`path.pop()`) right after the recursive call returns.
+
+  - id: bug-dp-forward-loop-order
+    type: bug-hunt
+    prompt: |
+      This DP-accelerated `partition` passes `"aab"` and `"aba"`, but misses `["abba"]` on `s = "abba"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def partition(s: str) -> list[list[str]]:
+            n = len(s)
+            is_pal = [[False] * n for _ in range(n)]
+            for l in range(n):
+                for r in range(l, n):
+                    if s[l] == s[r] and (r - l <= 2 or is_pal[l + 1][r - 1]):
+                        is_pal[l][r] = True
+            res: list[list[str]] = []
+            path: list[str] = []
+
+            def dfs(start: int) -> None:
+                if start == n:
+                    res.append(path.copy())
+                    return
+                for end in range(start, n):
+                    if is_pal[start][end]:
+                        path.append(s[start : end + 1])
+                        dfs(end + 1)
+                        path.pop()
+
+            dfs(0)
+            return res
+    good_code:
+      lang: python
+      code: |
+        def partition(s: str) -> list[list[str]]:
+            n = len(s)
+            is_pal = [[False] * n for _ in range(n)]
+            for l in range(n - 1, -1, -1):
+                for r in range(l, n):
+                    if s[l] == s[r] and (r - l <= 2 or is_pal[l + 1][r - 1]):
+                        is_pal[l][r] = True
+            res: list[list[str]] = []
+            path: list[str] = []
+
+            def dfs(start: int) -> None:
+                if start == n:
+                    res.append(path.copy())
+                    return
+                for end in range(start, n):
+                    if is_pal[start][end]:
+                        path.append(s[start : end + 1])
+                        dfs(end + 1)
+                        path.pop()
+
+            dfs(0)
+            return res
+    bug: |
+      Looping `l` forward (`range(n)`) evaluates `is_pal[0][3]` (`"abba"`) **before** `is_pal[1][2]` (`"bb"`) has been computed, reading the default `False` and dropping `["abba"]`.
+    explanation: |
+      Because `is_pal[l][r]` depends on row `l + 1`, the outer loop must run downward `for l in range(n - 1, -1, -1):` so inner substrings are always resolved first.
+
+  - id: api-list-copy
+    type: api
+    symbol: "list.copy() (Backtracking Snapshot)"
+    signature: "res.append(path.copy()) -> None  # O(len(path)) shallow copy"
+    summary: Creates an independent copy of a mutable backtracking `path` list at a leaf node so subsequent `path.pop()` calls do not mutate recorded solutions.
+    when_to_use:
+      - Recording complete solutions in every backtracking problem using a shared `path` list (`#78`, `#39`, `#46`, `#131`).
+    code_examples:
+      - lang: python
+        title: Snapshot vs Aliasing
+        code: |
+          res_bad, res_good = [], []
+          path = ["a", "b"]
+          res_bad.append(path)
+          res_good.append(path.copy())
+          path.pop()
+          print(res_bad, res_good)
+    alternatives:
+      - name: "path[:]"
+        difference: Equivalent shallow copy; `path.copy()` makes intent more explicit to readers.
+      - name: "Immutable path + [x] parameter"
+        difference: Avoids `pop()` and `copy()`, but allocates a brand-new list on **every** recursive call instead of only at valid leaves.
+    bidirectional: true
+    extra: |
+      `path.copy()` is a shallow copy, which is completely safe when elements are immutable (`str`, `int`); nested mutable elements would require `copy.deepcopy`.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Palindrome Partitioning (LeetCode #131).'
+    items:
+      - Bitmask Cut Enumeration
+      - Backtracking + Two-Pointer
+      - Backtracking + Palindrome DP
+    criteria:
+      - aspect: Worst-Case Time
+        values:
+          - '$O(n \cdot 2^n)$'
+          - '$O(n \cdot 2^n)$'
+          - '$O(n \cdot 2^n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n)$'
+          - '$O(n)$'
+          - '$O(n^2)$'
+      - aspect: Prunes Invalid Prefixes?
+        values:
+          - "No"
+          - "Yes"
+          - "Yes ($O(1)$ per check)"
+      - aspect: When to Pick
+        values:
+          - Conceptual baseline only
+          - Cleanest $O(n)$-aux-space solution
+          - Optimal interview solution avoiding repeated palindrome scans
+    explanation: |
+      **Backtracking + Palindrome DP** eliminates repeated $O(n)$ substring palindrome checks across branches while keeping $O(n^2)$ auxiliary space tiny ($16^2 = 256$ booleans).
+
+  - id: trap-output-bound-complexity
+    type: mcq
+    prompt: |
+      Precomputing `is_pal[l][r]` reduces each palindrome test inside DFS from $O(n)$ to $O(1)$. Why does the worst-case time complexity of **Palindrome Partitioning** (#131) remain **$O(n \cdot 2^n)$** instead of dropping to $O(2^n)$?
+    options:
+      - text: Because on inputs like `"a" * n`, there are $2^{n - 1}$ valid partitions and constructing/copying each partition's substrings totaling length $n$ takes $O(n)$ work per partition.
+        correct: true
+        why: Simply materializing the required output of $2^{n - 1}$ lists whose strings sum to $n$ characters each imposes a strict $\Omega(n \cdot 2^n)$ lower bound.
+      - text: Because looking up `is_pal[start][end]` in a 2D list takes $O(n)$ time in Python.
+        correct: false
+        why: 2D list indexing `is_pal[start][end]` is $O(1)$.
+      - text: Because precomputing the palindrome DP table takes $O(n \cdot 2^n)$ time.
+        correct: false
+        why: Filling the $n \times n$ DP table takes only $O(n^2)$ time.
+      - text: Because `path.pop()` takes $O(n)$ time on every backtrack step.
+        correct: false
+        why: '`list.pop()` from the end of a list is $O(1)$.'
+    explanation: |
+      Always check **output size** when deriving backtracking complexity: even with $O(1)$ transitions, copying $O(2^n)$ valid results of size $O(n)$ costs $\Omega(n \cdot 2^n)$.
+
+  - id: trap-dp-iteration-order
+    type: mcq
+    prompt: |
+      When filling the palindrome table `is_pal[l][r] = (s[l] == s[r]) and (r - l <= 2 or is_pal[l + 1][r - 1])` for **Palindrome Partitioning** (#131), why does `for l in range(n): for r in range(l, n):` fail on `"abba"`?
+    options:
+      - text: Because computing `is_pal[0][3]` reads `is_pal[1][2]` before row `l = 1` has been filled, seeing the default `False` instead of `True`.
+        correct: true
+        why: The recurrence depends on a **larger** `l` (`l + 1`) and **smaller** `r` (`r - 1`), so `l` must decrease from `n - 1` down to `0` (or iterate by increasing substring length).
+      - text: Because `r - l <= 2` causes an `IndexError` when `l = 0` and `r = 0`.
+        correct: false
+        why: Short-circuit `or` skips `is_pal[l + 1][r - 1]` whenever `r - l <= 2`, so no out-of-bounds index occurs.
+      - text: Because `"abba"` has even length and DP tables only detect odd-length palindromes.
+        correct: false
+        why: '`r - l <= 2` handles length 2 (`"bb"`) directly, and `is_pal[l + 1][r - 1]` extends it to all even lengths once filled in the right order.'
+      - text: Because Python 2D lists cannot be indexed when `l < r`.
+        correct: false
+        why: Standard 2D list indexing works for any valid `(l, r)` in `0..n - 1`.
+    explanation: |
+      Any interval DP transition `(l, r) <- (l + 1, r - 1)` requires either **decreasing `l`** (`n - 1` down to `0`) or **increasing interval length** (`1` to `n`).
+
+  - id: cue-palindrome-partitioning
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #131):** Return **all** ways to split a short string ($n \le 16$) into palindromic substrings. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Prefix-Cut Backtracking DFS** accelerated by an **$O(n^2)$ Palindrome DP Table** (`is_pal[l][r]` filled with `l` descending), snapshotting `path.copy()` at `start == n`.
+
+      **Complexity:** **$O(n \cdot 2^n)$ worst-case time**, **$O(n^2)$ auxiliary space** ($O(n \cdot 2^n)$ output space).
+    hint: Return all valid substring partitions for n <= 16 -> prefix-cut backtracking + O(n^2) palindrome DP.
+
+  - id: edge-cases-palindrome-partitioning
+    type: basic
+    front: |
+      List the 4 critical **edge cases** to verify before finishing **Palindrome Partitioning** (LeetCode #131).
+    back: |
+      1. **Single character (`"a"`):** Returns `[["a"]]`.
+      2. **All identical characters (`"aaa"`):** Hits worst-case $2^{n - 1} = 4$ partitions.
+      3. **No multi-character palindromes (`"abc"`):** Prunes every `end > start`, returning `[["a", "b", "c"]]`.
+      4. **Length $\ge 4$ even palindrome (`"abba"`):** Specifically tests that `is_pal[l][r]` is filled with `l` descending so `is_pal[1][2]` is ready before `is_pal[0][3]`.
+
+  - id: followup-palindrome-partitioning
+    type: basic
+    front: |
+      How does **Palindrome Partitioning** (#131) change when asked only for the **minimum number of cuts** (#132) or the **total count** of valid partitions?
+    back: |
+      1. **Minimum cuts (Palindrome Partitioning II, LeetCode #132):** You no longer need to enumerate paths! Precompute `is_pal[l][r]` in $O(n^2)$, then compute `dp[i]` = min cuts for `s[0..i]` in **$O(n^2)$ time** (exponential $2^n$ disappears completely).
+      2. **Count of palindrome partitions:** Same $O(n^2)$ `is_pal` table + 1D DP `ways[i] = sum(ways[j + 1] for j >= i if is_pal[i][j])` in **$O(n^2)$ time** and $O(n^2)$ space.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Palindrome Partitioning** (LeetCode #131): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Is `s` guaranteed non-empty and lowercase? Are we returning all partitions, and does order matter?"* ($1 \le n \le 16$, lowercase, return all in any order.)
+      2. **Baseline:** *"Enumerating all $2^{n - 1}$ cut bitmasks checks every partition in $O(n \cdot 2^n)$ with zero pruning. Backtracking prunes non-palindromic prefixes immediately, though two-pointer checks repeat work across branches."*
+      3. **Optimize:** *"I'll precompute an $O(n^2)$ DP table `is_pal[l][r]` with `l` looping downward so every palindrome check in `dfs(start)` is $O(1)$. On valid `is_pal[start][end]`, I append `s[start : end + 1]`, recurse `dfs(end + 1)`, and `path.pop()`, appending `path.copy()` at `start == n`. Worst-case time is $O(n \cdot 2^n)$ (output-bound on `'a' * n`), auxiliary space is $O(n^2)$."*
+      4. **Verify:** *"I'll dry-run `'aab'` (`[['a','a','b'], ['aa','b']]`) and `'abba'` (confirming descending `l` catches 4-char palindromes)."*

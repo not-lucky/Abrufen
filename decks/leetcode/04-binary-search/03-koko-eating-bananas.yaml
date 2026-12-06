@@ -1,0 +1,567 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #875: Koko Eating Bananas (Binary Search #03).
+# Covers binary search on the answer space, monotonic feasibility predicates, integer ceiling division, and bound tightening.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0875
+  name: "03. Koko Eating Bananas"
+  summary: Find the minimum integer eating speed k to finish all banana piles within h hours in O(n log max(piles)) time using binary search on the answer space.
+  problem:
+    number: 875
+    title: Koko Eating Bananas
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/koko-eating-bananas/
+    statement: >-
+      Koko loves to eat bananas. There are n piles of bananas, where the i-th pile has piles[i]
+      bananas. The guards have gone and will come back in h hours. Koko can decide her
+      bananas-per-hour eating speed of k. Each hour, she chooses some pile of bananas and eats k
+      bananas from that pile. If the pile has fewer than k bananas, she eats all of them instead
+      and will not eat any more bananas during this hour. Koko likes to eat slowly but still wants
+      to finish eating all the bananas before the guards return. Return the minimum integer k such
+      that she can eat all the bananas within h hours.
+      Constraints: 1 <= len(piles) <= 10^4, len(piles) <= h <= 10^9, 1 <= piles[i] <= 10^9.
+    io_examples:
+      - input: "piles = [3, 6, 7, 11], h = 8"
+        output: "4"
+        explanation: At k = 4, hours needed are ceil(3/4) + ceil(6/4) + ceil(7/4) + ceil(11/4) = 1 + 2 + 2 + 3 = 8 <= 8; k = 3 requires 10 hours.
+      - input: "piles = [30, 11, 23, 4, 20], h = 5"
+        output: "30"
+        explanation: Since h == len(piles), Koko must finish every pile in 1 hour, forcing k = max(piles) = 30.
+      - input: "piles = [30, 11, 23, 4, 20], h = 6"
+        output: "23"
+        explanation: With 1 extra hour, the pile of 30 can take 2 hours at k = 23 while every other pile takes 1 hour (2 + 1 + 1 + 1 + 1 = 6).
+  tags:
+    - binary-search-on-answer
+    - monotonic-predicate
+  sources:
+    - https://leetcode.com/problems/koko-eating-bananas/
+  related:
+    - lc.binary-search.overview
+    - lc.0704
+    - lc.0074
+    - lc.0153
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - binary-search-on-answer
+      - monotonic-predicate
+    hint: The total hours `sum((p + k - 1) // k for p in piles)` is monotonically non-increasing in `k`; binary search for the smallest `k` in `[1, max(piles)]` where `hours <= h`.
+    intuition: |
+      Instead of searching an array for a value, reframe the problem as **searching the answer space of speeds** $k \in [1, \max(\text{piles})]$ for the smallest speed that satisfies the feasibility check `hours_needed(k) <= h`.
+
+      **Constraints:** $1 \le n \le 10^4$, $n \le h \le 10^9$, $1 \le \text{piles}[i] \le 10^9$. Because $h \ge n$, eating at speed $k = \max(\text{piles})$ finishes each pile in $1$ hour ($n \le h$ total), guaranteeing a valid answer always exists inside $[1, \max(\text{piles})]$.
+
+      **Core invariant:** `hours_needed(k) = sum((p + k - 1) // k for p in piles)` is **monotonically non-increasing** as `k` grows, so the boolean predicate `can_finish(k)` forms a `[False, ..., False, True, ..., True]` boundary. Maintain `left` and `right` such that the minimum feasible speed $k^*$ always lies in `[left, right]`: when `mid` is feasible, keep it (`right = mid`); otherwise discard `mid` and everything smaller (`left = mid + 1`).
+    approaches:
+      - name: Brute Force Linear Speed Search
+        time: O(n * M)
+        space: O(1)
+        notes: Tests every integer speed k = 1, 2, ..., M where M = max(piles); exceeds time limit when M is up to 10^9.
+        implementations:
+          - lang: python
+            title: Linear Scan Over Speeds
+            code: |
+              def min_eating_speed(piles: list[int], h: int) -> int:
+                  max_pile = max(piles)
+                  for k in range(1, max_pile + 1):
+                      hours = sum((p + k - 1) // k for p in piles)
+                      if hours <= h:
+                          return k
+                  return max_pile
+            notes: Establishes the feasibility function hours(k) = sum(ceil(p / k)) and motivates binary searching k.
+      - name: Lower-Bound Pruned Linear Search
+        time: O(n * M)
+        space: O(1)
+        notes: Starts k at ceil(sum(piles) / h) and aborts a candidate check early once hours > h, but worst-case time remains O(n * M).
+        implementations:
+          - lang: python
+            title: Pruned Linear Search with Early Abort
+            code: |
+              def min_eating_speed(piles: list[int], h: int) -> int:
+                  total = sum(piles)
+                  start = max(1, (total + h - 1) // h)
+                  max_pile = max(piles)
+                  for k in range(start, max_pile + 1):
+                      hours = 0
+                      for p in piles:
+                          hours += (p + k - 1) // k
+                          if hours > h:
+                              break
+                      if hours <= h:
+                          return k
+                  return max_pile
+            notes: Skips impossible speeds below total / h, yet still walks Theta(M) speeds on skewed inputs like piles = [1, 10^9], h = 2.
+      - name: Binary Search on Answer (Optimal)
+        time: O(n log M)
+        space: O(1)
+        notes: Binary searches k in [1, max(piles)] using a monotonic feasibility predicate, where M = max(piles); O(1) auxiliary space.
+        implementations:
+          - lang: python
+            title: Boundary-Converging Binary Search on Answer
+            code: |
+              def min_eating_speed(piles: list[int], h: int) -> int:
+                  left, right = 1, max(piles)
+                  while left < right:
+                      mid = left + (right - left) // 2
+                      hours = sum((p + mid - 1) // mid for p in piles)
+                      if hours <= h:
+                          right = mid
+                      else:
+                          left = mid + 1
+                  return left
+            notes: Loop invariant keeps the minimum feasible speed inside [left, right]; terminates cleanly at left == right.
+    edge_cases:
+      - Tight deadline h == len(piles) forces Koko to finish every pile in 1 hour, so the answer is always max(piles).
+      - Very generous deadline h >= sum(piles) allows eating 1 banana per hour, so the answer is 1.
+      - Single pile piles = [p] gives answer ceil(p / h), e.g., piles = [312884470], h = 312884469 returns 2.
+      - All piles equal (e.g., piles = [10, 10, 10], h = 6) returns 5 (each pile takes exactly 2 hours).
+      - Maximum value piles[i] = 10^9 requires at most ceil(log2(10^9)) = 30 binary search iterations.
+    pitfalls:
+      - Using floor division p // k instead of ceiling division (p + k - 1) // k undercounts partial hours and returns a speed that is too small.
+      - Initializing left = 0 instead of left = 1 causes ZeroDivisionError when mid becomes 0.
+      - Setting right = mid - 1 inside while left < right without recording mid discards the minimum feasible speed when mid == k*.
+      - Setting right = sum(piles) instead of max(piles) works but wastes extra log iterations and risks integer overflow in fixed-width languages.
+    follow_ups:
+      - "Tighter search bounds: initialize left = max(1, (sum(piles) + h - 1) // h) to shrink the search range when h is close to n."
+      - "Capacity to Ship Packages Within D Days (LeetCode #1011): same binary-search-on-answer pattern, but search range is [max(weights), sum(weights)] and feasibility simulates greedy contiguous packing."
+      - "Split Array Largest Sum (LeetCode #410): identical feasibility structure to shipping packages over [max(nums), sum(nums)]."
+      - "Minimized Maximum of Products Distributed to Any Store (LeetCode #2064): mathematically identical ceiling-sum feasibility check sum(ceil(q / k)) <= n."
+    extra: |
+      **Why `right = max(piles)` is exact:** Since Koko stops eating for the rest of the hour once a pile is finished, any speed $k > \max(\text{piles})$ still takes $1$ hour per pile—identical to $k = \max(\text{piles})$. Thus $k^*$ can never exceed $\max(\text{piles})$.
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #875):** Given an array ($n \le 10^4$) with huge values up to $M \le 10^9$ and a budget $h \le 10^9$, find the **minimum integer parameter $k$** such that a monotonic cost function `cost(k) <= h` holds. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Binary Search on the Answer Space** over `[1, max(piles)]` using a monotonic feasibility predicate `hours(k) <= h` (`False...False, True...True`), shrinking with `right = mid` when feasible and `left = mid + 1` otherwise.
+
+      **Complexity:** $O(n \log M)$ time where $M = \max(\text{piles})$, and $O(1)$ auxiliary space.
+    hint: Minimize a parameter subject to a monotonic feasibility check over a huge numeric range -> binary search on answer.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Koko Eating Bananas** (LeetCode #875), what are the exact constraints, what time complexity do they force, and what does `len(piles) <= h` guarantee?
+    back: |
+      **Constraints:** $1 \le n \le 10^4$, $n \le h \le 10^9$, $1 \le \text{piles}[i] \le 10^9$.
+
+      - **Why $O(n \cdot M)$ fails:** With $n = 10^4$ and $M = \max(\text{piles}) = 10^9$, testing every speed takes up to $10^{13}$ operations (guaranteed TLE).
+      - **Why $O(n \log M)$ passes:** $\lceil \log_2(10^9) \rceil = 30$ binary search probes $\times 10^4$ piles $\approx 3 \times 10^5$ operations—instantaneous.
+      - **What $n \le h$ guarantees:** At speed $k = \max(\text{piles})$, every pile finishes in $1$ hour, taking $n \le h$ hours total. Therefore a valid speed is **guaranteed to exist** inside $[1, \max(\text{piles})]$, and no "impossible" sentinel return is needed.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      What is the brute-force approach for **Koko Eating Bananas** (LeetCode #875), why is it correct, and what redundant work makes it too slow?
+    back: |
+      **Approach:** Try every integer eating speed $k = 1, 2, 3, \dots, \max(\text{piles})$ in ascending order. For each $k$, compute $\text{hours}(k) = \sum_{p \in \text{piles}} \lceil p / k \rceil$ and return the first $k$ with $\text{hours}(k) \le h$.
+
+      - **Why it is correct:** Testing speeds strictly from smallest to largest guarantees the first feasible $k$ encountered is the minimum feasible speed.
+      - **Redundant work (bottleneck):** It treats every speed independently and steps by $+1$ across a range of up to $10^9$, ignoring the fact that `hours(k)` is **monotonically non-increasing** in $k$—allowing binary search to discard half the remaining candidate speeds per $O(n)$ check.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      For **Koko Eating Bananas** (LeetCode #875) with $n = \text{len}(\text{piles})$ and $M = \max(\text{piles})$:
+      - Brute-force linear search tests up to {{c1::$M$}} speeds, spending {{c2::$O(n)$}} time per feasibility check, for {{c3::$O(n \cdot M)$}} worst-case time and {{c4::$O(1)$}} auxiliary space.
+    extra: |
+      The worst case occurs when $h = n$ (e.g., `piles = [10^9], h = 1`), forcing linear search to test every speed from `1` up to `10^9`.
+
+  - id: approach-pruned-linear-intuition
+    type: basic
+    front: |
+      How does the intermediate **Lower-Bound Pruned Linear Search** improve on brute force for **Koko Eating Bananas** (LeetCode #875), and why does it still fail in the worst case?
+    back: |
+      **Improvements:**
+      1. **Tighter start:** Eating all bananas requires at least $\sum p_i$ total banana-units in $h$ hours, so any valid speed must satisfy $k \ge \lceil \text{sum}(\text{piles}) / h \rceil$.
+      2. **Early abort:** Inside the feasibility loop, stop accumulating as soon as `hours > h`.
+
+      **Why it still fails worst-case:** On a skewed input like `piles = [1, 10^9], h = 2`, the lower bound is $\lceil (10^9 + 1) / 2 \rceil = 5 \times 10^8 + 1$, while the true answer is $10^9$. Linear search still steps through $\approx 5 \times 10^8$ speeds—still $\Theta(n \cdot M)$ worst-case time.
+
+  - id: approach-pruned-linear-complexity
+    type: cloze
+    text: |
+      In **Koko Eating Bananas**, the mathematically tight lower bound on any feasible speed $k$ is {{c1::$\max\left(1, \left\lceil \frac{\sum \text{piles} }{h} \right\rceil\right)$}}, which shrinks the search space on balanced inputs but leaves linear search at {{c2::$O(n \cdot M)$}} worst-case time because skewed piles can still force $k^* = \max(\text{piles})$.
+    extra: |
+      Combining this tighter lower bound with **binary search** keeps worst-case time $O(n \log M)$ while saving a few iterations in practice.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the monotonicity property and mental model behind the optimal **Binary Search on Answer** solution for **Koko Eating Bananas** (LeetCode #875).
+    back: |
+      **Monotonicity:** If Koko can finish all piles at speed $k$, she can also finish at every speed $k' > k$ (faster eating never increases the hours needed for any pile). Conversely, if speed $k$ fails (`hours(k) > h`), every slower speed $k' < k$ also fails.
+
+      **Boolean predicate view:** Across $k \in [1, \max(\text{piles})]$, `can_finish(k)` forms:
+      `[False, False, ..., False, True, True, ..., True]`
+
+      We want the **first `True`** (minimum feasible $k$):
+      - If `hours(mid) <= h` (`True`): `mid` might be the answer, and all speeds $> \text{mid}$ are suboptimal -> set `right = mid`.
+      - If `hours(mid) > h` (`False`): `mid` and all speeds $< \text{mid}$ are impossible -> set `left = mid + 1`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove **correctness, termination, and exact time/space complexity** for the optimal boundary-converging binary search (`while left < right:`) in **Koko Eating Bananas** (LeetCode #875).
+    back: |
+      **Loop invariant:** At the start of every iteration, the minimum feasible speed $k^*$ lies in the closed interval `[left, right]`.
+      - **Base case:** $k^* \ge 1$ (speeds are positive integers) and $k^* \le \max(\text{piles})$ (since $h \ge n$ and speed $\max(\text{piles})$ takes $n$ hours).
+      - **Inductive step:**
+        - If `hours(mid) <= h`, then $k^* \le \text{mid}$, so shrinking to `[left, mid]` preserves $k^* \in [\text{left}, \text{right}]$.
+        - If `hours(mid) > h`, then $k^* > \text{mid}$, so shrinking to `[mid + 1, right]` preserves $k^* \in [\text{left}, \text{right}]$.
+
+      **Termination:** Whenever `left < right`, floor division `mid = left + (right - left) // 2` satisfies `left <= mid < right`. Therefore both `right = mid` and `left = mid + 1` strictly reduce `right - left`, halving the interval until `left == right == k*`.
+
+      **Complexity:** At most $\lceil \log_2 M \rceil$ iterations, each scanning all $n$ piles in $O(n)$ -> **$O(n \log M)$ time**, **$O(1)$ auxiliary space**.
+
+  - id: invariant-monotonicity
+    type: cloze
+    text: |
+      In boundary-converging binary search for **Koko Eating Bananas** (`while left < right:`):
+      - When `hours <= h` (`mid` is feasible), update {{c1::`right = mid`}} because {{c2::`mid` itself could be the minimum valid speed}}.
+      - When `hours > h` (`mid` is too slow), update {{c3::`left = mid + 1`}} because {{c4::`mid` and all slower speeds are guaranteed infeasible}}.
+    extra: |
+      Because `mid < right` whenever `left < right`, setting `right = mid` always shrinks the interval and can never infinite-loop.
+
+  - id: formula-ceil-division
+    type: cloze
+    text: |
+      For positive integers `p` (pile size) and `k` (eating speed), the integer ceiling division $\lceil p / k \rceil$ without floating-point arithmetic is written as {{c1::`(p + k - 1) // k`}} (or equivalently {{c2::`(p - 1) // k + 1`}}).
+    extra: |
+      Integer ceiling division avoids float conversion overhead and remains exact even beyond IEEE-754 float64's $2^{53}$ precision limit; `(p - 1) // k + 1` also avoids `p + k` overflow in fixed-width integer languages.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      For **Koko Eating Bananas** (LeetCode #875) with $n = \text{len}(\text{piles})$ and $M = \max(\text{piles})$:
+      - **Brute Force Linear Search:** {{c1::$O(n \cdot M)$ time, $O(1)$ space}}
+      - **Binary Search on Answer (Optimal):** {{c2::$O(n \log M)$ time, $O(1)$ auxiliary space}}
+      - Notice the $\log$ factor depends on {{c3::$M = \max(\text{piles})$}}, not on $n$.
+    extra: |
+      Even if $n = 1$ and $M = 10^9$, binary search still performs $\approx 30$ iterations; if $n = 10^4$ and $M = 1$, it performs $0$ loop iterations (`left == right == 1`).
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the optimal **Koko Eating Bananas** implementation:
+
+      ```python
+      def min_eating_speed(piles: list[int], h: int) -> int:
+          left, right = {{c1::1, max(piles)}}
+          while left < right:
+              mid = left + (right - left) // 2
+              hours = sum({{c2::(p + mid - 1) // mid}} for p in piles)
+              if hours <= h:
+                  {{c3::right = mid}}
+              else:
+                  {{c4::left = mid + 1}}
+          return left
+      ```
+    extra: |
+      Returning `left` (or `right`, since `left == right` at exit) requires no separate `ans` variable.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace the optimal binary search on `piles = [3, 6, 7, 11], h = 8`, logging `(left, right, mid, hours)` at each iteration and the final speed. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_koko(piles: list[int], h: int) -> int:
+            left, right = 1, max(piles)
+            steps: list[tuple[int, int, int, int]] = []
+            while left < right:
+                mid = left + (right - left) // 2
+                hours = sum((p + mid - 1) // mid for p in piles)
+                steps.append((left, right, mid, hours))
+                if hours <= h:
+                    right = mid
+                else:
+                    left = mid + 1
+            print("STEPS:", steps, "ANS:", left)
+            return left
+
+        trace_koko([3, 6, 7, 11], 8)
+    output: "STEPS: [(1, 11, 6, 6), (1, 6, 3, 10), (4, 6, 5, 8), (4, 5, 4, 8)] ANS: 4"
+    explanation: |
+      - Iteration 1: `left=1, right=11, mid=6` -> hours `1+1+2+2 = 6 <= 8` -> `right = 6`.
+      - Iteration 2: `left=1, right=6, mid=3` -> hours `1+2+3+4 = 10 > 8` -> `left = 4`.
+      - Iteration 3: `left=4, right=6, mid=5` -> hours `1+2+2+3 = 8 <= 8` -> `right = 5`.
+      - Iteration 4: `left=4, right=5, mid=4` -> hours `1+2+2+3 = 8 <= 8` -> `right = 4`.
+      - Loop exits with `left == right == 4`.
+    gotcha: |
+      Notice that BOTH `k = 5` and `k = 4` yield `hours == 8`! Stopping early on `hours == h` would wrongly return `5` instead of continuing left to find the minimum feasible speed `4`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace `min_eating_speed` on three boundary inputs: tight deadline `([30, 11, 23, 4, 20], 5)`, generous deadline `([3, 6, 7], 100)`, and single huge pile `([312884470], 312884469)`. What does it print?
+    code:
+      lang: python
+      code: |
+        def min_eating_speed(piles: list[int], h: int) -> int:
+            left, right = 1, max(piles)
+            while left < right:
+                mid = left + (right - left) // 2
+                hours = sum((p + mid - 1) // mid for p in piles)
+                if hours <= h:
+                    right = mid
+                else:
+                    left = mid + 1
+            return left
+
+        print(
+            min_eating_speed([30, 11, 23, 4, 20], 5),
+            min_eating_speed([3, 6, 7], 100),
+            min_eating_speed([312884470], 312884469),
+        )
+    output: "30 1 2"
+    explanation: |
+      1. `([30, 11, 23, 4, 20], 5)`: `h == len(piles) == 5`, so every pile must finish in 1 hour -> converges to `max(piles) = 30`.
+      2. `([3, 6, 7], 100)`: `h >= sum(piles) == 16`, so even `k = 1` takes `16 <= 100` hours -> `right` shrinks all the way to `1`.
+      3. `([312884470], 312884469)`: `k = 1` takes `312884470 > 312884469` hours (1 hour too slow), while `k = 2` takes `156442235 <= 312884469` hours -> returns `2`.
+    gotcha: |
+      Never assume `h == p - 1` needs a speed near `p`; doubling speed from `1` to `2` cuts hours in half immediately!
+
+  - id: bug-floor-division
+    type: bug-hunt
+    prompt: |
+      This `min_eating_speed` implementation returns `3` instead of `4` on `piles = [3, 6, 7, 11], h = 8`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def min_eating_speed(piles: list[int], h: int) -> int:
+            left, right = 1, max(piles)
+            while left < right:
+                mid = left + (right - left) // 2
+                hours = sum(p // mid for p in piles)
+                if hours <= h:
+                    right = mid
+                else:
+                    left = mid + 1
+            return left
+    good_code:
+      lang: python
+      code: |
+        def min_eating_speed(piles: list[int], h: int) -> int:
+            left, right = 1, max(piles)
+            while left < right:
+                mid = left + (right - left) // 2
+                hours = sum((p + mid - 1) // mid for p in piles)
+                if hours <= h:
+                    right = mid
+                else:
+                    left = mid + 1
+            return left
+    bug: |
+      Using floor division `p // mid` instead of ceiling division `(p + mid - 1) // mid` drops remainder bananas (e.g., at `mid = 3`, `7 // 3 = 2` instead of `3` and `11 // 3 = 3` instead of `4`), falsely computing `1 + 2 + 2 + 3 = 8 <= 8` hours for `k = 3`.
+    explanation: |
+      If a pile has remaining bananas fewer than `k`, Koko still consumes a full hour to finish them and cannot move to another pile until the next hour. Each pile therefore costs $\lceil p / k \rceil = (p + k - 1) // k$ hours.
+
+  - id: bug-right-mid-minus-one
+    type: bug-hunt
+    prompt: |
+      This binary search on `[1, max(piles)]` passes `[3, 6, 7, 11], h = 8`, but returns `22` instead of `23` on `piles = [30, 11, 23, 4, 20], h = 6`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def min_eating_speed(piles: list[int], h: int) -> int:
+            left, right = 1, max(piles)
+            while left < right:
+                mid = left + (right - left) // 2
+                hours = sum((p + mid - 1) // mid for p in piles)
+                if hours <= h:
+                    right = mid - 1
+                else:
+                    left = mid + 1
+            return left
+    good_code:
+      lang: python
+      code: |
+        def min_eating_speed(piles: list[int], h: int) -> int:
+            left, right = 1, max(piles)
+            while left < right:
+                mid = left + (right - left) // 2
+                hours = sum((p + mid - 1) // mid for p in piles)
+                if hours <= h:
+                    right = mid
+                else:
+                    left = mid + 1
+            return left
+    bug: |
+      Setting `right = mid - 1` inside `while left < right:` discards `mid` even when `mid` is feasible. On `[30, 11, 23, 4, 20], h = 6`, on iteration 2 (`left=16, right=30`), `mid=23` is feasible (6 hours) and immediately sets `right = 22`, discarding `23` and trapping the search inside `[16, 22]` until it terminates with `left == right == 22` (which requires 7 hours!).
+    explanation: |
+      In boundary-converging binary search (`while left < right:`), the invariant requires the minimum feasible answer to stay inside `[left, right]`. Whenever `mid` is feasible, you must keep it via `right = mid` (or if using `while left <= right:`, save `ans = mid` before `right = mid - 1`).
+
+  - id: bug-zero-lower-bound
+    type: bug-hunt
+    prompt: |
+      This `min_eating_speed` passes `[3, 6, 7, 11], h = 8`, but crashes with `ZeroDivisionError` on `piles = [1], h = 2`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def min_eating_speed(piles: list[int], h: int) -> int:
+            left, right = 0, max(piles)
+            while left < right:
+                mid = left + (right - left) // 2
+                hours = sum((p + mid - 1) // mid for p in piles)
+                if hours <= h:
+                    right = mid
+                else:
+                    left = mid + 1
+            return left
+    good_code:
+      lang: python
+      code: |
+        def min_eating_speed(piles: list[int], h: int) -> int:
+            left, right = 1, max(piles)
+            while left < right:
+                mid = left + (right - left) // 2
+                hours = sum((p + mid - 1) // mid for p in piles)
+                if hours <= h:
+                    right = mid
+                else:
+                    left = mid + 1
+            return left
+    bug: |
+      Initializing `left = 0` lets `mid` become `0` whenever `right` shrinks to `1` (as on `piles = [1], h = 2`), causing `(p + mid - 1) // mid` to raise `ZeroDivisionError`.
+    explanation: |
+      Eating speed `k` must be a positive integer (`k >= 1`), because `k = 0` eats zero bananas per hour and can never finish any non-empty pile. Always initialize `left = 1`.
+
+  - id: api-ceil-division
+    type: api
+    symbol: "(p + k - 1) // k  &  sum(genexpr)"
+    signature: "(p + k - 1) // k -> int; sum(iterable, start=0) -> int"
+    summary: Exact integer ceiling division for positive integers paired with a lazy $O(1)$-space generator expression inside `sum(...)`.
+    when_to_use:
+      - Computing $\lceil p / k \rceil$ inside hot binary-search feasibility loops without floating-point conversion or precision loss.
+      - Summing per-element costs in $O(1)$ auxiliary space via `sum((p + k - 1) // k for p in piles)` instead of building an $O(n)$ list comprehension.
+    code_examples:
+      - lang: python
+        title: Zero-Allocation Feasibility Check
+        code: |
+          piles, k, h = [3, 6, 7, 11], 4, 8
+          hours = sum((p + k - 1) // k for p in piles)
+          print(hours, hours <= h)
+    alternatives:
+      - name: "math.ceil(p / k)"
+        difference: Converts integers to IEEE-754 floats first; slower in tight loops and loses exactness when `p > 2**53`.
+      - name: "sum([(p + k - 1) // k for p in piles])"
+        difference: Square brackets allocate an unnecessary $O(n)$ intermediate list on every binary search iteration instead of streaming in $O(1)$ space.
+      - name: "-(-p // k)"
+        difference: Also exact in Python (because `//` floors toward $-\infty$), but less readable than `(p + k - 1) // k` and breaks in C++/Java where `/` truncates toward zero.
+    bidirectional: true
+    extra: |
+      Note that `(p + k - 1) // k` assumes positive `p >= 0, k >= 1`; if `p` can be `0`, `(0 + k - 1) // k == 0` still works cleanly, whereas `(p - 1) // k + 1` gives `0` only because Python floors `-1 // k == -1`.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the main approaches for Koko Eating Bananas (LeetCode #875), where $n = \text{len}(\text{piles})$ and $M = \max(\text{piles})$.'
+    items:
+      - Brute Force Linear
+      - Pruned Linear (Lower Bound)
+      - Binary Search (`left <= right` + `ans`)
+      - Boundary Binary Search (`left < right`)
+    criteria:
+      - aspect: Worst-Case Time
+        values:
+          - '$O(n \cdot M)$'
+          - '$O(n \cdot M)$'
+          - '$O(n \log M)$'
+          - '$O(n \log M)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(1)$'
+          - '$O(1)$'
+          - '$O(1)$'
+          - '$O(1)$'
+      - aspect: Extra State Needed
+        values:
+          - "None"
+          - '`sum(piles)` lower bound'
+          - 'Explicit `ans = right` variable'
+          - 'None (returns `left`)'
+      - aspect: Passes $M = 10^9$?
+        values:
+          - "No"
+          - "No"
+          - "Yes"
+          - "Yes"
+    explanation: |
+      Both binary search variants achieve the optimal $O(n \log M)$ time and $O(1)$ space; the boundary-converging form (`while left < right:`) eliminates the extra `ans` variable and directly encodes the first-`True` monotonic template.
+
+  - id: trap-complexity-variable
+    type: mcq
+    prompt: |
+      What is the exact worst-case time complexity of the optimal binary-search solution to **Koko Eating Bananas** (LeetCode #875), where $n = \text{len}(\text{piles})$ and $M = \max(\text{piles})$?
+    options:
+      - text: '$O(n \log M)$'
+        correct: true
+        why: 'Binary search takes $\lceil \log_2 M \rceil$ iterations over $[1, M]$, and each iteration computes `sum((p + mid - 1) // mid for p in piles)` in $O(n)$ time.'
+      - text: '$O(n \log n)$'
+        correct: false
+        why: 'We binary search the speed range $[1, M]$, not the array indices $[0, n - 1]$; $M$ can be $10^9$ even when $n = 1$.'
+      - text: '$O(\log M)$'
+        correct: false
+        why: 'Evaluating the feasibility predicate at each midpoint must visit all $n$ piles, adding a factor of $n$.'
+      - text: '$O(n \log(\text{sum}(\text{piles})))$'
+        correct: false
+        why: 'Setting `right = max(piles)` bounds the search space to $M$ rather than $\text{sum}(\text{piles}) \le n \cdot M$.'
+    explanation: |
+      In binary-search-on-answer problems, always state the complexity in terms of **both** the input size $n$ (feasibility cost) and the answer range $M$ (number of binary search steps).
+
+  - id: trap-left-right-bounds
+    type: mcq
+    prompt: |
+      Which initial `[left, right]` search range is **both valid and tight** for **Koko Eating Bananas** (LeetCode #875)?
+    options:
+      - text: '`left = 1`, `right = max(piles)`'
+        correct: true
+        why: 'Speed must be at least `1` (avoids division by zero and handles generous `h >= sum(piles)`), and `max(piles)` finishes every pile in `1` hour ($n \le h$ total), so the answer never exceeds `max(piles)`.'
+      - text: '`left = min(piles)`, `right = max(piles)`'
+        correct: false
+        why: 'When `h` is large (e.g., `piles = [10, 10], h = 20`), the minimum valid speed is `1`, which is strictly smaller than `min(piles) = 10`.'
+      - text: '`left = 0`, `right = max(piles)`'
+        correct: false
+        why: 'Speed `0` is invalid and triggers `ZeroDivisionError` when `mid` reaches `0`.'
+      - text: '`left = 1`, `right = h`'
+        correct: false
+        why: 'The answer can exceed `h` (e.g., `piles = [30], h = 1` needs `k = 30 > h`), so `right = h` misses the true answer.'
+    explanation: |
+      Never confuse the **input array values** (`min(piles)`) or the **budget** (`h`) with the **answer domain** (`[1, max(piles)]`).
+
+  - id: edge-cases-koko
+    type: basic
+    front: |
+      List the 5 critical edge cases for **Koko Eating Bananas** (LeetCode #875) and what the optimal algorithm returns on each.
+    back: |
+      1. **`h == len(piles)`** (e.g., `[30, 11, 23, 4, 20], h = 5`): Every pile must take $1$ hour -> returns `max(piles)` (`30`).
+      2. **`h >= sum(piles)`** (e.g., `[3, 6, 7], h = 100`): Speed `1` already finishes in `16 <= 100` hours -> returns `1`.
+      3. **Single pile** (e.g., `[312884470], h = 312884469`): `k = 1` is 1 hour too slow, `k = 2` halves the hours -> returns `ceil(p / h)` (`2`).
+      4. **Multiple speeds yielding `hours == h`** (e.g., `[3, 6, 7, 11], h = 8` where both `k = 5` and `k = 4` take `8` hours): Must NOT exit early on `hours == h`; must continue shrinking left to return `4`.
+      5. **All piles size 1** (e.g., `[1, 1, 1], h = 3`): `left == right == 1`, loop body runs 0 times -> returns `1`.
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How does the **Koko Eating Bananas** (LeetCode #875) pattern generalize to **bound tightening** and three classic sibling LeetCode problems?
+    back: |
+      1. **Bound tightening:** Replace `left = 1` with `left = max(1, (sum(piles) + h - 1) // h)`. Worst-case remains $O(n \log M)$, but when $h \approx n$ it cuts search steps noticeably.
+      2. **Minimized Maximum of Products Distributed to Any Store (LeetCode #2064):** Identical math — binary search `k` in `[1, max(quantities)]` with `sum((q + k - 1) // k for q in quantities) <= n`.
+      3. **Capacity to Ship Packages Within D Days (LeetCode #1011):** Binary search ship capacity in `[max(weights), sum(weights)]` where feasibility greedily packs contiguous packages per day in $O(n)$ time -> $O(n \log(\text{sum} - \max + 1))$.
+      4. **Split Array Largest Sum (LeetCode #410):** Same feasibility check as LC #1011 — minimize the maximum subarray sum across `k` contiguous splits.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Koko Eating Bananas** (LeetCode #875): clarify -> baseline -> optimize -> verify.
+    back: |
+      1. **Clarify:** *"Is `h` guaranteed to be at least `len(piles)` so a solution always exists? Are all `piles[i]` positive integers, and must Koko wait until the next hour if she finishes a pile early?"* (Yes, `len(piles) <= h <= 10^9`, `piles[i] >= 1`, ceiling hours per pile.)
+      2. **Baseline:** *"Brute force tests speeds `k = 1, 2, ..., max(piles)` and checks `sum(ceil(p / k)) <= h`, which is $O(n \cdot M)$ and times out since $M \le 10^9$."*
+      3. **Optimize:** *"Because total hours is monotonically non-increasing in `k`, we binary search the answer space `[1, max(piles)]` using integer ceiling `(p + mid - 1) // mid`: if `hours <= h`, keep `mid` with `right = mid`; otherwise `left = mid + 1`. That drops time to $O(n \log M)$ with $O(1)$ auxiliary space."*
+      4. **Verify:** *"I'll dry-run `[3, 6, 7, 11], h = 8` (ensuring we don't stop early at `k = 5` when `hours == 8`) and the boundary `h == len(piles)` (confirming we converge to `max(piles)` without dividing by zero)."*

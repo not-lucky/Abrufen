@@ -1,0 +1,453 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Intervals pattern-recognition overview deck (Intervals #00).
+# Synthesizes technique selection across all 6 Intervals problems, sort-by-start vs. sort-by-end, and sweep-line invariants.
+schema_version: 1
+defaults:
+  difficulty: easy
+topic:
+  id: lc.intervals.overview
+  name: "00. Pattern Recognition & Overview"
+  summary: Cross-problem pattern recognition matrix, sort-by-start vs. sort-by-end greedy, touching-endpoint rules, and sweep-line / min-heap invariants across all 6 Intervals problems.
+  tags:
+    - pattern-recognition
+    - intervals
+  related:
+    - lc.0057
+    - lc.0056
+    - lc.0435
+    - lc.0252
+    - lc.0253
+    - lc.1851
+cards:
+  - id: pattern-matrix
+    type: comparison
+    prompt: Compare the four core Intervals technique families across problem cues, complexity, key invariants, and representative problems.
+    items:
+      - Sort-by-Start Merge & Overlap
+      - Sort-by-End Activity Selection
+      - Sweep-Line / Min-Heap Concurrency
+      - Offline Sorted Queries + Min-Heap
+    criteria:
+      - aspect: Problem Cue
+        values:
+          - Merge overlapping intervals, insert into sorted list, or check any conflict
+          - Minimum removals to eliminate overlaps (or max non-overlapping count)
+          - Minimum meeting rooms / peak simultaneous overlapping intervals
+          - For each query point `q`, find smallest interval containing `q`
+      - aspect: Time & Space
+        values:
+          - '$O(n)$ (`#57`) or $O(n \log n)$ (`#56`, `#252`) / $O(n)$'
+          - '$O(n \log n)$ / $O(1)$ aux (excl. sort)'
+          - '$O(n \log n)$ / $O(n)$'
+          - '$O(n \log n + q \log q)$ / $O(n + q)$'
+      - aspect: Key Invariant
+        values:
+          - 'Merge via `max(prev_end, end)`; `#57` uses 3 linear phases'
+          - 'Always keep the interval finishing earliest (`prev_end = min(...)` or sort by end)'
+          - 'Min-heap of active `end` times, or two-pointer sweep (`ends` before `starts` on tie)'
+          - 'Push all intervals with `start <= q` keyed by `(length, end)`; pop expired `end < q`'
+      - aspect: Representative Problems
+        values:
+          - '#57, #56, #252'
+          - '#435'
+          - '#253'
+          - '#1851'
+    explanation: |
+      Almost every interval problem starts by **sorting**—the critical design decision is whether to sort by **`start`** (merging, sweep-line, offline queries) or by **`end`** (greedy max non-overlapping scheduling).
+
+  - id: sort-start-vs-sort-end
+    type: comparison
+    difficulty: medium
+    prompt: Compare sorting intervals by **start time** vs. sorting by **end time**.
+    items:
+      - 'Sort by Start (`key=lambda x: x[0]`)'
+      - 'Sort by End (`key=lambda x: x[1]`)'
+    criteria:
+      - aspect: Guarantees Adjacent Overlaps?
+        values:
+          - "Yes (contiguous merged spans)"
+          - "No (a long interval `[1, 100]` sorts last)"
+      - aspect: Greedy Scheduling Optimal?
+        values:
+          - Only if you also take `min(prev_end, end)` on conflict
+          - "Yes directly (earliest finish leaves max remaining room)"
+      - aspect: Works for Merging (`#56`)?
+        values:
+          - "Yes"
+          - "No (fails on `[[2, 3], [4, 5], [1, 10]]`)"
+      - aspect: Representative Problems
+        values:
+          - '#56, #252, #253, #1851'
+          - '#435'
+    explanation: |
+      Use **sort by `start`** whenever you need to merge spans, detect adjacent conflicts, or sweep chronologically; use **sort by `end`** whenever maximizing non-overlapping intervals (`#435`).
+
+  - id: touching-endpoints-comparison
+    type: comparison
+    prompt: Compare the **touching-endpoint rule** (`[1, 2]` and `[2, 3]`) across the 6 Intervals problems.
+    items:
+      - Merge / Insert (`#56`, `#57`)
+      - Scheduling / Rooms (`#435`, `#252`, `#253`)
+      - Point Inclusion (`#1851`)
+    criteria:
+      - aspect: Do `[1, 2]` and `[2, 3]` Overlap?
+        values:
+          - "Yes — merged into `[1, 3]`"
+          - "No — back-to-back meetings are valid"
+          - "Both contain point `q = 2` (closed `[l, r]`)"
+      - aspect: Exact Comparison Operator
+        values:
+          - '`start <= prev_end`'
+          - '`start < prev_end` (conflict) / `start >= prev_end` (valid)'
+          - '`l <= q <= r` (expired when `r < q`)'
+      - aspect: Typical Bug If Flipped
+        values:
+          - Fails `[[1, 4], [4, 5]]` -> leaves unmerged
+          - Fails `[[1, 2], [2, 3]]` -> false conflict / extra room
+          - Fails when `q == l` or `q == r`
+    explanation: |
+      Always clarify whether touching endpoints `[1, 2]` and `[2, 3]` count as overlapping **before** writing `<` vs. `<=`!
+
+  - id: progression-map
+    type: basic
+    front: |
+      How do the **6 Intervals problems** progress from linear insertion to offline heap-swept queries?
+    back: |
+      1. **#57 Insert Interval:** Input is already sorted and disjoint -> 3-phase single-pass linear scan in $O(n)$.
+      2. **#56 Merge Intervals:** Unsorted input -> sort by `start` + greedy merge updating `max(prev_end, end)` in $O(n \log n)$.
+      3. **#435 Non-overlapping Intervals:** Minimize removals = maximize kept intervals -> earliest-end-time greedy in $O(n \log n)$.
+      4. **#252 Meeting Rooms:** Check if any two intervals overlap -> sort by `start` and verify `intervals[i][0] >= intervals[i - 1][1]` in $O(n \log n)$.
+      5. **#253 Meeting Rooms II:** Peak concurrent intervals -> min-heap of active `end` times or two-pointer sweep over sorted `starts` and `ends` in $O(n \log n)$.
+      6. **#1851 Minimum Interval to Include Each Query:** Offline query sorting + min-heap of `(length, end)` for active intervals in $O(n \log n + q \log q)$.
+
+  - id: overlap-and-merge-fundamentals
+    type: basic
+    front: |
+      What are the **four Interval primitives** you must know cold to eliminate off-by-one and nested-interval bugs?
+    back: |
+      1. **General overlap test:** Two closed intervals `[a, b]` and `[c, d]` overlap iff **`a <= d and c <= b`** (equivalently `max(a, c) <= min(b, d)`).
+      2. **Nested-interval merge:** When merging `[s, e]` into `merged[-1]`, always write **`merged[-1][1] = max(merged[-1][1], e)`**—never `= e`, which shrinks `[1, 10]` to `[1, 3]` on `[2, 3]`.
+      3. **Touching-endpoint distinction:** `#56`/`#57` merge touching endpoints (`<=`); `#435`/`#252`/`#253` allow touching endpoints (`<` for conflict).
+      4. **Sweep-line tie-breaking (`#253`):** At an equal timestamp `t`, process **end (`-1`) events before start (`+1`) events** so a room freed at `t` is immediately reused at `t`.
+
+  - id: api-sort-key-and-heapq
+    type: api
+    symbol: "list.sort(key=...) + heapq (min-heap)"
+    signature: "intervals.sort(key=lambda x: x[0]); heapq.heappush(h, (size, end))"
+    summary: Core Python primitives for sorting interval lists by start/end coordinate ($O(n \log n)$ Timsort) and maintaining active interval expirations in $O(\log n)$ per event (`#253`, `#1851`).
+    when_to_use:
+      - Sorting unsorted intervals by `x[0]` (`#56`, `#252`, `#253`, `#1851`) or `x[1]` (`#435`).
+      - Tracking the earliest-ending active meeting (`#253`) or shortest active interval (`#1851`) via `heapq`.
+    code_examples:
+      - lang: python
+        title: Sort by End Time & Min-Heap Peek
+        code: |
+          import heapq
+
+          intervals = [[1, 10], [2, 3], [4, 5]]
+          intervals.sort(key=lambda x: x[1])
+          h: list[int] = []
+          heapq.heappush(h, 30)
+          heapq.heappush(h, 10)
+          print(intervals, h[0])
+    alternatives:
+      - name: "sorted(intervals, key=...)"
+        difference: Returns a sorted copy without mutating the caller's input list.
+    bidirectional: true
+
+  - id: cloze-key-invariants
+    type: cloze
+    difficulty: medium
+    text: |
+      Four load-bearing Intervals invariants:
+
+      - **Merge Intervals (`#56`):** After sorting by `start`, merge when `s <= merged[-1][1]` and update `merged[-1][1] =` {{c1::`max(merged[-1][1], e)`}}.
+      - **Non-overlapping Intervals (`#435`):** Sort by {{c2::`end` (`key=lambda x: x[1]`)}} and keep an interval whenever `s >= prev_end` (otherwise remove it).
+      - **Meeting Rooms II (`#253`):** When a meeting starts at `s` and the earliest active end satisfies `heap[0] <= s`, {{c3::`heapq.heappop(heap)`}} to reuse that room.
+      - **Min Interval for Query (`#1851`):** Push `(r - l + 1, r)` for all intervals with `l <= q`, then pop expired intervals while {{c4::`heap and heap[0][1] < q`}}.
+
+  - id: cloze-complexities
+    type: cloze
+    difficulty: medium
+    text: |
+      Optimal time & space complexities across all **6 Intervals problems**:
+
+      - **Insert Interval (`#57`):** {{c1::$O(n)$ time, $O(1)$ aux space ($O(n)$ output)}}
+      - **Merge (`#56`), Non-overlapping (`#435`), Meeting Rooms (`#252`), Meeting Rooms II (`#253`):** {{c2::$O(n \log n)$ time}} (dominated by sorting)
+      - **Min Interval to Include Each Query (`#1851`):** {{c3::$O(n \log n + q \log q)$ time, $O(n + q)$ space}}
+
+  - id: trace-touching-endpoints
+    type: code-output
+    prompt: |
+      Compare `merge([[1, 2], [2, 3]])` (`#56`) vs. `erase_overlap([[1, 2], [2, 3]])` (`#435`) on touching intervals. What does it print?
+    code:
+      lang: python
+      code: |
+        import math
+
+
+        def merge(intervals: list[list[int]]) -> list[list[int]]:
+            intervals.sort(key=lambda x: x[0])
+            res = [intervals[0][:]]
+            for s, e in intervals[1:]:
+                if s <= res[-1][1]:
+                    res[-1][1] = max(res[-1][1], e)
+                else:
+                    res.append([s, e])
+            return res
+
+
+        def erase_overlap(intervals: list[list[int]]) -> int:
+            intervals.sort(key=lambda x: x[1])
+            prev_end = -math.inf
+            removed = 0
+            for s, e in intervals:
+                if s >= prev_end:
+                    prev_end = e
+                else:
+                    removed += 1
+            return removed
+
+
+        print(merge([[1, 2], [2, 3]]), erase_overlap([[1, 2], [2, 3]]))
+    output: "[[1, 3]] 0"
+    explanation: |
+      - `#56` uses `s <= res[-1][1]` (`2 <= 2` is True), merging `[1, 2]` and `[2, 3]` into `[[1, 3]]`.
+      - `#435` uses `s >= prev_end` (`2 >= 2` is True), keeping both intervals with `0` removals!
+    gotcha: |
+      The exact same input `[[1, 2], [2, 3]]` counts as overlapping in `#56` and non-overlapping in `#435`!
+
+  - id: trace-sweep-line-rooms
+    type: code-output
+    difficulty: medium
+    prompt: |
+      Trace the two-pointer sweep line (`starts` and `ends` sorted separately) for **Meeting Rooms II (`#253`)** on `[[0, 30], [5, 10], [10, 20]]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def min_meeting_rooms(intervals: list[list[int]]) -> int:
+            starts = sorted(s for s, _ in intervals)
+            ends = sorted(e for _, e in intervals)
+            rooms = best = e_ptr = 0
+            for s in starts:
+                while ends[e_ptr] <= s:
+                    rooms -= 1
+                    e_ptr += 1
+                rooms += 1
+                best = max(best, rooms)
+            return best
+
+
+        print(min_meeting_rooms([[0, 30], [5, 10], [10, 20]]))
+    output: "2"
+    explanation: |
+      - `s = 0`: `ends[0] = 10 > 0` -> `rooms = 1, best = 1`.
+      - `s = 5`: `ends[0] = 10 > 5` -> `rooms = 2, best = 2`.
+      - `s = 10`: `ends[0] = 10 <= 10` frees 1 room (`rooms = 1, e_ptr = 1`), then adds new meeting (`rooms = 2, best = 2`).
+    gotcha: |
+      Using `ends[e_ptr] <= s` (not `<`) frees the room ending at `10` *before* starting the meeting at `10`, giving `2` rooms instead of `3`.
+
+  - id: cue-drill-1
+    type: mcq
+    prompt: |
+      Why does **Insert Interval (`#57`)** run in **$O(n)$ time**, whereas **Merge Intervals (`#56`)** requires **$O(n \log n)$ time**?
+    options:
+      - text: 'Because `#57` guarantees `intervals` is **already sorted and non-overlapping**, eliminating the $O(n \log n)$ sort required by `#56`.'
+        correct: true
+        why: In `#57`, a single 3-phase linear pass (strictly before, overlapping merge, strictly after) completes in $O(n)$ time.
+      - text: 'Because `#57` uses binary search to merge intervals in $O(\log n)$ time.'
+        correct: false
+        why: Even if you locate the insertion position in $O(\log n)$, building the output list still takes $O(n)$ time.
+      - text: 'Because `#57` has at most 10 intervals.'
+        correct: false
+        why: Both `#57` and `#56` allow up to $10^4$ intervals.
+      - text: 'Because `#56` requires $O(n^2)$ pairwise comparisons.'
+        correct: false
+        why: '`#56` runs in $O(n \log n)$ after sorting by start time, not $O(n^2)$.'
+    explanation: |
+      Never blindly append `newInterval` and call `.sort()` in `#57`—that throws away the pre-sorted guarantee and degrades $O(n)$ to $O(n \log n)$.
+
+  - id: cue-drill-2
+    type: mcq
+    prompt: |
+      In **Merge Intervals (`#56`)**, why must you update the merged end via `merged[-1][1] = max(merged[-1][1], e)` rather than `merged[-1][1] = e`?
+    options:
+      - text: Because the next interval can be **completely nested** inside the previous one (e.g., `[[1, 10], [2, 3]]`), so blindly assigning `e` shrinks `[1, 10]` to `[1, 3]`.
+        correct: true
+        why: Sorting by `start` does not sort by `end`—`e` can be strictly smaller than `merged[-1][1]`.
+      - text: Because `e` can be negative.
+        correct: false
+        why: In `#56`, coordinates are non-negative (`0 <= start <= end <= 10^4`); the issue is nested intervals.
+      - text: Because `merged[-1][1]` is initialized to `0`.
+        correct: false
+        why: '`merged[-1][1]` holds the current merged interval''s end (`10` in `[1, 10]`), not `0`.'
+      - text: Because `intervals` is sorted by end time.
+        correct: false
+        why: '`#56` sorts by **start** time, which is precisely why a later interval can have a smaller end time.'
+    explanation: |
+      Always test nested intervals like `[[1, 10], [2, 3]]` on every interval-merging algorithm!
+
+  - id: cue-drill-3
+    type: mcq
+    difficulty: medium
+    prompt: |
+      In **Non-overlapping Intervals (`#435`)**, why does sorting by **end time** and greedily keeping the earliest-finishing interval minimize the number of removals?
+    options:
+      - text: By an exchange argument, keeping the interval that finishes earliest leaves the **largest possible remaining timeline** `[end, +inf)` for future non-overlapping intervals, maximizing kept intervals (= minimizing removals).
+        correct: true
+        why: Replacing any optimal schedule's first interval with the globally earliest-finishing interval never introduces a conflict and keeps at least as many intervals.
+      - text: Because the shortest interval always finishes earliest.
+        correct: false
+        why: A short interval `[50, 51]` finishes much later than `[1, 10]`; sorting by length fails on `[[1, 5], [4, 6], [5, 10]]`!
+      - text: Because the interval starting earliest always finishes earliest.
+        correct: false
+        why: '`[1, 100]` starts earliest yet blocks `[2, 3]` and `[4, 5]`; sorting by start without keeping `min(prev_end, end)` fails.'
+      - text: Because `n - 1` intervals are always removed.
+        correct: false
+        why: Non-overlapping inputs like `[[1, 2], [2, 3]]` remove `0` intervals.
+    explanation: |
+      Earliest-finish-time greedy (Interval Scheduling Maximization) is one of the classic exchange-argument proofs in algorithms.
+
+  - id: cue-drill-4
+    type: mcq
+    difficulty: medium
+    prompt: |
+      In **Meeting Rooms II (`#253`)**, if one meeting ends at `t = 10` (`[5, 10]`) and another starts at `t = 10` (`[10, 20]`), how must a sweep-line event list break ties at timestamp `10`?
+    options:
+      - text: Process the **end (`-1`)** event **before** the **start (`+1`)** event (e.g., sort tuples `(t, delta)` where `-1 < +1`), so the room is freed before the next meeting claims it.
+        correct: true
+        why: Processing `+1` before `-1` would temporarily spike `rooms` by 1 at `t = 10`, overcounting by 1 room!
+      - text: Process the **start (`+1`)** event **before** the **end (`-1`)** event.
+        correct: false
+        why: Starting before ending at `t = 10` treats `[5, 10]` and `[10, 20]` as simultaneous, wrongly needing 2 rooms instead of 1.
+      - text: Discard both events whenever their timestamps are equal.
+        correct: false
+        why: Discarding events works only if you match exact multiplicities; sorting `(t, -1)` before `(t, +1)` handles arbitrary multiplicities cleanly.
+      - text: Tie-breaking order does not affect the maximum room count.
+        correct: false
+        why: On `[[5, 10], [10, 20]]`, `+1` before `-1` returns `2` while `-1` before `+1` returns the true answer `1`.
+    explanation: |
+      Python tuple sorting naturally puts `(10, -1)` before `(10, +1)`—using `-1` for end and `+1` for start makes tie-breaking automatic!
+
+  - id: cue-drill-5
+    type: mcq
+    difficulty: medium
+    prompt: |
+      In **Minimum Interval to Include Each Query (`#1851`)**, why do we sort **both** `intervals` (by `start`) and `queries` (offline with original indices) and use a min-heap keyed by `(length, end)`?
+    options:
+      - text: Sorting lets each interval be pushed into the min-heap **at most once** (when `start <= q`) and popped **at most once** (when `end < q`), so the heap top is always the shortest active interval containing `q` in $O(n \log n + q \log q)$ time.
+        correct: true
+        why: Monotonic query order means once an interval expires (`end < q`), it is expired for all larger future queries too, yielding amortized $O(\log n)$ per interval!
+      - text: Because queries are always given in sorted order by the problem constraints.
+        correct: false
+        why: '`queries` is unsorted in `#1851`, so you must pair each query with its original index `(q, idx)` before sorting.'
+      - text: Because a max-heap keyed by `start` finds the shortest interval in $O(1)$ time.
+        correct: false
+        why: The shortest active interval is ordered by `length = r - l + 1` (min-heap), not largest `start`.
+      - text: Because brute force checking every interval per query runs in $O(n + q)$ time.
+        correct: false
+        why: Checking every interval per query takes $O(n \cdot q) \approx 10^{10}$ (instant TLE for $n, q \le 10^5$).
+    explanation: |
+      **Offline query sorting + lazy-expiration min-heap** is a flagship Hard pattern that turns $O(n \cdot q)$ into $O(n \log n + q \log q)$.
+
+  - id: cue-drill-6
+    type: mcq
+    prompt: |
+      In **Non-overlapping Intervals (`#435`)**, what is the constraint on interval coordinates, and why does initializing `prev_end = 0` fail?
+    options:
+      - text: Coordinates can be **negative** (`-5 * 10^4 <= start < end <= 5 * 10^4`), so initializing `prev_end = 0` falsely flags negative intervals like `[-5, -2]` as overlapping `0`; use `-math.inf` instead.
+        correct: true
+        why: With `prev_end = 0`, `start = -5 < 0` fails `start >= prev_end`, wrongly removing `[-5, -2]`!
+      - text: Coordinates are always `>= 1`, so `prev_end = 0` is always safe.
+        correct: false
+        why: 'LC #435 explicitly allows negative coordinates down to `-5 * 10^4`.'
+      - text: Coordinates can be floats, so `prev_end = 0` raises `TypeError`.
+        correct: false
+        why: Coordinates are integers; the bug is negative values, not floats.
+      - text: '`prev_end = 0` only fails when `len(intervals) == 1`.'
+        correct: false
+        why: It fails on *any* input containing negative start coordinates (e.g., `[[-5, -2], [-2, 0]]`).
+    explanation: |
+      Always initialize running boundary sentinels to **`-math.inf`** (or `intervals[0][1]`), never `0`.
+
+  - id: bug-hunt-nested-merge
+    type: bug-hunt
+    prompt: |
+      This **Merge Intervals (`#56`)** implementation fails on nested intervals `[[1, 10], [2, 3]]`, returning `[[1, 3]]` instead of `[[1, 10]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def merge(intervals: list[list[int]]) -> list[list[int]]:
+            intervals.sort(key=lambda x: x[0])
+            merged = [intervals[0][:]]
+            for s, e in intervals[1:]:
+                if s <= merged[-1][1]:
+                    merged[-1][1] = e
+                else:
+                    merged.append([s, e])
+            return merged
+    good_code:
+      lang: python
+      code: |
+        def merge(intervals: list[list[int]]) -> list[list[int]]:
+            intervals.sort(key=lambda x: x[0])
+            merged = [intervals[0][:]]
+            for s, e in intervals[1:]:
+                if s <= merged[-1][1]:
+                    merged[-1][1] = max(merged[-1][1], e)
+                else:
+                    merged.append([s, e])
+            return merged
+    bug: |
+      Overwriting `merged[-1][1] = e` blindly shrinks the merged interval whenever `[s, e]` is nested inside `merged[-1]` (`[1, 10]` + `[2, 3]` -> `[1, 3]`).
+    explanation: |
+      Always extend the merged right endpoint with `merged[-1][1] = max(merged[-1][1], e)`.
+
+  - id: bug-hunt-sort-start-no-min-end
+    type: bug-hunt
+    difficulty: medium
+    prompt: |
+      This **Non-overlapping Intervals (`#435`)** implementation sorts by `start` and keeps the first interval's end on overlap without taking `min`, wrongly returning `2` instead of `1` on `[[1, 100], [2, 3], [4, 5]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def erase_overlap_intervals(intervals: list[list[int]]) -> int:
+            intervals.sort(key=lambda x: x[0])
+            prev_end = intervals[0][1]
+            removed = 0
+            for s, e in intervals[1:]:
+                if s < prev_end:
+                    removed += 1
+                else:
+                    prev_end = e
+            return removed
+    good_code:
+      lang: python
+      code: |
+        def erase_overlap_intervals(intervals: list[list[int]]) -> int:
+            intervals.sort(key=lambda x: x[0])
+            prev_end = intervals[0][1]
+            removed = 0
+            for s, e in intervals[1:]:
+                if s < prev_end:
+                    removed += 1
+                    prev_end = min(prev_end, e)
+                else:
+                    prev_end = e
+            return removed
+    bug: |
+      When `[2, 3]` overlaps `[1, 100]`, leaving `prev_end = 100` discards `[2, 3]` and keeps the giant `[1, 100]`, which then also conflicts with `[4, 5]` (2 removals instead of 1).
+    explanation: |
+      On overlap, always keep the interval with the **smaller end** (`prev_end = min(prev_end, e)`), or sort by end time directly.
+
+  - id: interview-checklist
+    type: basic
+    difficulty: medium
+    front: |
+      What is the **5-step Intervals interview diagnostic checklist** to run before coding?
+    back: |
+      1. **Check Pre-Sortedness:** If already sorted & disjoint (`#57`), solve in **$O(n)$** without re-sorting; otherwise sort in $O(n \log n)$.
+      2. **Choose Sort Key:** Merge / sweep / offline queries -> sort by **`start`**; max non-overlapping / min removals -> sort by **`end`** (or `min(prev_end, e)`).
+      3. **Verify Touching Endpoints:** Does `[1, 2]` + `[2, 3]` overlap? (`<=` for `#56`/`#57`; `<` for `#435`/`#252`/`#253`).
+      4. **Watch Sentinels & Nesting:** Use `-math.inf` (not `0`) when negative coordinates exist (`#435`), and `max(prev_end, e)` on merges (`#56`).
+      5. **Edge Cases:** Empty list (`#57`), single interval, nested intervals `[[1, 10], [2, 3]]`, touching intervals `[[1, 2], [2, 3]]`, and negative coordinates.

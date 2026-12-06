@@ -1,0 +1,723 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #102: Binary Tree Level Order Traversal (Trees #08).
+# Covers BFS with deque level-size snapshots, pre-order DFS depth bucketing, and BFS vs DFS space trade-offs on balanced vs skewed trees.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0102
+  name: "08. Binary Tree Level Order Traversal"
+  summary: Return a binary tree's node values grouped level by level from left to right in O(n) time using BFS with a deque level-size snapshot.
+  problem:
+    number: 102
+    title: Binary Tree Level Order Traversal
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/binary-tree-level-order-traversal/
+    statement: >-
+      Given the root of a binary tree, return the level order traversal of its nodes' values
+      (i.e., from left to right, level by level).
+      Constraints: 0 <= number of nodes <= 2000, -1000 <= Node.val <= 1000.
+    io_examples:
+      - input: "root = [3,9,20,null,null,15,7]"
+        output: "[[3],[9,20],[15,7]]"
+        explanation: Level 0 has [3], level 1 has [9, 20], and level 2 has [15, 7].
+      - input: "root = [1]"
+        output: "[[1]]"
+        explanation: Single-node tree produces one level containing [1].
+      - input: "root = []"
+        output: "[]"
+        explanation: Empty tree (root is None) returns an empty list, not [[]].
+  tags:
+    - bfs
+    - level-order
+    - queue
+    - dfs
+  sources:
+    - https://leetcode.com/problems/binary-tree-level-order-traversal/
+  related:
+    - lc.trees.overview
+    - lc.0199
+    - lc.0104
+    - lc.0226
+    - lc.0297
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - bfs
+      - level-order
+      - queue
+    hint: 'Guard `if not root: return []`, initialize `q = deque([root])`, and freeze `level_size = len(q)` at the start of each level so you pop exactly one level per outer iteration.'
+    intuition: |
+      Level-order traversal visits all nodes at depth `0`, then all nodes at depth `1` left-to-right, and so on—which is the exact FIFO frontier order of **Breadth-First Search (BFS)**.
+
+      **Constraints:** $0 \le n \le 2000$, $-1000 \le \text{Node.val} \le 1000$. Note $n = 0$ (`root is None`) is allowed and must return `[]`.
+
+      **Core invariant:** At the start of outer iteration `d`, the FIFO queue `q` contains **all and only** the nodes at depth `d`, ordered left-to-right. Freezing `level_size = len(q)` and running `for _ in range(level_size):` drains depth `d` into `level` while enqueuing every non-`None` child (`left` then `right`) into the back of `q`, establishing the invariant for depth `d + 1`.
+    approaches:
+      - name: Brute Force Height-by-Height DFS
+        time: O(n * h)
+        space: O(h) auxiliary (plus O(n) output)
+        notes: Computes tree height h, then runs a fresh DFS from root for every depth d = 0..h-1; degrades to O(n^2) on skewed trees.
+        implementations:
+          - lang: python
+            title: Repeated Per-Depth DFS
+            code: |
+              class TreeNode:
+                  def __init__(self, val: int = 0, left: "TreeNode | None" = None, right: "TreeNode | None" = None) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              def level_order(root: TreeNode | None) -> list[list[int]]:
+                  def height(node: TreeNode | None) -> int:
+                      if node is None:
+                          return 0
+                      return 1 + max(height(node.left), height(node.right))
+
+                  def collect(node: TreeNode | None, target_depth: int, out: list[int]) -> None:
+                      if node is None:
+                          return
+                      if target_depth == 0:
+                          out.append(node.val)
+                          return
+                      collect(node.left, target_depth - 1, out)
+                      collect(node.right, target_depth - 1, out)
+
+                  res: list[list[int]] = []
+                  for d in range(height(root)):
+                      level: list[int] = []
+                      collect(root, d, level)
+                      res.append(level)
+                  return res
+            notes: Re-traverses upper levels repeatedly; motivates visiting every node exactly once via BFS or depth-indexed DFS.
+      - name: Pre-Order DFS with Depth Bucketing
+        time: O(n)
+        space: O(h) auxiliary (plus O(n) output)
+        notes: Passes depth down recursively, creating res[depth] on first visit; O(log n) auxiliary stack on balanced trees, O(n) on skewed trees.
+        implementations:
+          - lang: python
+            title: Depth-Indexed Pre-Order DFS
+            code: |
+              class TreeNode:
+                  def __init__(self, val: int = 0, left: "TreeNode | None" = None, right: "TreeNode | None" = None) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              def level_order(root: TreeNode | None) -> list[list[int]]:
+                  res: list[list[int]] = []
+
+                  def dfs(node: TreeNode | None, depth: int) -> None:
+                      if node is None:
+                          return
+                      if depth == len(res):
+                          res.append([])
+                      res[depth].append(node.val)
+                      dfs(node.left, depth + 1)
+                      dfs(node.right, depth + 1)
+
+                  dfs(root, 0)
+                  return res
+            notes: Visits left subtree before right subtree at every node, preserving exact left-to-right order within every res[depth].
+      - name: BFS with Deque Level Snapshot (Optimal)
+        time: O(n)
+        space: O(w) auxiliary (w <= ceil(n/2) = O(n); plus O(n) output)
+        notes: Canonical iterative BFS using collections.deque; each node is enqueued and dequeued once in O(1), naturally separating levels via len(q).
+        implementations:
+          - lang: python
+            title: Iterative BFS with Level-Size Snapshot
+            code: |
+              from collections import deque
+
+
+              class TreeNode:
+                  def __init__(self, val: int = 0, left: "TreeNode | None" = None, right: "TreeNode | None" = None) -> None:
+                      self.val = val
+                      self.left = left
+                      self.right = right
+
+
+              def level_order(root: TreeNode | None) -> list[list[int]]:
+                  if root is None:
+                      return []
+                  res: list[list[int]] = []
+                  q: deque[TreeNode] = deque([root])
+                  while q:
+                      level_size = len(q)
+                      level: list[int] = []
+                      for _ in range(level_size):
+                          node = q.popleft()
+                          level.append(node.val)
+                          if node.left is not None:
+                              q.append(node.left)
+                          if node.right is not None:
+                              q.append(node.right)
+                      res.append(level)
+                  return res
+            notes: 'Cleanest template for all level-order problems (Zigzag #103, Right Side View #199, Average of Levels #637).'
+    edge_cases:
+      - Empty tree (root is None) must return [] (not [[]] and not AttributeError).
+      - Single-node tree [1] returns [[1]].
+      - Skewed left-only or right-only tree [1, 2, null, 3] returns [[1], [2], [3]] (n levels of size 1).
+      - Zero or negative node values (e.g., [0, -1, 0])—always check `if node is not None`, never `if node.val`.
+      - Incomplete last level (e.g., [3, 9, 20, null, null, 15, 7]) must omit missing children without inserting None.
+    pitfalls:
+      - 'Initializing q = deque([root]) without checking `if root is None: return []` crashes on empty trees.'
+      - Omitting `level_size = len(q)` merges nodes from multiple depths into a single list.
+      - Using `list.pop(0)` instead of `collections.deque.popleft()` degrades BFS from O(n) to O(n^2) on wide trees.
+      - 'Enqueuing `None` children without guarding `if node.left is not None` causes AttributeError or empty trailing sublists.'
+    follow_ups:
+      - "Bottom-Up Level Order (LeetCode #107): run standard BFS and return res[::-1] (or prepend with deque.appendleft)."
+      - "Zigzag Level Order (LeetCode #103): run standard BFS and reverse odd-indexed levels (or use a deque per level with append vs appendleft)."
+      - "Binary Tree Right Side View (LeetCode #199): keep only the last element (i == level_size - 1) of each BFS level."
+      - "N-ary Tree Level Order (LeetCode #429): replace the two left/right checks with `for child in node.children: q.append(child)`."
+    extra: |
+      **Space nuance:** Both BFS ($O(w)$ queue) and DFS ($O(h)$ stack) also allocate $O(n)$ **output** space for `res`. For **auxiliary** space (excluding output), BFS uses $O(w)$ (up to $n/2$ on a full tree, $O(1)$ on a skewed chain) while DFS uses $O(h)$ ($O(\log n)$ on a balanced tree, $O(n)$ on a skewed chain).
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #102):** Return a binary tree's node values **grouped by depth** from left to right. What is the canonical pattern and complexity?
+    back: |
+      **Pattern:** **Iterative BFS with `collections.deque` Level-Size Snapshot** (`for _ in range(len(q)):`), enqueuing non-`None` `left` then `right` children.
+
+      **Complexity:** $O(n)$ time, $O(w)$ auxiliary queue space ($w \le \lceil n / 2 \rceil = O(n)$) plus $O(n)$ output space.
+    hint: Group tree nodes by level/depth -> FIFO deque BFS with `level_size = len(q)` snapshot.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Binary Tree Level Order Traversal** (LeetCode #102), what do the constraints (`0 <= n <= 2000`, `-1000 <= Node.val <= 1000`) imply about edge cases and complexity?
+    back: |
+      **Constraints:** $0 \le n \le 2000$, $-1000 \le \text{Node.val} \le 1000$.
+
+      - **`n == 0` is valid:** `root` can be `None`, so you **must** guard `if root is None: return []` before putting `root` into the queue.
+      - **Target complexity:** $O(n)$ time (visiting every node once) and $O(n)$ total space (since the output `res` holds all $n$ node values).
+      - **Negative & zero values:** `Node.val == 0` is falsy in Python, so guard child existence with `if node.left is not None:` (or `if node.left:`), never by checking `.val`.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does the brute-force **Height-by-Height DFS** solve **Level Order Traversal** (LeetCode #102), and what redundant work makes it slow?
+    back: |
+      **Approach:** First compute the tree's height $h$. Then for each `d = 0, 1, ..., h - 1`, run a fresh recursive DFS from `root` that decrements `target_depth` and appends `node.val` when `target_depth == 0`.
+
+      - **Redundant work:** Every level `d` re-walks all ancestor nodes at depths `0..d - 1`. On a skewed tree of height $h = n$, the root is visited $n$ times and total visits reach $\frac{n(n + 1)}{2} = \Theta(n^2)$.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Height-by-height DFS for **Level Order Traversal** takes {{c1::$O(n \cdot h)$}} time—which degrades to {{c2::$O(n^2)$}} on a skewed tree ($h = n$)—and {{c3::$O(h)$}} auxiliary call-stack space (plus $O(n)$ output).
+    extra: |
+      Even on a balanced tree ($h = \log n$), height-by-height DFS visits internal nodes repeatedly ($O(n)$ total via geometric series, though with larger constant factor than single-pass BFS/DFS).
+
+  - id: approach-dfs-depth-intuition
+    type: basic
+    front: |
+      How does **Pre-Order DFS with Depth Bucketing** solve **Level Order Traversal** (LeetCode #102) in a single $O(n)$ pass without a queue?
+    back: |
+      **Approach:** Maintain `res: list[list[int]] = []` and run `dfs(node, depth)`:
+      1. If `node is None: return`.
+      2. If `depth == len(res): res.append([])` (first time reaching this depth).
+      3. `res[depth].append(node.val)`.
+      4. Recurse `dfs(node.left, depth + 1)` then `dfs(node.right, depth + 1)`.
+
+      **Why left-to-right order holds:** Because every node visits its entire `left` subtree before its `right` subtree, any two nodes `u` and `v` at the same depth `d` with `u` to the left of `v` diverge at their LCA where `u` is in the left subtree and `v` in the right—so `u` is always appended to `res[d]` before `v`.
+
+  - id: approach-dfs-depth-complexity
+    type: cloze
+    text: |
+      Depth-indexed pre-order DFS solves **Level Order Traversal** in {{c1::$O(n)$}} time and {{c2::$O(h)$}} auxiliary call-stack space ($O(\log n)$ on balanced trees, $O(n)$ on skewed trees), plus {{c3::$O(n)$}} output space.
+    extra: |
+      Check `if depth == len(res): res.append([])` works because pre-order DFS always visits depth `d - 1` before depth `d`, so `depth` never skips ahead of `len(res)`.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain how **BFS with a `deque` Level-Size Snapshot** separates levels cleanly in **Level Order Traversal** (LeetCode #102).
+    back: |
+      A plain FIFO queue already visits nodes in level order, but mixes adjacent levels inside `q` as children are enqueued.
+
+      **The snapshot trick:** At the start of each outer `while q:` iteration, **every** element currently in `q` belongs to the current level `d`—and no element from level `d + 1` has been enqueued yet. Recording `level_size = len(q)` and popping **exactly** `level_size` times collects all of level `d` into `level` while queuing all of level `d + 1` behind them for the next iteration.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove **correctness** (loop invariant) and **exact time/space complexity** for iterative BFS **Level Order Traversal** (LeetCode #102).
+    back: |
+      **Loop invariant:** At the start of outer iteration `d` (`d >= 0`), `q` contains all nodes at depth `d` in exact left-to-right order, and `res` contains levels `0..d - 1`.
+      - **Base case (`d = 0`):** After `q = deque([root])`, `q` holds `[root]` (the sole depth-0 node) and `res = []`.
+      - **Inductive step:** Freezing `level_size = len(q)` pops every depth-`d` node from left to right. For each popped node, appending `node.left` then `node.right` (if non-`None`) enqueues all depth-`d + 1` nodes in exact left-to-right order at the back of `q`. After `level_size` pops, only depth-`d + 1` nodes remain in `q`.
+
+      **Complexity:**
+      - **Time:** Each of the $n$ nodes is enqueued once and popped once with `deque.popleft()` ($O(1)$) -> **$O(n)$ time**.
+      - **Space:** Queue holds at most the maximum tree width $w \le \lceil n / 2 \rceil$ -> **$O(w) = O(n)$ auxiliary space** (plus $O(n)$ output).
+
+  - id: invariant-level-snapshot
+    type: cloze
+    text: |
+      In BFS **Level Order Traversal**, at the start of outer iteration `d`, `q` holds {{c1::all nodes at depth `d` in left-to-right order}}. Freezing {{c2::`level_size = len(q)`}} and looping `for _ in range(level_size):` ensures newly enqueued depth-`d + 1` children are {{c3::deferred to the next outer iteration}}.
+    extra: |
+      Never write `while q:` inside the level loop—that would drain newly added children into the same level.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Auxiliary space (excluding the $O(n)$ output) for **Level Order Traversal** on two extreme tree shapes of $n$ nodes:
+      - **Complete / Balanced tree ($h = O(\log n)$, max width $w \approx n/2$):** BFS uses {{c1::$O(n)$}}, DFS uses {{c2::$O(\log n)$}}.
+      - **Skewed chain ($h = n$, max width $w = 1$):** BFS uses {{c3::$O(1)$}}, DFS uses {{c4::$O(n)$}}.
+    extra: |
+      BFS and DFS have **opposite** auxiliary-space worst cases: wide trees stress BFS; deep skewed trees stress DFS.
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the optimal iterative BFS **Level Order Traversal**:
+
+      ```python
+      from collections import deque
+
+      def level_order(root: TreeNode | None) -> list[list[int]]:
+          if {{c1::root is None}}:
+              return []
+          res: list[list[int]] = []
+          q: deque[TreeNode] = deque([root])
+          while q:
+              level: list[int] = []
+              for _ in range({{c2::len(q)}}):
+                  node = {{c3::q.popleft()}}
+                  level.append(node.val)
+                  if node.left is not None:
+                      q.append(node.left)
+                  if node.right is not None:
+                      q.append(node.right)
+              res.append(level)
+          return res
+      ```
+    extra: |
+      In Python, `range(len(q))` evaluates `len(q)` **once** when the `for` loop starts, so `for _ in range(len(q)):` is identical to freezing `level_size = len(q)` first.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace BFS `level_order` on `root = [3, 9, 20, null, null, 15, 7]`, logging `(level_size, level)` per round and the final result. What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: "TreeNode | None" = None, right: "TreeNode | None" = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def trace_level_order(root: TreeNode | None) -> list[list[int]]:
+            if root is None:
+                return []
+            res: list[list[int]] = []
+            q: deque[TreeNode] = deque([root])
+            rounds: list[tuple[int, list[int]]] = []
+            while q:
+                sz = len(q)
+                level: list[int] = []
+                for _ in range(sz):
+                    node = q.popleft()
+                    level.append(node.val)
+                    if node.left is not None:
+                        q.append(node.left)
+                    if node.right is not None:
+                        q.append(node.right)
+                rounds.append((sz, level))
+                res.append(level)
+            print("ROUNDS:", rounds, "RES:", res)
+            return res
+
+
+        root = TreeNode(3, TreeNode(9), TreeNode(20, TreeNode(15), TreeNode(7)))
+        trace_level_order(root)
+    output: "ROUNDS: [(1, [3]), (2, [9, 20]), (2, [15, 7])] RES: [[3], [9, 20], [15, 7]]"
+    explanation: |
+      - Round 0: `q = [3]`, `sz = 1` -> pops `3`, enqueues `9, 20` -> `level = [3]`.
+      - Round 1: `q = [9, 20]`, `sz = 2` -> pops `9` (leaf), pops `20` (enqueues `15, 7`) -> `level = [9, 20]`.
+      - Round 2: `q = [15, 7]`, `sz = 2` -> pops `15`, pops `7` (both leaves) -> `level = [15, 7]`.
+      - `q` is empty -> returns `[[3], [9, 20], [15, 7]]`.
+    gotcha: |
+      Leaf `9` enqueues nothing while sibling `20` enqueues `15, 7`, so round 2 has size `2`, not `4`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace BFS `level_order` on three edge trees: `None` (empty), `[1]` (single node), and left-skewed `1 -> 2 -> 3`. What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: "TreeNode | None" = None, right: "TreeNode | None" = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def level_order(root: TreeNode | None) -> list[list[int]]:
+            if root is None:
+                return []
+            res: list[list[int]] = []
+            q: deque[TreeNode] = deque([root])
+            while q:
+                level: list[int] = []
+                for _ in range(len(q)):
+                    node = q.popleft()
+                    level.append(node.val)
+                    if node.left is not None:
+                        q.append(node.left)
+                    if node.right is not None:
+                        q.append(node.right)
+                res.append(level)
+            return res
+
+
+        skewed = TreeNode(1, TreeNode(2, TreeNode(3)))
+        print(level_order(None), level_order(TreeNode(1)), level_order(skewed))
+    output: "[] [[1]] [[1], [2], [3]]"
+    explanation: |
+      1. `None`: caught immediately by `if root is None: return []`.
+      2. `TreeNode(1)`: 1 round with `len(q) == 1` -> `[[1]]`.
+      3. Left-skewed `1 -> 2 -> 3`: 3 rounds each with `len(q) == 1` -> `[[1], [2], [3]]` (using only $O(1)$ queue space!).
+    gotcha: |
+      On a skewed chain, BFS uses $O(1)$ auxiliary queue space while recursive DFS uses $O(n)$ stack space.
+
+  - id: bug-missing-none-root-guard
+    type: bug-hunt
+    prompt: |
+      This BFS `level_order` works on non-empty trees, but crashes with `AttributeError` when `root` is `None`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: "TreeNode | None" = None, right: "TreeNode | None" = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def level_order(root: TreeNode | None) -> list[list[int]]:
+            res: list[list[int]] = []
+            q: deque[TreeNode | None] = deque([root])
+            while q:
+                level: list[int] = []
+                for _ in range(len(q)):
+                    node = q.popleft()
+                    level.append(node.val)
+                    if node.left is not None:
+                        q.append(node.left)
+                    if node.right is not None:
+                        q.append(node.right)
+                res.append(level)
+            return res
+    good_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: "TreeNode | None" = None, right: "TreeNode | None" = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def level_order(root: TreeNode | None) -> list[list[int]]:
+            if root is None:
+                return []
+            res: list[list[int]] = []
+            q: deque[TreeNode] = deque([root])
+            while q:
+                level: list[int] = []
+                for _ in range(len(q)):
+                    node = q.popleft()
+                    level.append(node.val)
+                    if node.left is not None:
+                        q.append(node.left)
+                    if node.right is not None:
+                        q.append(node.right)
+                res.append(level)
+            return res
+    bug: |
+      `deque([None])` has length `1` (truthy!), so `while q:` enters the loop, pops `None`, and crashes on `node.val` with `AttributeError: 'NoneType' object has no attribute 'val'`.
+    explanation: |
+      Always guard `if root is None: return []` before seeding the BFS queue so `q` only ever holds non-`None` `TreeNode` instances.
+
+  - id: bug-no-level-snapshot
+    type: bug-hunt
+    prompt: |
+      This BFS `level_order` omits the level-size snapshot and returns `[[3, 9, 20, 15, 7]]` instead of `[[3], [9, 20], [15, 7]]` on `[3, 9, 20, null, null, 15, 7]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: "TreeNode | None" = None, right: "TreeNode | None" = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def level_order(root: TreeNode | None) -> list[list[int]]:
+            if root is None:
+                return []
+            res: list[list[int]] = []
+            q: deque[TreeNode] = deque([root])
+            while q:
+                level: list[int] = []
+                while q:
+                    node = q.popleft()
+                    level.append(node.val)
+                    if node.left is not None:
+                        q.append(node.left)
+                    if node.right is not None:
+                        q.append(node.right)
+                res.append(level)
+            return res
+    good_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: "TreeNode | None" = None, right: "TreeNode | None" = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def level_order(root: TreeNode | None) -> list[list[int]]:
+            if root is None:
+                return []
+            res: list[list[int]] = []
+            q: deque[TreeNode] = deque([root])
+            while q:
+                level: list[int] = []
+                for _ in range(len(q)):
+                    node = q.popleft()
+                    level.append(node.val)
+                    if node.left is not None:
+                        q.append(node.left)
+                    if node.right is not None:
+                        q.append(node.right)
+                res.append(level)
+            return res
+    bug: |
+      Replacing `for _ in range(len(q)):` with `while q:` keeps popping newly enqueued children in the same iteration, collapsing the entire tree into a single flat sublist `[[3, 9, 20, 15, 7]]`.
+    explanation: |
+      Freezing the current frontier size via `for _ in range(len(q)):` bounds each inner loop strictly to the nodes of the current depth.
+
+  - id: bug-enqueuing-none-children
+    type: bug-hunt
+    prompt: |
+      This BFS `level_order` appends `node.left` and `node.right` unconditionally and crashes with `AttributeError` on `[1]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: "TreeNode | None" = None, right: "TreeNode | None" = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def level_order(root: TreeNode | None) -> list[list[int]]:
+            if root is None:
+                return []
+            res: list[list[int]] = []
+            q: deque[TreeNode | None] = deque([root])
+            while q:
+                level: list[int] = []
+                for _ in range(len(q)):
+                    node = q.popleft()
+                    level.append(node.val)
+                    q.append(node.left)
+                    q.append(node.right)
+                res.append(level)
+            return res
+    good_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        class TreeNode:
+            def __init__(self, val: int = 0, left: "TreeNode | None" = None, right: "TreeNode | None" = None) -> None:
+                self.val = val
+                self.left = left
+                self.right = right
+
+
+        def level_order(root: TreeNode | None) -> list[list[int]]:
+            if root is None:
+                return []
+            res: list[list[int]] = []
+            q: deque[TreeNode] = deque([root])
+            while q:
+                level: list[int] = []
+                for _ in range(len(q)):
+                    node = q.popleft()
+                    level.append(node.val)
+                    if node.left is not None:
+                        q.append(node.left)
+                    if node.right is not None:
+                        q.append(node.right)
+                res.append(level)
+            return res
+    bug: |
+      Unconditionally appending `node.left` and `node.right` pushes `None` entries for every leaf, so on round 2 `node = q.popleft()` is `None` and `node.val` raises `AttributeError` (and even if filtered lazily with `if node:`, it still appends an extra empty `[]` at the end unless guarded).
+    explanation: |
+      Filtering `if node.left is not None:` and `if node.right is not None:` **on enqueue** keeps `q` strictly free of `None` values, halves queue memory, and avoids trailing empty level lists.
+
+  - id: api-collections-deque
+    type: api
+    symbol: "collections.deque (append / popleft)"
+    signature: "deque(iterable=()) -> deque[T]; q.append(x) -> None; q.popleft() -> T"
+    summary: Python's doubly-linked-block queue offering **$O(1)$** `append` and **$O(1)$** `popleft`—essential for $O(n)$ BFS.
+    when_to_use:
+      - 'Every BFS traversal on trees and graphs (Level Order #102, Right Side View #199, Rotting Oranges #994).'
+      - 'Monotonic deque sliding windows (Sliding Window Maximum #239) needing $O(1)$ pops from both ends.'
+    code_examples:
+      - lang: python
+        title: O(1) FIFO Level Snapshot
+        code: |
+          from collections import deque
+
+          q: deque[int] = deque([3])
+          level = [q.popleft() for _ in range(len(q))]
+          q.extend([9, 20])
+          print(level, list(q))
+    alternatives:
+      - name: "list.pop(0)"
+        difference: Shifts all remaining elements in $O(k)$ time, turning BFS on a wide tree into $O(n^2)$!
+      - name: "queue.Queue"
+        difference: Thread-safe locking wrapper with significant overhead; unnecessary for single-threaded algorithms.
+    bidirectional: true
+    extra: |
+      Never use `list.pop(0)` for BFS in Python—always import `from collections import deque` and call `q.popleft()`.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Binary Tree Level Order Traversal (LeetCode #102), where $n$ is node count, $h$ is height, and $w$ is max width.'
+    items:
+      - Height-by-Height DFS
+      - Pre-Order DFS (`depth`)
+      - BFS (`deque` Snapshot)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n \cdot h)$ ($O(n^2)$ skewed)'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Auxiliary Space (excl. output)
+        values:
+          - '$O(h)$'
+          - '$O(h)$ ($O(\log n)$ balanced, $O(n)$ skewed)'
+          - '$O(w)$ ($O(n)$ balanced, $O(1)$ skewed)'
+      - aspect: Iterative / Recursion-Safe?
+        values:
+          - "No"
+          - "No"
+          - "Yes"
+      - aspect: When to Pick
+        values:
+          - Baseline only
+          - Balanced trees where $O(\log n)$ auxiliary stack beats $O(n)$ queue
+          - Default canonical interview solution
+    explanation: |
+      Iterative BFS with `deque` is the canonical solution for level-order problems; depth-indexed DFS is a clean $O(n)$ alternative that uses less auxiliary space on wide, balanced trees ($O(\log n)$ vs. $O(n)$).
+
+  - id: trap-bfs-vs-dfs-space
+    type: mcq
+    prompt: |
+      On a **complete (balanced) binary tree** of $n$ nodes, what is the worst-case **auxiliary space** (excluding the $O(n)$ output list) of BFS (`deque`) vs. recursive Pre-Order DFS (`depth`)?
+    options:
+      - text: 'BFS uses $O(n)$ auxiliary space (bottom level holds $\approx n/2$ nodes), whereas recursive DFS uses $O(\log n)$ auxiliary space (call-stack height).'
+        correct: true
+        why: 'In a complete binary tree, the bottom level contains up to $\lceil n/2 \rceil$ nodes simultaneously in the BFS queue, while tree height is $\lfloor \log_2 n \rfloor + 1 = O(\log n)$.'
+      - text: 'BFS uses $O(\log n)$ auxiliary space, whereas recursive DFS uses $O(n)$ auxiliary space.'
+        correct: false
+        why: 'That is backwards for a complete binary tree—the BFS queue holds a full level ($\approx n/2$), not a single root-to-leaf path.'
+      - text: 'Both BFS and recursive DFS use $O(1)$ auxiliary space.'
+        correct: false
+        why: 'BFS needs queue storage for the current frontier ($O(w)$) and recursive DFS needs call-stack frames ($O(h)$).'
+      - text: 'BFS uses $O(n^2)$ auxiliary space because it stores all previous levels inside `q`.'
+        correct: false
+        why: 'Nodes are popped from `q` as their level is processed, so `q` never holds more than one level width $w \le \lceil n/2 \rceil$ (or two partial adjacent levels $\le n$).'
+    explanation: |
+      Remember the duality: on **balanced/wide** trees, DFS uses less auxiliary space ($O(\log n)$ vs. $O(n)$); on **skewed** chains, BFS uses less auxiliary space ($O(1)$ vs. $O(n)$).
+
+  - id: trap-list-pop-zero
+    type: mcq
+    prompt: |
+      If you implement BFS **Level Order Traversal** in Python using a plain `list` with `q.pop(0)` instead of `collections.deque.popleft()`, what happens to the worst-case time complexity?
+    options:
+      - text: 'It degrades from $O(n)$ to $O(n^2)$ because each `list.pop(0)` shifts all remaining $O(w)$ elements left.'
+        correct: true
+        why: 'On a complete binary tree, popping $\approx n/2$ nodes from the bottom level with `pop(0)` costs $\sum_{k=1}^{n/2} k = \Theta(n^2)$ element shifts.'
+      - text: 'It stays $O(n)$ because Python lists are doubly linked lists.'
+        correct: false
+        why: 'Python `list` is a contiguous dynamic array, so removing from index `0` is $O(\text{len}(q))$, not $O(1)$.'
+      - text: 'It degrades to $O(n \log n)$ because the list re-sorts after every pop.'
+        correct: false
+        why: '`list.pop(0)` shifts elements linearly in $O(k)$ time; it never sorts.'
+      - text: 'It causes a `TypeError` because `list.pop` does not accept an index argument.'
+        correct: false
+        why: '`list.pop(0)` is valid Python syntax—which is precisely why it is a silent performance trap!'
+    explanation: |
+      Always use `collections.deque` (`popleft()` in $O(1)$) for BFS queues in Python.
+
+  - id: edge-cases-level-order
+    type: basic
+    front: |
+      List the **5 key edge cases** for **Binary Tree Level Order Traversal** (LeetCode #102) and what each verifies.
+    back: |
+      1. **Empty tree (`root is None`):** Returns `[]` (catches missing guard before `deque([root])`).
+      2. **Single node (`[1]`):** Returns `[[1]]`.
+      3. **Skewed chain (`1 -> 2 -> 3`):** Returns `[[1], [2], [3]]` (verifies level boundaries when every level has size `1`).
+      4. **Zero / negative node values (`[0, -1, 0]`):** Verifies null checks test `node is not None`, never `node.val`.
+      5. **Sparse / incomplete levels (`[3, 9, 20, null, null, 15, 7]`):** Verifies `None` children are skipped on enqueue and never produce `AttributeError` or empty trailing `[]`.
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How does the **Level Order Traversal** (LeetCode #102) BFS template adapt to **Bottom-Up (#107)**, **Zigzag (#103)**, **Right Side View (#199)**, and **N-ary Trees (#429)**?
+    back: |
+      1. **Bottom-Up Level Order (LeetCode #107):** Run identical BFS and return `res[::-1]` (still $O(n)$ time).
+      2. **Zigzag Level Order (LeetCode #103):** Track `left_to_right: bool = True` (or `len(res) % 2`); append `level` on even depths and `level[::-1]` on odd depths (or fill a `deque` via `append` vs. `appendleft`).
+      3. **Right Side View (LeetCode #199):** Skip building `level`; inside `for i in range(level_size):`, append `node.val` to `res` only when `i == level_size - 1`.
+      4. **N-ary Tree Level Order (LeetCode #429):** Replace the `node.left` / `node.right` checks with `for child in node.children: q.append(child)`.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Binary Tree Level Order Traversal** (LeetCode #102): clarify -> baseline -> optimize -> verify.
+    back: |
+      1. **Clarify:** *"Can `root` be `None` (returning `[]`), and are negative or duplicate node values allowed?"* (Yes, $0 \le n \le 2000$, values in $[-1000, 1000]$.)
+      2. **Baseline:** *"Running a separate DFS per depth takes $O(n \cdot h)$—up to $O(n^2)$ on skewed trees—because upper levels are re-traversed repeatedly."*
+      3. **Optimize:** *"Use iterative BFS with `collections.deque`: guard `if root is None: return []`, seed `q = deque([root])`, and at each round freeze `level_size = len(q)` to pop exactly one depth's nodes while enqueuing non-`None` left then right children. That visits every node once in $O(n)$ time and $O(w) = O(n)$ auxiliary queue space (or pre-order DFS with `depth` for $O(h)$ auxiliary stack space)."*
+      4. **Verify:** *"I'll dry-run `[3, 9, 20, null, null, 15, 7]` (confirming `[[3], [9, 20], [15, 7]]`) and `root = None` (confirming `[]`)."*

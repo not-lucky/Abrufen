@@ -1,0 +1,540 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #763: Partition Labels (Greedy #07).
+# Covers per-index set-overlap baseline, character-interval merging, and optimal O(n)/O(1) last-occurrence greedy partitioning.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0763
+  name: "07. Partition Labels"
+  summary: Partition a string into as many parts as possible so each letter appears in at most one part in O(n) time and O(1) space using a last-occurrence map and greedy end extension.
+  problem:
+    number: 763
+    title: Partition Labels
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/partition-labels/
+    statement: >-
+      You are given a string s. We want to partition the string into as many parts as possible so
+      that each letter appears in at most one part. Note that the partition is done so that after
+      concatenating all the parts in order, the resultant string should be s. Return a list of
+      integers representing the size of these parts.
+      Constraints: 1 <= s.length <= 500, s consists of lowercase English letters.
+    io_examples:
+      - input: 's = "ababcbacadefegdehijhklij"'
+        output: "[9, 7, 8]"
+        explanation: 'Partitions are "ababcbaca" (9), "defegde" (7), "hijhklij" (8); no letter crosses a boundary.'
+      - input: 's = "eccbbbbdec"'
+        output: "[10]"
+        explanation: "'e' spans indices 0..8 and 'c' spans 1..9, chaining the entire string into one part of size 10."
+      - input: 's = "abcd"'
+        output: "[1, 1, 1, 1]"
+        explanation: All characters are unique, so every index is its own partition of size 1.
+  tags:
+    - greedy
+    - two-pointers
+    - hash-map
+    - intervals
+  sources:
+    - https://leetcode.com/problems/partition-labels/
+  related:
+    - lc.greedy.overview
+    - lc.0055
+    - lc.0045
+    - lc.0056
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - greedy
+      - two-pointers
+      - last-occurrence-map
+    hint: Precompute `last[ch]` = rightmost index of each character; scan `i` updating `end = max(end, last[s[i]])`, and cut a partition of size `end - start + 1` whenever `i == end`.
+    intuition: |
+      If character `c` appears in the current partition, the partition **must** extend at least to `last[c]` (its rightmost occurrence in `s`)—and every character encountered along the way can push that required `end` even further right!
+
+      **Constraints:** $1 \le n \le 500$, lowercase English letters (`'a'`–`'z'`, at most 26 distinct characters).
+
+      **Core invariant (greedy earliest cut):**
+      - Precompute `last = {ch: i for i, ch in enumerate(s)}` in $O(n)$ time and $O(1)$ space ($\le 26$ keys).
+      - Maintain `start` (beginning of current partition) and `end` (farthest `last[ch]` seen in `s[start..i]`).
+      - Whenever `i == end`, every character in `s[start..end]` has its **last** occurrence inside `[start..end]`, so cutting immediately maximizes the number of partitions!
+    approaches:
+      - name: Brute Force Prefix-Suffix Set Disjointness
+        time: O(n^2)
+        space: O(1)
+        notes: At each index i, checks if any character in the current part also appears later in s via s.find(c, i + 1); O(n^2) time, O(1) alphabet space.
+        implementations:
+          - lang: python
+            title: Suffix-Overlap Scan
+            code: |
+              def partition_labels(s: str) -> list[int]:
+                  res: list[int] = []
+                  start = 0
+                  seen: set[str] = set()
+                  for i, ch in enumerate(s):
+                      seen.add(ch)
+                      if not any(s.find(c, i + 1) != -1 for c in seen):
+                          res.append(i - start + 1)
+                          start = i + 1
+                          seen.clear()
+                  return res
+            notes: Repeatedly scans the suffix after index i via s.find(c, i + 1) per character; motivates precomputing last[ch] in one pass.
+      - name: Character Span Intervals + Merge Intervals (#56)
+        time: O(n)
+        space: O(1)
+        notes: Computes [first[c], last[c]] for each distinct letter (<= 26 intervals already sorted by first occurrence!), merges overlapping intervals, and returns end - start + 1.
+        implementations:
+          - lang: python
+            title: Interval Merge Reduction
+            code: |
+              def partition_labels(s: str) -> list[int]:
+                  bounds: dict[str, list[int]] = {}
+                  for i, ch in enumerate(s):
+                      if ch not in bounds:
+                          bounds[ch] = [i, i]
+                      else:
+                          bounds[ch][1] = i
+                  merged: list[list[int]] = []
+                  for start, end in bounds.values():
+                      if not merged or start > merged[-1][1]:
+                          merged.append([start, end])
+                      else:
+                          merged[-1][1] = max(merged[-1][1], end)
+                  return [end - start + 1 for start, end in merged]
+            notes: Python 3.7+ dict preserves insertion order, so bounds.values() is ALREADY sorted by start index—zero sorting needed!
+      - name: Last-Occurrence Map + Greedy Two-Pointer Cut (Optimal)
+        time: O(n)
+        space: O(1)
+        notes: Precomputes last[ch] in pass 1, then extends end = max(end, last[ch]) in pass 2, cutting whenever i == end; O(n) time, O(1) auxiliary space.
+        implementations:
+          - lang: python
+            title: Last-Occurrence Greedy Cut
+            code: |
+              def partition_labels(s: str) -> list[int]:
+                  last = {ch: i for i, ch in enumerate(s)}
+                  res: list[int] = []
+                  start = end = 0
+                  for i, ch in enumerate(s):
+                      end = max(end, last[ch])
+                      if i == end:
+                          res.append(end - start + 1)
+                          start = i + 1
+                  return res
+            notes: Only 9 lines of Python; O(n) time and O(1) auxiliary space (<= 26 entries in last, excluding output).
+    edge_cases:
+      - Single-character string ("a") returns [1].
+      - All unique characters ("abcd") returns [1, 1, 1, 1].
+      - First and last character identical ("abca") forces the entire string into one part -> [4].
+      - All identical characters ("aaaa") returns [4].
+      - Overlapping chain where letter 2 extends past letter 1 ("eccbbbbdec") returns [10].
+    pitfalls:
+      - Writing `end = last[ch]` instead of `end = max(end, last[ch])` shrinks `end` when a character ends earlier than an earlier character in the same partition!
+      - Computing partition length as `end - start` instead of `end - start + 1` produces off-by-one lengths (`[8, 6, 7]` instead of `[9, 7, 8]`).
+      - Using a `size` counter and forgetting `size = 0` after cutting produces cumulative prefix sums (`[9, 16, 24]`) instead of individual part sizes.
+      - Claiming auxiliary space is $O(n)$ forgets that `last` has at most 26 lowercase English keys ($O(1)$ auxiliary space!).
+    follow_ups:
+      - "Merge Intervals (LeetCode #56): Partition Labels is literally Merge Intervals on the <= 26 character spans `[first[c], last[c]]`!"
+      - "Jump Game II (LeetCode #45): identical implicit-frontier `end = max(end, ...)` + `if i == end:` cut structure."
+      - 'Arbitrary Unicode characters: `last` map uses $O(\min(n, |\Sigma|))$ space instead of $O(1)$, while time remains $O(n)$.'
+    extra: |
+      **Jump Game II (#45) connection:** Both algorithms track a farthest-reach horizon `end = max(end, ...)` and emit a boundary whenever `i == end`!
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #763):** Partition a lowercase string into the **maximum number of contiguous parts** such that every distinct letter appears in at most one part. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Last-Occurrence Map + Greedy Horizon Cut** (`last = {ch: i for i, ch in enumerate(s)}`; scan `i`, update `end = max(end, last[ch])`, cut `end - start + 1` and set `start = i + 1` whenever `i == end`).
+
+      **Complexity:** $O(n)$ time, $O(1)$ auxiliary space ($\le 26$ letters, excluding output).
+    hint: Each letter stays in one part -> precompute `last[ch]`, extend `end = max(end, last[ch])`, cut when `i == end`.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Partition Labels** (LeetCode #763), what do `1 <= len(s) <= 500` and lowercase `'a'`–`'z'` imply about space and scalability?
+    back: |
+      **Constraints:** $1 \le n \le 500$, lowercase English letters (`'a'`–`'z'`).
+
+      - **Fixed 26-letter alphabet:** The `last` dictionary (or `[0] * 26` array) stores at most **26** entries, so auxiliary space (excluding the output list) is strictly **$O(1)$**!
+      - **Scalability:** While $O(n^2)$ passes at $n = 500$, interviewers expect the **$O(n)$** last-occurrence greedy (which scales effortlessly to $n = 10^6$).
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does the naive **Prefix-Suffix Set Disjointness** baseline solve **Partition Labels** (#763), and what redundant work makes it $O(n^2)$?
+    back: |
+      **Approach:** Scan left-to-right adding `s[i]` to `seen`. At every index `i`, check whether any character in `seen` still appears later in `s` via `s.find(c, i + 1) != -1`. If none do, cut a partition at `i` and clear `seen`.
+
+      - **Redundant work:** Checking `s.find(c, i + 1) != -1` re-scans the entire remaining suffix at every index ($O(n^2)$ time), whereas we only need to know each character's **single rightmost index** `last[c]`—precomputed once in $O(n)$!
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Checking suffix overlap via `s.find(c, i + 1) != -1` at every index takes {{c1::$O(n^2)$::time}} time; precomputing `last[ch]` in one pass reduces time to {{c2::$O(n)$::optimal time}} with {{c3::$O(1)$::aux space}} auxiliary space for lowercase `'a'`–`'z'`.
+    extra: |
+      Precomputing `last[ch]` replaces an $O(n)$ suffix search with an $O(1)$ dictionary lookup!
+
+  - id: approach-intervals-intuition
+    type: basic
+    front: |
+      Show how **Partition Labels (#763)** reduces directly to **Merge Intervals (#56)**—and why you don't even need to sort the intervals in Python!
+    back: |
+      Every distinct character `c` defines a closed interval `[first[c], last[c]]` that **cannot be split** across two partitions.
+      - Any two overlapping character intervals must be merged into one partition.
+      - Because Python 3.7+ `dict` preserves **insertion order**, recording `bounds[ch] = [i, i]` on first sight and updating `bounds[ch][1] = i` automatically yields the $\le 26$ intervals **already sorted by `start` index**!
+      - One linear Merge Intervals sweep over `bounds.values()` gives the exact partition lengths `end - start + 1` in **$O(n)$ time and $O(1)$ space**.
+
+  - id: approach-intervals-complexity
+    type: cloze
+    text: |
+      The **Interval Merge** reduction for **Partition Labels** (#763) creates at most {{c1::26::max intervals}} intervals (already sorted by `first[ch]` in a Python `dict`), running in {{c2::$O(n)$::time}} time and {{c3::$O(1)$::aux space}} auxiliary space.
+    extra: |
+      If the alphabet were unbounded Unicode of size $k$, `bounds.values()` would STILL be sorted by first occurrence—staying $O(n)$ time with $O(\min(n, k))$ space!
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the **greedy horizon** mental model (`end = max(end, last[ch])`, cut when `i == end`) for **Partition Labels** (#763).
+    back: |
+      Walk `i` from `0` to `n - 1` carrying a required partition endpoint `end`:
+      - Every character `s[i]` inside the current partition forces the partition to reach at least `last[s[i]]`, so update `end = max(end, last[s[i]])`.
+      - As long as `i < end`, at least one character already inside the current partition still appears later in `s`, so cutting at `i` is **illegal**.
+      - The very first moment `i == end`, NO character in `s[start..end]` appears anywhere after `end` -> cutting at `end` is **legal** and **earliest possible**, maximizing total partitions!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove **greedy optimality** (earliest-cut exchange argument) and **$O(n)$ / $O(1)$ complexity** for **Partition Labels** (#763).
+    back: |
+      - **Validity:** When `i == end`, `end = max_{start <= j <= i} last[s[j]]`, so every character in `s[start..i]` has all of its occurrences inside `[start..i]` (none appear after `i`, and by induction none appeared before `start`).
+      - **Maximality (exchange argument):** No valid first cut can occur at any index $k < \text{end}_1$, because some character in `s[0..k]` has `last[c] > k`. Any valid partition whose first cut is at $k' > \text{end}_1$ can be split into `[0..end_1]` + `[end_1 + 1..k']`, strictly **increasing** the number of valid parts! Thus cutting at the earliest valid index `i == end` is uniquely optimal.
+      - **Complexity:** 2 linear passes over `s` -> **$O(n)$ time**; `last` holds $\le 26$ keys -> **$O(1)$ auxiliary space** (excluding output `res`).
+
+  - id: invariant-greedy-cut
+    type: cloze
+    text: |
+      In optimal **Partition Labels** (#763):
+      - Pass 1 builds {{c1::`last = {ch: i for i, ch in enumerate(s)}`::last-index map}}.
+      - Pass 2 extends the current partition boundary via {{c2::`end = max(end, last[ch])`::horizon update}}.
+      - Emit a partition of length {{c3::`end - start + 1`::size formula}} and reset `start = i + 1` whenever {{c4::`i == end`::cut condition}}.
+    extra: |
+      Using `max(end, last[ch])` ensures `end` is monotonically non-decreasing within each partition.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexities across the three approaches to **Partition Labels** (#763, lowercase `'a'`–`'z'`):
+
+      - **Suffix-Overlap Scan:** {{c1::$O(n^2)$ time, $O(1)$ auxiliary space}}
+      - **Character-Span Interval Merge:** {{c2::$O(n)$ time, $O(1)$ auxiliary space}}
+      - **Last-Occurrence Greedy Cut (Optimal):** {{c3::$O(n)$ time, $O(1)$ auxiliary space}}
+    extra: |
+      Both Interval Merge and Last-Occurrence Greedy are $O(n)$ time / $O(1)$ auxiliary space (excluding the output list), with Last-Occurrence Greedy being shorter and cleaner.
+
+  - id: cloze-code-optimal
+    type: cloze
+    text: |
+      Complete the optimal **Partition Labels** implementation:
+
+      ```python
+      def partition_labels(s: str) -> list[int]:
+          last = {ch: i for i, ch in enumerate(s)}
+          res: list[int] = []
+          start = end = 0
+          for i, ch in enumerate(s):
+              end = {{c1::max(end, last[ch])}}
+              if {{c2::i == end}}:
+                  res.append({{c3::end - start + 1}})
+                  start = i + 1
+          return res
+      ```
+    extra: |
+      Notice `end` does not even need to be reset manually on a cut, because on the next iteration `last[ch] >= i > old_end` automatically raises `end`!
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace optimal `partition_labels("ababcbacadefegdehijhklij")`, printing the cut indices and resulting partition lengths. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_partition(s: str) -> list[int]:
+            last = {ch: i for i, ch in enumerate(s)}
+            res: list[int] = []
+            cuts: list[int] = []
+            start = end = 0
+            for i, ch in enumerate(s):
+                end = max(end, last[ch])
+                if i == end:
+                    cuts.append(i)
+                    res.append(end - start + 1)
+                    start = i + 1
+            print("CUTS:", cuts, "SIZES:", res)
+            return res
+
+        trace_partition("ababcbacadefegdehijhklij")
+    output: "CUTS: [8, 15, 23] SIZES: [9, 7, 8]"
+    explanation: |
+      - Part 1 (`0..8`, `"ababcbaca"`): `last['a']=8`, `last['b']=5`, `last['c']=7` -> `end` stays `8`; cuts at `i = 8`, size `8 - 0 + 1 = 9`.
+      - Part 2 (`9..15`, `"defegde"`): `last['d']=14`, `last['e']=15`, `last['f']=11`, `last['g']=13` -> `end` reaches `15`; cuts at `i = 15`, size `15 - 9 + 1 = 7`.
+      - Part 3 (`16..23`, `"hijhklij"`): `end` reaches `23`; cuts at `i = 23`, size `23 - 16 + 1 = 8`.
+    gotcha: |
+      Cuts happen at 0-based indices `[8, 15, 23]`, whose inclusive lengths are `[9, 7, 8]` (summing to `24 = len(s)`).
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run optimal `partition_labels` on `"eccbbbbdec"`, `"abcd"`, `"a"`, and `"abac"`. What does it print?
+    code:
+      lang: python
+      code: |
+        def partition_labels(s: str) -> list[int]:
+            last = {ch: i for i, ch in enumerate(s)}
+            res: list[int] = []
+            start = end = 0
+            for i, ch in enumerate(s):
+                end = max(end, last[ch])
+                if i == end:
+                    res.append(end - start + 1)
+                    start = i + 1
+            return res
+
+        print(
+            partition_labels("eccbbbbdec"),
+            partition_labels("abcd"),
+            partition_labels("a"),
+            partition_labels("abac"),
+        )
+    output: "[10] [1, 1, 1, 1] [1] [3, 1]"
+    explanation: |
+      - `"eccbbbbdec"`: `'e'` pushes `end` to `8`, then `'c'` pushes `end` to `9` -> `[10]`.
+      - `"abcd"`: every char has `last[ch] == i` -> `[1, 1, 1, 1]`.
+      - `"a"`: single char -> `[1]`.
+      - `"abac"`: `'a'` pushes `end = 2`, `'b'` has `last['b'] = 1 < 2` so `end` stays `2`, cuts `"aba"` (3) and `"c"` (1) -> `[3, 1]`.
+    gotcha: |
+      `"abac"` is the minimal test case that catches `end = last[ch]` (missing `max`)!
+
+  - id: bug-overwrite-end-instead-of-max
+    type: bug-hunt
+    prompt: |
+      This `partition_labels` assigns `end = last[ch]` instead of `end = max(end, last[ch])`, returning `[2, 1, 1]` instead of `[3, 1]` on `"abac"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def partition_labels(s: str) -> list[int]:
+            last = {ch: i for i, ch in enumerate(s)}
+            res: list[int] = []
+            start = end = 0
+            for i, ch in enumerate(s):
+                end = last[ch]
+                if i == end:
+                    res.append(end - start + 1)
+                    start = i + 1
+            return res
+    good_code:
+      lang: python
+      code: |
+        def partition_labels(s: str) -> list[int]:
+            last = {ch: i for i, ch in enumerate(s)}
+            res: list[int] = []
+            start = end = 0
+            for i, ch in enumerate(s):
+                end = max(end, last[ch])
+                if i == end:
+                    res.append(end - start + 1)
+                    start = i + 1
+            return res
+    bug: |
+      On `"abac"`, `i = 0 ('a')` sets `end = 2`, then `i = 1 ('b')` overwrites `end = last['b'] = 1`, prematurely cutting `"ab"` while `'a'` still appears at index `2`—returning `[2, 1, 1]` instead of `[3, 1]`.
+    explanation: |
+      `end` must be the **maximum** `last[ch]` across all characters in the current partition (`end = max(end, last[ch])`), so it can never shrink backward.
+
+  - id: bug-forgetting-size-reset
+    type: bug-hunt
+    prompt: |
+      This `partition_labels` tracks a `size` counter but forgets to reset `size = 0` after cutting, returning `[9, 16, 24]` instead of `[9, 7, 8]` on `"ababcbacadefegdehijhklij"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def partition_labels(s: str) -> list[int]:
+            last = {ch: i for i, ch in enumerate(s)}
+            res: list[int] = []
+            size = end = 0
+            for i, ch in enumerate(s):
+                size += 1
+                end = max(end, last[ch])
+                if i == end:
+                    res.append(size)
+            return res
+    good_code:
+      lang: python
+      code: |
+        def partition_labels(s: str) -> list[int]:
+            last = {ch: i for i, ch in enumerate(s)}
+            res: list[int] = []
+            size = end = 0
+            for i, ch in enumerate(s):
+                size += 1
+                end = max(end, last[ch])
+                if i == end:
+                    res.append(size)
+                    size = 0
+            return res
+    bug: |
+      Forgetting `size = 0` after `res.append(size)` outputs cumulative prefix lengths (`[9, 16, 24]`) instead of individual partition sizes (`[9, 7, 8]`).
+    explanation: |
+      Either reset `size = 0` on every cut, or compute `end - start + 1` and advance `start = i + 1`.
+
+  - id: bug-off-by-one-partition-length
+    type: bug-hunt
+    prompt: |
+      This `partition_labels` appends `end - start` instead of `end - start + 1`, returning `[8, 6, 7]` instead of `[9, 7, 8]` on `"ababcbacadefegdehijhklij"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def partition_labels(s: str) -> list[int]:
+            last = {ch: i for i, ch in enumerate(s)}
+            res: list[int] = []
+            start = end = 0
+            for i, ch in enumerate(s):
+                end = max(end, last[ch])
+                if i == end:
+                    res.append(end - start)
+                    start = i + 1
+            return res
+    good_code:
+      lang: python
+      code: |
+        def partition_labels(s: str) -> list[int]:
+            last = {ch: i for i, ch in enumerate(s)}
+            res: list[int] = []
+            start = end = 0
+            for i, ch in enumerate(s):
+                end = max(end, last[ch])
+                if i == end:
+                    res.append(end - start + 1)
+                    start = i + 1
+            return res
+    bug: |
+      Both `start` and `end` are **inclusive** indices, so `end - start` undercounts every partition by `1` (returning `[0]` on `"a"` and `[8, 6, 7]` instead of `[9, 7, 8]`).
+    explanation: |
+      The number of characters in an inclusive slice `[start..end]` is always `end - start + 1` (sanity check: `sum(res)` must equal `len(s)`).
+
+  - id: api-dict-last-occurrence
+    type: api
+    symbol: "Last-Occurrence Dict Comprehension `{ch: i for i, ch in enumerate(s)}`"
+    signature: "last = {ch: i for i, ch in enumerate(s)}"
+    summary: One-line $O(n)$ Python idiom that maps every distinct character to its **rightmost** index because later keys overwrite earlier ones in left-to-right iteration.
+    when_to_use:
+      - Partition Labels (`#763`), Shortest Distance to a Character, and last-seen sliding-window lookups.
+      - Whenever you need the final occurrence index of each symbol in $O(n)$ time and $O(|\Sigma|)$ space.
+    code_examples:
+      - lang: python
+        title: Rightmost Index Map
+        code: |
+          s = "abac"
+          last = {ch: i for i, ch in enumerate(s)}
+          print(last)
+    alternatives:
+      - name: '`[0] * 26` array indexed by `ord(ch) - ord("a")`'
+        difference: Slightly lower constant factor for lowercase English letters; `dict` is cleaner and handles arbitrary characters.
+    bidirectional: true
+    extra: |
+      For **first**-occurrence indices instead, use `first.setdefault(ch, i)` or iterate `reversed(s)`.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches to Partition Labels (LeetCode #763).'
+    items:
+      - Suffix-Overlap Scan
+      - Interval Merge (#56)
+      - Last-Occurrence Greedy
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^2)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Auxiliary Space (excl. output)
+        values:
+          - '$O(1)$ ($\le 26$)'
+          - '$O(1)$ ($\le 26$ intervals)'
+          - '$O(1)$ ($\le 26$ keys)'
+      - aspect: Code Simplicity
+        values:
+          - Medium
+          - Medium
+          - Very concise (9 lines)
+      - aspect: When to Pick
+        values:
+          - Baseline only
+          - When highlighting Merge Intervals equivalence
+          - Optimal interview solution
+    explanation: |
+      **Last-Occurrence Greedy** delivers $O(n)$ time and $O(1)$ auxiliary space in 9 lines—and noticing its equivalence to Merge Intervals (`#56`) is a strong interview bonus.
+
+  - id: trap-why-earliest-cut-is-optimal
+    type: mcq
+    prompt: |
+      In **Partition Labels (`#763`)**, why is cutting immediately the first time `i == end` guaranteed to produce the **maximum** number of valid partitions?
+    options:
+      - text: 'Because no valid cut can occur before `end` (some letter in `s[start..i]` still appears at `end`), and delaying the cut past `end` only merges two valid parts into one—reducing the total count.'
+        correct: true
+        why: 'Cutting at `i == end` is both the earliest legal boundary and never hurts future partitions since no letter in `s[start..end]` appears after `end`.'
+      - text: 'Because every partition must have the exact same length.'
+        correct: false
+        why: 'Partitions have varying lengths (e.g., `[9, 7, 8]`).'
+      - text: 'Because `end` is always the last index of the string.'
+        correct: false
+        why: '`end` is only the farthest last-occurrence among characters seen in the *current* partition.'
+      - text: 'Because delaying a cut increases the number of partitions.'
+        correct: false
+        why: 'Delaying a cut merges adjacent valid partitions together, strictly **decreasing** the number of parts.'
+    explanation: |
+      Greedy earliest-cut optimality holds because the remaining suffix `s[end + 1:]` is completely independent of `s[start..end]` (disjoint alphabets!).
+
+  - id: trap-auxiliary-space-o1
+    type: mcq
+    prompt: |
+      For **Partition Labels (`#763`)** with lowercase English letters (`'a'`–`'z'`), what is the **auxiliary space** (excluding the output list) of the `last = {ch: i for i, ch in enumerate(s)}` greedy solution?
+    options:
+      - text: '$O(1)$ auxiliary space, because `last` stores at most 26 entries regardless of string length $n$.'
+        correct: true
+        why: 'A fixed alphabet of size $|\Sigma| = 26$ bounds `last` to at most 26 key-value pairs ($O(1)$); only for an unbounded alphabet is auxiliary space $O(\min(n, |\Sigma|))$.'
+      - text: '$O(n)$ auxiliary space, because `last` stores one entry per character in `s`.'
+        correct: false
+        why: 'Repeated characters overwrite the same key in `last`, so `len(last) <= 26`, not `n`.'
+      - text: '$O(n^2)$ auxiliary space, because it stores every substring.'
+        correct: false
+        why: 'No substrings are sliced or stored—only indices `start`, `end`, and `last`.'
+      - text: '$O(\log n)$ auxiliary space due to sorting.'
+        correct: false
+        why: 'No sorting is performed.'
+    explanation: |
+      Always distinguish **fixed-alphabet auxiliary space** ($O(1)$ for 26 letters) from **output space** ($O(n)$ when all characters are distinct, though at most 26 partitions can ever exist for lowercase `'a'`–`'z'`—so even the output list has length $\le 26 = O(1)$!).
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **Partition Labels** (LeetCode #763)?
+    back: |
+      **Edge cases:**
+      - `"a"` -> `[1]`; `"abcd"` -> `[1, 1, 1, 1]`; `"aaaa"` -> `[4]`; `"abac"` -> `[3, 1]` (tests `max(end, last[ch])`); `"eccbbbbdec"` -> `[10]`.
+      - Bonus fact: for lowercase `'a'`–`'z'`, even the output list `res` has at most **26** elements (each partition must contain at least one distinct letter)!
+
+      **Follow-ups:**
+      1. **Merge Intervals (`#56`):** Exact same interval-merging structure on `[first[c], last[c]]`.
+      2. **Jump Game II (`#45`):** Identical `end = max(end, ...)` + `if i == end:` boundary pattern.
+      3. **Return the actual substrings instead of lengths:** Append `s[start:end + 1]` instead of `end - start + 1`.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Partition Labels** (LeetCode #763): clarify -> baseline -> optimize -> verify.
+    back: |
+      1. **Clarify:** *"Is `s` strictly lowercase English letters `'a'`–`'z'` and non-empty? Should we return partition sizes (not the substrings)?"* (Yes, lowercase `'a'`–`'z'`, $1 \le n \le 500$, return sizes.)
+      2. **Baseline:** *"Checking at each index whether any seen character still appears later in `s` (via `s.find(c, i + 1)`) takes $O(n^2)$ time."*
+      3. **Optimize:** *"Precompute `last = {ch: i for i, ch in enumerate(s)}` in one pass. Then scan `s` tracking `start` and `end = max(end, last[ch])`. Whenever `i == end`, no character in `s[start..end]` appears later, so cut immediately (`res.append(end - start + 1); start = i + 1`). Time is $O(n)$, auxiliary space is $O(1)$ ($\le 26$ letters)."*
+      4. **Verify:** *"Dry-run `"ababcbacadefegdehijhklij"` -> `[9, 7, 8]`, `"abac"` -> `[3, 1]` (confirming `max` prevents shrinking `end`), and `"a"` -> `[1]`."*

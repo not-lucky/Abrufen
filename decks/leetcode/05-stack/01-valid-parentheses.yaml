@@ -1,0 +1,573 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #20: Valid Parentheses (Stack #01).
+# Covers LIFO bracket matching, closing-to-opening map, single-type counter trap, and O(n) analysis.
+schema_version: 1
+defaults:
+  difficulty: easy
+topic:
+  id: lc.0020
+  name: "01. Valid Parentheses"
+  summary: Determine whether a string of brackets '()[]{}' is properly nested and closed in O(n) time and O(n) space using a LIFO stack.
+  problem:
+    number: 20
+    title: Valid Parentheses
+    difficulty: easy
+    platform: leetcode
+    url: https://leetcode.com/problems/valid-parentheses/
+    statement: >-
+      Given a string s containing just the characters '(', ')', '{', '}', '[' and ']', determine
+      if the input string is valid. An input string is valid if: (1) open brackets must be closed
+      by the same type of brackets, (2) open brackets must be closed in the correct order, and
+      (3) every close bracket has a corresponding open bracket of the same type.
+      Constraints: 1 <= len(s) <= 10^4, s consists of parentheses only '()[]{}'.
+    io_examples:
+      - input: 's = "()[]{}"'
+        output: "True"
+        explanation: Each opening bracket is immediately closed by its matching bracket type.
+      - input: 's = "(]"'
+        output: "False"
+        explanation: Opening '(' cannot be closed by ']'.
+      - input: 's = "([])"'
+        output: "True"
+        explanation: Inner '[' closes with ']' before outer '(' closes with ')'.
+  tags:
+    - stack
+    - lifo
+    - string-matching
+  sources:
+    - https://leetcode.com/problems/valid-parentheses/
+  related:
+    - lc.stack.overview
+    - lc.0155
+    - lc.0150
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - stack
+      - lifo
+      - hash-map
+    hint: Push opening brackets onto a LIFO stack; on any closing bracket, verify the stack is non-empty and its top matches the corresponding opener, then return `not stack`.
+    intuition: |
+      In any validly nested bracket string, the **most recently opened** unmatched bracket must be the **very first** one closed—the exact definition of Last-In, First-Out (LIFO).
+
+      **Constraints:** $1 \le n \le 10^4$, strictly characters from `'()[]{}'`. Repeated string replacement (`"()"`, `"[]"`, `"{}"`) takes $O(n^2)$ time; a single-pass stack runs in $O(n)$.
+
+      **Core invariant:** At every index `i`, `stack` holds all unmatched opening brackets seen in `s[0..i - 1]` in left-to-right nesting order. An opening bracket pushes onto `stack`; a closing bracket must match `stack[-1]` (and `stack` must be non-empty) before popping. At the end, `s` is valid iff `stack` is empty (`not stack`).
+    approaches:
+      - name: Repeated Pair Replacement (Brute Force)
+        time: O(n^2)
+        space: O(n)
+        notes: Repeatedly removes adjacent "()", "[]", and "{}" pairs until no change occurs; clean conceptually but O(n^2) time on deeply nested strings like "((((...))))".
+        implementations:
+          - lang: python
+            title: Iterative String Replacement
+            code: |
+              def is_valid(s: str) -> bool:
+                  if len(s) % 2 == 1:
+                      return False
+                  prev_len = -1
+                  while len(s) != prev_len:
+                      prev_len = len(s)
+                      s = s.replace("()", "").replace("[]", "").replace("{}", "")
+                  return s == ""
+            notes: Each pass scans O(n) characters and removes as few as 2 chars on nested inputs, giving up to n/2 passes -> O(n^2) time.
+      - name: LIFO Stack Pushing Expected Closers
+        time: O(n)
+        space: O(n)
+        notes: Pushes the expected closing bracket onto the stack for each opener, so closers only check stack.pop() == ch without a second dict lookup.
+        implementations:
+          - lang: python
+            title: Expected-Closer Stack
+            code: |
+              def is_valid(s: str) -> bool:
+                  if len(s) % 2 == 1:
+                      return False
+                  expected = {"(": ")", "[": "]", "{": "}"}
+                  stack: list[str] = []
+                  for ch in s:
+                      if ch in expected:
+                          stack.append(expected[ch])
+                      elif not stack or stack.pop() != ch:
+                          return False
+                  return not stack
+            notes: Same O(n) time and O(n) space as the closer-to-opener map, with slightly more concise comparison.
+      - name: LIFO Stack with Closing-to-Opening Map (Optimal)
+        time: O(n)
+        space: O(n)
+        notes: Single pass pushing openers and matching closers via a 3-entry dict; O(1) early exit on odd length, O(n) time and O(n) worst-case space.
+        implementations:
+          - lang: python
+            title: Closer-to-Opener Stack
+            code: |
+              def is_valid(s: str) -> bool:
+                  if len(s) % 2 == 1:
+                      return False
+                  pairs = {")": "(", "]": "[", "}": "{"}
+                  stack: list[str] = []
+                  for ch in s:
+                      if ch in pairs:
+                          if not stack or stack[-1] != pairs[ch]:
+                              return False
+                          stack.pop()
+                      else:
+                          stack.append(ch)
+                  return not stack
+            notes: Idiomatic interview standard; handles unmatched closers via `not stack` and unclosed openers via `return not stack`.
+    edge_cases:
+      - 'Odd-length string (e.g. "(" or "(()"): cannot be valid; immediate O(1) False.'
+      - 'Starts with a closing bracket (e.g. ")" or "]()"): stack is empty on first closer -> must check `not stack` before popping.'
+      - 'All opening brackets (e.g. "((("): loop finishes with non-empty stack -> `return not stack` returns False.'
+      - 'Interleaved brackets (e.g. "([)]"): counts are balanced, but LIFO order is violated -> returns False.'
+      - 'Deeply nested valid string (e.g. "((([{}])))"): stack reaches depth n / 2 before unwinding to empty.'
+    pitfalls:
+      - Calling `stack.pop()` or `stack[-1]` on a closing bracket without checking `if not stack:` raises `IndexError` on `")"`.
+      - Returning `True` at the end instead of `return not stack` wrongly accepts unclosed openers like `"((("`.
+      - Using 3 separate counters (one per bracket type) fails on interleaved strings like `"([)]"`.
+      - Mapping openers to closers instead of closers to openers and then testing `ch in pairs` on closers without flipping the logic.
+    follow_ups:
+      - 'Single bracket type only ("()"): replace the stack with one integer `balance` counter (increment on "(", decrement on ")", fail if `balance < 0`, return `balance == 0`) in O(n) time and O(1) space.'
+      - 'Minimum Remove to Make Valid Parentheses (LeetCode #1249): store indices of unmatched "(" on a stack and mark unmatched ")" for removal in O(n) time.'
+      - 'Longest Valid Parentheses (LeetCode #32): push indices onto a stack initialized with sentinel `-1` to measure valid spans in O(n) time.'
+    extra: |
+      **Constraints to remember:** $1 \le n \le 10^4$, strictly `'()[]{}'`.
+
+      **Early exit:** Any valid string pairs every opener with a closer, so its length must be **even** (`len(s) % 2 == 1` immediately returns `False`).
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Valid Parentheses** (LeetCode #20), what do the constraints ($1 \le n \le 10^4$, `'()[]{}'`) imply about complexity and data-structure choice?
+    back: |
+      - **$n \le 10^4$ rules out $O(n^2)$:** Repeated `str.replace` takes up to $\frac{n}{2}$ linear passes ($\approx 5 \times 10^7$ char copies on `"(((...)))"`). Target **$O(n)$** time.
+      - **Three distinct bracket types (`()`, `[]`, `{}`):** Rules out $O(1)$-space integer counters because counters cannot detect interleaved mismatches like `"([)]"`.
+      - **LIFO nesting requirement:** Points directly to a **stack** (`list`) in **$O(n)$ time** and **$O(n)$ auxiliary space**.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does the **Repeated Pair Replacement** brute-force approach solve **Valid Parentheses** (LeetCode #20), and what input triggers its worst case?
+    back: |
+      **Approach:** Repeatedly replace `"()"`, `"[]"`, and `"{}"` with `""` until the string stops shrinking, then return `s == ""`.
+
+      - **Why it works:** Every non-empty valid bracket string contains at least one innermost adjacent matching pair (`"()"`, `"[]"`, or `"{}"`); removing it preserves validity until the string reduces to `""`.
+      - **Worst-case input:** Deeply nested strings like `"(" * (n // 2) + ")" * (n // 2)`. Each pass removes only the single innermost `"()"` pair while copying the entire remaining string, requiring $n / 2$ passes -> $\Theta(n^2)$ time.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Repeatedly removing `"()"`, `"[]"`, and `"{}"` via `str.replace` runs in {{c1::$O(n^2)$}} worst-case time (triggered by deeply nested inputs like `"(((...)))"`, which take {{c2::$n / 2$}} linear passes) and {{c3::$O(n)$}} auxiliary space (immutable string copies).
+    extra: |
+      A LIFO stack matches every innermost pair in $O(1)$ on a single pass without ever rescanning earlier characters.
+
+  - id: approach-expected-closer-intuition
+    type: basic
+    front: |
+      How does the **Expected-Closer Stack** variant differ from the **Closer-to-Opener Map** stack for **Valid Parentheses** (LeetCode #20)?
+    back: |
+      - **Closer-to-Opener Map (`pairs = {")": "(", "]": "[", "}": "{"}`):** Pushes the opening bracket (`"("`, `"["`, `"{"`) onto `stack`. On a closer `ch`, checks `stack[-1] == pairs[ch]`.
+      - **Expected-Closer Stack (`expected = {"(": ")", "[": "]", "{": "}"}`):** Pushes the **expected closer** onto `stack`. On a closer `ch`, simply checks `if not stack or stack.pop() != ch: return False`.
+
+      Both run in **$O(n)$ time** and **$O(n)$ space**; the expected-closer version avoids a dictionary lookup on closing brackets, while the closer-to-opener map is slightly more intuitive when tracing stack contents.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the mental model and loop invariant of the optimal **LIFO stack** solution for **Valid Parentheses** (LeetCode #20).
+    back: |
+      **Mental model:** Treat every opening bracket as opening a new nested scope, and every closing bracket as closing the **innermost** currently open scope.
+
+      **Loop invariant:** After processing prefix `s[0..i]`:
+      - Every matched inner pair inside `s[0..i]` has already been popped.
+      - `stack` contains the exact sequence of still-open brackets from outermost (`stack[0]`) to innermost (`stack[-1]`).
+      - Returning `False` immediately on an empty stack or mismatched top guarantees no invalid prefix is ever accepted; returning `not stack` at the end guarantees zero unclosed scopes remain.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Derive the exact **time** and **auxiliary space** complexity (best and worst case) for the LIFO stack solution to **Valid Parentheses** (LeetCode #20).
+    back: |
+      - **Time complexity ($O(n)$ worst case, $O(1)$ best case):**
+        - Best case $O(1)$: odd-length string (`len(s) % 2 == 1`) or starts with a closing bracket (`")..."`).
+        - Worst case $O(n)$: each of the $n$ characters triggers one $O(1)$ dict lookup and either one amortized $O(1)$ `stack.append` or one $O(1)$ `stack.pop`.
+      - **Auxiliary space ($O(n)$ worst case, $O(1)$ best case):**
+        - Best case $O(1)$: alternating pairs `"()()()..."` keep `len(stack) <= 1`.
+        - Worst case $O(n)$: all openers `"(((((("` push all $n$ characters onto `stack` (or `n / 2` on valid nested `"((()))"`).
+
+  - id: invariant-lifo-nesting
+    type: cloze
+    text: |
+      In **Valid Parentheses** (LeetCode #20), two empty-stack guards are mandatory:
+      1. Before popping on a closing bracket, check {{c1::`if not stack`}} (otherwise `")"` raises `IndexError`).
+      2. After scanning the entire string, return {{c2::`not stack`}} (otherwise unclosed openers like `"((("` wrongly return `True`).
+    extra: |
+      Notice that `not stack` handles both failure modes cleanly: `if not stack:` catches excess closers mid-scan, and `return not stack` catches excess openers post-scan.
+
+  - id: formula-odd-length-and-empty
+    type: cloze
+    text: |
+      Every valid bracket string pairs each opener with a closer, so its length is always {{c1::even (`len(s) % 2 == 0`)}}. For a **single** bracket type `'()'`, a stack can be replaced by one integer counter in {{c2::$O(1)$}} space, but for $\ge 2$ bracket types (`'()[]{}'`), a stack in {{c3::$O(n)$}} space is required to reject interleaved strings like {{c4::`"([)]"`}}.
+    extra: |
+      Mentioning the single-bracket-type $O(1)$-space simplification is a strong interview bonus point.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity summary for **Valid Parentheses** (LeetCode #20):
+      - **Repeated `str.replace`:** {{c1::$O(n^2)$ time, $O(n)$ space}}
+      - **LIFO Stack (Closer-to-Opener or Expected-Closer):** {{c2::$O(n)$ time ($O(1)$ best case on odd length), $O(n)$ worst-case space}}
+      - **Follow-up (Single bracket type `'()'` only):** {{c3::$O(n)$ time, $O(1)$ space (balance counter)}}
+    extra: |
+      The 3-entry lookup dictionary `pairs` uses $O(1)$ constant space.
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the optimal **Valid Parentheses** (LeetCode #20) solution:
+
+      ```python
+      def is_valid(s: str) -> bool:
+          if len(s) % 2 == 1:
+              return False
+          pairs = {")": "(", "]": "[", "}": "{"}
+          stack: list[str] = []
+          for ch in s:
+              if ch in pairs:
+                  if {{c1::not stack or stack[-1] != pairs[ch]}}:
+                      return False
+                  {{c2::stack.pop()}}
+              else:
+                  stack.append(ch)
+          return {{c3::not stack}}
+      ```
+    extra: |
+      Because `s` is guaranteed to contain only `'()[]{}'`, any character not in `pairs` is an opening bracket.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace `is_valid` on `s = "([{}])"`, logging the stack contents after each character. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_valid(s: str) -> bool:
+            pairs = {")": "(", "]": "[", "}": "{"}
+            stack: list[str] = []
+            snapshots: list[str] = []
+            for ch in s:
+                if ch in pairs:
+                    if not stack or stack[-1] != pairs[ch]:
+                        print("SNAPS:", snapshots, "RES:", False)
+                        return False
+                    stack.pop()
+                else:
+                    stack.append(ch)
+                snapshots.append("".join(stack))
+            print("SNAPS:", snapshots, "RES:", not stack)
+            return not stack
+
+        trace_valid("([{}])")
+    output: "SNAPS: ['(', '([', '([{', '([', '(', ''] RES: True"
+    explanation: |
+      - `'('` -> `['(']`
+      - `'['` -> `['(', '[']`
+      - `'{'` -> `['(', '[', '{']`
+      - `'}'` matches `'{'` -> pop -> `['(', '[']`
+      - `']'` matches `'['` -> pop -> `['(']`
+      - `')'` matches `'('` -> pop -> `[]` -> `not stack` is `True`.
+    gotcha: |
+      Peak stack height equals maximum nesting depth (`3` here, up to `n / 2` for valid strings).
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `is_valid` on four edge inputs: `"("`, `")"`, `"([)]"`, and `"{[]}"`. What does it print?
+    code:
+      lang: python
+      code: |
+        def is_valid(s: str) -> bool:
+            if len(s) % 2 == 1:
+                return False
+            pairs = {")": "(", "]": "[", "}": "{"}
+            stack: list[str] = []
+            for ch in s:
+                if ch in pairs:
+                    if not stack or stack[-1] != pairs[ch]:
+                        return False
+                    stack.pop()
+                else:
+                    stack.append(ch)
+            return not stack
+
+        print(is_valid("("), is_valid(")"), is_valid("([)]"), is_valid("{[]}"))
+    output: "False False False True"
+    explanation: |
+      1. `"("` and `")"`: odd length -> immediate `False` (and without the odd-length guard, `"("` fails `return not stack` while `")"` fails `if not stack`).
+      2. `"([)]"`: pushes `'('`, `'['`; on `')'`, `stack[-1]` is `'[' != '('` -> `False`.
+      3. `"{[]}"`: pushes `'{'`, `'['`; `']'` pops `'['`; `'}'` pops `'{'`; stack empty -> `True`.
+    gotcha: |
+      `"([)]"` is the classic counterexample proving that character counts alone cannot validate multi-type brackets.
+
+  - id: bug-missing-empty-check
+    type: bug-hunt
+    prompt: |
+      This `is_valid` passes `"()[]{}"` and `"(]"`, but crashes with `IndexError` on `")("`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def is_valid(s: str) -> bool:
+            pairs = {")": "(", "]": "[", "}": "{"}
+            stack: list[str] = []
+            for ch in s:
+                if ch in pairs:
+                    if stack[-1] != pairs[ch]:
+                        return False
+                    stack.pop()
+                else:
+                    stack.append(ch)
+            return not stack
+    good_code:
+      lang: python
+      code: |
+        def is_valid(s: str) -> bool:
+            pairs = {")": "(", "]": "[", "}": "{"}
+            stack: list[str] = []
+            for ch in s:
+                if ch in pairs:
+                    if not stack or stack[-1] != pairs[ch]:
+                        return False
+                    stack.pop()
+                else:
+                    stack.append(ch)
+            return not stack
+    bug: |
+      Evaluating `stack[-1]` without checking `if not stack` raises `IndexError: list index out of range` whenever a closing bracket appears while the stack is empty (e.g., `")("` or `"())"`).
+    explanation: |
+      Short-circuit `if not stack or stack[-1] != pairs[ch]: return False` safely rejects any stray closing bracket before indexing `stack[-1]`.
+
+  - id: bug-return-true-unclosed
+    type: bug-hunt
+    prompt: |
+      This `is_valid` passes `"()[]{}"`, `"(]"`, and `")("`, but wrongly returns `True` on `"(("`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def is_valid(s: str) -> bool:
+            pairs = {")": "(", "]": "[", "}": "{"}
+            stack: list[str] = []
+            for ch in s:
+                if ch in pairs:
+                    if not stack or stack[-1] != pairs[ch]:
+                        return False
+                    stack.pop()
+                else:
+                    stack.append(ch)
+            return True
+    good_code:
+      lang: python
+      code: |
+        def is_valid(s: str) -> bool:
+            pairs = {")": "(", "]": "[", "}": "{"}
+            stack: list[str] = []
+            for ch in s:
+                if ch in pairs:
+                    if not stack or stack[-1] != pairs[ch]:
+                        return False
+                    stack.pop()
+                else:
+                    stack.append(ch)
+            return not stack
+    bug: |
+      Returning hardcoded `True` at the end ignores unclosed opening brackets still sitting on `stack`. On `"(("`, both `'('` are pushed and the function wrongly returns `True`.
+    explanation: |
+      A bracket string is valid only if **every** opener was matched and popped—always end with `return not stack`.
+
+  - id: bug-counter-instead-of-stack
+    type: bug-hunt
+    prompt: |
+      This $O(1)$-space attempt uses three counters (one per bracket type) and passes `"()[]{}"` and `"(]"`, but wrongly returns `True` on `"([)]"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def is_valid(s: str) -> bool:
+            counts = {"(": 0, "[": 0, "{": 0}
+            pairs = {")": "(", "]": "[", "}": "{"}
+            for ch in s:
+                if ch in counts:
+                    counts[ch] += 1
+                else:
+                    opener = pairs[ch]
+                    counts[opener] -= 1
+                    if counts[opener] < 0:
+                        return False
+            return all(v == 0 for v in counts.values())
+    good_code:
+      lang: python
+      code: |
+        def is_valid(s: str) -> bool:
+            pairs = {")": "(", "]": "[", "}": "{"}
+            stack: list[str] = []
+            for ch in s:
+                if ch in pairs:
+                    if not stack or stack[-1] != pairs[ch]:
+                        return False
+                    stack.pop()
+                else:
+                    stack.append(ch)
+            return not stack
+    bug: |
+      Independent counters discard the relative nesting order between different bracket types. On `"([)]"`, `counts["("]` and `counts["["]` both stay non-negative and end at `0`, wrongly returning `True`.
+    explanation: |
+      Counters only work when there is **one** bracket type (`'()'`). With multiple bracket types, a LIFO stack is required to verify that the innermost open bracket closes first.
+
+  - id: api-list-stack
+    type: api
+    symbol: "list.append / list.pop / not stack"
+    signature: "stack.append(x); stack.pop() -> T; not stack -> bool"
+    summary: Standard Python LIFO stack idioms with amortized $O(1)$ push/pop and Pythonic emptiness test (`not stack`).
+    when_to_use:
+      - Matching nested delimiters (`#20`), parsing expressions (`#150`), and iterative DFS.
+    code_examples:
+      - lang: python
+        title: Push, Peek, Pop, and Emptiness Guard
+        code: |
+          stack: list[str] = []
+          stack.append("(")
+          if stack and stack[-1] == "(":
+              stack.pop()
+          print(not stack)
+    alternatives:
+      - name: "len(stack) == 0"
+        difference: Equivalent to `not stack`, though `not stack` is more idiomatic in Python (PEP 8).
+    bidirectional: true
+    extra: |
+      Always place `not stack` on the **left** of `or` (`if not stack or stack[-1] != ...`) so short-circuit evaluation prevents `IndexError`.
+
+  - id: api-dict-pairs
+    type: api
+    symbol: 'dict closer-to-opener map {")": "(", "]": "[", "}": "{"}'
+    signature: 'pairs: dict[str, str] = {")": "(", "]": "[", "}": "{"}'
+    summary: Constant $O(1)$-size lookup table separating closing brackets (`ch in pairs`) from opening brackets and retrieving each closer's exact expected opener.
+    when_to_use:
+      - Replacing verbose 6-branch `if/elif` chains in delimiter-matching problems (`#20`).
+    code_examples:
+      - lang: python
+        title: Clean Bracket Dispatch
+        code: |
+          pairs = {")": "(", "]": "[", "}": "{"}
+          for ch in "([)]":
+              print(ch, "closer" if ch in pairs else "opener")
+    alternatives:
+      - name: 'Opener-to-closer map {"(": ")", ...}'
+        difference: Used when pushing the **expected closer** onto the stack instead of the opener.
+    bidirectional: true
+    extra: |
+      Using a `dict` makes extending the validator to new delimiter pairs (e.g., `< >`) a 1-entry change.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Valid Parentheses (LeetCode #20).'
+    items:
+      - Repeated str.replace
+      - Expected-Closer Stack
+      - Closer-to-Opener Stack
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^2)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Early Exit on First Mismatch
+        values:
+          - "No"
+          - "Yes"
+          - "Yes"
+      - aspect: When to Pick
+        values:
+          - Conceptual baseline only; slow on deep nesting
+          - Clean $O(n)$ variant with minimal closer logic
+          - Default optimal interview solution
+    explanation: |
+      Both stack variants achieve optimal **$O(n)$ time** and **$O(n)$ space** with immediate early exit on the first invalid closer or odd-length input.
+
+  - id: trap-counters-fail-interleaved
+    type: mcq
+    prompt: |
+      If a follow-up restricts **Valid Parentheses** (LeetCode #20) to **only `'(` and `)'`**, you can solve it in $O(1)$ space with one counter. Why does generalizing that idea to **three** counters (`c_paren`, `c_bracket`, `c_brace`) fail for `'()[]{}'`?
+    options:
+      - text: Three counters ignore the **nesting order** across bracket types and falsely accept interleaved strings like `"([)]"`.
+        correct: true
+        why: In `"([)]"`, each counter goes `0 -> 1 -> 0` without ever turning negative, yet `')'` illegally closes before `'['` is closed.
+      - text: Three counters require $O(n)$ space in Python.
+        correct: false
+        why: Three integers use $O(1)$ space; the failure is **correctness**, not space.
+      - text: Three counters fail on `"()[]{}"` because sequential pairs reset the counters to negative.
+        correct: false
+        why: On `"()[]{}"`, each counter cleanly cycles `0 -> 1 -> 0`.
+      - text: Three counters cannot detect `"((("` because they never check final balance.
+        correct: false
+        why: Checking `c_paren == c_bracket == c_brace == 0` at the end easily catches `"((("`; the fatal flaw is cross-type interleaving.
+    explanation: |
+      Single-type `'()'` has no cross-type interleaving, so $O(1)$ space suffices; $\ge 2$ bracket types require a LIFO stack ($O(n)$ space).
+
+  - id: trap-odd-length-shortcut
+    type: mcq
+    prompt: |
+      Why is `if len(s) % 2 == 1: return False` a valid $O(1)$ early exit for **Valid Parentheses** (LeetCode #20)?
+    options:
+      - text: Because every valid string consists exclusively of matched opener-closer pairs, so its total length must be even.
+        correct: true
+        why: Every character in `s` is a bracket (no non-bracket text), and each valid pair contributes `2` characters.
+      - text: Because the problem constraints forbid odd-length inputs.
+        correct: false
+        why: Constraints allow $1 \le n \le 10^4$, so odd-length inputs like `"("` or `"(()"` are valid test cases that must return `False`.
+      - text: Because Python `list.pop()` requires an even number of elements.
+        correct: false
+        why: '`list.pop()` works on any non-empty list regardless of parity.'
+      - text: Because an even-length string is always guaranteed to be valid.
+        correct: false
+        why: Even length is **necessary** but not **sufficient** (e.g., `"(]"` and `")("` have length 2 and are invalid).
+    explanation: |
+      Note that if a follow-up allows non-bracket characters (like letters/digits inside `"a(b)c"`), you must **remove** the `len(s) % 2 == 1` shortcut!
+
+  - id: cue-valid-parentheses
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #20):** Validate whether a string of multiple delimiter types (`'()[]{}'`, $n \le 10^4$) is properly nested and closed. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **LIFO Stack** + closer-to-opener map (`pairs = {")": "(", "]": "[", "}": "{"}`), guarding `not stack` on closers and returning `not stack` at the end.
+
+      **Complexity:** $O(n)$ time ($O(1)$ best case on odd length), $O(n)$ auxiliary space.
+    hint: Multiple nested delimiter types -> LIFO stack with empty guards.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-up variations** for **Valid Parentheses** (LeetCode #20)?
+    back: |
+      **Edge Cases:**
+      - Single bracket `"("` or `")"` (odd length / empty stack pop).
+      - Starts with closer `")("` (empty stack guard before `stack[-1]`).
+      - All openers `"(("` (`return not stack`, never `return True`).
+      - Interleaved `"([)]"` (proves stack > counters).
+
+      **Follow-Ups:**
+      1. **Only `'()'` allowed:** Drop space from $O(n)$ to **$O(1)$** using a single integer `balance` counter.
+      2. **Non-bracket characters present (e.g., `"a(b[c])"`):** Remove the `len(s) % 2 == 1` check and ignore characters not in openers/closers.
+      3. **Minimum Remove to Make Valid (#1249):** Push **indices** of `'('` onto the stack; any unmatched `')'` or leftover stack indices are marked for deletion in $O(n)$ time.
+      4. **Longest Valid Parentheses (#32):** Push indices onto a stack seeded with `-1` to measure valid substring lengths in $O(n)$ time.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Valid Parentheses** (LeetCode #20): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Does `s` contain only the 6 bracket characters `'()[]{}'`, or can other characters appear? Can `s` be empty?"* (Only `'()[]{}'`, $1 \le n \le 10^4$.)
+      2. **Baseline:** *"Repeatedly stripping `'()'`, `'[]'`, `'{}'` works conceptually, but takes $O(n^2)$ on deeply nested strings. Three counters are $O(1)$ space but fail on interleaved `'([)]'`."*
+      3. **Optimize:** *"Since the most recently opened bracket must close first (LIFO), I'll use a stack and a 3-entry closer-to-opener map. Odd length returns `False` in $O(1)$. Push openers; on a closer, return `False` if `not stack or stack[-1] != pairs[ch]`, else pop. Return `not stack` at the end -> $O(n)$ time, $O(n)$ space."*
+      4. **Verify:** *"I'll dry-run `")("` (catches empty-stack pop), `"(("` (catches `return not stack`), and `"([)]"` (confirms LIFO order)."*

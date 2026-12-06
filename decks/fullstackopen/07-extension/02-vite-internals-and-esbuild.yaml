@@ -1,0 +1,1086 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Full Stack Open — Part 7b: Vite internals and esbuild.
+# Covers bundling and dependency graphs, Vite dev mode (native ESM + esbuild
+# node_modules pre-bundling) vs. production builds (Rollup + esbuild), hands-on
+# esbuild CLI flags, transpilation vs. polyfills and @vitejs/plugin-legacy,
+# vite.config.js (defineConfig, server.proxy, VITE_ env vars, import.meta.env),
+# CSS Modules/Sass, source maps, and Rollup-compatible Vite plugins.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: fso.07.vite-internals-and-esbuild
+  name: "7b. Vite internals and esbuild"
+  summary: JavaScript bundling fundamentals, Vite dev vs. production architecture (native ESM, esbuild, Rollup, tree-shaking, Fast Refresh), hands-on esbuild CLI, transpilation vs. polyfills, vite.config.js (proxy, env vars, CSS Modules, source maps), and Vite plugins from Full Stack Open Part 7.
+  tags:
+    - subpart::7b
+    - vite
+    - esbuild
+    - rollup
+    - bundling
+  sources:
+    - https://courses.mooc.fi/org/uh-cs/courses/full-stack-open-extension
+    - https://courses.mooc.fi/org/uh-cs/courses/full-stack-open-extension/chapter-3
+  related:
+    - fso.07.more-about-react-hooks
+cards:
+  # ---------------------------------------------------------------------------
+  # Bundling Fundamentals & Tooling Context (8 cards)
+  # ---------------------------------------------------------------------------
+  - id: bundling-definition-and-dependency-graph
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::bundling
+    front: |
+      What does a JavaScript bundler do starting from an entry point like `src/main.jsx` when you run `npm run build`?
+    back: |
+      It recursively traces every `import` statement to build a **dependency graph** of your source files and `node_modules` libraries, then combines, transpiles, tree-shakes, and minifies them into hashed production files under `dist/assets/` referenced by `dist/index.html`.
+
+  - id: why-bundle-for-production
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::bundling
+    front: |
+      What three key benefits does bundling provide over serving dozens of raw source files with separate `<script>` tags in production?
+    back: |
+      1. **Fewer HTTP requests** (consolidates app code and libraries into a small set of assets).
+      2. **Minification & tree-shaking** (strips whitespace, shortens identifiers, and removes unused exports).
+      3. **Transpilation & cache busting** (converts JSX/TS to browser JS and adds content hashes like `index-<hash>.js` to filenames).
+
+  - id: dist-index-html-tags-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::bundling
+    text: |
+      After `npm run build`, Vite emits `dist/index.html` linking the hashed bundle via `<script type="{{c1::module}}" crossorigin src="/assets/index-<hash>.js">` and extracted styles via `<link rel="{{c2::stylesheet}}" href="/assets/index-<hash>.css">`.
+
+  - id: cra-vite-webpack-lineage
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::tooling
+    front: |
+      How do Vite, Create React App (CRA), and Webpack relate in the modern React ecosystem?
+    back: |
+      **Vite** replaced the deprecated Create React App as the standard React build tool. **Webpack** dominated the 2010s and still appears in legacy/enterprise codebases (sharing core concepts like entry points, loaders/plugins, and output), but is not recommended for new projects.
+
+  - id: tree-shaking-definition-reversed
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::bundling
+    front: |
+      Tree-shaking (in Rollup / Vite production builds)
+    back: |
+      Static analysis of ES module imports/exports that eliminates dead, unused code from the final production bundle
+
+  - id: content-hash-filename-purpose
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::bundling
+    front: |
+      Why does Vite include a content hash in production asset filenames like `dist/assets/index-D4x9a1b2.js`?
+    back: |
+      It enables aggressive browser caching (cache busting): when code changes, the hash changes so browsers immediately fetch the new file instead of serving a stale cached bundle.
+
+  - id: entry-point-concept-reversed
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::bundling
+    front: |
+      Entry point (in Vite / esbuild / Webpack)
+    back: |
+      The root source file (typically `src/main.jsx`) from which a bundler begins tracing `import` statements to construct the dependency graph
+
+  - id: trace-jsx-transpilation-output
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::transpilation
+    front: |
+      What valid JavaScript expression does `<App />` transpile into under classic vs. automatic JSX transform, and what is the runtime type of the first argument (`App`)?
+    back: |
+      Under the classic transform it compiles to `React.createElement(App, null)` (and under `--jsx=automatic`, `jsx(App, {})` from `react/jsx-runtime`). The first argument is the **component function reference `App`** itself—not the string `"App"` (strings are reserved for host DOM tags like `"div"`).
+
+  # ---------------------------------------------------------------------------
+  # Vite Architecture: Dev vs. Prod, esbuild & Rollup (9 cards)
+  # ---------------------------------------------------------------------------
+  - id: vite-dev-vs-prod-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::vite
+    prompt: Compare **Vite development mode** (`npm run dev`) vs. **Vite production mode** (`npm run build`).
+    items:
+      - Dev mode (`npm run dev`)
+      - Production mode (`npm run build`)
+    criteria:
+      - aspect: App source bundling
+        values:
+          - Unbundled—served on demand as native ES modules
+          - Bundled & tree-shaken by Rollup into `dist/assets/`
+      - aspect: Role of esbuild
+        values:
+          - Pre-bundles `node_modules` & transpiles JSX/TS on demand
+          - Transpiles JSX/TS and minifies JS
+      - aspect: CSS delivery
+        values:
+          - Injected as `<style>` tags with HMR
+          - Extracted and minified into a `.css` file
+      - aspect: Source maps
+        values:
+          - Enabled automatically
+          - "Off by default (opt-in via `build.sourcemap: true`)"
+      - aspect: Mode-specific `.env` file
+        values:
+          - "`.env` + `.env.development`"
+          - "`.env` + `.env.production`"
+    explanation: |
+      Vite achieves instant dev startup by skipping app bundling in dev while relying on Rollup + esbuild for optimized production builds.
+
+  - id: esbuild-vs-rollup-in-vite-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::vite
+      - topic::esbuild
+    prompt: Compare **esbuild** and **Rollup** in Vite's architecture.
+    items:
+      - esbuild
+      - Rollup
+    criteria:
+      - aspect: Primary strength
+        values:
+          - Extreme speed (written in Go)
+          - Mature production bundle optimization & code splitting
+      - aspect: Tasks inside Vite
+        values:
+          - Dev `node_modules` pre-bundling, JSX/TS transpilation, JS minification
+          - Production bundling, tree-shaking, chunk splitting
+      - aspect: Plugin ecosystem
+        values:
+          - Smaller bundle-level plugin ecosystem
+          - Rich, mature plugin API reused directly by Vite
+    explanation: |
+      Vite pairs esbuild's speed for dev and transpilation with Rollup's superior code splitting, chunk optimization, and plugin ecosystem for production builds.
+
+  - id: why-vite-dev-starts-instantly
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::vite
+    front: |
+      Why does `npm run dev` in Vite start almost instantaneously regardless of how large your application grows?
+    back: |
+      Vite does **not** bundle your application source files on startup. Instead, it serves files directly to the browser as **native ES modules** and transpiles only the files actually requested by the current page on demand.
+
+  - id: vite-prebundling-node-modules-two-reasons
+    type: basic
+    difficulty: hard
+    tags:
+      - topic::vite
+      - topic::esbuild
+    front: |
+      Even though Vite serves your app code unbundled in dev mode, it pre-bundles `node_modules` dependencies with esbuild and caches them on disk. What **two** problems does this solve?
+    back: |
+      1. **CommonJS-to-ESM conversion**: Many npm packages still ship CommonJS (`module.exports`), which browsers cannot execute natively as ES modules.
+      2. **Request-waterfall consolidation**: Libraries with hundreds of tiny internal modules (like `lodash-es`) are merged into a single module so the browser doesn't fire hundreds of HTTP requests on page load.
+
+  - id: vite-why-rollup-for-production-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::vite
+      - topic::rollup
+    prompt: |
+      If esbuild is written in Go and orders of magnitude faster than Rollup, why does Vite still use Rollup for `npm run build`?
+    options:
+      - text: Rollup offers more mature code splitting, chunk optimization, and a richer bundle-level plugin ecosystem than esbuild.
+        correct: true
+        why: Vite pairs esbuild's dev/transpilation speed with Rollup's superior production chunking and plugin API.
+      - text: esbuild can only transpile TypeScript and JSX and lacks a `--bundle` mode for production apps.
+        correct: false
+        why: esbuild has a full `--bundle` mode, though its code splitting and plugin API are less mature than Rollup's.
+      - text: Rollup is written in Rust and compiles production bundles faster than Go-based esbuild.
+        correct: false
+        why: Rollup is written in JavaScript (slower than esbuild), which is why Vite uses esbuild in dev and Rollup only for production builds.
+      - text: esbuild cannot minify JavaScript or generate `.map` source maps for browser DevTools.
+        correct: false
+        why: esbuild supports both `--minify` and `--sourcemap`, and Vite uses esbuild as its default JS minifier.
+    explanation: |
+      Production builds run far less often than dev reloads, so Vite prioritizes Rollup's bundle quality and plugin compatibility over raw build speed.
+
+  - id: fast-refresh-hmr-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::vite
+    text: |
+      In Vite, `@vitejs/plugin-react` enables **{{c1::Fast Refresh}}**—a form of Hot Module Replacement (HMR) that updates edited React components in place while preserving their current {{c2::component state::local hook values}}.
+
+  - id: vite-prebundle-disk-cache
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::vite
+    front: |
+      Why does Vite cache pre-bundled `node_modules` dependencies on disk (under `node_modules/.vite`) across dev server restarts?
+    back: |
+      Dependencies change far less frequently than application source code, so caching the esbuild pre-bundle avoids re-converting `node_modules` every time `npm run dev` starts.
+
+  - id: vite-rollup-esbuild-roles-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::vite
+    text: |
+      During `npm run build`, Vite uses {{c1::Rollup}} for bundling and tree-shaking, {{c2::esbuild}} for JSX/TS transpilation and JS minification, and its built-in minifier for {{c3::CSS}}.
+
+  - id: why-dev-esm-works-in-modern-browsers
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::vite
+    front: |
+      What browser capability introduced in modern browsers (Chrome 87+, Firefox 78+, Safari 14+, Edge 88+) makes Vite's unbundled dev server possible?
+    back: |
+      Native support for **ES Modules** (`<script type="module">` and `import`/`export`), letting the browser itself resolve and fetch imported `.js` modules directly from Vite's dev server.
+
+  # ---------------------------------------------------------------------------
+  # Hands-on esbuild CLI (11 cards)
+  # ---------------------------------------------------------------------------
+  - id: api-esbuild-cli-build-flags
+    type: api
+    difficulty: medium
+    tags:
+      - topic::esbuild
+    symbol: esbuild CLI (build flags)
+    signature: "esbuild src/main.jsx --bundle --minify --sourcemap --outfile=dist/main.js --jsx=automatic"
+    summary: |
+      Compiles and bundles a React entry file and its `node_modules` dependencies into a single browser-ready JavaScript file with optional minification and source map generation.
+    when_to_use:
+      - Understanding low-level bundling directly or building lightweight JS/JSX bundles without a full Vite config.
+    code_examples:
+      - lang: bash
+        title: Production-style esbuild bundle with minification and source map
+        code: |
+          npx esbuild src/main.jsx \
+            --bundle \
+            --minify \
+            --sourcemap \
+            --outfile=dist/main.js \
+            --jsx=automatic
+    alternatives:
+      - name: vite build
+        difference: Adds Rollup code splitting, HTML injection, CSS extraction, asset hashing, and Vite plugins on top of esbuild.
+    bidirectional: true
+
+  - id: api-esbuild-cli-dev-flags
+    type: api
+    difficulty: medium
+    tags:
+      - topic::esbuild
+    symbol: esbuild CLI (--watch & --servedir)
+    signature: "esbuild src/main.jsx --bundle --outfile=dist/main.js --jsx=automatic --servedir=./dist --watch"
+    summary: |
+      Runs esbuild in continuous rebuild mode (`--watch`) while serving static files from `dist/` (`--servedir=./dist`, defaulting to port `8000`)—without HMR/Fast Refresh.
+    when_to_use:
+      - Testing a minimal bundler-driven dev loop to contrast manual-refresh rebuilds against Vite's HMR dev server.
+    code_examples:
+      - lang: bash
+        title: Minimal esbuild watch + static dev server
+        code: |
+          npx esbuild src/main.jsx \
+            --bundle \
+            --outfile=dist/main.js \
+            --jsx=automatic \
+            --servedir=./dist \
+            --watch
+    alternatives:
+      - name: vite (npm run dev)
+        difference: Serves native ESM with instant startup and state-preserving Fast Refresh (HMR) instead of full re-bundles and manual browser refreshes.
+    bidirectional: true
+
+  - id: esbuild-dev-vs-vite-dev-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::esbuild
+      - topic::vite
+    prompt: Compare **esbuild's dev server** (`--watch --servedir`) vs. **Vite's dev server** (`npm run dev`).
+    items:
+      - esbuild (`--watch --servedir`)
+      - Vite (`npm run dev`)
+    criteria:
+      - aspect: How app files are served
+        values:
+          - Re-bundles into `dist/main.js` on every file save
+          - Serves source files directly as native ES modules
+      - aspect: HMR / Fast Refresh?
+        values:
+          - "No (requires manual browser refresh; resets React state)"
+          - "Yes (updates edited components while preserving state)"
+      - aspect: Default dev port
+        values:
+          - "`8000`"
+          - "`5173` (configurable via `server.port`)"
+    explanation: |
+      esbuild's `--watch --servedir` shows the mechanics of a watch-rebuild loop, while Vite adds native ESM and Fast Refresh for a much smoother developer experience.
+
+  - id: bug-esbuild-missing-bundle-flag
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::esbuild
+    prompt: |
+      Running this esbuild command produces `dist/main.js`, but opening `dist/index.html` (which loads `<script src="./main.js"></script>`) fails in the browser with `SyntaxError: Cannot use import statement outside a module`. Find and fix the bug.
+    bad_code:
+      lang: bash
+      code: |
+        esbuild src/main.jsx --outfile=dist/main.js --jsx=automatic
+    good_code:
+      lang: bash
+      code: |
+        esbuild src/main.jsx --bundle --outfile=dist/main.js --jsx=automatic
+    bug: |
+      Omitting `--bundle` tells esbuild to only transpile `src/main.jsx` in isolation, leaving bare `import` statements (`react-dom/client`, `./App`) unresolved in `dist/main.js`.
+    explanation: |
+      Pass `--bundle` so esbuild resolves and inlines all imported local modules and `node_modules` dependencies into `dist/main.js`.
+
+  - id: bug-esbuild-missing-jsx-automatic
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::esbuild
+    prompt: |
+      `App.jsx` uses JSX without `import React from 'react'`. Bundling with this esbuild command succeeds, but the browser throws `ReferenceError: React is not defined` at runtime. Find and fix the bug.
+    bad_code:
+      lang: bash
+      code: |
+        esbuild src/main.jsx --bundle --outfile=dist/main.js
+    good_code:
+      lang: bash
+      code: |
+        esbuild src/main.jsx --bundle --outfile=dist/main.js --jsx=automatic
+    bug: |
+      By default esbuild uses the classic JSX transform (`React.createElement`), which requires `React` to be in scope in every JSX file. Without `import React from 'react'`, the browser throws `ReferenceError`.
+    explanation: |
+      Pass `--jsx=automatic` so esbuild uses React's modern automatic JSX runtime (`react/jsx-runtime`), eliminating manual `React` imports.
+
+  - id: bug-esbuild-watch-without-servedir
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::esbuild
+    prompt: |
+      Running `npm run dev` with this esbuild script rebuilds `dist/main.js` when you edit `App.jsx`, but visiting `http://localhost:8000` fails with `ERR_CONNECTION_REFUSED`. Find and fix the bug.
+    bad_code:
+      lang: bash
+      code: |
+        esbuild src/main.jsx --bundle --outfile=dist/main.js --jsx=automatic --watch
+    good_code:
+      lang: bash
+      code: |
+        esbuild src/main.jsx --bundle --outfile=dist/main.js --jsx=automatic --servedir=./dist --watch
+    bug: |
+      `--watch` only watches files and rebuilds on change; it does not start an HTTP server unless `--servedir=./dist` is also supplied.
+    explanation: |
+      Combine `--servedir=./dist` with `--watch` to serve `dist/` on port `8000` while rebuilding automatically on save.
+
+  - id: esbuild-minify-size-impact
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::esbuild
+    front: |
+      What transformations does `--minify` perform on a JavaScript bundle, and why is it commonly paired with `--sourcemap` when debugging production builds?
+    back: |
+      Minification strips whitespace and comments, shortens local identifiers, and simplifies syntax without changing runtime behavior (shrinking bundle size dramatically). Because the resulting single-line code is unreadable in stack traces, `--sourcemap` maps minified locations back to original source lines.
+
+  - id: esbuild-sourcemap-output-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::esbuild
+    text: |
+      Adding `--{{c1::sourcemap}}` to an esbuild command targeting `--outfile=dist/main.js` emits a companion `dist/{{c2::main.js.map}}` file that maps minified lines back to your original `src/*.jsx` files in browser DevTools.
+
+  - id: trace-esbuild-cli-scripts-and-ports
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::esbuild
+    front: |
+      How does HTML handling differ between a standalone `esbuild --outfile=dist/main.js` build vs. `vite build`?
+    back: |
+      Standalone `esbuild` only emits JS (and `.js.map` with `--sourcemap`), so you must **manually author `dist/index.html`** with `<script src="./main.js"></script>` (and serve it via `npx serve dist` on `:3000` or `--servedir=./dist` on `:8000`). `vite build` processes the root `index.html` and automatically injects hashed `<script type="module">` and `<link rel="stylesheet">` tags into `dist/index.html`.
+
+  - id: esbuild-dev-dependency-install-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::esbuild
+    text: |
+      In a standalone esbuild React project, install `react` and `react-dom` as runtime dependencies, while installing the bundler only for build/dev time via `npm install {{c1::--save-dev::dev-only flag}} esbuild`.
+
+  - id: esbuild-no-hmr-behavior-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::esbuild
+    prompt: |
+      You are running `esbuild src/main.jsx --bundle --outfile=dist/main.js --jsx=automatic --servedir=./dist --watch` and edit a heading inside `App.jsx`. What happens in your open browser tab?
+    options:
+      - text: esbuild rebuilds `dist/main.js` on save, and you must manually refresh the browser tab to see the new heading (resetting React state).
+        correct: true
+        why: esbuild's `--watch --servedir` has no HMR or Fast Refresh; it only rebuilds the bundle for the next manual page load.
+      - text: The heading updates instantly in place while preserving existing `useState` values via Fast Refresh.
+        correct: false
+        why: Fast Refresh requires Vite + `@vitejs/plugin-react`, not standalone esbuild CLI.
+      - text: esbuild triggers a full automatic browser reload over WebSockets so state resets without clicking Refresh.
+        correct: false
+        why: esbuild's `--servedir` does not inject a live-reload script unless you manually wire an SSE listener to `/esbuild`.
+      - text: "`dist/main.js` stays stale until you stop `--watch` and run a separate production build."
+        correct: false
+        why: "`--watch` automatically rebuilds `dist/main.js` on every saved change."
+    explanation: |
+      Raw esbuild `--watch --servedir` automates rebuilds, whereas Vite adds live HMR/Fast Refresh on top.
+
+  # ---------------------------------------------------------------------------
+  # Transpilation, Targets & Polyfills (8 cards)
+  # ---------------------------------------------------------------------------
+  - id: transpilation-vs-polyfills-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::transpilation
+    prompt: Compare **transpilation** vs. **polyfills** for browser compatibility.
+    items:
+      - Transpilation
+      - Polyfills
+    criteria:
+      - aspect: Problem solved
+        values:
+          - Converts unsupported **syntax** (JSX, TypeScript, newer JS syntax) into older JS syntax
+          - Implements missing **runtime APIs** (e.g., `Promise`, `Array.prototype.toSorted`) in older browsers
+      - aspect: When it runs
+        values:
+          - At build/dev time (esbuild or Babel)
+          - At runtime inside the browser
+      - aspect: Example
+        values:
+          - "`<App />` → `React.createElement(App, null)`"
+          - Providing a JS implementation of `Promise` when `window.Promise` is missing
+      - aspect: Vite mechanism
+        values:
+          - esbuild (default) or Babel via `@vitejs/plugin-legacy`
+          - "`@vitejs/plugin-legacy` or top-of-`main.jsx` import"
+    explanation: |
+      Transpilation rewrites syntax, while polyfills supply missing standard-library functions and objects at runtime.
+
+  - id: why-transpilation-alone-cannot-fix-missing-promise
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::transpilation
+    front: |
+      Why does transpiling modern JavaScript to ES5 syntax still fail in an old browser if your code calls `new Promise(...)` without a polyfill?
+    back: |
+      `new Promise(...)` is already valid ES5 **syntax**, so a transpiler leaves it untouched. If the browser's JS engine lacks a built-in `Promise` implementation at runtime, a **polyfill** must supply it.
+
+  - id: vite-default-browser-targets-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::vite
+      - topic::transpilation
+    text: |
+      By default, Vite targets browsers supporting {{c1::native ES modules}} (modern Chrome, Firefox, Safari, Edge) to keep production bundles small; to support older browsers, add `{{c2::@vitejs/plugin-legacy}}`.
+
+  - id: api-vitejs-plugin-legacy
+    type: api
+    difficulty: medium
+    tags:
+      - topic::vite
+      - topic::plugins
+    symbol: "@vitejs/plugin-legacy"
+    signature: "import legacy from '@vitejs/plugin-legacy'; plugins: [react(), legacy({ targets: ['defaults', 'not IE 11'] })]"
+    summary: |
+      Official Vite plugin that generates a separate Babel-transpiled legacy bundle plus required runtime polyfills for older browsers while still serving the smaller modern ESM bundle to modern browsers.
+    when_to_use:
+      - Supporting older browsers that lack native ES modules or newer JS runtime APIs without penalizing modern browsers.
+    code_examples:
+      - lang: javascript
+        title: Configuring @vitejs/plugin-legacy in vite.config.js
+        code: |
+          import { defineConfig } from 'vite'
+          import react from '@vitejs/plugin-react'
+          import legacy from '@vitejs/plugin-legacy'
+
+          export default defineConfig({
+            plugins: [
+              react(),
+              legacy({ targets: ['defaults', 'not IE 11'] }),
+            ],
+          })
+    alternatives:
+      - name: Manual polyfill import in src/main.jsx
+        difference: Lightweight when you only need one specific runtime polyfill rather than full legacy ES5 transpilation.
+    bidirectional: true
+
+  - id: polyfill-definition-reversed
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::transpilation
+    front: |
+      Polyfill (in frontend web development)
+    back: |
+      Runtime JavaScript code that implements a modern browser or standard-library API (such as `Promise`) in older browsers that lack native support
+
+  - id: checking-browser-support-resources
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::transpilation
+    front: |
+      Which two standard web references let you check browser compatibility tables to decide whether a JavaScript or CSS feature needs a polyfill or legacy build target?
+    back: |
+      **Can I use** (`caniuse.com`) and **MDN Web Docs** browser compatibility tables.
+
+  - id: vite-on-demand-dev-transpilation
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::vite
+    front: |
+      In Vite dev mode, when is a `.jsx` or `.ts` file transpiled to plain browser JavaScript?
+    back: |
+      **On demand** by esbuild at the moment the browser requests that module over HTTP—files on unvisited routes are not transpiled until needed.
+
+  - id: plugin-legacy-dual-bundle-mcq
+    type: mcq
+    difficulty: hard
+    tags:
+      - topic::vite
+      - topic::plugins
+    prompt: |
+      When you add `@vitejs/plugin-legacy` to `vite.config.js`, how does it avoid slowing down modern browsers with heavy ES5 code and polyfills?
+    options:
+      - text: It emits a separate legacy Babel-transpiled bundle + polyfills loaded only by older browsers, while modern browsers continue loading the smaller native ESM bundle.
+        correct: true
+        why: Dual-bundle output (`<script type="module">` vs. legacy fallback) keeps modern browsers fast while maintaining compatibility for older targets.
+      - text: It transpiles the single main bundle down to ES5 and ships all polyfills to every browser, relying on gzip to hide the size increase.
+        correct: false
+        why: Shipping one ES5 bundle would bloat modern browsers; `@vitejs/plugin-legacy` emits separate modern and legacy bundles.
+      - text: It uses esbuild to emit ES5 syntax without Babel and skips runtime polyfills altogether.
+        correct: false
+        why: "`@vitejs/plugin-legacy` uses Babel for legacy transpilation and injects required runtime polyfills."
+      - text: It runs only during `npm run dev` to warn about unsupported APIs without changing `npm run build` output.
+        correct: false
+        why: "`@vitejs/plugin-legacy` specifically generates legacy production chunks during `npm run build`."
+    explanation: |
+      Dual modern/legacy bundles give older browsers required polyfills without bloating the payload for modern browsers.
+
+  # ---------------------------------------------------------------------------
+  # Vite Configuration: Dev Server, Proxy & Env Vars (12 cards)
+  # ---------------------------------------------------------------------------
+  - id: api-vite-defineconfig
+    type: api
+    difficulty: easy
+    tags:
+      - topic::vite
+    symbol: defineConfig(config)
+    signature: "import { defineConfig } from 'vite'; export default defineConfig({ plugins, server, build })"
+    summary: |
+      Helper exported by `'vite'` used in `vite.config.js` / `vite.config.ts` to declare plugins, dev server/proxy settings, and production build options with full editor IntelliSense/type hints.
+    when_to_use:
+      - Customizing Vite beyond zero-config defaults (adding React/legacy plugins, configuring `/api` proxy, changing dev port, or enabling production source maps).
+    code_examples:
+      - lang: javascript
+        title: Standard vite.config.js with dev server and proxy
+        code: |
+          import { defineConfig } from 'vite'
+          import react from '@vitejs/plugin-react'
+
+          export default defineConfig({
+            plugins: [react()],
+            server: {
+              port: 3000,
+              open: true,
+              proxy: {
+                '/api': {
+                  target: 'http://localhost:3001',
+                  changeOrigin: true,
+                },
+              },
+            },
+          })
+    alternatives:
+      - name: Plain export default { ... }
+        difference: Works at runtime, but loses `defineConfig`'s automatic IDE autocompletion and type checking.
+    bidirectional: true
+
+  - id: api-vite-server-proxy
+    type: api
+    difficulty: medium
+    tags:
+      - topic::vite
+    symbol: server.proxy (vite.config.js)
+    signature: "server: { proxy: { '/api': { target: 'http://localhost:3001', changeOrigin: true } } }"
+    summary: |
+      Forwards matching relative requests (e.g., `/api/notes`) from the Vite dev server to a local backend origin so browser requests stay same-origin and avoid CORS configuration during development.
+    when_to_use:
+      - Developing a React frontend on `:5173`/`:3000` alongside an Express/JSON Server backend on `:3001` using relative `/api/...` URLs.
+    code_examples:
+      - lang: javascript
+        title: Proxying /api requests to a local Express server
+        code: |
+          export default defineConfig({
+            server: {
+              proxy: {
+                '/api': {
+                  target: 'http://localhost:3001',
+                  changeOrigin: true,
+                },
+              },
+            },
+          })
+    alternatives:
+      - name: cors() middleware on Express + full backend URL
+        difference: Requires configuring CORS headers on the backend and switching API base URLs between dev and prod.
+    bidirectional: true
+
+  - id: api-vite-import-meta-env
+    type: api
+    difficulty: medium
+    tags:
+      - topic::vite
+      - topic::env-vars
+    symbol: import.meta.env.VITE_*
+    signature: "const url = import.meta.env.VITE_BACKEND_URL"
+    summary: |
+      Vite's compile-time environment variable object exposed to client-side browser code; Vite **only** exposes variables prefixed with `VITE_` to prevent accidentally leaking server secrets into the public JS bundle.
+    when_to_use:
+      - Injecting environment-specific public configuration (like backend URLs or public API endpoints) from `.env`, `.env.development`, and `.env.production`.
+    code_examples:
+      - lang: javascript
+        title: Reading a VITE_-prefixed backend URL in React
+        code: |
+          // .env.development: VITE_BACKEND_URL=http://localhost:3001/api/notes
+          const baseUrl = import.meta.env.VITE_BACKEND_URL
+    alternatives:
+      - name: process.env.* (Node.js / legacy CRA)
+        difference: Node.js runtime API not automatically populated for Vite client code (Vite uses `import.meta.env` instead).
+    bidirectional: true
+
+  - id: bug-missing-vite-env-prefix
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::vite
+      - topic::env-vars
+    prompt: |
+      `.env` defines `BACKEND_URL=http://localhost:3001/api/notes`, yet `import.meta.env.BACKEND_URL` logs `undefined` in the browser. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        // .env
+        // BACKEND_URL=http://localhost:3001/api/notes
+
+        const baseUrl = import.meta.env.BACKEND_URL
+    good_code:
+      lang: javascript
+      code: |
+        // .env
+        // VITE_BACKEND_URL=http://localhost:3001/api/notes
+
+        const baseUrl = import.meta.env.VITE_BACKEND_URL
+    bug: |
+      Vite strips any environment variable that does not start with `VITE_` from client-side `import.meta.env` as a security safeguard against leaking server secrets.
+    explanation: |
+      Prefix browser-intended environment variables with `VITE_` in `.env*` files and read them via `import.meta.env.VITE_*`.
+
+  - id: bug-process-env-instead-of-import-meta-env
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::vite
+      - topic::env-vars
+    prompt: |
+      Migrating a component from Create React App to Vite throws `ReferenceError: process is not defined` in the browser. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const baseUrl = process.env.VITE_BACKEND_URL
+    good_code:
+      lang: javascript
+      code: |
+        const baseUrl = import.meta.env.VITE_BACKEND_URL
+    bug: |
+      Browsers have no Node.js `process` global, and Vite exposes client environment variables on `import.meta.env`, not `process.env`.
+    explanation: |
+      Always use `import.meta.env.VITE_*` in Vite frontend code.
+
+  - id: bug-proxy-placed-at-top-level-config
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::vite
+    prompt: |
+      Requests to `/api/notes` return Vite's `404` / `index.html` instead of reaching Express on port `3001`, even though `proxy` is defined in `vite.config.js`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        export default defineConfig({
+          plugins: [react()],
+          proxy: {
+            '/api': {
+              target: 'http://localhost:3001',
+              changeOrigin: true,
+            },
+          },
+        })
+    good_code:
+      lang: javascript
+      code: |
+        export default defineConfig({
+          plugins: [react()],
+          server: {
+            proxy: {
+              '/api': {
+                target: 'http://localhost:3001',
+                changeOrigin: true,
+              },
+            },
+          },
+        })
+    bug: |
+      `proxy` was placed at the top level of `defineConfig` instead of nested inside `server: { proxy: ... }`, so Vite silently ignores it.
+    explanation: |
+      Dev-server options (`port`, `open`, `proxy`) all belong under the `server` key in `vite.config.js`.
+
+  - id: bug-hardcoded-backend-url-bypasses-proxy
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::vite
+    prompt: |
+      `vite.config.js` configures `server.proxy['/api']` to `http://localhost:3001`, yet the browser still blocks requests with a CORS error. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const baseUrl = 'http://localhost:3001/api/notes'
+        const response = await fetch(baseUrl)
+    good_code:
+      lang: javascript
+      code: |
+        const baseUrl = '/api/notes'
+        const response = await fetch(baseUrl)
+    bug: |
+      Hardcoding `http://localhost:3001/api/notes` sends the browser request directly to port `3001` (cross-origin), completely bypassing Vite's dev proxy.
+    explanation: |
+      Use a relative path (`/api/notes`) so the request hits the Vite dev server on the same origin and gets forwarded by `server.proxy`.
+
+  - id: env-files-variants-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::env-vars
+    prompt: Compare `.env`, `.env.development`, `.env.production`, and `.env.example` in a Vite project.
+    items:
+      - "`.env`"
+      - "`.env.development`"
+      - "`.env.production`"
+      - "`.env.example`"
+    criteria:
+      - aspect: Loaded by Vite when?
+        values:
+          - Always (both `dev` and `build`)
+          - Only during `npm run dev`
+          - Only during `npm run build`
+          - Never loaded by Vite (documentation only)
+      - aspect: Git tracking guidance
+        values:
+          - Commit only if non-sensitive (otherwise gitignore)
+          - Often safe if local dev URLs only
+          - Add to `.gitignore` if it contains sensitive values
+          - Always commit to document required keys
+    explanation: |
+      Mode-specific files (`.env.development` / `.env.production`) override shared keys from `.env`, while `.env.example` documents required keys without real values.
+
+  - id: trace-vite-env-mode-resolution
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::env-vars
+    front: |
+      A Vite project has `.env` (`VITE_API=http://a`), `.env.development` (`VITE_API=http://b`, `SECRET=123`), and `.env.production` (`VITE_API=http://c`). What do `import.meta.env.VITE_API` and `import.meta.env.SECRET` evaluate to under `npm run dev` vs. `npm run build`?
+    back: |
+      - Under `npm run dev`: `VITE_API` is `'http://b'` (`.env.development` overrides `.env`) and `SECRET` is `undefined` (missing `VITE_` prefix).
+      - Under `npm run build`: `VITE_API` is `'http://c'` (`.env.production` overrides `.env`) and `SECRET` is `undefined`.
+
+  - id: trace-vite-proxy-url-forwarding
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::vite
+    front: |
+      With `server: { port: 3000, proxy: { '/api': { target: 'http://localhost:3001', changeOrigin: true } } }` in `vite.config.js`, what URL does `fetch('/api/notes')` reach on the backend, and what does `changeOrigin: true` do?
+    back: |
+      Vite forwards the full path unchanged to `http://localhost:3001/api/notes` while the browser stays same-origin on `http://localhost:3000` (avoiding CORS). `changeOrigin: true` rewrites the forwarded HTTP `Host` header to match the target origin (`localhost:3001`).
+
+  - id: vite-env-security-why-prefix-exists
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::env-vars
+      - topic::security
+    front: |
+      Why does Vite require the `VITE_` prefix to expose an environment variable to browser code, and why should secrets still never be prefixed with `VITE_`?
+    back: |
+      The `VITE_` prefix prevents accidental exposure of host/CI environment variables (like `DATABASE_URL` or `NPM_TOKEN`). Conversely, anything prefixed with `VITE_` is **inlined into the client JS bundle** visible to anyone in DevTools, so secrets must stay on the backend only.
+
+  - id: vite-server-open-and-port-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::vite
+    text: |
+      In `vite.config.js`, bind the dev server to `:3000` and launch a browser tab automatically on startup by setting `server: { {{c1::port::network binding key}}: 3000, {{c2::open::auto-launch key}}: true }`.
+
+  # ---------------------------------------------------------------------------
+  # CSS, Minification, Source Maps & Plugins (11 cards)
+  # ---------------------------------------------------------------------------
+  - id: css-regular-vs-modules-vs-sass-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::css
+      - topic::vite
+    prompt: Compare **regular CSS**, **CSS Modules**, and **Sass (`.scss`)** in Vite.
+    items:
+      - Regular CSS (`index.css`)
+      - CSS Modules (`App.module.css`)
+      - Sass (`App.scss`)
+    criteria:
+      - aspect: Import syntax
+        values:
+          - "`import './index.css'`"
+          - "`import styles from './App.module.css'`"
+          - "`import './App.scss'`"
+      - aspect: Class name scoping
+        values:
+          - Global across entire app
+          - Locally scoped per component (`className={styles.container}`)
+          - Global (unless named `*.module.scss`)
+      - aspect: Extra package install required?
+        values:
+          - "No (built-in)"
+          - "No (built-in)"
+          - "Yes (`npm install --save-dev sass`)"
+    explanation: |
+      Vite supports plain CSS and CSS Modules out of the box and supports Sass automatically once `sass` is installed.
+
+  - id: bug-css-module-missing-suffix
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::css
+      - topic::vite
+    prompt: |
+      In this Vite React component, `styles.container` evaluates to `undefined` so no CSS styles are applied. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        import styles from './App.css'
+
+        const App = () => <div className={styles.container}>Hello</div>
+    good_code:
+      lang: javascript
+      code: |
+        import styles from './App.module.css'
+
+        const App = () => <div className={styles.container}>Hello</div>
+    bug: |
+      Vite only activates CSS Modules (returning a scoped class-name map object) for files ending in `.module.css` (or `.module.scss`). Default-importing a plain `.css` file does not return a class map (it is deprecated/errored in modern Vite).
+    explanation: |
+      Rename the file on disk to `App.module.css` and import it as `import styles from './App.module.css'`.
+
+  - id: api-vite-build-sourcemap
+    type: api
+    difficulty: medium
+    tags:
+      - topic::vite
+    symbol: build.sourcemap (vite.config.js)
+    signature: "export default defineConfig({ build: { sourcemap: true } })"
+    summary: |
+      Enables generating `.js.map` source map files during `npm run build` so production stack traces can be mapped back to original source lines and files.
+    when_to_use:
+      - Uploading source maps privately to an error-monitoring service (like Sentry) so minified production stack traces remain readable.
+    code_examples:
+      - lang: javascript
+        title: Enabling production source maps in vite.config.js
+        code: |
+          export default defineConfig({
+            plugins: [react()],
+            build: {
+              sourcemap: true,
+            },
+          })
+    alternatives:
+      - name: "Default build.sourcemap: false"
+        difference: Faster production builds and does not expose original unminified source code in public browser DevTools.
+    bidirectional: true
+
+  - id: bug-sourcemap-wrong-config-level
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::vite
+    prompt: |
+      Running `npm run build` still emits no `.map` files in `dist/assets/` even though `sourcemap: true` is in `vite.config.js`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        export default defineConfig({
+          plugins: [react()],
+          sourcemap: true,
+        })
+    good_code:
+      lang: javascript
+      code: |
+        export default defineConfig({
+          plugins: [react()],
+          build: {
+            sourcemap: true,
+          },
+        })
+    bug: |
+      `sourcemap` is a nested option under `build: { sourcemap: true }`, not a top-level key in `defineConfig`.
+    explanation: |
+      Place production build options like `sourcemap` inside the `build` object of `vite.config.js`.
+
+  - id: prod-sourcemap-security-tradeoff-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::vite
+      - topic::security
+    prompt: |
+      What is the main trade-off of enabling `build: { sourcemap: true }` on a publicly hosted Vite production site?
+    options:
+      - text: It slows production builds and lets anyone open DevTools to read your original unminified source code (prefer uploading `.map` files privately to Sentry).
+        correct: true
+        why: Public `.map` files expose full source code; uploading them privately to an error monitor keeps stack traces readable without public exposure.
+      - text: It forces browsers to download `.map` files on every page visit, doubling download size for all end users.
+        correct: false
+        why: Browsers only fetch `.map` files when Developer Tools are opened, so normal visitors do not download them.
+      - text: "Enabling `build.sourcemap: true` turns off esbuild minification and Rollup tree-shaking."
+        correct: false
+        why: Minification and tree-shaking still run normally; `.map` files are emitted alongside the minified bundle.
+      - text: It breaks `import.meta.env.VITE_*` replacement during `npm run build`.
+        correct: false
+        why: Environment variable substitution is completely independent of source map generation.
+    explanation: |
+      Keep `.map` files off public static hosts when source privacy matters, or upload them directly to an error monitoring service during CI.
+
+  - id: api-vite-ecosystem-plugins
+    type: api
+    difficulty: medium
+    tags:
+      - topic::vite
+      - topic::plugins
+    symbol: vite-plugin-svgr
+    signature: "import svgr from 'vite-plugin-svgr'; plugins: [react(), svgr()]"
+    summary: |
+      Vite plugin that transforms `.svg` files into importable React components (`import Logo from './logo.svg?react'`) so you can pass props like `className` or `fill` directly to inline SVGs.
+    when_to_use:
+      - Rendering inline SVG icons as React components that need dynamic styling or props.
+    code_examples:
+      - lang: javascript
+        title: Registering vite-plugin-svgr in vite.config.js
+        code: |
+          import { defineConfig } from 'vite'
+          import react from '@vitejs/plugin-react'
+          import svgr from 'vite-plugin-svgr'
+
+          export default defineConfig({
+            plugins: [react(), svgr()],
+          })
+    alternatives:
+      - name: "Static SVG `<img>` import"
+        difference: Built into Vite with zero plugins (`import logoUrl from './logo.svg'`) when you only need an `<img src={logoUrl} />` URL.
+    bidirectional: true
+
+  - id: api-rollup-plugin-visualizer
+    type: api
+    difficulty: medium
+    tags:
+      - topic::vite
+      - topic::plugins
+    symbol: rollup-plugin-visualizer
+    signature: "import { visualizer } from 'rollup-plugin-visualizer'; plugins: [react(), visualizer()]"
+    summary: |
+      Rollup-compatible plugin that works directly in Vite's `plugins` array to generate an interactive treemap/sunburst HTML report showing which dependencies dominate your production bundle size.
+    when_to_use:
+      - Auditing and shrinking bloated `dist/assets/` production bundles by identifying unexpectedly large dependencies.
+    code_examples:
+      - lang: javascript
+        title: Adding rollup-plugin-visualizer to vite.config.js
+        code: |
+          import { defineConfig } from 'vite'
+          import react from '@vitejs/plugin-react'
+          import { visualizer } from 'rollup-plugin-visualizer'
+
+          export default defineConfig({
+            plugins: [react(), visualizer()],
+          })
+    alternatives:
+      - name: Vite build CLI size table
+        difference: Printed automatically by `npm run build` for total chunk sizes, but does not break down per-package contributions inside a chunk.
+    bidirectional: true
+
+  - id: why-rollup-plugins-work-in-vite
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::vite
+      - topic::plugins
+    front: |
+      Why can many existing Rollup plugins (such as `rollup-plugin-visualizer`) be added directly to Vite's `plugins: [...]` array?
+    back: |
+      Vite's plugin API is intentionally designed as an extension of **Rollup's plugin interface**, giving Vite immediate compatibility with Rollup's mature plugin ecosystem.
+
+  - id: vite-css-dev-vs-prod-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::css
+      - topic::vite
+    text: |
+      When you write `import './index.css'` in Vite, dev mode injects rules into `<{{c1::style::HTML tag}}>` elements with instant HMR, while `npm run build` extracts and minifies them into a hashed `.css` file inside `{{c2::dist/assets/::output subdirectory}}`.
+
+  - id: vite-sass-zero-config-install-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::css
+      - topic::vite
+    text: |
+      To import `.scss` stylesheets in Vite without adding any extra plugin configuration in `vite.config.js`, run `npm install --save-dev {{c1::sass}}`.
+
+  - id: vite-minification-tools
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::vite
+    front: |
+      Which minifiers does Vite use by default during `npm run build` for JavaScript and CSS?
+    back: |
+      Vite uses **esbuild** to minify JavaScript and its **built-in CSS minifier** to minify extracted CSS stylesheets.

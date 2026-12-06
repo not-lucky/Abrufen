@@ -1,0 +1,611 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #684: Redundant Connection (Graphs #12).
+# Covers incremental DFS reachability, degree-1 leaf peeling, and optimal 1-indexed Union-Find cycle detection.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0684
+  name: "12. Redundant Connection"
+  summary: Find the last edge in the unique cycle of a tree-plus-one-edge undirected graph in O(n * alpha(n)) time and O(n) space using 1-indexed Union-Find.
+  problem:
+    number: 684
+    title: Redundant Connection
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/redundant-connection/
+    statement: >-
+      In this problem, a tree is an undirected graph that is connected and has no cycles. You are
+      given a graph that started as a tree with n nodes labeled from 1 to n, with one additional
+      edge added. The added edge has two different vertices chosen from 1 to n, and was not an
+      edge that already existed. Return an edge that can be removed so that the resulting graph is
+      a tree of n nodes. If there are multiple answers, return the answer that occurs last in the
+      input. Constraints: n == edges.length, 3 <= n <= 1000, edges[i] = [a_i, b_i],
+      1 <= a_i < b_i <= n, no repeated edges, and the given graph is connected.
+    io_examples:
+      - input: "edges = [[1, 2], [1, 3], [2, 3]]"
+        output: "[2, 3]"
+        explanation: Adding [1, 2] and [1, 3] forms a tree; [2, 3] closes the cycle and occurs last.
+      - input: "edges = [[1, 2], [2, 3], [3, 4], [1, 4], [1, 5]]"
+        output: "[1, 4]"
+        explanation: Cycle is 1-2-3-4-1; [1, 4] is the last cycle edge ([1, 5] is a non-cycle branch).
+  tags:
+    - graphs
+    - union-find
+    - cycle-detection
+  sources:
+    - https://leetcode.com/problems/redundant-connection/
+  related:
+    - lc.graphs.overview
+    - lc.0323
+    - lc.0261
+    - lc.0207
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - union-find
+      - cycle-detection
+    hint: Allocate **1-indexed** DSU arrays of size `n + 1`; iterate `edges` left to right and return the **first** edge `[u, v]` where `find(u) == find(v)` (which is provably the **last** edge of the unique cycle!).
+    intuition: |
+      **Problem reframing:** A tree on $n$ nodes has $n - 1$ edges and zero cycles. Adding **one** extra edge creates **exactly one simple cycle**, and removing *any* edge on that cycle restores a tree—so we want the edge of that unique cycle that appears **last** in `edges`.
+
+      **Constraints:** $3 \le n \le 1000$, `len(edges) == n`, **1-indexed nodes `1..n`**, undirected, connected, no duplicate edges.
+
+      **Core invariant:** Process `edges` in order using 1-indexed Union-Find (`parent = list(range(n + 1))`). Every edge of the unique cycle except its **last** one connects two previously disconnected components (`find(u) != find(v)`). Therefore, the **first** edge where `find(u) == find(v)` is guaranteed to be the **last** edge of the cycle in `edges`.
+    approaches:
+      - name: Incremental DFS Reachability Check
+        time: O(n^2)
+        space: O(n)
+        notes: Before adding edge [u, v] to the adjacency list, runs DFS from u to check if v is already reachable; if so, [u, v] closes the cycle.
+        implementations:
+          - lang: python
+            title: Incremental DFS Cycle Check
+            code: |
+              def find_redundant_connection(edges: list[list[int]]) -> list[int]:
+                  n = len(edges)
+                  adj: list[list[int]] = [[] for _ in range(n + 1)]
+
+                  def reachable(src: int, dst: int) -> bool:
+                      seen = {src}
+                      stack = [src]
+                      while stack:
+                          node = stack.pop()
+                          if node == dst:
+                              return True
+                          for nbr in adj[node]:
+                              if nbr not in seen:
+                                  seen.add(nbr)
+                                  stack.append(nbr)
+                      return False
+
+                  for u, v in edges:
+                      if adj[u] and adj[v] and reachable(u, v):
+                          return [u, v]
+                      adj[u].append(v)
+                      adj[v].append(u)
+                  return []
+            notes: Easy to reason about, but O(n) DFS per edge yields O(n^2) worst-case time.
+      - name: Degree-1 Leaf Peeling (BFS)
+        time: O(n)
+        space: O(n)
+        notes: Repeatedly strips all degree-1 leaves via queue until only the unique cycle remains (degree >= 2), then scans edges backwards for the last cycle edge.
+        implementations:
+          - lang: python
+            title: Leaf-Peeling Cycle Isolation
+            code: |
+              from collections import deque
+
+
+              def find_redundant_connection(edges: list[list[int]]) -> list[int]:
+                  n = len(edges)
+                  adj: list[list[int]] = [[] for _ in range(n + 1)]
+                  deg = [0] * (n + 1)
+                  for u, v in edges:
+                      adj[u].append(v)
+                      adj[v].append(u)
+                      deg[u] += 1
+                      deg[v] += 1
+
+                  q = deque(i for i in range(1, n + 1) if deg[i] == 1)
+                  while q:
+                      node = q.popleft()
+                      deg[node] = 0
+                      for nbr in adj[node]:
+                          if deg[nbr] > 0:
+                              deg[nbr] -= 1
+                              if deg[nbr] == 1:
+                                  q.append(nbr)
+
+                  for u, v in reversed(edges):
+                      if deg[u] >= 2 and deg[v] >= 2:
+                          return [u, v]
+                  return []
+            notes: Strict O(n) time without inverse Ackermann, at the cost of building adj and deg arrays.
+      - name: 1-Indexed Union-Find (DSU) Cycle Detection (Optimal)
+        time: O(n * alpha(n))
+        space: O(n)
+        notes: Single pass over edges with path halving + union by rank; returns the first edge whose endpoints share a root.
+        implementations:
+          - lang: python
+            title: Optimal 1-Indexed Union-Find
+            code: |
+              def find_redundant_connection(edges: list[list[int]]) -> list[int]:
+                  n = len(edges)
+                  parent = list(range(n + 1))
+                  rank = [0] * (n + 1)
+
+                  def find(x: int) -> int:
+                      while parent[x] != x:
+                          parent[x] = parent[parent[x]]
+                          x = parent[x]
+                      return x
+
+                  def union(a: int, b: int) -> bool:
+                      ra, rb = find(a), find(b)
+                      if ra == rb:
+                          return False
+                      if rank[ra] < rank[rb]:
+                          ra, rb = rb, ra
+                      parent[rb] = ra
+                      if rank[ra] == rank[rb]:
+                          rank[ra] += 1
+                      return True
+
+                  for u, v in edges:
+                      if not union(u, v):
+                          return [u, v]
+                  return []
+            notes: O(n * alpha(n)) time, O(n) space, zero adjacency list allocation.
+    edge_cases:
+      - Minimum triangle n = 3 (edges = [[1, 2], [1, 3], [2, 3]] -> [2, 3]).
+      - Non-cycle tail edges appearing AFTER the cycle closes (e.g., [[1, 2], [2, 3], [1, 3], [3, 4]] -> [1, 3], NOT [3, 4]).
+      - Node label n (1-indexed!) requires array size n + 1 so parent[n] never raises IndexError.
+      - Star graph plus 1 chord where all edges touch node 1 except the cycle-closing chord.
+    pitfalls:
+      - Allocating parent = list(range(n)) instead of list(range(n + 1)) crashes with IndexError on 1-indexed node n.
+      - Returning edges[-1] naively breaks whenever non-cycle branches appear after the cycle in edges.
+      - Setting parent[u] = v instead of parent[find(u)] = find(v) detaches subtrees and misses the cycle.
+      - Trying to reuse plain undirected Union-Find for directed Redundant Connection II (#685) without checking in-degree 2.
+    follow_ups:
+      - "Redundant Connection II (LeetCode #685 — directed rooted tree): must handle both cycles AND nodes with in-degree 2 (two parents), testing candidate parent edges with Union-Find."
+      - "Graph Valid Tree (LeetCode #261): identical cycle check plus verifying len(edges) == n - 1."
+      - "Find ALL edges on the unique cycle: run degree-1 leaf peeling; every edge with deg[u] >= 2 and deg[v] >= 2 belongs to the cycle."
+    extra: |
+      **Why 1-indexed `n + 1` is cleaner than `u - 1`:** Allocating one extra unused slot at index `0` (`list(range(n + 1))`) costs 8 bytes and eliminates off-by-one `u - 1` / `v - 1` subtraction bugs everywhere in `find` and `union`.
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Redundant Connection** (LeetCode #684), what do the constraints (`n == len(edges)`, `3 <= n <= 1000`, `1 <= a_i < b_i <= n`) tell you about graph structure and indexing?
+    back: |
+      - **`n` nodes, `n` edges, connected:** A connected graph with $n$ nodes and $n$ edges (a **unicyclic** graph) has **exactly one simple cycle**. Removing any edge on that cycle leaves a valid tree; removing any non-cycle edge disconnects the graph.
+      - **`1 <= a_i < b_i <= n` (1-indexed!):** Node labels include `n`, so DSU arrays must have length **`n + 1`** (not `n`).
+      - **Complexity target:** $O(n^2)$ incremental DFS passes at $n = 1000$, but **Union-Find** ($O(n \cdot \alpha(n))$) or **Leaf Peeling** ($O(n)$) is optimal.
+
+  - id: approach-dfs-intuition
+    type: basic
+    front: |
+      How does **Incremental DFS Reachability** solve **Redundant Connection** (LeetCode #684), and why does it bottleneck?
+    back: |
+      **Approach:** Start with an empty graph. For each edge `[u, v]` in `edges`, run DFS from `u` to test whether `v` is **already reachable** via previously added edges. If yes, `[u, v]` closes the unique cycle—return `[u, v]` immediately; otherwise add `[u, v]` to `adj`.
+
+      - **Bottleneck:** Checking reachability from scratch via DFS costs $O(n)$ per edge, giving **$O(n^2)$** worst-case time across $n$ edges.
+
+  - id: approach-dfs-complexity
+    type: cloze
+    text: |
+      Incremental DFS reachability for **Redundant Connection** (`#684`) performs up to $n$ searches of $O(n)$ each, taking {{c1::$O(n^2)$::time}} time and {{c2::$O(n)$::space}} space.
+
+  - id: approach-peeling-intuition
+    type: basic
+    front: |
+      How does **Degree-1 Leaf Peeling (BFS)** isolate the redundant edge in **LeetCode #684** in strict $O(n)$ time?
+    back: |
+      **Mechanism:**
+      1. Build `adj` and `deg[1..n]`. Enqueue all degree-1 leaves.
+      2. Pop each leaf, set its degree to `0`, decrement its neighbor's degree, and enqueue any neighbor whose degree drops to `1`.
+      3. Once the queue empties, **every non-cycle branch has been stripped away** (`deg == 0`), leaving **only** the nodes on the unique cycle with `deg >= 2`.
+      4. Scan `edges` in **reverse** and return the first `[u, v]` with `deg[u] >= 2 and deg[v] >= 2`.
+
+  - id: approach-peeling-complexity
+    type: cloze
+    text: |
+      Degree-1 leaf peeling for **Redundant Connection** (`#684`) runs in strict {{c1::$O(n)$::time}} time and {{c2::$O(n)$::space}} space, isolating the unique cycle as all vertices remaining with {{c3::`deg >= 2`::cycle condition}}.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the **Union-Find** mental model for **Redundant Connection** (LeetCode #684).
+    back: |
+      Maintain connected components dynamically as edges arrive in input order using 1-indexed `parent = list(range(n + 1))` and `rank = [0] * (n + 1)`.
+
+      - If `find(u) != find(v)`: adding `[u, v]` merges two separate trees without forming a cycle -> `union(u, v)` returns `True`.
+      - If `find(u) == find(v)`: a path between `u` and `v` **already exists** among earlier edges -> `[u, v]` completes the unique cycle -> return `[u, v]` immediately!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove why returning the **first** edge where `find(u) == find(v)` in Union-Find is guaranteed to be the **last** edge of the unique cycle in `edges` (**LeetCode #684**).
+    back: |
+      1. **Cycle uniqueness:** Since the graph is a connected tree plus 1 extra edge, it contains **exactly one** simple cycle $C$ of length $k \ge 3$.
+      2. **First $k - 1$ cycle edges:** Removing any single edge from $C$ leaves a connected acyclic path. Thus, when processing `edges` left to right, the first $k - 1$ edges belonging to $C$ always connect two endpoints that are not yet in the same component (`find(u) != find(v)`).
+      3. **Last ($k$-th) cycle edge:** The very moment the **$k$-th (last)** edge of $C$ appears in `edges`, its two endpoints are already connected via the other $k - 1$ edges of $C$, so `find(u) == find(v)` triggers on that exact edge! No non-cycle edge can ever trigger `find(u) == find(v)` because non-cycle edges are bridges.
+      4. **Complexity:** At most $n$ `union`/`find` calls with path compression + union by rank $\implies$ **$O(n \cdot \alpha(n))$ time** and **$O(n)$ space**.
+
+  - id: invariant-1-indexed-dsu
+    type: cloze
+    text: |
+      In **Redundant Connection** (`#684`), because nodes are labeled `1..n`, initialize `parent = {{c1::list(range(n + 1))::1-indexed parent}}` and return `[u, v]` on the first edge where `{{c2::find(u) == find(v)::cycle condition}}`.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Redundant Connection** (LeetCode #684):
+      - **Incremental DFS Reachability:** {{c1::$O(n^2)$ time, $O(n)$ space}}
+      - **Degree-1 Leaf Peeling (BFS):** {{c2::$O(n)$ time, $O(n)$ space}}
+      - **1-Indexed Union-Find (Optimal):** {{c3::$O(n \cdot \alpha(n))$ time, $O(n)$ space}}
+
+  - id: cloze-code
+    type: cloze
+    text: |
+      Complete the optimal 1-indexed Union-Find solution for **Redundant Connection** (`#684`):
+
+      ```python
+      n = len(edges)
+      parent = {{c1::list(range(n + 1))}}
+      rank = [0] * (n + 1)
+      # ... find(x) and union(a, b) returning False if find(a) == find(b) ...
+      for u, v in edges:
+          if {{c2::not union(u, v)}}:
+              return {{c3::[u, v]}}
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace 1-indexed Union-Find on `edges = [[1, 2], [2, 3], [3, 4], [1, 4], [1, 5]]`, printing each edge `(u, v)` and whether `union` succeeded until the redundant edge is returned. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_redundant(edges: list[list[int]]) -> list[int]:
+            n = len(edges)
+            parent = list(range(n + 1))
+            rank = [0] * (n + 1)
+
+            def find(x: int) -> int:
+                while parent[x] != x:
+                    parent[x] = parent[parent[x]]
+                    x = parent[x]
+                return x
+
+            def union(a: int, b: int) -> bool:
+                ra, rb = find(a), find(b)
+                if ra == rb:
+                    return False
+                if rank[ra] < rank[rb]:
+                    ra, rb = rb, ra
+                parent[rb] = ra
+                if rank[ra] == rank[rb]:
+                    rank[ra] += 1
+                return True
+
+            steps: list[tuple[int, int, bool]] = []
+            for u, v in edges:
+                ok = union(u, v)
+                steps.append((u, v, ok))
+                if not ok:
+                    print(steps, "ANS:", [u, v])
+                    return [u, v]
+            return []
+
+
+        trace_redundant([[1, 2], [2, 3], [3, 4], [1, 4], [1, 5]])
+    output: "[(1, 2, True), (2, 3, True), (3, 4, True), (1, 4, False)] ANS: [1, 4]"
+    explanation: |
+      - `[1, 2]`, `[2, 3]`, `[3, 4]` each connect distinct roots -> `True`.
+      - `[1, 4]` sees `find(1) == find(4)` -> `False` -> returns `[1, 4]` immediately without ever touching trailing bridge `[1, 5]`.
+    gotcha: |
+      Trailing edge `[1, 5]` is a bridge attached to node `1`; removing `[1, 5]` would isolate node `5`, so `[1, 4]` is the only valid last-cycle-edge answer.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `find_redundant_connection` on the minimum triangle `[[1, 2], [1, 3], [2, 3]]` and a cycle-before-tail graph `[[1, 2], [2, 3], [1, 3], [3, 4]]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def find_redundant_connection(edges: list[list[int]]) -> list[int]:
+            n = len(edges)
+            parent = list(range(n + 1))
+            rank = [0] * (n + 1)
+
+            def find(x: int) -> int:
+                while parent[x] != x:
+                    parent[x] = parent[parent[x]]
+                    x = parent[x]
+                return x
+
+            def union(a: int, b: int) -> bool:
+                ra, rb = find(a), find(b)
+                if ra == rb:
+                    return False
+                if rank[ra] < rank[rb]:
+                    ra, rb = rb, ra
+                parent[rb] = ra
+                if rank[ra] == rank[rb]:
+                    rank[ra] += 1
+                return True
+
+            for u, v in edges:
+                if not union(u, v):
+                    return [u, v]
+            return []
+
+
+        print(
+            find_redundant_connection([[1, 2], [1, 3], [2, 3]]),
+            find_redundant_connection([[1, 2], [2, 3], [1, 3], [3, 4]]),
+        )
+    output: "[2, 3] [1, 3]"
+    explanation: |
+      1. `[[1, 2], [1, 3], [2, 3]]`: `[2, 3]` closes the 3-cycle -> `[2, 3]`.
+      2. `[[1, 2], [2, 3], [1, 3], [3, 4]]`: `[1, 3]` closes the 3-cycle before `[3, 4]` -> `[1, 3]`.
+    gotcha: |
+      Always test an input where the cycle finishes **before** the end of `edges`.
+
+  - id: bug-zero-indexed-array
+    type: bug-hunt
+    prompt: |
+      This Union-Find allocates `parent = list(range(n))` instead of `n + 1`. It crashes with `IndexError` on `edges = [[1, 2], [1, 3], [2, 3]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def find_redundant_connection(edges: list[list[int]]) -> list[int]:
+            n = len(edges)
+            parent = list(range(n))
+
+            def find(x: int) -> int:
+                while parent[x] != x:
+                    parent[x] = parent[parent[x]]
+                    x = parent[x]
+                return x
+
+            for u, v in edges:
+                ra, rb = find(u), find(v)
+                if ra == rb:
+                    return [u, v]
+                parent[rb] = ra
+            return []
+    good_code:
+      lang: python
+      code: |
+        def find_redundant_connection(edges: list[list[int]]) -> list[int]:
+            n = len(edges)
+            parent = list(range(n + 1))
+
+            def find(x: int) -> int:
+                while parent[x] != x:
+                    parent[x] = parent[parent[x]]
+                    x = parent[x]
+                return x
+
+            for u, v in edges:
+                ra, rb = find(u), find(v)
+                if ra == rb:
+                    return [u, v]
+                parent[rb] = ra
+            return []
+    bug: |
+      LeetCode #684 uses **1-indexed** nodes `1..n`, so accessing `parent[3]` on a length-3 list (`indices 0..2`) raises `IndexError: list index out of range`.
+    explanation: |
+      Allocate `parent = list(range(n + 1))` (and `rank = [0] * (n + 1)`) whenever graph vertices are 1-indexed.
+
+  - id: bug-return-last-edge
+    type: bug-hunt
+    prompt: |
+      This buggy heuristic assumes the redundant edge is simply `edges[-1]`. It passes `[[1, 2], [1, 3], [2, 3]]`, but fails on `[[1, 2], [2, 3], [1, 3], [3, 4]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def find_redundant_connection(edges: list[list[int]]) -> list[int]:
+            return edges[-1]
+    good_code:
+      lang: python
+      code: |
+        def find_redundant_connection(edges: list[list[int]]) -> list[int]:
+            n = len(edges)
+            parent = list(range(n + 1))
+            rank = [0] * (n + 1)
+
+            def find(x: int) -> int:
+                while parent[x] != x:
+                    parent[x] = parent[parent[x]]
+                    x = parent[x]
+                return x
+
+            for u, v in edges:
+                ra, rb = find(u), find(v)
+                if ra == rb:
+                    return [u, v]
+                if rank[ra] < rank[rb]:
+                    ra, rb = rb, ra
+                parent[rb] = ra
+                if rank[ra] == rank[rb]:
+                    rank[ra] += 1
+            return []
+    bug: |
+      `edges[-1]` (`[3, 4]`) is a bridge leading to leaf `4`, not part of the cycle `1-2-3-1`. Removing `[3, 4]` leaves a cycle AND disconnects node `4`!
+    explanation: |
+      "Last in the input" means the last edge **among valid answers** (edges on the unique cycle), which is the first edge where `find(u) == find(v)`.
+
+  - id: bug-missing-root-link
+    type: bug-hunt
+    prompt: |
+      This Union-Find writes `parent[v] = u` instead of `parent[rb] = ra`. It misses the cycle on `edges = [[1, 4], [3, 4], [1, 3], [1, 2], [4, 5]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def find_redundant_connection(edges: list[list[int]]) -> list[int]:
+            n = len(edges)
+            parent = list(range(n + 1))
+
+            def find(x: int) -> int:
+                while parent[x] != x:
+                    x = parent[x]
+                return x
+
+            for u, v in edges:
+                ra, rb = find(u), find(v)
+                if ra == rb:
+                    return [u, v]
+                parent[v] = u
+            return []
+    good_code:
+      lang: python
+      code: |
+        def find_redundant_connection(edges: list[list[int]]) -> list[int]:
+            n = len(edges)
+            parent = list(range(n + 1))
+
+            def find(x: int) -> int:
+                while parent[x] != x:
+                    parent[x] = parent[parent[x]]
+                    x = parent[x]
+                return x
+
+            for u, v in edges:
+                ra, rb = find(u), find(v)
+                if ra == rb:
+                    return [u, v]
+                parent[rb] = ra
+            return []
+    bug: |
+      After `[1, 4]` sets `parent[4] = 1`, `[3, 4]` overwrites `parent[4] = 3` (detaching `4` from `1`!), so when `[1, 3]` arrives, `find(1) == 1 != find(3) == 3`—missing `[1, 3]` completely and returning `[]`!
+    explanation: |
+      Never assign `parent[v] = u`; always attach one **root** to the other (`parent[rb] = ra`).
+
+  - id: api-list-range-1indexed
+    type: api
+    symbol: 'list(range(n + 1))'
+    signature: 'parent = list(range(n + 1)); rank = [0] * (n + 1)'
+    summary: Idiomatic 1-indexed DSU array initialization in Python leaving index `0` unused so node labels `1..n` index directly without `- 1` offsets.
+    when_to_use:
+      - 'Any 1-indexed graph problem (`#684` Redundant Connection, `#685` Redundant Connection II, `#743` Network Delay Time).'
+      - 'Avoiding off-by-one `IndexError` or forgetting to add `+ 1` back when returning vertex labels.'
+    code_examples:
+      - lang: python
+        title: 1-Indexed Parent Array
+        code: |
+          n = 3
+          parent = list(range(n + 1))
+          print(parent, parent[3])
+    alternatives:
+      - name: '0-indexed list(range(n)) with u - 1, v - 1'
+        difference: 'Saves 1 integer slot, but adds `- 1` noise on every edge read and risks forgetting `+ 1` on output.'
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Redundant Connection (LeetCode #684).'
+    items:
+      - Incremental DFS
+      - Degree-1 Leaf Peeling (BFS)
+      - 1-Indexed Union-Find (DSU)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^2)$'
+          - '$O(n)$'
+          - '$O(n \cdot \alpha(n))$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n)$'
+          - '$O(n)$'
+          - '$O(n)$'
+      - aspect: Builds Adjacency List
+        values:
+          - "Yes"
+          - "Yes"
+          - "No"
+      - aspect: When to Pick
+        values:
+          - Conceptual baseline only
+          - When you need ALL edges in the cycle
+          - Optimal interview solution
+    explanation: |
+      **1-Indexed Union-Find** is the cleanest and fastest in practice (zero adjacency-list overhead, ~15 lines of code), while **Leaf Peeling** is great when a follow-up asks for *all* cycle edges.
+
+  - id: trap-why-first-equals-last
+    type: mcq
+    prompt: |
+      **LeetCode #684** states: *"If there are multiple answers, return the answer that occurs **last** in the input."* Why does Union-Find return the **first** edge where `find(u) == find(v)`?
+    options:
+      - text: 'Because the graph has a unique cycle of $k$ edges—the first $k - 1$ cycle edges encountered are acyclic merges (`find(u) != find(v)`), so the first edge with `find(u) == find(v)` IS the $k$-th (last) edge of the cycle.'
+        correct: true
+        why: 'No cycle can close until its final edge is processed, and no non-cycle bridge edge ever has `find(u) == find(v)`.'
+      - text: 'Because Union-Find iterates through `edges` in reverse order.'
+        correct: false
+        why: 'Union-Find iterates forward from `edges[0]` to `edges[-1]`.'
+      - text: 'Because `edges` is guaranteed to be sorted by node label.'
+        correct: false
+        why: '`edges` can appear in arbitrary order (only within each pair is `a_i < b_i`).'
+      - text: 'Because there can be multiple cycles and Union-Find picks the smallest one.'
+        correct: false
+        why: 'A connected graph with $n$ nodes and $n$ edges always has **exactly one** cycle.'
+    explanation: |
+      "First edge that closes the unique cycle" and "last edge of the unique cycle in input order" are mathematically the **exact same edge**.
+
+  - id: trap-undirected-vs-directed
+    type: mcq
+    prompt: |
+      Why does plain Union-Find solve **Redundant Connection (`#684`, undirected)** in one pass, but **fail by itself** on **Redundant Connection II (`#685`, directed rooted tree)**?
+    options:
+      - text: 'In a directed rooted tree, an extra edge can give a node **in-degree 2** (two parents) without necessarily making the second parent edge the one that closes a cycle—you must distinguish in-degree-2 conflicts from pure root-pointing cycles.'
+        correct: true
+        why: 'Union-Find ignores edge direction, so if an edge creates a node with two parents AND a cycle, removing the wrong parent edge leaves the cycle intact.'
+      - text: 'Because directed graphs have $n + 1$ edges instead of $n$.'
+        correct: false
+        why: 'Both `#684` and `#685` have $n$ nodes and $n$ edges.'
+      - text: 'Because Union-Find only supports `0`-indexed graphs.'
+        correct: false
+        why: 'Union-Find supports 1-indexed graphs trivially via `list(range(n + 1))`.'
+      - text: 'Because directed edges cannot be stored in Python lists.'
+        correct: false
+        why: 'Edge representation is identical (`[u, v]`); the difference is directed rooted-tree invariants (every non-root node has in-degree `1`).'
+    explanation: |
+      Union-Find models **undirected** equivalence classes—always pause and check in-degree / 3-color DFS when a graph problem switches to **directed** edges.
+
+  - id: cue-redundant-cycle-edge
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #684):** Undirected connected graph of `n` nodes (`1..n`) and `n` edges (a tree + 1 extra edge); return the last edge in the unique cycle. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **1-Indexed Union-Find (DSU)** (`parent = list(range(n + 1))`), returning the first edge `[u, v]` where `find(u) == find(v)`.
+
+      **Complexity:** $O(n \cdot \alpha(n))$ time and $O(n)$ space.
+    hint: Tree + 1 undirected edge (1-indexed) -> DSU returning first edge with find(u) == find(v).
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **Redundant Connection** (LeetCode #684)?
+    back: |
+      **Edge Cases:**
+      - `n = 3` triangle `[[1, 2], [1, 3], [2, 3]]` -> `[2, 3]` (tests 1-indexed `parent[3]`).
+      - Trailing non-cycle bridges after the cycle closes (`[[1, 2], [2, 3], [1, 3], [3, 4]]` -> `[1, 3]`).
+      - Cycle not containing node `1` (e.g., `1-2`, cycle `2-3-4-2`).
+
+      **Follow-Ups:**
+      1. **Redundant Connection II (LeetCode #685):** Directed rooted tree + 1 edge -> check for any node with in-degree `2` (record both candidate parent edges), skip the second candidate while running DSU, and pick whichever candidate breaks the cycle.
+      2. **Return ALL edges on the cycle:** Run $O(n)$ degree-1 leaf peeling and collect all `[u, v]` with `deg[u] >= 2 and deg[v] >= 2`.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Redundant Connection** (LeetCode #684).
+    back: |
+      1. **Clarify:** *"Are nodes `1`-indexed from `1` to `n`, is the graph undirected and guaranteed to have exactly one cycle, and should we return the last cycle edge in input order?"* (Yes to all; $3 \le n \le 1000$.)
+      2. **Baseline:** *"Running DFS reachability before adding each edge takes $O(n^2)$ time; degree-1 leaf peeling isolates the cycle in $O(n)$ time with an adjacency list."*
+      3. **Optimize:** *"With 1-indexed Union-Find (`parent = list(range(n + 1))`, path compression + union by rank), the first edge where `find(u) == find(v)` is provably the last edge of the unique cycle in `edges`. That runs in $O(n \cdot \alpha(n))$ time and $O(n)$ space without an adjacency list."*
+      4. **Verify:** *"I'll dry-run `[[1, 2], [2, 3], [3, 4], [1, 4], [1, 5]]` (returns `[1, 4]`, ignoring bridge `[1, 5]`) and the `n = 3` triangle (verifying `1..n` bounds)."*

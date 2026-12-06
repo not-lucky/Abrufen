@@ -1,0 +1,448 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #191: Number of 1 Bits (Bit Manipulation #02).
+# Covers bit-shift masking, Brian Kernighan's n &= n - 1 lowest-set-bit clearing, and lookup-table optimization.
+schema_version: 1
+defaults:
+  difficulty: easy
+topic:
+  id: lc.0191
+  name: "02. Number of 1 Bits"
+  summary: Compute the Hamming weight (number of set bits) of a 32-bit positive integer in O(1) time and space using Brian Kernighan's n &= n - 1 trick.
+  problem:
+    number: 191
+    title: Number of 1 Bits
+    difficulty: easy
+    platform: leetcode
+    url: https://leetcode.com/problems/number-of-1-bits/
+    statement: >-
+      Given a positive integer n, write a function that returns the number of set bits in its
+      binary representation (also known as the Hamming weight).
+      Constraints: 1 <= n <= 2^31 - 1.
+      Follow-up: If this function is called many times, how would you optimize it?
+    io_examples:
+      - input: "n = 11"
+        output: "3"
+        explanation: Binary representation 1011 has three set bits.
+      - input: "n = 128"
+        output: "1"
+        explanation: Binary representation 10000000 (2^7) has one set bit.
+      - input: "n = 2147483645"
+        output: "30"
+        explanation: 2^31 - 3 has 30 set bits out of 31 bit positions.
+  tags:
+    - bit-manipulation
+    - brian-kernighan
+  sources:
+    - https://leetcode.com/problems/number-of-1-bits/
+  related:
+    - lc.bit-manipulation.overview
+    - lc.0338
+    - lc.0190
+    - lc.0136
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - bit-manipulation
+      - brian-kernighan
+    hint: 'Repeat `n &= n - 1` while `n != 0`: each step clears the **lowest set `1`-bit** directly, running in $O(k)$ iterations where $k \le 31$ is the number of `1`-bits.'
+    intuition: |
+      Checking all 32 bit positions with `n & 1` and `n >>= 1` always inspects every `0`-bit too. **Brian Kernighan's algorithm** skips all `0`-bits completely!
+
+      **Constraints:** $1 \le n \le 2^{31} - 1$ (fixed 32-bit positive integer, so worst-case $O(32) = O(1)$ time and $O(1)$ space). Follow-up asks how to optimize for **many repeated calls**.
+
+      **Core invariant:** Subtracting `1` from any positive `n` flips its **rightmost `1`-bit** to `0` and all trailing `0`s to `1`s, leaving all higher bits unchanged. Therefore `n &= n - 1` clears **exactly one `1`-bit** per iteration, so the loop executes exactly `popcount(n)` times!
+    approaches:
+      - name: Bit-by-Bit Shift and Mask
+        time: O(1)
+        space: O(1)
+        notes: Inspects every bit from LSB to MSB via count += n & 1; n >>= 1 (at most 31 iterations for n <= 2^31 - 1).
+        implementations:
+          - lang: python
+            title: Right-Shift LSB Check
+            code: |
+              def hamming_weight(n: int) -> int:
+                  count = 0
+                  while n:
+                      count += n & 1
+                      n >>= 1
+                  return count
+            notes: Simple O(log n) <= 31 iterations; checks zero bits as well as one bits.
+      - name: Byte Lookup Table (Follow-Up for Repeated Calls)
+        time: O(1)
+        space: O(1)
+        notes: Precomputes popcount for all 256 byte values (0..255), then answers every 32-bit query in exactly 4 table lookups.
+        implementations:
+          - lang: python
+            title: 8-Bit Lookup Table
+            code: |
+              BYTE_POPCOUNT = [0] * 256
+              for i in range(1, 256):
+                  BYTE_POPCOUNT[i] = BYTE_POPCOUNT[i >> 1] + (i & 1)
+
+
+              def hamming_weight(n: int) -> int:
+                  return (
+                      BYTE_POPCOUNT[n & 0xFF]
+                      + BYTE_POPCOUNT[(n >> 8) & 0xFF]
+                      + BYTE_POPCOUNT[(n >> 16) & 0xFF]
+                      + BYTE_POPCOUNT[(n >> 24) & 0xFF]
+                  )
+            notes: Ideal answer to the "called many times" follow-up—4 O(1) lookups with a tiny 256-byte table.
+      - name: Brian Kernighan's Algorithm (Optimal Single Call)
+        time: O(1)
+        space: O(1)
+        notes: Runs in O(k) iterations where k <= 31 is the number of set bits (1 iteration on powers of 2 like 128).
+        implementations:
+          - lang: python
+            title: Clear Lowest Set Bit (n &= n - 1)
+            code: |
+              def hamming_weight(n: int) -> int:
+                  count = 0
+                  while n:
+                      n &= n - 1
+                      count += 1
+                  return count
+            notes: Canonical optimal solution; skips all 0-bits in O(popcount(n)) <= O(1) time.
+    edge_cases:
+      - Power of 2 (n = 1 -> 1, n = 128 -> 1); Brian Kernighan finishes in 1 step!
+      - Near max 32-bit signed int (n = 2147483645 -> 30, n = 2147483647 = 2^31 - 1 -> 31).
+      - Alternating bits (n = 0b10101010 = 170 -> 4).
+    pitfalls:
+      - Writing `n = n and (n - 1)` (Python logical `and`) instead of `n &= n - 1` (bitwise `&`) counts down by 1 each step and returns `n` instead of `popcount(n)`!
+      - Writing `count = count + n & 1` without parentheses around `(n & 1)` parses as `(count + n) & 1`, clamping `count` to 0 or 1!
+      - Looping `range(30)` instead of `range(31)`/`range(32)` misses bit 30 on `2147483645`.
+    follow_ups:
+      - "Called many times (official follow-up): precompute a 256-entry byte lookup table (or 65536-entry 16-bit table) to compute Hamming weight in 4 (or 2) O(1) lookups."
+      - "Counting Bits (LeetCode #338): reuse `dp[i] = dp[i & (i - 1)] + 1` to compute Hamming weight for every `0..n` in O(n) total time."
+      - "Power of Two (LeetCode #231): `n > 0 and (n & (n - 1)) == 0`."
+    extra: |
+      **Why `n & (n - 1)` clears the rightmost `1`:** Write `n = ...1000` (where the rightmost `1` is at bit $k$, followed by $k$ zeros). Then `n - 1 = ...0111` (bit $k$ flips to `0`, lower $k$ bits flip to `1`, higher bits stay identical). Bitwise AND keeps the higher bits and zeroes bit $k$ and below: `n & (n - 1) = ...0000`.
+
+  - id: cue-number-of-1-bits
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #191):** Positive 32-bit integer `n`; count its set `1`-bits (Hamming weight) skipping all `0`-bits. What is the optimal trick and complexity?
+    back: |
+      **Pattern:** **Brian Kernighan's Algorithm** (`while n: n &= n - 1; count += 1`).
+
+      **Complexity:** **$O(k)$** where $k \le 31$ is the number of `1`-bits (**$O(1)$** for 32-bit integers), **$O(1)$ space**. (For repeated calls: 256-entry byte lookup table -> 4 lookups.)
+    hint: 'Count set bits skipping zeros -> Brian Kernighan `n &= n - 1`.'
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Number of 1 Bits** (LeetCode #191), what do `1 <= n <= 2^31 - 1` and the *"called many times"* follow-up imply?
+    back: |
+      - **Fixed 32-bit bound:** Both right-shift (`<= 31` steps) and Brian Kernighan (`<= 31` steps, or `k` set bits) are **$O(1)$ worst-case time** and **$O(1)$ space**.
+      - **Repeated-call follow-up:** Precomputing a **256-entry byte lookup table** (or 16-bit 65,536-entry table) answers every 32-bit query in **4** (or **2**) table lookups with zero loops!
+
+  - id: approach-shift-intuition
+    type: basic
+    front: |
+      How does the **Shift-and-Mask** approach count set bits in LeetCode #191, and when does Brian Kernighan outperform it?
+    back: |
+      **Shift-and-Mask:** Repeatedly add the least significant bit (`count += n & 1`) and shift right (`n >>= 1`) until `n == 0`.
+      - Takes $\lfloor \log_2 n \rfloor + 1$ steps (up to 31).
+      - **Where Kernighan wins:** On sparse numbers like `n = 1 << 30`, Shift-and-Mask runs **31** iterations while Brian Kernighan (`n &= n - 1`) finishes in **1** iteration!
+
+  - id: approach-shift-complexity
+    type: cloze
+    text: |
+      Right-shift bit counting runs in {{c1::$O(\log n)$}} ($\le 31$ steps for 32-bit `n`), whereas Brian Kernighan's `n &= n - 1` runs in {{c2::$O(k)$}} where $k$ is the number of set `1`-bits—both are {{c3::$O(1)$ time and $O(1)$ space}} on fixed 32-bit integers.
+
+  - id: approach-lookup-intuition
+    type: basic
+    front: |
+      How does the **8-Bit Lookup Table** optimize **Number of 1 Bits** (LeetCode #191) when called millions of times?
+    back: |
+      Precompute `BYTE_POPCOUNT[0..255]` once ($256$ entries via `dp[i] = dp[i >> 1] + (i & 1)`). Split any 32-bit integer `n` into four 8-bit chunks (`n & 0xFF`, `(n >> 8) & 0xFF`, `(n >> 16) & 0xFF`, `(n >> 24) & 0xFF`) and sum their 4 precomputed counts in $O(1)$ with zero loops or branches.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain bit-by-bit why `n & (n - 1)` always clears **exactly** the rightmost `1`-bit of `n`.
+    back: |
+      Suppose the rightmost `1`-bit of `n` is at position $k$:
+      - `n     = [prefix] 1 0 0 ... 0` ($k$ trailing zeros)
+      - `n - 1 = [prefix] 0 1 1 ... 1` (borrowing from bit $k$ flips bit $k$ to `0` and all lower $k$ bits to `1`)
+      - `n & (n - 1) = [prefix] 0 0 0 ... 0`
+
+      All bits above $k$ match and stay intact; bit $k$ becomes `1 & 0 = 0`; all bits below $k$ become `0 & 1 = 0`. Thus **exactly one `1`-bit is cleared**!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove termination and exact iteration count of **Brian Kernighan's Algorithm** (`while n: n &= n - 1; count += 1`).
+    back: |
+      Let $k \ge 0$ be the number of `1`-bits in `n`. Each iteration of `n &= n - 1` strictly decreases the number of `1`-bits by **exactly 1** (and strictly decreases `n`). After exactly $k$ iterations, `n` has `0` set bits (so `n == 0`) and the loop terminates returning `count == k`.
+      - **Time:** $\Theta(k)$ iterations ($1 \le k \le 31$ for LC #191) $\implies$ **$O(1)$** on fixed 32-bit integers.
+      - **Space:** **$O(1)$**.
+
+  - id: invariant-kernighan
+    type: cloze
+    text: |
+      In **Brian Kernighan's Algorithm** (`#191`), `n &= {{c1::n - 1}}` clears the {{c2::lowest (rightmost) set `1`-bit}} of `n`, so the loop executes exactly {{c3::`popcount(n)`}} times (just `1` iteration for any power of 2!).
+
+  - id: code-optimal-kernighan
+    type: cloze
+    text: |
+      Complete **Brian Kernighan's Algorithm** for **Number of 1 Bits** (LeetCode #191):
+
+      ```python
+      def hamming_weight(n: int) -> int:
+          count = 0
+          while {{c1::n}}:
+              {{c2::n &= n - 1}}
+              count += 1
+          return {{c3::count}}
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace Brian Kernighan's `n &= n - 1` on `n = 11` (`0b1011`) and `n = 128` (`0b10000000`), printing `(before, after)` per step and final count. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_hw(n: int) -> int:
+            steps: list[tuple[int, int]] = []
+            while n:
+                nxt = n & (n - 1)
+                steps.append((n, nxt))
+                n = nxt
+            print(steps, "ANS:", len(steps))
+            return len(steps)
+
+
+        trace_hw(11)
+        trace_hw(128)
+    output: |
+      [(11, 10), (10, 8), (8, 0)] ANS: 3
+      [(128, 0)] ANS: 1
+    explanation: |
+      - `11`: `11 -> 10 -> 8 -> 0` (3 iterations).
+      - `128`: `128 & 127 = 0` (1 single iteration!).
+    gotcha: |
+      Notice `128` (`2^7`) clears immediately in 1 step, skipping all 7 trailing zero bits!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run the 8-bit lookup table `hamming_weight` on `1`, `2147483645`, and `2147483647` (`2^31 - 1`). What does it print?
+    code:
+      lang: python
+      code: |
+        BYTE_POPCOUNT = [0] * 256
+        for i in range(1, 256):
+            BYTE_POPCOUNT[i] = BYTE_POPCOUNT[i >> 1] + (i & 1)
+
+
+        def hamming_weight(n: int) -> int:
+            return (
+                BYTE_POPCOUNT[n & 0xFF]
+                + BYTE_POPCOUNT[(n >> 8) & 0xFF]
+                + BYTE_POPCOUNT[(n >> 16) & 0xFF]
+                + BYTE_POPCOUNT[(n >> 24) & 0xFF]
+            )
+
+
+        print(hamming_weight(1), hamming_weight(2147483645), hamming_weight(2147483647))
+    output: "1 30 31"
+    explanation: |
+      - `1`: `1 + 0 + 0 + 0 = 1`.
+      - `2147483645` (`0x7FFFFFFD`): `7 + 8 + 8 + 7 = 30`.
+      - `2147483647` (`0x7FFFFFFF`): `8 + 8 + 8 + 7 = 31`.
+    gotcha: |
+      Each of the 4 bytes is masked with `0xFF` (`255`) so the lookup index is always in `[0..255]`.
+
+  - id: bug-python-and-vs-bitwise
+    type: bug-hunt
+    prompt: |
+      This `hamming_weight` writes Python's logical `and` instead of bitwise `&`, returning `11` instead of `3` on `n = 11`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def hamming_weight(n: int) -> int:
+            count = 0
+            while n:
+                n = n and (n - 1)
+                count += 1
+            return count
+    good_code:
+      lang: python
+      code: |
+        def hamming_weight(n: int) -> int:
+            count = 0
+            while n:
+                n &= n - 1
+                count += 1
+            return count
+    bug: |
+      In Python, `n and (n - 1)` is short-circuiting boolean `and`: when `n` is truthy (`n > 0`), it simply returns `n - 1`! So `n` decrements `11 -> 10 -> 9 -> ... -> 0` and returns `n` (`11`) instead of `3`.
+    explanation: |
+      Use bitwise `&` (`n &= n - 1`), never logical `and`, for bit manipulation!
+
+  - id: bug-precedence-plus-and
+    type: bug-hunt
+    prompt: |
+      This shift-and-mask `hamming_weight` writes `count = count + n & 1` without parentheses around `n & 1`, returning `1` instead of `3` on `n = 11` (`0b1011`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def hamming_weight(n: int) -> int:
+            count = 0
+            while n:
+                count = count + n & 1
+                n >>= 1
+            return count
+    good_code:
+      lang: python
+      code: |
+        def hamming_weight(n: int) -> int:
+            count = 0
+            while n:
+                count = count + (n & 1)
+                n >>= 1
+            return count
+    bug: |
+      In Python, `+` has higher precedence than `&`, so `count + n & 1` evaluates `(count + n) & 1`, clamping `count` to `0` or `1` on every iteration and returning `1` instead of `3` on `n = 11`.
+    explanation: |
+      Always parenthesize `(n & 1)` when mixing bitwise AND with arithmetic (`count += n & 1` also works because `+=` evaluates the entire RHS first).
+
+  - id: bug-30-bit-loop-misses-msb
+    type: bug-hunt
+    prompt: |
+      This fixed-loop `hamming_weight` only checks `range(30)` bit positions, passing `11` and `128` but returning `29` instead of `30` on `n = 2147483645`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def hamming_weight(n: int) -> int:
+            count = 0
+            for i in range(30):
+                count += (n >> i) & 1
+            return count
+    good_code:
+      lang: python
+      code: |
+        def hamming_weight(n: int) -> int:
+            count = 0
+            for i in range(32):
+                count += (n >> i) & 1
+            return count
+    bug: |
+      `2^31 - 1` uses 31 bits (indices `0..30`). Looping `range(30)` stops at bit `29`, missing bit `30` on `2147483645` (`29` instead of `30`).
+    explanation: |
+      Use `range(32)` for 32-bit integers (or `while n: n &= n - 1`, which handles arbitrary bit widths automatically!).
+
+  - id: api-kernighan-power-of-two
+    type: api
+    symbol: "n & (n - 1) idiom"
+    signature: "n &= n - 1  # clear lowest set bit; (n > 0) and (n & (n - 1)) == 0  # power of 2"
+    summary: Clears the rightmost `1`-bit in $O(1)$ time—the core primitive behind Brian Kernighan's popcount (`#191`), Counting Bits (`#338`), and Power of Two (`#231`).
+    when_to_use:
+      - Counting set bits in $O(\text{popcount}(n))$ time (`#191`).
+      - Testing if a positive integer is a power of 2 in $O(1)$ (`#231`).
+    code_examples:
+      - lang: python
+        title: Power-of-Two Check Using n & (n - 1)
+        code: |
+          print([x for x in range(1, 17) if (x & (x - 1)) == 0])
+    alternatives:
+      - name: "n & -n"
+        difference: Isolates (returns) the lowest set bit instead of clearing it (e.g., `12 & -12 == 4`, while `12 & 11 == 8`).
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Number of 1 Bits (LeetCode #191).'
+    items:
+      - Right-Shift Mask Loop
+      - Brian Kernighan (n &= n - 1)
+      - 8-Bit Lookup Table
+    criteria:
+      - aspect: Operations per Call
+        values:
+          - '$\lfloor \log_2 n \rfloor + 1 \le 31$'
+          - '$\text{popcount}(n) \le 31$ (1 on powers of 2)'
+          - '4 table lookups (zero loops)'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(1)$'
+          - '$O(1)$'
+          - '$O(1)$ (256-entry table)'
+      - aspect: Best For
+        values:
+          - Simple baseline
+          - Optimal single call
+          - Repeated-calls follow-up
+    explanation: |
+      **Brian Kernighan (`n &= n - 1`)** is the canonical optimal single-call answer, while an **8-bit (or 16-bit) lookup table** answers the official repeated-calls follow-up.
+
+  - id: trap-power-of-two-zero
+    type: mcq
+    prompt: |
+      Why must the $O(1)$ power-of-two test using Brian Kernighan's identity be written `n > 0 and (n & (n - 1)) == 0` instead of just `(n & (n - 1)) == 0`?
+    options:
+      - text: Because `0 & (0 - 1) == 0 & (-1) == 0` evaluates to `True`, even though `0` is NOT a power of two!
+        correct: true
+        why: '`0` has zero set bits, so `(0 & -1) == 0` passes without the `n > 0` guard (and negative numbers like `-2^31` in fixed-width 32-bit signed int can also misbehave).'
+      - text: Because `0 - 1` raises a `ValueError` in Python.
+        correct: false
+        why: '`0 - 1 == -1` is valid in Python.'
+      - text: Because `1 & 0 != 0`.
+        correct: false
+        why: '`1 & 0 == 0` is `True` ($2^0 = 1$ IS a power of two).'
+      - text: Because negative powers of two like `-4` satisfy `(-4 & -5) == 0`.
+        correct: false
+        why: '`(-4) & (-5) == -8 != 0`; the counterexample is `n = 0`.'
+    explanation: |
+      Always include `n > 0` when using `(n & (n - 1)) == 0` to test for powers of two.
+
+  - id: trap-kernighan-vs-shift
+    type: mcq
+    prompt: |
+      On `n = 2**30` (`1073741824`), how many loop iterations do **Brian Kernighan (`n &= n - 1`)** vs. **Right-Shift (`while n: n >>= 1`)** execute?
+    options:
+      - text: Brian Kernighan executes **1** iteration; Right-Shift executes **31** iterations.
+        correct: true
+        why: '`2^30` has only 1 set bit, so `n &= n - 1` zeroes `n` in 1 step, while `n >>= 1` must shift through all 30 trailing zeros plus the `1`-bit (31 steps).'
+      - text: Both execute **31** iterations.
+        correct: false
+        why: Kernighan skips all trailing zero bits in a single operation.
+      - text: Brian Kernighan executes **30** iterations; Right-Shift executes **1** iteration.
+        correct: false
+        why: Reversed—Kernighan runs `popcount(n) = 1` time, not 30.
+      - text: Both execute **1** iteration.
+        correct: false
+        why: Right-shifting divides by 2 each step and takes 31 steps to reach 0.
+    explanation: |
+      Kernighan's runtime scales with the number of **`1`-bits**, not the bit position of the highest `1`-bit!
+
+  - id: edge-cases-hamming-weight
+    type: basic
+    front: |
+      List the 4 must-test edge cases for **Number of 1 Bits** (LeetCode #191).
+    back: |
+      1. **`n = 1`:** Returns `1`.
+      2. **Power of 2 (`n = 128`):** Returns `1` (1 iteration in Kernighan).
+      3. **Max 32-bit signed (`n = 2^31 - 1 = 2147483647`):** Returns `31` (catches `range(30)` bug).
+      4. **Almost all ones (`n = 2147483645`):** Returns `30`.
+
+  - id: followup-hamming-weight
+    type: basic
+    front: |
+      How do you answer the official follow-up for **Number of 1 Bits** (*"called many times"*), and how does it connect to **Hamming Distance (`#461`)**?
+    back: |
+      1. **Repeated calls:** Precompute a **256-entry byte table** (4 lookups per 32-bit int) or a **65,536-entry 16-bit table** (2 lookups per 32-bit int) for branchless $O(1)$ queries.
+      2. **Hamming Distance (`#461`, differing bit positions between `x` and `y`):** Compute `hamming_weight(x ^ y)`—XOR sets a `1` wherever `x` and `y` differ, then Kernighan counts those `1`s!
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a 45-second **interview narration script** for **Number of 1 Bits** (LeetCode #191): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Is `n` a positive 32-bit integer (`1 <= n <= 2^31 - 1`), and should I avoid built-ins like `int.bit_count()`?"*
+      2. **Baseline:** *"Right-shifting `count += n & 1; n >>= 1` checks every bit in $\le 31$ steps ($O(1)$ time and space), including all `0`-bits."*
+      3. **Optimize:** *"Using Brian Kernighan's trick `n &= n - 1`, each iteration clears the rightmost `1`-bit directly, running in exactly `popcount(n)` iterations (1 step on powers of 2). If called millions of times, a 256-entry byte lookup table answers every 32-bit query in 4 lookups."*
+      4. **Verify:** *"I'll dry-run `n = 11` (`11 -> 10 -> 8 -> 0`, count `3`) and `n = 128` (`128 -> 0`, count `1`)."*

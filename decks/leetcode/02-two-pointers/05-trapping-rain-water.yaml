@@ -1,0 +1,715 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #42: Trapping Rain Water (Two Pointers #05).
+# Covers brute force, prefix/suffix max arrays, monotonic decreasing stack, and optimal O(1)-space two pointers.
+schema_version: 1
+defaults:
+  difficulty: hard
+topic:
+  id: lc.0042
+  name: "05. Trapping Rain Water"
+  summary: Compute total trapped rainwater in O(n) time and O(1) auxiliary space using converging two pointers with running left/right maxima.
+  problem:
+    number: 42
+    title: Trapping Rain Water
+    difficulty: hard
+    platform: leetcode
+    url: https://leetcode.com/problems/trapping-rain-water/
+    statement: >-
+      Given n non-negative integers representing an elevation map where the width of each bar is 1,
+      compute how much water it can trap after raining.
+      Constraints: n == height.length, 1 <= n <= 2 * 10^4, 0 <= height[i] <= 10^5.
+    io_examples:
+      - input: "height = [0, 1, 0, 2, 1, 0, 1, 3, 2, 1, 2, 1]"
+        output: "6"
+        explanation: Three basins trap 1 + 4 + 1 = 6 units of water between the elevation bars.
+      - input: "height = [4, 2, 0, 3, 2, 5]"
+        output: "9"
+        explanation: Single basin bounded by heights 4 and 5 traps (4-2) + (4-0) + (4-3) + (4-2) = 9 units.
+      - input: "height = [3, 2, 1]"
+        output: "0"
+        explanation: Strictly monotonic elevation map forms no enclosed basin, so 0 units are trapped.
+  tags:
+    - two-pointers
+    - prefix-suffix-max
+    - monotonic-stack
+    - dynamic-programming
+  sources:
+    - https://leetcode.com/problems/trapping-rain-water/
+  related:
+    - lc.two-pointers.overview
+    - lc.0011
+    - lc.0238
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - two-pointers
+      - prefix-suffix-max
+      - monotonic-stack
+    hint: Water above bar `i` is `min(max_left, max_right) - height[i]`; with converging pointers, always advance the side with the smaller running maximum (`left_max <= right_max`).
+    intuition: |
+      Reframe the problem vertically: every index `i` holds water up to the shorter of the tallest bar to its left and the tallest bar to its right, giving $\text{water}[i] = \min(\text{left\_max}[i], \text{right\_max}[i]) - \text{height}[i]$.
+
+      **Constraints:** $1 \le n \le 2 \times 10^4$, $0 \le \text{height}[i] \le 10^5$. Because $n \le 2 \times 10^4$, an $O(n^2)$ scan does up to $4 \times 10^8$ operations and risks TLE, pointing to an $O(n)$ solution—optimally in $O(1)$ auxiliary space.
+
+      **Core invariant:** Maintain `left`, `right` at the array ends and running maxima `left_max = max(height[0..left])`, `right_max = max(height[right..n-1])`. Whenever `left_max <= right_max`, the true suffix maximum to the right of `left` is at least `right_max >= left_max`, so `min(true_left_max, true_right_max)` is **already fixed** at `left_max`—allowing us to advance `left`, update `left_max`, and accumulate `left_max - height[left]` in $O(1)$ space.
+    approaches:
+      - name: Brute Force Per-Index Left/Right Max Scan
+        time: O(n^2)
+        space: O(1)
+        notes: Recomputes left_max and right_max from scratch for every column i; O(1) auxiliary space but quadratic time.
+        implementations:
+          - lang: python
+            title: Per-Index Max Scans
+            code: |
+              def trap(height: list[int]) -> int:
+                  n = len(height)
+                  water = 0
+                  for i in range(n):
+                      left_max = 0
+                      for j in range(i + 1):
+                          if height[j] > left_max:
+                              left_max = height[j]
+                      right_max = 0
+                      for j in range(i, n):
+                          if height[j] > right_max:
+                              right_max = height[j]
+                      water += min(left_max, right_max) - height[i]
+                  return water
+            notes: Establishes the vertical column formula; redundant rescans motivate precomputing prefix/suffix maxima.
+      - name: Prefix and Suffix Max Arrays (DP)
+        time: O(n)
+        space: O(n)
+        notes: Precomputes left_max[i] and right_max[i] in two linear passes, then sums min(left_max[i], right_max[i]) - height[i] in a third pass.
+        implementations:
+          - lang: python
+            title: Prefix & Suffix Max Arrays
+            code: |
+              def trap(height: list[int]) -> int:
+                  n = len(height)
+                  if n < 3:
+                      return 0
+                  left_max = [0] * n
+                  right_max = [0] * n
+                  left_max[0] = height[0]
+                  for i in range(1, n):
+                      left_max[i] = max(left_max[i - 1], height[i])
+                  right_max[n - 1] = height[n - 1]
+                  for i in range(n - 2, -1, -1):
+                      right_max[i] = max(right_max[i + 1], height[i])
+                  water = 0
+                  for i in range(n):
+                      water += min(left_max[i], right_max[i]) - height[i]
+                  return water
+            notes: Cleanest O(n) baseline; uses O(n) auxiliary space for the two boundary arrays.
+      - name: Monotonic Decreasing Stack (Horizontal Layers)
+        time: O(n)
+        space: O(n)
+        notes: Traps water horizontally layer-by-layer whenever a taller right wall pops a valley bottom; single left-to-right pass (streaming-friendly).
+        implementations:
+          - lang: python
+            title: Monotonic Decreasing Stack
+            code: |
+              def trap(height: list[int]) -> int:
+                  stack: list[int] = []
+                  water = 0
+                  for i, h in enumerate(height):
+                      while stack and h > height[stack[-1]]:
+                          bottom = stack.pop()
+                          if not stack:
+                              break
+                          left_wall = stack[-1]
+                          width = i - left_wall - 1
+                          bounded_height = min(height[left_wall], h) - height[bottom]
+                          water += width * bounded_height
+                      stack.append(i)
+                  return water
+            notes: Each index is pushed once and popped at most once -> amortized O(n) time, O(n) auxiliary space.
+      - name: Converging Two Pointers with Running Maxima (Optimal)
+        time: O(n)
+        space: O(1)
+        notes: Collapses the prefix/suffix max arrays into two scalar maxima by always advancing the side with the smaller running maximum.
+        implementations:
+          - lang: python
+            title: Optimal O(1)-Space Two Pointers
+            code: |
+              def trap(height: list[int]) -> int:
+                  if len(height) < 3:
+                      return 0
+                  left, right = 0, len(height) - 1
+                  left_max, right_max = height[left], height[right]
+                  water = 0
+                  while left < right:
+                      if left_max <= right_max:
+                          left += 1
+                          left_max = max(left_max, height[left])
+                          water += left_max - height[left]
+                      else:
+                          right -= 1
+                          right_max = max(right_max, height[right])
+                          water += right_max - height[right]
+                  return water
+            notes: Single pass, O(n) time, O(1) auxiliary space; updating left_max/right_max before subtracting guarantees non-negative water contribution.
+    edge_cases:
+      - Arrays with fewer than 3 bars (e.g., [5], [4, 2]) cannot form a basin and always return 0.
+      - Strictly increasing ([1, 2, 3, 4]) or strictly decreasing ([4, 3, 2, 1]) maps return 0.
+      - All-zero or flat plateaus ([0, 0, 0], [3, 3, 3]) return 0.
+      - Leading or trailing zeros ([0, 0, 3, 0, 2, 0, 0]) spill off the edges and contribute 0 outside the outermost positive walls.
+      - Equal-height walls ([2, 0, 2]) require <= (or symmetric handling) so the tie breaks cleanly without stalling.
+      - Maximum constraints (n = 2 * 10^4, height = 10^5) can trap up to ~2 * 10^9 units (still fits in 32-bit signed int, though 64-bit long is safer in C++/Java).
+    pitfalls:
+      - Advancing the side with the LARGER running max instead of the smaller running max breaks the bottleneck guarantee and miscalculates water.
+      - Subtracting left_max - height[left] BEFORE updating left_max = max(left_max, height[left]) produces negative water when height[left] > left_max.
+      - 'In the monotonic stack approach, forgetting `if not stack: break` after popping `bottom` raises IndexError when there is no left wall.'
+      - In the monotonic stack approach, computing width as `i - left_wall` instead of `i - left_wall - 1` double-counts the wall column.
+      - 'Confusing Trapping Rain Water (#42, sum across all columns where interior bars displace water) with Container With Most Water (#11, single max-area pair ignoring interior bars).'
+    follow_ups:
+      - "2D Trapping Rain Water II (LeetCode #407): push all boundary cells into a min-heap and expand inward via BFS, tracking the running water level in O(mn log(mn)) time."
+      - "Streaming / online left-to-right elevation bars: two pointers requires random access from both ends, whereas the Monotonic Decreasing Stack processes bars in a single left-to-right stream."
+      - "Return the largest single trapped basin instead of total water: track per-basin sums and reset whenever a bar reaches or exceeds the current bounding peak."
+    extra: |
+      **Constraints to remember:** $1 \le n \le 2 \times 10^4$, $0 \le \text{height}[i] \le 10^5$.
+
+      **Two geometries for the same answer:** Prefix/Suffix arrays and Two Pointers sum water **vertically** (column by column), while the Monotonic Decreasing Stack sums water **horizontally** (layer by layer across each valley).
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #42):** Non-negative elevation array ($n \le 2 \times 10^4$); compute total trapped water across all columns where each column's water level is bounded by the taller walls on both its left and right. What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Converging Two Pointers with Running Left/Right Maxima** (`left_max`, `right_max`), always advancing the side with the smaller running maximum (`left_max <= right_max`).
+
+      **Complexity:** $O(n)$ time, $O(1)$ auxiliary space (alternative: Monotonic Decreasing Stack in $O(n)$ time, $O(n)$ space for streaming left-to-right processing).
+    hint: Prefix max + suffix max bottleneck -> collapse both arrays into converging two pointers tracking running maxima.
+
+  - id: constraints-and-signals
+    type: basic
+    front: |
+      For **Trapping Rain Water** (LeetCode #42), what are the exact constraints, what complexity do they imply, and what cues point to prefix/suffix max -> converging two pointers?
+    back: |
+      **Constraints:** $1 \le n \le 2 \times 10^4$, $0 \le \text{height}[i] \le 10^5$ (all heights non-negative; width of every bar is `1`).
+
+      - **Target complexity:** $O(n)$ time. At $n = 2 \times 10^4$, brute-force $O(n^2)$ performs up to $4 \times 10^8$ comparisons, risking TLE in Python.
+      - **Space optimization cue:** Every column depends only on `min(prefix_max[i], suffix_max[i])`. Because `prefix_max` is monotonically non-decreasing from the left and `suffix_max` is monotonically non-decreasing from the right, two converging pointers collapse $O(n)$ prefix/suffix storage into **$O(1)$ auxiliary space**.
+      - **Non-negative heights:** Because $\text{height}[i] \ge 0$, updating `left_max = max(left_max, height[left])` guarantees `left_max - height[left] >= 0` with no extra clamping needed.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      What is the brute-force approach for **Trapping Rain Water** (LeetCode #42), why is it correct, and what exact redundant work motivates optimization?
+    back: |
+      **Approach:** For each index `i` from `0` to `n - 1`, scan `height[0..i]` to find `left_max`, scan `height[i..n-1]` to find `right_max`, and add `min(left_max, right_max) - height[i]` to `water`.
+
+      - **Why it is correct:** Water above column `i` cannot rise above the tallest bar to its left (or it spills left) nor above the tallest bar to its right (or it spills right). Including `i` itself in both maxima ensures `min(left_max, right_max) >= height[i]`, so the contribution is never negative.
+      - **Redundant work (bottleneck):** Adjacent columns `i` and `i + 1` share almost identical prefixes and suffixes, yet brute force re-scans all $n$ elements from scratch at every index instead of reusing `left_max[i - 1]` and `right_max[i + 1]`.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      In the brute-force solution to **Trapping Rain Water** (LeetCode #42), scanning left (`i + 1` bars) and right (`n - i` bars) at every index performs {{c1::$n + 1$::ops per index}} comparisons per column, totaling {{c2::$\Theta(n^2)$::time complexity}} time and {{c3::$O(1)$::auxiliary space}} auxiliary space (provided you use loops rather than Python slices `height[:i+1]`).
+    extra: |
+      Watch out in Python: writing `max(height[:i + 1])` and `max(height[i:])` allocates temporary slices of size up to $n$, silently turning auxiliary space from $O(1)$ into $O(n)$!
+
+  - id: approach-prefix-suffix-intuition
+    type: basic
+    front: |
+      How does the **Prefix & Suffix Max Arrays (DP)** approach solve **Trapping Rain Water** (LeetCode #42), and what is its exact recurrence and complexity?
+    back: |
+      **Recurrence:**
+      - Forward pass: `left_max[0] = height[0]`, and `left_max[i] = max(left_max[i - 1], height[i])` for `i = 1..n-1`.
+      - Backward pass: `right_max[n - 1] = height[n - 1]`, and `right_max[i] = max(right_max[i + 1], height[i])` for `i = n-2..0`.
+      - Final pass: sum `min(left_max[i], right_max[i]) - height[i]` over `i = 0..n-1`.
+
+      **Complexity:** **$O(n)$ time** (3 linear passes; can be reduced to 2 passes by accumulating water during the backward pass) and **$O(n)$ auxiliary space** (two arrays of length $n$, or one array if computing `right_max` on the fly).
+
+      **Why learn it:** It directly eliminates the brute-force bottleneck in 10 lines of bug-resistant code and sets up the exact insight that two pointers collapses to $O(1)$ space.
+
+  - id: approach-monotonic-stack-intuition
+    type: basic
+    front: |
+      How does the **Monotonic Decreasing Stack** solve **Trapping Rain Water** (LeetCode #42) horizontally, and why must it store **indices** rather than heights?
+    back: |
+      **Horizontal layer-by-layer model:** Maintain a stack of bar **indices** whose heights are monotonically **non-increasing** (`height[stack[0]] >= height[stack[1]] >= ...`).
+      - When a taller bar `height[i] > height[stack[-1]]` arrives, it forms a **right wall** enclosing a valley!
+      - Pop `bottom = stack.pop()`. If the stack is now empty, there is no left wall—`break`.
+      - Otherwise `left_wall = stack[-1]` is the nearest taller/equal bar to the left. The horizontal layer of water trapped above `bottom` has:
+        - **Width:** `i - left_wall - 1`
+        - **Height:** `min(height[left_wall], height[i]) - height[bottom]`
+      - Add `width * bounded_height` and repeat until the stack is monotonically non-increasing again, then push `i`.
+
+      **Why indices, not values:** Indices are required to compute the horizontal span `width = i - left_wall - 1` while still looking up `height[idx]` in $O(1)$.
+
+  - id: approach-monotonic-stack-proof
+    type: basic
+    front: |
+      The **Monotonic Decreasing Stack** solution for **Trapping Rain Water** has a `while` loop nested inside a `for` loop. Prove why its total time complexity is still **$O(n)$** and not $O(n^2)$.
+    back: |
+      **Amortized push/pop accounting:**
+      - Every index `i` in `0..n-1` is **pushed** onto `stack` **exactly once** (at the end of iteration `i`).
+      - Each iteration of the inner `while` loop **pops** one index permanently—popped indices are never re-pushed.
+      - Therefore, across the entire algorithm, there are at most $n$ pushes and at most $n$ pops ($\le 2n$ stack operations total), and each pop does $O(1)$ arithmetic.
+
+      **Complexity:** **$O(n)$ worst-case time** (amortized $O(1)$ per bar) and **$O(n)$ worst-case auxiliary space** (e.g., strictly decreasing array `[n, n-1, ..., 1]` keeps all $n$ indices on the stack).
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the intuition and loop invariant of the optimal **$O(1)$-space Converging Two Pointers** solution for **Trapping Rain Water** (LeetCode #42).
+    back: |
+      **Core observation:** At index `left`, we only need `min(true_left_max, true_right_max)`—we do **not** need the exact value of `true_right_max` if we already know it is at least as large as `left_max`!
+
+      **Loop invariant:** Before every step while `left < right`:
+      - `left_max == max(height[0..left])` (exact prefix max up to `left`).
+      - `right_max == max(height[right..n-1])` (exact suffix max from `right`).
+      - Water for every index outside `(left, right)` has already been finalized.
+
+      **Transition:**
+      - If `left_max <= right_max`, advance `left += 1`, update `left_max = max(left_max, height[left])`, and add `left_max - height[left]`.
+      - Otherwise (`left_max > right_max`), advance `right -= 1`, update `right_max = max(right_max, height[right])`, and add `right_max - height[right]`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Formally prove why `left_max <= right_max` guarantees that the exact water above `left` equals `left_max - height[left]`, even though bars between `left` and `right` have not been inspected yet.
+    back: |
+      Let $L(i) = \max_{0 \le k \le i} \text{height}[k]$ and $R(i) = \max_{i \le k < n} \text{height}[k]$ be the true prefix and suffix maxima.
+
+      Suppose `left_max <= right_max` at the start of an iteration, and we advance `left` by `1` to `left' = left + 1`:
+      1. Since `[right..n-1]` is a **subset** of `[left'..n-1]`, the true suffix maximum at `left'` satisfies $R(\text{left}') \ge \text{right\_max}$.
+      2. If `height[left'] <= left_max`, then $L(\text{left}') = \text{left\_max} \le \text{right\_max} \le R(\text{left}')$, so:
+         $$\min(L(\text{left}'), R(\text{left}')) = L(\text{left}') = \text{left\_max}$$
+         Hence the exact water at `left'` is `left_max - height[left']`, regardless of any unseen taller bars inside `(left', right)`.
+      3. If `height[left'] > left_max`, then updating `left_max = height[left']` gives `left_max - height[left'] = 0`, which is exact because a new prefix peak traps `0` water ($\min(L, R) \le L = \text{height}[\text{left}']$).
+
+      By symmetry, the `else` branch (`right_max < left_max`) is exact for `right' = right - 1`. Since `left` and `right` close by `1` each step, the loop runs $n - 1$ times in **$O(n)$ time** and **$O(1)$ space**.
+
+  - id: invariant-water-formula
+    type: cloze
+    text: |
+      Key formulas in **Trapping Rain Water** (LeetCode #42):
+
+      - **Vertical column formula:** Water at index `i` is {{c1::`min(left_max[i], right_max[i]) - height[i]`::vertical formula}}.
+      - **Two-pointer decision rule:** Finalize the left side whenever {{c2::`left_max <= right_max`::pointer guard}} because the true suffix max is guaranteed $\ge \text{right\_max} \ge \text{left\_max}$.
+      - **Monotonic stack horizontal layer:** After popping `bottom` with `left_wall = stack[-1]`, add width {{c3::`i - left_wall - 1`::width}} $\times$ bounded height {{c4::`min(height[left_wall], height[i]) - height[bottom]`::layer height}}.
+    extra: |
+      Notice how vertical trapping sums columns of width 1, while horizontal trapping sums rectangular water layers of width `i - left_wall - 1`.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Time and auxiliary space complexities across all four approaches to **Trapping Rain Water** (LeetCode #42):
+
+      - **Brute Force (inner loops):** {{c1::$O(n^2)$ time, $O(1)$ space}}
+      - **Prefix & Suffix Max Arrays (DP):** {{c2::$O(n)$ time, $O(n)$ space}}
+      - **Monotonic Decreasing Stack:** {{c3::$O(n)$ amortized time, $O(n)$ space}}
+      - **Converging Two Pointers (Optimal):** {{c4::$O(n)$ time, $O(1)$ space}}
+    extra: |
+      Both the monotonic stack and prefix/suffix arrays are $O(n)$ time / $O(n)$ space, but the stack runs in a single left-to-right pass (streaming-capable) while two pointers drops auxiliary space to $O(1)$.
+
+  - id: cloze-code-two-pointers
+    type: cloze
+    text: |
+      Complete the optimal **$O(1)$-space Two Pointers** loop for **Trapping Rain Water**:
+
+      ```python
+      def trap(height: list[int]) -> int:
+          if len(height) < 3:
+              return 0
+          left, right = 0, len(height) - 1
+          left_max, right_max = height[left], height[right]
+          water = 0
+          while left < right:
+              if {{c1::left_max <= right_max}}:
+                  left += 1
+                  left_max = {{c2::max(left_max, height[left])}}
+                  water += {{c3::left_max - height[left]}}
+              else:
+                  right -= 1
+                  right_max = max(right_max, height[right])
+                  water += right_max - height[right]
+          return water
+      ```
+    extra: |
+      Updating `left_max = max(left_max, height[left])` **before** computing `left_max - height[left]` guarantees the contribution is always $\ge 0$.
+
+  - id: cloze-code-monotonic-stack
+    type: cloze
+    text: |
+      Complete the **Monotonic Decreasing Stack** inner loop for **Trapping Rain Water**:
+
+      ```python
+      for i, h in enumerate(height):
+          while stack and {{c1::h > height[stack[-1]]}}:
+              bottom = stack.pop()
+              if {{c2::not stack}}:
+                  break
+              left_wall = stack[-1]
+              water += {{c3::(i - left_wall - 1) * (min(height[left_wall], h) - height[bottom])}}
+          stack.append(i)
+      ```
+    extra: |
+      Pushing `i` after the `while` loop preserves the non-increasing height invariant (`height[stack[0]] >= height[stack[1]] >= ...`).
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace the optimal two-pointer `trap` on `height = [4, 2, 0, 3, 2, 5]`, logging `(side, idx, added)` at each step and the final `water`. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_trap(height: list[int]) -> int:
+            left, right = 0, len(height) - 1
+            left_max, right_max = height[left], height[right]
+            water = 0
+            log: list[tuple[str, int, int]] = []
+            while left < right:
+                if left_max <= right_max:
+                    left += 1
+                    left_max = max(left_max, height[left])
+                    added = left_max - height[left]
+                    water += added
+                    log.append(("L", left, added))
+                else:
+                    right -= 1
+                    right_max = max(right_max, height[right])
+                    added = right_max - height[right]
+                    water += added
+                    log.append(("R", right, added))
+            print(log, water)
+            return water
+
+        trace_trap([4, 2, 0, 3, 2, 5])
+    output: "[('L', 1, 2), ('L', 2, 4), ('L', 3, 1), ('L', 4, 2), ('L', 5, 0)] 9"
+    explanation: |
+      - Init: `left=0 (h=4, left_max=4)`, `right=5 (h=5, right_max=5)`.
+      - Since `left_max (4) <= right_max (5)` holds until `left` reaches index `5`:
+        - `left=1 (h=2)`: `left_max=4`, adds `4 - 2 = 2` (`water=2`).
+        - `left=2 (h=0)`: `left_max=4`, adds `4 - 0 = 4` (`water=6`).
+        - `left=3 (h=3)`: `left_max=4`, adds `4 - 3 = 1` (`water=7`).
+        - `left=4 (h=2)`: `left_max=4`, adds `4 - 2 = 2` (`water=9`).
+        - `left=5 (h=5)`: `left_max=5`, adds `5 - 5 = 0` (`water=9`).
+      - Loop terminates when `left == right == 5`, returning `9`.
+    gotcha: |
+      Notice that `right` never moves at all on `[4, 2, 0, 3, 2, 5]` because `height[5] = 5` is already the global maximum, so `left_max` stays $\le 5$ across the entire basin.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run optimal two-pointer `trap` on four boundary inputs: equal walls `[2, 0, 2]`, strictly decreasing `[3, 2, 1]`, single bar `[5]`, and flat zeros `[0, 0, 0]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def trap(height: list[int]) -> int:
+            if len(height) < 3:
+                return 0
+            left, right = 0, len(height) - 1
+            left_max, right_max = height[left], height[right]
+            water = 0
+            while left < right:
+                if left_max <= right_max:
+                    left += 1
+                    left_max = max(left_max, height[left])
+                    water += left_max - height[left]
+                else:
+                    right -= 1
+                    right_max = max(right_max, height[right])
+                    water += right_max - height[right]
+            return water
+
+        print(trap([2, 0, 2]), trap([3, 2, 1]), trap([5]), trap([0, 0, 0]))
+    output: "2 0 0 0"
+    explanation: |
+      - `[2, 0, 2]`: `left_max == right_max == 2` -> moves `left` to index `1` (`h=0`), adds `2 - 0 = 2`, then moves `left` to `2` (`h=2`), adds `0` -> `2`.
+      - `[3, 2, 1]`: `left_max = 3 > right_max = 1` -> moves `right` to `1` (`right_max = 2`, adds `0`), then `right` to `0` (`right_max = 3`, adds `0`) -> `0`.
+      - `[5]`: caught immediately by `len(height) < 3` -> `0`.
+      - `[0, 0, 0]`: `left_max` and `right_max` stay `0`, adding `0` each step -> `0`.
+    gotcha: |
+      Equal-height walls (`[2, 0, 2]`) work cleanly whether the tie goes to `left` (`<=`) or `right` (`<`), because both sides share the exact same bottleneck height `2`.
+
+  - id: bug-move-taller-side
+    type: bug-hunt
+    prompt: |
+      This two-pointer `trap` flips the comparison and advances the side with the **larger** running maximum (`if left_max >= right_max`). It fails on `[4, 2, 0, 3, 2, 5]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def trap(height: list[int]) -> int:
+            if len(height) < 3:
+                return 0
+            left, right = 0, len(height) - 1
+            left_max, right_max = height[left], height[right]
+            water = 0
+            while left < right:
+                if left_max >= right_max:
+                    left += 1
+                    left_max = max(left_max, height[left])
+                    water += left_max - height[left]
+                else:
+                    right -= 1
+                    right_max = max(right_max, height[right])
+                    water += right_max - height[right]
+            return water
+    good_code:
+      lang: python
+      code: |
+        def trap(height: list[int]) -> int:
+            if len(height) < 3:
+                return 0
+            left, right = 0, len(height) - 1
+            left_max, right_max = height[left], height[right]
+            water = 0
+            while left < right:
+                if left_max <= right_max:
+                    left += 1
+                    left_max = max(left_max, height[left])
+                    water += left_max - height[left]
+                else:
+                    right -= 1
+                    right_max = max(right_max, height[right])
+                    water += right_max - height[right]
+            return water
+    bug: |
+      Comparing `left_max >= right_max` advances the **taller** side (`right` on `[4, 2, 0, 3, 2, 5]`), charging water against `right_max = 5` even though `left_max = 4` is the true bottleneck—overcounting `14` instead of `9`.
+    explanation: |
+      On `[4, 2, 0, 3, 2, 5]`, `left_max = 4 < right_max = 5` sends the bad code into `else`, advancing `right` across indices `4, 3, 2, 1, 0` and adding `(5-2) + (5-3) + (5-0) + (5-2) + (5-4) = 14`. Only the **smaller** running maximum (`left_max <= right_max`) is guaranteed to be the true bottleneck `min(L, R)`.
+
+  - id: bug-negative-water-update-order
+    type: bug-hunt
+    prompt: |
+      This two-pointer `trap` accumulates `water` **before** updating `left_max` / `right_max` without clamping to `0`. It fails on `[0, 1, 0, 2, 1, 0, 1, 3, 2, 1, 2, 1]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def trap(height: list[int]) -> int:
+            if len(height) < 3:
+                return 0
+            left, right = 0, len(height) - 1
+            left_max, right_max = height[left], height[right]
+            water = 0
+            while left < right:
+                if left_max <= right_max:
+                    left += 1
+                    water += left_max - height[left]
+                    left_max = max(left_max, height[left])
+                else:
+                    right -= 1
+                    water += right_max - height[right]
+                    right_max = max(right_max, height[right])
+            return water
+    good_code:
+      lang: python
+      code: |
+        def trap(height: list[int]) -> int:
+            if len(height) < 3:
+                return 0
+            left, right = 0, len(height) - 1
+            left_max, right_max = height[left], height[right]
+            water = 0
+            while left < right:
+                if left_max <= right_max:
+                    left += 1
+                    left_max = max(left_max, height[left])
+                    water += left_max - height[left]
+                else:
+                    right -= 1
+                    right_max = max(right_max, height[right])
+                    water += right_max - height[right]
+            return water
+    bug: |
+      Adding `left_max - height[left]` **before** updating `left_max` subtracts water whenever `height[left]` exceeds the previous `left_max` (a new peak), returning `1` instead of `6` on `[0, 1, 0, 2, 1, 0, 1, 3, 2, 1, 2, 1]`.
+    explanation: |
+      At `left = 1` (`height[1] = 1`, old `left_max = 0`), the bad code adds `0 - 1 = -1`; across the five new-peak steps (`L=1, L=3, R=10, L=7, R=7`), it subtracts `5` total (`6 - 5 = 1`). Updating `left_max = max(left_max, height[left])` first guarantees `left_max >= height[left]`, so peaks contribute `0` instead of negative water.
+
+  - id: bug-stack-missing-left-wall
+    type: bug-hunt
+    prompt: |
+      This monotonic-stack `trap` crashes with `IndexError` on `[0, 1, 0, 2]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def trap(height: list[int]) -> int:
+            stack: list[int] = []
+            water = 0
+            for i, h in enumerate(height):
+                while stack and h > height[stack[-1]]:
+                    bottom = stack.pop()
+                    left_wall = stack[-1]
+                    width = i - left_wall - 1
+                    bounded_height = min(height[left_wall], h) - height[bottom]
+                    water += width * bounded_height
+                stack.append(i)
+            return water
+    good_code:
+      lang: python
+      code: |
+        def trap(height: list[int]) -> int:
+            stack: list[int] = []
+            water = 0
+            for i, h in enumerate(height):
+                while stack and h > height[stack[-1]]:
+                    bottom = stack.pop()
+                    if not stack:
+                        break
+                    left_wall = stack[-1]
+                    width = i - left_wall - 1
+                    bounded_height = min(height[left_wall], h) - height[bottom]
+                    water += width * bounded_height
+                stack.append(i)
+            return water
+    bug: |
+      Missing `if not stack: break` after `bottom = stack.pop()`. When `i = 1 (h = 1)` pops index `0 (h = 0)`, the stack becomes empty because there is no left wall to the left of index `0`, so `stack[-1]` raises `IndexError: list index out of range`.
+    explanation: |
+      Trapping a horizontal layer requires **three** bars: a `left_wall`, a lower `bottom`, and a taller right wall `i`. If popping `bottom` empties the stack, water spills freely off the left boundary, so we must `break` out of the `while` loop and push `i` as the new potential left wall.
+
+  - id: api-list-stack
+    type: api
+    symbol: "list.append / list.pop / stack[-1]"
+    signature: "stack.append(x) -> None; stack.pop() -> T; stack[-1] -> T"
+    summary: Idiomatic $O(1)$-amortized LIFO stack operations on Python `list` used for monotonic stack problems like Trapping Rain Water (#42) and Largest Rectangle in Histogram (#84).
+    when_to_use:
+      - Maintaining a monotonic stack of indices with amortized $O(1)$ push (`append`), pop (`pop()`), and top peek (`stack[-1]`).
+      - 'Always checking `while stack and ...:` and `if not stack: break` before indexing `stack[-1]` to avoid `IndexError`.'
+      - Preferring `list` over `collections.deque` when all operations occur strictly at the right end (smaller memory footprint and faster C-level indexing).
+    code_examples:
+      - lang: python
+        title: Safe Monotonic Stack Peek-and-Pop Pattern
+        code: |
+          height = [4, 2, 0, 3, 2, 5]
+          stack: list[int] = []
+          water = 0
+          for i, h in enumerate(height):
+              while stack and h > height[stack[-1]]:
+                  bottom = stack.pop()
+                  if not stack:
+                      break
+                  left = stack[-1]
+                  water += (i - left - 1) * (min(height[left], h) - height[bottom])
+              stack.append(i)
+          print(water)
+    alternatives:
+      - name: collections.deque
+        difference: 'Needed when you also pop from the **front** (`popleft()`) in $O(1)$ (e.g., Sliding Window Maximum #239); unnecessary overhead for a pure LIFO stack.'
+      - name: list.pop(0)
+        difference: Shifts all remaining elements in $O(n)$ time—never use `pop(0)` as a queue or front-evicting deque.
+    bidirectional: true
+    extra: |
+      Both `list.append(x)` and `list.pop()` (with no index argument) are **$O(1)$ amortized** in CPython, and `stack[-1]` is **$O(1)$**.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the four approaches to Trapping Rain Water (LeetCode #42).'
+    items:
+      - Brute Force
+      - Prefix & Suffix Max Arrays
+      - Monotonic Decreasing Stack
+      - Converging Two Pointers
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^2)$'
+          - '$O(n)$ (2–3 passes)'
+          - '$O(n)$ amortized (1 pass)'
+          - '$O(n)$ (1 pass)'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(1)$'
+          - '$O(n)$'
+          - '$O(n)$'
+          - '$O(1)$'
+      - aspect: Trapping Geometry
+        values:
+          - Vertical (column by column)
+          - Vertical (column by column)
+          - Horizontal (layer by layer)
+          - Vertical (column by column)
+      - aspect: Streaming Left-to-Right?
+        values:
+          - "No (needs full array)"
+          - 'No (needs suffix pass)'
+          - 'Yes (online single pass)'
+          - 'No (needs both ends)'
+      - aspect: When to Pick
+        values:
+          - Interview baseline only
+          - Fast, bug-free $O(n)$ stepping stone
+          - Streaming input or monotonic-stack follow-ups
+          - Optimal interview solution ($O(n)$ time, $O(1)$ space)
+    explanation: |
+      **Converging Two Pointers** is optimal for the standard problem ($O(n)$ time, $O(1)$ space), while the **Monotonic Decreasing Stack** is uniquely valuable when bars arrive as a **left-to-right stream** where you cannot start a pointer at `n - 1`.
+
+  - id: trap-why-two-pointers-works
+    type: mcq
+    prompt: |
+      In the optimal two-pointer solution to **Trapping Rain Water** (`if left_max <= right_max`), why is it safe to finalize `left` even though unseen bars between `left` and `right` might be taller than `right_max`?
+    options:
+      - text: 'Because any unseen taller bar in `(left, right)` can only **increase** `true_right_max(left)` above `right_max`, leaving `min(left_max, true_right_max(left))` unchanged at `left_max`.'
+        correct: true
+        why: 'Since `left_max <= right_max <= true_right_max(left)`, the minimum of the two walls is completely determined by `left_max`.'
+      - text: 'Because `right_max` is guaranteed to be the global maximum of the entire array.'
+        correct: false
+        why: 'A taller bar can still exist inside `(left, right)`, so `right_max` is only a lower bound on `true_right_max(left)`, not necessarily the global maximum.'
+      - text: 'Because the array is sorted in non-decreasing order before running the pointers.'
+        correct: false
+        why: 'Sorting `height` would destroy the elevation geometry and change the trapped water completely.'
+      - text: 'Because bars between `left` and `right` cannot trap water until both pointers pass them.'
+        correct: false
+        why: 'That describes execution order, not why the water formula at `left` is mathematically exact.'
+    explanation: |
+      The key inequality is `left_max <= right_max <= true_right_max(left)`. Knowing a **lower bound** on the opposite side that already beats `left_max` is enough to lock in `min(true_left_max, true_right_max) == left_max`.
+
+  - id: trap-container-vs-trapping
+    type: mcq
+    prompt: |
+      Both **Container With Most Water (#11)** and **Trapping Rain Water (#42)** use converging opposite-ends two pointers in $O(n)$ time and $O(1)$ space. What is the fundamental difference between their objectives and invariants?
+    options:
+      - text: '`#11` maximizes a **single pair** `(r - l) * min(h[l], h[r])` ignoring interior bars (advancing the shorter current wall); `#42` **sums water across every column** `min(left_max, right_max) - h[i]` where interior bars displace water (advancing the smaller running max).'
+        correct: true
+        why: 'In `#11`, intermediate bars do not occupy volume and only two walls matter; in `#42`, every bar displaces water and the water ceiling at column `i` depends on cumulative prefix/suffix maxima.'
+      - text: '`#11` requires sorting the elevation array first, whereas `#42` runs on the unsorted array.'
+        correct: false
+        why: 'Neither problem sorts the array—both rely on original horizontal positions.'
+      - text: '`#11` tracks running `left_max` and `right_max`, whereas `#42` only compares `height[l]` and `height[r]` without tracking maxima.'
+        correct: false
+        why: 'That is backwards: `#42` needs running maxima to know the water ceiling above each column, whereas `#11` only uses the two current wall heights `height[l]` and `height[r]`.'
+      - text: '`#11` runs in $O(n \log n)$ time, whereas `#42` runs in $O(n)$ time.'
+        correct: false
+        why: 'Both run in $O(n)$ time and $O(1)$ auxiliary space.'
+    explanation: |
+      On `[4, 2, 0, 3, 2, 5]`, Container With Most Water (`#11`) chooses walls `0` and `5` for area `5 * min(4, 5) = 20`, while Trapping Rain Water (`#42`) subtracts the interior bars (`2, 0, 3, 2`) and sums `(4-2) + (4-0) + (4-3) + (4-2) = 9`.
+
+  - id: edge-cases-drill
+    type: basic
+    front: |
+      What are the **six key edge cases** to verify before finishing **Trapping Rain Water** (LeetCode #42)?
+    back: |
+      1. **Length `< 3` (`[5]`, `[4, 2]`):** At least 3 bars are needed to enclose a basin -> return `0`.
+      2. **Strictly monotonic (`[1, 2, 3, 4]` or `[4, 3, 2, 1]`):** No dip between two taller walls -> return `0`.
+      3. **Flat / all zeros (`[0, 0, 0]`, `[3, 3, 3]`):** `left_max == height[i]` everywhere -> return `0`.
+      4. **Leading & trailing zeros (`[0, 0, 3, 0, 2, 0, 0]`):** Outer zeros have `0` outer wall and spill off the sides -> only the inner basin (`2` units) counts.
+      5. **Equal peaks / ties (`[2, 0, 2]`, `[3, 1, 3, 1, 3]`):** `left_max == right_max` must break cleanly (via `<=`) without stalling the `while left < right` loop.
+      6. **Max-scale overflow check:** With $n = 2 \times 10^4$ and $\text{height}[i] \le 10^5$, max trapped water is $\approx 2 \times 10^9$ (fits in 32-bit signed `int`, safe in Python arbitrary-precision `int`, worth noting 64-bit `long` in C++/Java if constraints grow).
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How do you adapt **Trapping Rain Water** (LeetCode #42) for its three classic interview follow-ups: **2D Grid (#407)**, **Streaming Bars**, and **Largest Single Basin**?
+    back: |
+      1. **Trapping Rain Water II (2D Grid, LeetCode #407):**
+         - Push all perimeter cells `(height[r][c], r, c)` into a **min-heap** and mark visited.
+         - Pop the lowest boundary cell `(h, r, c)` (the current global bottleneck, generalizing `min(left_max, right_max)`!) and visit its 4 neighbors: each unvisited neighbor traps `max(0, h - height[nr][nc])` and is pushed with effective wall height `max(h, height[nr][nc])`.
+         - Complexity: **$O(mn \log(mn))$ time**, **$O(mn)$ space**.
+      2. **Streaming / Online Input (bars arrive left-to-right):**
+         - Converging two pointers cannot run because the right end is unknown.
+         - Use the **Monotonic Decreasing Stack**—it finalizes horizontal layers online in $O(n)$ amortized time and $O(n)$ space as each new bar arrives.
+      3. **Largest Single Trapped Basin (instead of total water):**
+         - Precompute `left_max` / `right_max` and scan left-to-right: reset the running basin sum whenever a column has `water[i] == 0` (i.e., `height[i] >= min(left_max[i], right_max[i])`), and return the maximum contiguous positive-water segment sum in $O(n)$ time.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Trapping Rain Water** (LeetCode #42): clarify -> baseline -> optimize -> verify.
+    back: |
+      1. **Clarify:** *"Are all bar heights non-negative integers with unit width 1? Can `height` have length 1 or 2? Is $O(1)$ extra space preferred?"* (Non-negative, width 1, $1 \le n \le 2 \times 10^4$, yes to $O(1)$ space.)
+      2. **Baseline:** *"At each column `i`, water equals `min(max_left, max_right) - height[i]`. Scanning left and right per index takes $O(n^2)$ time; precomputing `left_max[]` and `right_max[]` arrays drops time to $O(n)$ at the cost of $O(n)$ space."*
+      3. **Optimize:** *"Notice we only ever need the smaller of the two boundary maxima. Place `left = 0`, `right = n - 1` with running `left_max`, `right_max`. Whenever `left_max <= right_max`, the true suffix max is at least `right_max >= left_max`, so `left_max` is the exact bottleneck: advance `left`, update `left_max = max(left_max, height[left])`, and add `left_max - height[left]`. Symmetrically for `right`. Total: $O(n)$ time, $O(1)$ auxiliary space."*
+      4. **Verify:** *"Dry-run `[4, 2, 0, 3, 2, 5]` (returns `9`) and boundary cases `[2, 0, 2]` (equal walls -> `2`) and `[3, 2, 1]` (monotonic -> `0`), confirming we update `left_max`/`right_max` before subtracting so peaks add `0`, never negative water."*

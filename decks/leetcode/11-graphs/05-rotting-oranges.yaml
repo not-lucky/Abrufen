@@ -1,0 +1,731 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #994: Rotting Oranges (Graphs #05).
+# Covers multi-source BFS with level snapshots, fresh-orange counting, mark-on-enqueue, and the fresh == 0 boundary guard.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0994
+  name: "05. Rotting Oranges"
+  summary: Find the minimum minutes for all fresh oranges to rot in O(mn) time using multi-source BFS from all initially rotten oranges with a fresh counter.
+  problem:
+    number: 994
+    title: Rotting Oranges
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/rotting-oranges/
+    statement: >-
+      You are given an m x n grid where each cell can have one of three values: 0 representing an
+      empty cell, 1 representing a fresh orange, or 2 representing a rotten orange. Every minute,
+      any fresh orange that is 4-directionally adjacent to a rotten orange becomes rotten. Return
+      the minimum number of minutes that must elapse until no cell has a fresh orange. If this is
+      impossible, return -1.
+      Constraints: 1 <= m, n <= 10, grid[i][j] is 0, 1, or 2.
+    io_examples:
+      - input: "grid = [[2,1,1],[1,1,0],[0,1,1]]"
+        output: "4"
+        explanation: Rot spreads one Manhattan step per minute from (0, 0), reaching (2, 2) at minute 4.
+      - input: "grid = [[2,1,1],[0,1,1],[1,0,1]]"
+        output: "-1"
+        explanation: The fresh orange at (2, 0) is isolated by empty cells (0) and can never rot.
+      - input: "grid = [[0,2]]"
+        output: "0"
+        explanation: Zero fresh oranges exist initially, so 0 minutes are needed.
+  tags:
+    - bfs
+    - multi-source-bfs
+    - grid-graph
+    - level-order
+  sources:
+    - https://leetcode.com/problems/rotting-oranges/
+  related:
+    - lc.graphs.overview
+    - lc.0286
+    - lc.0200
+    - lc.0130
+    - lc.0417
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - multi-source-bfs
+      - bfs
+      - grid-graph
+    hint: Seed `q` with all `2`s and count `fresh` (`1`s); loop `while q and fresh > 0:` using `len(q)` level snapshots, marking `grid[nr][nc] = 2` and `fresh -= 1` **on enqueue**, then return `minutes if fresh == 0 else -1`.
+    intuition: |
+      Every minute, rot spreads simultaneously by `1` step from **every** currently rotten orange—which is literally one wave (level) of **Multi-Source BFS** starting from all `2`s at minute `0`.
+
+      **Constraints:** $1 \le m, n \le 10$, `grid[i][j]` $\in \{0, 1, 2\}$. Return `0` immediately when there are no fresh oranges, and `-1` if any fresh orange remains unreachable.
+
+      **Core invariant:** Maintain `q` holding the frontier of newly rotten oranges and `fresh` counting remaining `1`s. Looping `while q and fresh > 0:` guarantees:
+      1. If `fresh == 0` initially (e.g., `[[0, 2]]`), the loop runs `0` times and returns `0`.
+      2. Each outer iteration processes **exactly one minute** (`for _ in range(len(q)):`), marking every adjacent `1` as `2` and decrementing `fresh` **on enqueue** so no orange is double-counted.
+      3. Once `fresh` hits `0`, the loop stops immediately without counting a spurious extra minute!
+    approaches:
+      - name: Brute Force Minute-by-Minute Full Grid Scan
+        time: O((mn)^2)
+        space: O(mn)
+        notes: Scans the entire m x n grid every minute to find all 1s adjacent to 2s, flips them simultaneously, and stops when no 1 rots; clean baseline.
+        implementations:
+          - lang: python
+            title: Full Grid Simulation Per Minute
+            code: |
+              def oranges_rotting(grid: list[list[int]]) -> int:
+                  rows, cols = len(grid), len(grid[0])
+                  minutes = 0
+                  while True:
+                      to_rot: list[tuple[int, int]] = []
+                      for r in range(rows):
+                          for c in range(cols):
+                              if grid[r][c] == 1:
+                                  for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                                      nr, nc = r + dr, c + dc
+                                      if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == 2:
+                                          to_rot.append((r, c))
+                                          break
+                      if not to_rot:
+                          break
+                      for r, c in to_rot:
+                          grid[r][c] = 2
+                      minutes += 1
+                  for r in range(rows):
+                      for c in range(cols):
+                          if grid[r][c] == 1:
+                              return -1
+                  return minutes
+            notes: Up to mn minutes each scanning mn cells -> O((mn)^2); motivates tracking only the active frontier in a queue.
+      - name: Per-Rotten-Orange BFS with Min-Time Matrix
+        time: O(R * mn)
+        space: O(mn)
+        notes: Runs a separate BFS from each of the R initial rotten oranges to compute earliest rot time per cell; redundant compared to seeding all 2s together.
+        implementations:
+          - lang: python
+            title: Separate BFS Per Rotten Source
+            code: |
+              from collections import deque
+
+
+              def oranges_rotting(grid: list[list[int]]) -> int:
+                  INF = 10**9
+                  rows, cols = len(grid), len(grid[0])
+                  dist = [[INF] * cols for _ in range(rows)]
+                  for sr in range(rows):
+                      for sc in range(cols):
+                          if grid[sr][sc] != 2:
+                              continue
+                          dist[sr][sc] = 0
+                          q: deque[tuple[int, int]] = deque([(sr, sc)])
+                          while q:
+                              r, c = q.popleft()
+                              for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                                  nr, nc = r + dr, c + dc
+                                  if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == 1 and dist[nr][nc] > dist[r][c] + 1:
+                                      dist[nr][nc] = dist[r][c] + 1
+                                      q.append((nr, nc))
+                  ans = 0
+                  for r in range(rows):
+                      for c in range(cols):
+                          if grid[r][c] == 1:
+                              if dist[r][c] == INF:
+                                  return -1
+                              ans = max(ans, dist[r][c])
+                  return ans
+            notes: Works without mutating grid, but re-relaxes cells across sources; seeding all 2s once eliminates all redundant work.
+      - name: Multi-Source BFS with Fresh Counter (Optimal)
+        time: O(mn)
+        space: O(mn)
+        notes: Enqueues all initial 2s simultaneously, tracks fresh count, and processes one minute per level snapshot in O(mn) time and O(mn) queue space.
+        implementations:
+          - lang: python
+            title: Multi-Source BFS with Level Snapshot
+            code: |
+              from collections import deque
+
+
+              def oranges_rotting(grid: list[list[int]]) -> int:
+                  rows, cols = len(grid), len(grid[0])
+                  q: deque[tuple[int, int]] = deque()
+                  fresh = 0
+                  for r in range(rows):
+                      for c in range(cols):
+                          if grid[r][c] == 2:
+                              q.append((r, c))
+                          elif grid[r][c] == 1:
+                              fresh += 1
+
+                  minutes = 0
+                  while q and fresh > 0:
+                      for _ in range(len(q)):
+                          r, c = q.popleft()
+                          for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                              nr, nc = r + dr, c + dc
+                              if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == 1:
+                                  grid[nr][nc] = 2
+                                  fresh -= 1
+                                  q.append((nr, nc))
+                      minutes += 1
+
+                  return minutes if fresh == 0 else -1
+            notes: Checking `while q and fresh > 0:` cleanly prevents off-by-one extra minutes on both [[0, 2]] and normal grids.
+    edge_cases:
+      - Zero fresh oranges initially (e.g., [[0]], [[0, 2]], [[2, 2]]) must return 0 (not -1 and not 1).
+      - No rotten oranges but at least one fresh orange (e.g., [[1]]) must return -1.
+      - Isolated fresh orange separated by 0s (e.g., [[2, 1, 1], [0, 1, 1], [1, 0, 1]]) must return -1.
+      - Multiple simultaneous rotten sources (e.g., [[2, 1], [1, 2]]) rot both fresh oranges in 1 minute without double-decrementing fresh.
+      - 'Single-cell grids: [[0]] -> 0, [[2]] -> 0, [[1]] -> -1.'
+    pitfalls:
+      - 'Looping `while q:` without `and fresh > 0` increments `minutes` one extra time after the last fresh orange has already rotted (returning 2 instead of 1 on [[2, 1]]).'
+      - Forgetting to check `fresh == 0` at the end returns `minutes` instead of `-1` when isolated fresh oranges remain.
+      - Decrementing `fresh` on enqueue WITHOUT marking `grid[nr][nc] = 2` on enqueue causes a fresh orange adjacent to two rotten oranges to be enqueued twice and corrupt `fresh` (going negative -> returns -1!).
+      - 'Forgetting to separate levels via `for _ in range(len(q)):` increments `minutes` per popped cell instead of per wave.'
+    follow_ups:
+      - "Walls and Gates (LeetCode #286): same multi-source BFS, but writes each cell's exact distance into the grid instead of returning the max wave."
+      - "Do not mutate input `grid`: keep a `visited` set (or copy `grid`) instead of setting `grid[nr][nc] = 2` in place."
+      - "Variable rot times per cell (weighted edges): replace BFS with multi-source Dijkstra (min-heap seeded with all `(0, r, c)` rotten cells)."
+    extra: |
+      **Why `while q and fresh > 0:` is magic:** The last wave of rotten oranges enters `q` with `fresh` already reduced to `0`. Without `and fresh > 0`, `while q:` would pop that final wave, find no fresh neighbors, and still run `minutes += 1`—creating an off-by-one error!
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #994):** Unweighted grid with multiple simultaneous spreading sources (`2`), targets (`1`), and blockers (`0`); find the **minimum time steps** until all targets are reached (or `-1` if any remain unreachable). What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Multi-Source BFS with Level Snapshot & Target Counter** (`while q and fresh > 0:`, `for _ in range(len(q)):`, mark `grid[nr][nc] = 2` and `fresh -= 1` on enqueue, return `minutes if fresh == 0 else -1`).
+
+      **Complexity:** $O(mn)$ time and $O(mn)$ auxiliary queue space.
+    hint: Simultaneous wave spread from multiple sources + total elapsed rounds -> Multi-Source BFS with `while q and fresh > 0:`.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Rotting Oranges** (LeetCode #994), what do the constraints (`1 <= m, n <= 10`, values `{0, 1, 2}`) imply about algorithm choice and boundary states?
+    back: |
+      **Constraints:** $1 \le m, n \le 10$ ($mn \le 100$), `grid[i][j]` $\in \{0, 1, 2\}$.
+
+      - **Interview expectation:** Although $mn \le 100$ allows $O((mn)^2)$ simulation to pass LeetCode's judge, interviewers expect **$O(mn)$ Multi-Source BFS** because it scales effortlessly to $m, n = 10^3$.
+      - **Zero-fresh state:** Neither `1` nor `2` is guaranteed to exist in the grid—so `[[0]]` (`fresh = 0`, `q = []`) and `[[2]]` (`fresh = 0`, `q = [(0,0)]`) must both return **`0`**, while `[[1]]` (`fresh = 1`, `q = []`) must return **`-1`**.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does the brute-force **Minute-by-Minute Full Grid Scan** solve **Rotting Oranges** (LeetCode #994), and why must newly rotted cells be collected in `to_rot` before mutating `grid`?
+    back: |
+      **Approach:** Repeatedly scan every cell `(r, c)`; if `grid[r][c] == 1` has any 4-neighbor equal to `2`, append `(r, c)` to `to_rot`. If `to_rot` is empty, stop; otherwise flip all `(r, c)` in `to_rot` to `2` and increment `minutes += 1`. Finally check if any `1` remains.
+
+      - **Why buffer `to_rot`:** Flipping `grid[r][c] = 2` in place *during* the scan would let a newly rotted orange immediately infect its right/bottom neighbors in the **same** minute!
+      - **Bottleneck:** Re-scans all $mn$ cells every minute ($O((mn)^2)$) instead of only expanding the newly rotted frontier ($O(mn)$).
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Brute-force minute-by-minute grid simulation for **Rotting Oranges** takes up to {{c1::$O((mn)^2)$}} time (up to $mn$ rounds scanning $mn$ cells) and {{c2::$O(mn)$}} space for `to_rot`, whereas Multi-Source BFS visits each cell at most once in {{c3::$O(mn)$}} time.
+    extra: |
+      On a snake-shaped grid of $mn$ fresh oranges with a single `2` at one end, simulation runs $mn - 1$ full grid scans.
+
+  - id: approach-per-source-bfs-intuition
+    type: basic
+    front: |
+      How does **Per-Rotten-Orange BFS with a `dist` Matrix** solve **Rotting Oranges** (LeetCode #994) without mutating `grid`, and why is Multi-Source BFS still better?
+    back: |
+      **Approach:** Maintain `dist[r][c] = INF` and run a separate BFS from each `2` cell, relaxing neighbors whenever `grid[nr][nc] == 1` and `dist[nr][nc] > dist[r][c] + 1`. Afterward, return the maximum `dist[r][c]` over all `1` cells (or `-1` if any `1` still has `INF`).
+
+      - **Trade-off:** Avoids mutating `grid`, but with $R$ rotten oranges it can re-relax cells up to $R$ times ($O(R \cdot mn)$ time). Seeding all `2`s simultaneously into a single BFS achieves $O(mn)$ time (and can still avoid mutating `grid` by using a `visited` set).
+
+  - id: approach-per-source-bfs-complexity
+    type: cloze
+    text: |
+      Running a separate BFS from each of $R$ initial rotten oranges takes {{c1::$O(R \cdot mn)$}} worst-case time (up to $O((mn)^2)$) and {{c2::$O(mn)$}} space for the `dist` matrix, whereas **Multi-Source BFS** visits every cell at most once in {{c3::$O(mn)$}} time.
+    extra: |
+      Simultaneous seeding guarantees the earliest rot time is computed on the very first visit to each orange.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the two load-bearing mechanics of optimal **Multi-Source BFS** for **Rotting Oranges** (LeetCode #994): `while q and fresh > 0:` and marking `grid[nr][nc] = 2` on enqueue.
+    back: |
+      1. **`while q and fresh > 0:`:** Stops the instant the last fresh orange rots! Even though the newly rotted oranges were just appended to `q`, `fresh` is now `0`, so we exit without running a useless extra round that would wrongly add `+1` to `minutes`.
+      2. **Mark `grid[nr][nc] = 2` AND `fresh -= 1` on enqueue:** Guarantees each fresh orange transitions `1 -> 2` **at most once**, even when two rotten oranges on the same frontier are adjacent to it simultaneously (e.g., `[[2, 1], [1, 2]]`).
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove **correctness** and **$O(mn)$ complexity** for Multi-Source BFS with `fresh` counter in **Rotting Oranges** (LeetCode #994).
+    back: |
+      **Loop invariant:** At the start of minute `t` (`t >= 0`), `q` holds all oranges that became rotten at **exact** minute `t`, `grid[r][c] == 2` for every orange rotted at time $\le t$, and `fresh` equals the exact count of remaining `1`s.
+      - **Base case (`t = 0`):** All initial `2`s are in `q`, and `fresh` equals the initial count of `1`s.
+      - **Inductive step:** Freezing `len(q)` pops every minute-`t` rotten orange; each adjacent `1` becomes `2` (so it cannot be enqueued again), decrements `fresh`, and enters `q` as a minute-`t + 1` orange. Since `fresh > 0` held at loop entry, if any `1` rots, `minutes += 1` accurately counts minute `t + 1` (and if no `1` rots, `q` empties and `fresh > 0` still triggers `return -1` at the end!).
+      - **Complexity:** Every cell enters `q` at most once and checks 4 neighbors -> **$O(mn)$ time**, **$O(mn)$ auxiliary space**.
+
+  - id: invariant-fresh-and-enqueue
+    type: cloze
+    text: |
+      In optimal **Rotting Oranges** (#994):
+      - Loop condition: `while {{c1::q and fresh > 0}}:` (prevents an extra trailing minute once all fresh oranges have rotted).
+      - Inside `for _ in range(len(q)):`, when `grid[nr][nc] == 1`, immediately execute {{c2::`grid[nr][nc] = 2; fresh -= 1; q.append((nr, nc))`}}.
+      - Final return: {{c3::`return minutes if fresh == 0 else -1`}}.
+    extra: |
+      If `fresh == 0` initially (e.g., `[[0, 2]]`), the `while` loop runs 0 times and returns `0` cleanly!
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      For **Rotting Oranges** (LeetCode #994) on an $m \times n$ grid:
+      - **Minute-by-minute full scan:** {{c1::$O((mn)^2)$ time, $O(mn)$ space}}
+      - **Multi-Source BFS (Optimal):** {{c2::$O(mn)$ time, $O(mn)$ auxiliary queue space}}
+    extra: |
+      Marking `grid[nr][nc] = 2` in place avoids allocating a separate `visited` set.
+
+  - id: code-optimal
+    type: cloze
+    text: |
+      Complete the optimal Multi-Source BFS for **Rotting Oranges**:
+
+      ```python
+      minutes = 0
+      while {{c1::q and fresh > 0}}:
+          for _ in range({{c2::len(q)}}):
+              r, c = q.popleft()
+              for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                  nr, nc = r + dr, c + dc
+                  if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == 1:
+                      {{c3::grid[nr][nc] = 2}}
+                      fresh -= 1
+                      q.append((nr, nc))
+          minutes += 1
+      return {{c4::minutes if fresh == 0 else -1}}
+      ```
+    extra: |
+      Notice that `minutes += 1` sits **outside** the `for _ in range(len(q)):` loop so it increments once per wave, not once per orange.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace optimal `oranges_rotting` on `[[2, 1, 1], [1, 1, 0], [0, 1, 1]]`, logging `(minute, popped_count, remaining_fresh)` after each wave and the final return value. What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def trace_rotting(grid: list[list[int]]) -> int:
+            rows, cols = len(grid), len(grid[0])
+            q: deque[tuple[int, int]] = deque()
+            fresh = 0
+            for r in range(rows):
+                for c in range(cols):
+                    if grid[r][c] == 2:
+                        q.append((r, c))
+                    elif grid[r][c] == 1:
+                        fresh += 1
+            minutes = 0
+            waves: list[tuple[int, int, int]] = []
+            while q and fresh > 0:
+                sz = len(q)
+                for _ in range(sz):
+                    r, c = q.popleft()
+                    for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        nr, nc = r + dr, c + dc
+                        if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == 1:
+                            grid[nr][nc] = 2
+                            fresh -= 1
+                            q.append((nr, nc))
+                minutes += 1
+                waves.append((minutes, sz, fresh))
+            ans = minutes if fresh == 0 else -1
+            print("WAVES:", waves, "ANS:", ans)
+            return ans
+
+
+        trace_rotting([[2, 1, 1], [1, 1, 0], [0, 1, 1]])
+    output: "WAVES: [(1, 1, 4), (2, 2, 2), (3, 2, 1), (4, 1, 0)] ANS: 4"
+    explanation: |
+      - Init: `q = [(0, 0)]`, `fresh = 6`.
+      - Minute 1: pops `(0, 0)` (1 cell), rots `(1, 0)` and `(0, 1)` -> `fresh = 4`.
+      - Minute 2: pops 2 cells, rots `(1, 1)` and `(0, 2)` -> `fresh = 2`.
+      - Minute 3: pops 2 cells, rots `(2, 1)` -> `fresh = 1`.
+      - Minute 4: pops `(2, 1)` (1 cell), rots `(2, 2)` -> `fresh = 0`.
+      - Now `q = [(2, 2)]`, but `fresh > 0` is `False` -> exits immediately and returns `4`!
+    gotcha: |
+      At the end of minute 4, `(2, 2)` is still sitting in `q`, which is why `and fresh > 0` is essential to prevent a bogus minute 5!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run `oranges_rotting` on four boundary grids: `[[0, 2]]`, `[[1]]`, `[[2, 1], [1, 2]]`, and `[[2, 1, 1], [0, 1, 1], [1, 0, 1]]`. What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def oranges_rotting(grid: list[list[int]]) -> int:
+            rows, cols = len(grid), len(grid[0])
+            q: deque[tuple[int, int]] = deque()
+            fresh = 0
+            for r in range(rows):
+                for c in range(cols):
+                    if grid[r][c] == 2:
+                        q.append((r, c))
+                    elif grid[r][c] == 1:
+                        fresh += 1
+            minutes = 0
+            while q and fresh > 0:
+                for _ in range(len(q)):
+                    r, c = q.popleft()
+                    for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        nr, nc = r + dr, c + dc
+                        if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == 1:
+                            grid[nr][nc] = 2
+                            fresh -= 1
+                            q.append((nr, nc))
+                minutes += 1
+            return minutes if fresh == 0 else -1
+
+
+        print(
+            oranges_rotting([[0, 2]]),
+            oranges_rotting([[1]]),
+            oranges_rotting([[2, 1], [1, 2]]),
+            oranges_rotting([[2, 1, 1], [0, 1, 1], [1, 0, 1]]),
+        )
+    output: "0 -1 1 -1"
+    explanation: |
+      1. `[[0, 2]]`: `fresh == 0` -> loop skipped -> `0`.
+      2. `[[1]]`: `q` empty, `fresh == 1` -> `-1`.
+      3. `[[2, 1], [1, 2]]`: Both `2`s rot both `1`s in minute 1 -> `fresh == 0` -> `1`.
+      4. `[[2, 1, 1], [0, 1, 1], [1, 0, 1]]`: `(2, 0)` never rots (`fresh == 1`) -> `-1`.
+    gotcha: |
+      On `[[2, 1], [1, 2]]`, marking `grid[nr][nc] = 2` on enqueue prevents `(0, 1)` and `(1, 0)` from being counted twice by both rotten corners.
+
+  - id: bug-off-by-one-extra-minute
+    type: bug-hunt
+    prompt: |
+      This `oranges_rotting` loops `while q:` without checking `and fresh > 0`, returning `2` instead of `1` on `[[2, 1]]` (and `1` instead of `0` on `[[0, 2]]`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def oranges_rotting(grid: list[list[int]]) -> int:
+            rows, cols = len(grid), len(grid[0])
+            q: deque[tuple[int, int]] = deque()
+            fresh = 0
+            for r in range(rows):
+                for c in range(cols):
+                    if grid[r][c] == 2:
+                        q.append((r, c))
+                    elif grid[r][c] == 1:
+                        fresh += 1
+            minutes = 0
+            while q:
+                for _ in range(len(q)):
+                    r, c = q.popleft()
+                    for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        nr, nc = r + dr, c + dc
+                        if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == 1:
+                            grid[nr][nc] = 2
+                            fresh -= 1
+                            q.append((nr, nc))
+                minutes += 1
+            return minutes if fresh == 0 else -1
+    good_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def oranges_rotting(grid: list[list[int]]) -> int:
+            rows, cols = len(grid), len(grid[0])
+            q: deque[tuple[int, int]] = deque()
+            fresh = 0
+            for r in range(rows):
+                for c in range(cols):
+                    if grid[r][c] == 2:
+                        q.append((r, c))
+                    elif grid[r][c] == 1:
+                        fresh += 1
+            minutes = 0
+            while q and fresh > 0:
+                for _ in range(len(q)):
+                    r, c = q.popleft()
+                    for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        nr, nc = r + dr, c + dc
+                        if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == 1:
+                            grid[nr][nc] = 2
+                            fresh -= 1
+                            q.append((nr, nc))
+                minutes += 1
+            return minutes if fresh == 0 else -1
+    bug: |
+      Looping `while q:` runs one extra iteration after the final fresh orange rots (to drain the last enqueued cells) and still executes `minutes += 1`, overcounting by `+1` on `[[2, 1]]` (`2` instead of `1`) and `[[0, 2]]` (`1` instead of `0`).
+    explanation: |
+      Adding `and fresh > 0` to `while q and fresh > 0:` stops immediately once no fresh oranges remain, fixing both `[[0, 2]]` and the final-wave off-by-one simultaneously.
+
+  - id: bug-missing-unreachable-check
+    type: bug-hunt
+    prompt: |
+      This `oranges_rotting` returns `minutes` directly without checking `fresh == 0`, returning `5` instead of `-1` on `[[2, 1, 1], [0, 1, 1], [1, 0, 1]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def oranges_rotting(grid: list[list[int]]) -> int:
+            rows, cols = len(grid), len(grid[0])
+            q: deque[tuple[int, int]] = deque()
+            fresh = 0
+            for r in range(rows):
+                for c in range(cols):
+                    if grid[r][c] == 2:
+                        q.append((r, c))
+                    elif grid[r][c] == 1:
+                        fresh += 1
+            minutes = 0
+            while q and fresh > 0:
+                for _ in range(len(q)):
+                    r, c = q.popleft()
+                    for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        nr, nc = r + dr, c + dc
+                        if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == 1:
+                            grid[nr][nc] = 2
+                            fresh -= 1
+                            q.append((nr, nc))
+                minutes += 1
+            return minutes
+    good_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def oranges_rotting(grid: list[list[int]]) -> int:
+            rows, cols = len(grid), len(grid[0])
+            q: deque[tuple[int, int]] = deque()
+            fresh = 0
+            for r in range(rows):
+                for c in range(cols):
+                    if grid[r][c] == 2:
+                        q.append((r, c))
+                    elif grid[r][c] == 1:
+                        fresh += 1
+            minutes = 0
+            while q and fresh > 0:
+                for _ in range(len(q)):
+                    r, c = q.popleft()
+                    for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        nr, nc = r + dr, c + dc
+                        if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == 1:
+                            grid[nr][nc] = 2
+                            fresh -= 1
+                            q.append((nr, nc))
+                minutes += 1
+            return minutes if fresh == 0 else -1
+    bug: |
+      When `q` empties while isolated fresh oranges still exist (`fresh > 0`), `return minutes` returns the elapsed rounds (`5` here, or `0` on `[[1]]`) instead of `-1`.
+    explanation: |
+      Always verify `return minutes if fresh == 0 else -1` so any unreachable fresh orange triggers `-1`.
+
+  - id: bug-mark-rotten-on-pop
+    type: bug-hunt
+    prompt: |
+      This `oranges_rotting` decrements `fresh` on enqueue but waits until `popleft()` to set `grid[r][c] = 2`, returning `-1` instead of `1` on `[[2, 1], [1, 2]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def oranges_rotting(grid: list[list[int]]) -> int:
+            rows, cols = len(grid), len(grid[0])
+            q: deque[tuple[int, int]] = deque()
+            fresh = 0
+            for r in range(rows):
+                for c in range(cols):
+                    if grid[r][c] == 2:
+                        q.append((r, c))
+                    elif grid[r][c] == 1:
+                        fresh += 1
+            minutes = 0
+            while q and fresh > 0:
+                for _ in range(len(q)):
+                    r, c = q.popleft()
+                    grid[r][c] = 2
+                    for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        nr, nc = r + dr, c + dc
+                        if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == 1:
+                            fresh -= 1
+                            q.append((nr, nc))
+                minutes += 1
+            return minutes if fresh == 0 else -1
+    good_code:
+      lang: python
+      code: |
+        from collections import deque
+
+
+        def oranges_rotting(grid: list[list[int]]) -> int:
+            rows, cols = len(grid), len(grid[0])
+            q: deque[tuple[int, int]] = deque()
+            fresh = 0
+            for r in range(rows):
+                for c in range(cols):
+                    if grid[r][c] == 2:
+                        q.append((r, c))
+                    elif grid[r][c] == 1:
+                        fresh += 1
+            minutes = 0
+            while q and fresh > 0:
+                for _ in range(len(q)):
+                    r, c = q.popleft()
+                    for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        nr, nc = r + dr, c + dc
+                        if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == 1:
+                            grid[nr][nc] = 2
+                            fresh -= 1
+                            q.append((nr, nc))
+                minutes += 1
+            return minutes if fresh == 0 else -1
+    bug: |
+      Because `grid[nr][nc]` stays `1` until popped, both `(0, 0)` and `(1, 1)` enqueue `(0, 1)` and `(1, 0)` during minute 1, decrementing `fresh` 4 times (`2 - 4 = -2 != 0`) and wrongly returning `-1`!
+    explanation: |
+      Mark `grid[nr][nc] = 2` **at the exact moment you enqueue** `(nr, nc)` so no sibling on the same frontier can enqueue or decrement `fresh` for it again.
+
+  - id: api-deque-level-counter
+    type: api
+    symbol: "while q and fresh > 0: + for _ in range(len(q)):"
+    signature: "while q and remaining > 0: for _ in range(len(q)): ..."
+    summary: Canonical wave-counting BFS loop that simultaneously tracks elapsed rounds and exits immediately once all target cells are reached.
+    when_to_use:
+      - 'Multi-source BFS problems asking for **minimum rounds/minutes** until all targets are converted (Rotting Oranges #994, Infection spread).'
+      - Avoiding off-by-one `minutes - 1` hacks when `q` starts non-empty with zero remaining targets (`[[0, 2]]`).
+    code_examples:
+      - lang: python
+        title: Zero-Off-By-One Wave Counter
+        code: |
+          from collections import deque
+
+          grid = [[2, 1], [1, 2]]
+          rows, cols = len(grid), len(grid[0])
+          q = deque((r, c) for r in range(rows) for c in range(cols) if grid[r][c] == 2)
+          fresh = sum(cell == 1 for row in grid for cell in row)
+          minutes = 0
+          while q and fresh > 0:
+              for _ in range(len(q)):
+                  r, c = q.popleft()
+                  for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                      nr, nc = r + dr, c + dc
+                      if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == 1:
+                          grid[nr][nc] = 2
+                          fresh -= 1
+                          q.append((nr, nc))
+              minutes += 1
+          print(minutes if fresh == 0 else -1)
+    alternatives:
+      - name: "Store (r, c, minute) tuples in q"
+        difference: Also avoids off-by-one errors (track `max_minute = max(max_minute, t)`), at the cost of storing a 3-tuple per cell instead of a 2-tuple.
+    bidirectional: true
+    extra: |
+      Adding `and fresh > 0` handles `fresh == 0` initially AND stops right after the final wave without any `max(0, minutes - 1)` workaround.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Rotting Oranges (LeetCode #994) on an $m \times n$ grid with $R$ initial rotten oranges.'
+    items:
+      - Minute-by-Minute Full Scan
+      - Separate BFS Per Rotten Orange
+      - Multi-Source BFS + `fresh` Counter
+    criteria:
+      - aspect: Worst-Case Time
+        values:
+          - '$O((mn)^2)$'
+          - '$O(R \cdot mn)$'
+          - '$O(mn)$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(mn)$'
+          - '$O(mn)$'
+          - '$O(mn)$'
+      - aspect: Mutates `grid`?
+        values:
+          - "Yes"
+          - "No"
+          - "Yes (or $O(mn)$ `visited` set)"
+      - aspect: When to Pick
+        values:
+          - Baseline only
+          - Only if grid is read-only (still inferior to Multi-Source BFS + set)
+          - Default optimal interview solution
+    explanation: |
+      **Multi-Source BFS with `fresh` Counter** visits every cell at most once in $O(mn)$ time and cleanly avoids off-by-one minute errors via `while q and fresh > 0:`.
+
+  - id: trap-fresh-zero-guard
+    type: mcq
+    prompt: |
+      Why does `while q and fresh > 0:` avoid an off-by-one error in **Rotting Oranges** (LeetCode #994) compared to `while q:`?
+    options:
+      - text: 'It prevents running a final drain round on the last newly rotted oranges (when `fresh` is already `0`) and immediately returns `0` when `grid` has no fresh oranges (e.g., `[[0, 2]]`).'
+        correct: true
+        why: 'Every iteration of `while q and fresh > 0:` corresponds strictly to a minute in which at least one fresh orange still needs to rot (and if none can rot, `q` empties and `fresh > 0` returns `-1`).'
+      - text: 'Because `q` is never empty in Python once initialized with `deque()`.'
+        correct: false
+        why: 'An empty `deque()` is falsy (`bool(deque()) == False`); the issue is that the final wave of newly rotted cells is still inside `q` after `fresh` hits `0`.'
+      - text: 'Because `fresh > 0` prevents `IndexError` when indexing `grid[nr][nc]`.'
+        correct: false
+        why: 'Grid bounds are guarded by `0 <= nr < rows and 0 <= nc < cols`, not by `fresh > 0`.'
+      - text: 'Because `while q:` runs in $O((mn)^2)$ time instead of $O(mn)$.'
+        correct: false
+        why: 'Both run in $O(mn)$ time; `while q:` without `and fresh > 0` is a **correctness** off-by-one bug.'
+    explanation: |
+      Whenever a level-counting BFS stops as soon as all targets are reached, gating the outer loop on `and fresh > 0` eliminates trailing empty-expansion rounds cleanly.
+
+  - id: trap-impossible-vs-zero
+    type: mcq
+    prompt: |
+      What must **Rotting Oranges** (LeetCode #994) return on the three single-cell grids `[[0]]`, `[[1]]`, and `[[2]]` respectively?
+    options:
+      - text: '`0`, `-1`, `0`'
+        correct: true
+        why: '`[[0]]` and `[[2]]` already have zero fresh oranges (`0` minutes needed); `[[1]]` has an isolated fresh orange with no rotten source (`-1`).'
+      - text: '`-1`, `-1`, `0`'
+        correct: false
+        why: '`[[0]]` has no fresh oranges at all, so the condition "no cell has a fresh orange" already holds at minute `0`.'
+      - text: '`0`, `-1`, `1`'
+        correct: false
+        why: '`[[2]]` has no fresh oranges to rot, so `0` minutes elapse (not `1`).'
+      - text: '`0`, `0`, `0`'
+        correct: false
+        why: '`[[1]]` has a fresh orange that can never rot, which must return `-1`.'
+    explanation: |
+      Checking `[[0]] -> 0`, `[[2]] -> 0`, and `[[1]] -> -1` immediately catches missing `fresh == 0` and off-by-one loop bugs.
+
+  - id: edge-cases-rotting
+    type: basic
+    front: |
+      List the **5 key edge cases** for **Rotting Oranges** (LeetCode #994) and their expected outputs.
+    back: |
+      1. **`[[0]]` or `[[0, 2]]` (no fresh oranges):** `fresh == 0` -> returns `0`.
+      2. **`[[1]]` (fresh orange, no rotten orange):** `q` starts empty, `fresh == 1` -> returns `-1`.
+      3. **`[[2, 1, 1], [0, 1, 1], [1, 0, 1]]` (isolated fresh orange):** `q` empties with `fresh == 1` -> returns `-1`.
+      4. **`[[2, 1], [1, 2]]` (two rotten sources sharing fresh neighbors):** Marking `grid[nr][nc] = 2` on enqueue prevents double-decrementing `fresh` -> returns `1`.
+      5. **`[[2, 1]]` (single rot step):** `while q and fresh > 0:` stops after minute 1 -> returns `1` (not `2`).
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How does **Rotting Oranges (#994)** relate to **Walls and Gates (#286)**, **read-only grids**, and **weighted spread times**?
+    back: |
+      1. **Walls and Gates (LeetCode #286):** Same Multi-Source BFS, except you write each cell's distance into the grid (`rooms[nr][nc] = rooms[r][c] + 1`) instead of returning the max wave.
+      2. **Read-only grid constraint:** Keep a `visited: set[tuple[int, int]]` seeded with initial `2`s and check `grid[nr][nc] == 1 and (nr, nc) not in visited`—same $O(mn)$ time and space without mutating `grid`.
+      3. **Weighted spread times (e.g., different barriers take `w` minutes):** Replace BFS with **Multi-Source Dijkstra**—push `(0, r, c)` for all `2`s into a min-heap and relax neighbors in $O(mn \log(mn))$ time.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Rotting Oranges** (LeetCode #994): clarify -> baseline -> optimize -> verify.
+    back: |
+      1. **Clarify:** *"Is spreading strictly 4-directional? If there are zero fresh oranges initially, should we return `0`? Can I mutate `grid` in place?"* (Yes to all; return `-1` if any fresh orange cannot rot.)
+      2. **Baseline:** *"Simulating minute-by-minute with full grid scans takes $O((mn)^2)$ time because we re-scan unchanged cells every round."*
+      3. **Optimize:** *"Use **Multi-Source BFS**: scan once to enqueue all `2`s and count `fresh` (`1`s). Loop `while q and fresh > 0:`, freezing `len(q)` per minute; for each adjacent `1`, immediately mark `grid[nr][nc] = 2`, decrement `fresh`, and enqueue it, then increment `minutes`. Return `minutes if fresh == 0 else -1`. Time and space are both $O(mn)$."*
+      4. **Verify:** *"I'll dry-run `[[0, 2]]` (`0`), `[[1]]` (`-1`), and `[[2, 1], [1, 2]]` (`1`, confirming mark-on-enqueue avoids double-decrementing `fresh`)."*

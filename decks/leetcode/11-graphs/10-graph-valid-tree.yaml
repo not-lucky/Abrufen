@@ -1,0 +1,643 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #261: Graph Valid Tree (Graphs #10).
+# Covers the n - 1 edge tree theorem, undirected DFS with parent check, and Union-Find (DSU) cycle detection.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0261
+  name: "10. Graph Valid Tree"
+  summary: Verify whether an undirected graph is a valid tree in O(n * alpha(n)) time and O(n) space by checking len(edges) == n - 1 plus acyclicity or connectivity via Union-Find or DFS.
+  problem:
+    number: 261
+    title: Graph Valid Tree
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/graph-valid-tree/
+    statement: >-
+      You have a graph of n nodes labeled from 0 to n - 1. You are given an integer n and a list
+      of edges where edges[i] = [ai, bi] indicates that there is an undirected edge between nodes
+      ai and bi in the graph. Return true if the edges of the given graph make up a valid tree,
+      and false otherwise.
+      Constraints: 1 <= n <= 2000, 0 <= edges.length <= 5000, edges[i].length == 2,
+      0 <= ai, bi < n, ai != bi, and there are no self-loops or repeated edges.
+    io_examples:
+      - input: "n = 5, edges = [[0, 1], [0, 2], [0, 3], [1, 4]]"
+        output: "true"
+        explanation: Has 4 == n - 1 edges, is fully connected, and has no cycles.
+      - input: "n = 5, edges = [[0, 1], [1, 2], [2, 3], [1, 3], [1, 4]]"
+        output: "false"
+        explanation: Has 5 != n - 1 edges and contains cycle 1-2-3-1.
+      - input: "n = 4, edges = [[0, 1], [1, 2], [2, 0]]"
+        output: "false"
+        explanation: Has 3 == n - 1 edges, yet contains cycle 0-1-2-0 and leaves node 3 disconnected.
+  tags:
+    - graphs
+    - union-find
+    - dfs
+    - cycle-detection
+  sources:
+    - https://leetcode.com/problems/graph-valid-tree/
+  related:
+    - lc.graphs.overview
+    - lc.0323
+    - lc.0684
+    - lc.0207
+    - lc.0210
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - graphs
+      - union-find
+      - dfs
+      - tree-characterization
+    hint: 'An undirected graph on $n$ nodes is a tree iff it has **exactly $n - 1$ edges** AND is **connected** (or **acyclic**): check `if len(edges) != n - 1: return False`, then verify either `len(visited) == n` via DFS/BFS or zero redundant unions via Union-Find.'
+    intuition: |
+      By definition, an undirected graph is a **valid tree** iff it is **(1) fully connected** AND **(2) acyclic**.
+
+      **Constraints:** $1 \le n \le 2000$, $0 \le E \le 5000$, undirected simple graph (no self-loops or duplicate edges).
+
+      **Core invariant (Graph-Theory Tree Theorem):** For any undirected graph on $n$ vertices, **any two** of the following three properties automatically imply the third:
+      1. `len(edges) == n - 1`
+      2. Connected (single component reaching all $n$ nodes)
+      3. Acyclic (no cycles)
+
+      Checking `if len(edges) != n - 1: return False` up front guarantees $E = n - 1$ (so time/space drop from $O(V + E)$ to **$O(n)$**!) and lets us verify either connectivity alone (DFS/BFS checking `len(visited) == n`) or acyclicity alone (Union-Find rejecting any edge whose endpoints share a root).
+    approaches:
+      - name: Undirected DFS with Parent Check (Full Definition)
+        time: O(V + E)
+        space: O(V + E)
+        notes: Explicitly checks both acyclicity (no back-edge to visited nbr != parent) and connectivity (len(visited) == n) without the n - 1 shortcut.
+        implementations:
+          - lang: python
+            title: DFS with Parent Parameter
+            code: |
+              def valid_tree(n: int, edges: list[list[int]]) -> bool:
+                  adj: list[list[int]] = [[] for _ in range(n)]
+                  for u, v in edges:
+                      adj[u].append(v)
+                      adj[v].append(u)
+                  visited: set[int] = set()
+
+                  def has_cycle(u: int, parent: int) -> bool:
+                      visited.add(u)
+                      for v in adj[u]:
+                          if v == parent:
+                              continue
+                          if v in visited or has_cycle(v, u):
+                              return True
+                      return False
+
+                  return not has_cycle(0, -1) and len(visited) == n
+            notes: Directly encodes the definition (acyclic AND connected); requires O(V + E) even when E >> n.
+      - name: Edge-Count Shortcut (E == n - 1) + Connectivity DFS
+        time: O(n)
+        space: O(n)
+        notes: Rejects E != n - 1 in O(1); once E == n - 1, the graph is a tree iff DFS from node 0 visits all n nodes (no parent check needed!).
+        implementations:
+          - lang: python
+            title: Iterative Connectivity DFS with E == n - 1
+            code: |
+              def valid_tree(n: int, edges: list[list[int]]) -> bool:
+                  if len(edges) != n - 1:
+                      return False
+                  adj: list[list[int]] = [[] for _ in range(n)]
+                  for u, v in edges:
+                      adj[u].append(v)
+                      adj[v].append(u)
+                  visited: set[int] = {0}
+                  stack = [0]
+                  while stack:
+                      u = stack.pop()
+                      for v in adj[u]:
+                          if v not in visited:
+                              visited.add(v)
+                              stack.append(v)
+                  return len(visited) == n
+            notes: Strict O(n) time and space, completely iterative, and no parent pointer needed once E == n - 1 is enforced.
+      - name: Union-Find (DSU) + Edge-Count Shortcut (Optimal)
+        time: O(n * alpha(n))
+        space: O(n)
+        notes: Skips building an adjacency list entirely; checks len(edges) == n - 1, then unions all n - 1 edges and returns False on the first cycle.
+        implementations:
+          - lang: python
+            title: DSU with Path Compression and Union by Rank
+            code: |
+              def valid_tree(n: int, edges: list[list[int]]) -> bool:
+                  if len(edges) != n - 1:
+                      return False
+                  parent = list(range(n))
+                  rank = [0] * n
+
+                  def find(x: int) -> int:
+                      while parent[x] != x:
+                          parent[x] = parent[parent[x]]
+                          x = parent[x]
+                      return x
+
+                  def union(a: int, b: int) -> bool:
+                      ra, rb = find(a), find(b)
+                      if ra == rb:
+                          return False
+                      if rank[ra] < rank[rb]:
+                          ra, rb = rb, ra
+                      parent[rb] = ra
+                      if rank[ra] == rank[rb]:
+                          rank[ra] += 1
+                      return True
+
+                  return all(union(u, v) for u, v in edges)
+            notes: Zero adjacency-list allocation; O(n * alpha(n)) time (effectively O(n)) and O(n) auxiliary space.
+    edge_cases:
+      - Single node with zero edges (n = 1, edges = []) is a valid tree (0 == 1 - 1 -> True).
+      - Two nodes with one edge (n = 2, edges = [[0, 1]]) is a valid tree (catches missing parent check in DFS).
+      - Disconnected graph with n - 1 edges and a cycle (n = 4, edges = [[0, 1], [1, 2], [2, 0]]) must return False (len(edges) == n - 1 alone is NOT sufficient!).
+      - Disconnected forest with fewer than n - 1 edges (n = 4, edges = [[0, 1], [2, 3]]) must return False (acyclic alone is NOT sufficient!).
+    pitfalls:
+      - Returning len(edges) == n - 1 alone fails on n = 4, edges = [[0, 1], [1, 2], [2, 0]] (has 3 edges but has a cycle and isolated node 3).
+      - Omitting v == parent in undirected DFS treats every undirected edge u <-> v as a 2-cycle and fails on n = 2, [[0, 1]].
+      - Checking only acyclicity without verifying connectivity (len(visited) == n or len(edges) == n - 1) wrongly returns True on disconnected forests like n = 4, [[0, 1], [2, 3]].
+      - Writing parent[a] = b instead of parent[find(a)] = find(b) in Union-Find corrupts component roots.
+    follow_ups:
+      - "Number of Connected Components in an Undirected Graph (LeetCode #323): start with components = n and decrement on every successful union(u, v)."
+      - "Redundant Connection (LeetCode #684): return the first edge [u, v] where union(u, v) returns False."
+      - "Validate Binary Tree Nodes (LeetCode #1361 — directed tree): verify unique root with indegree 0, every other node has indegree 1, and BFS/DFS from root visits all n nodes."
+    extra: |
+      **Why checking `len(edges) != n - 1` first optimizes complexity:** Without it, building the adjacency list takes $O(V + E)$ even when $E = 5000$ and $n = 10$. With the $O(1)$ guard `if len(edges) != n - 1: return False`, $E$ is strictly $n - 1$, bounding time and space purely in terms of $n$.
+
+  - id: cue-graph-valid-tree
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #261):** Undirected simple graph of $n \le 2000$ nodes and edge list `edges`; determine if it forms a **valid tree**. What is the optimal characterization and pattern?
+    back: |
+      **Characterization:** `len(edges) == n - 1` **AND** (connected **OR** acyclic).
+
+      **Pattern:** Guard `if len(edges) != n - 1: return False`, then run either **Union-Find** (reject first edge with `find(u) == find(v)`) in $O(n \cdot \alpha(n))$ time / $O(n)$ space, or **DFS/BFS connectivity** from node `0` checking `len(visited) == n` in $O(n)$ time / $O(n)$ space.
+    hint: Undirected tree = (E == n - 1) + connected (or acyclic) -> Union-Find or connectivity DFS.
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Graph Valid Tree** (LeetCode #261), how do `1 <= n <= 2000`, `0 <= E <= 5000`, and *"no self-loops or repeated edges"* simplify the solution?
+    back: |
+      - **Early $O(1)$ rejection:** Any graph with `len(edges) != n - 1` is immediately `False`, guaranteeing $E = n - 1$ for all remaining work -> **$O(n)$** time and space instead of $O(V + E)$.
+      - **`n == 1, edges == []`:** `0 == 1 - 1` passes, node `0` is visited (or 0 unions all succeed) -> returns `True`.
+      - **Simple graph (no parallel edges / self-loops):** Guarantees every edge connects two distinct vertices, so `v == parent` in undirected DFS never hides a parallel-edge 2-cycle.
+
+  - id: approach-dfs-parent-intuition
+    type: basic
+    front: |
+      In **Undirected DFS with `parent` Check** (without the `E == n - 1` shortcut), why must we check **both** `v != parent` AND `len(visited) == n`?
+    back: |
+      1. **Why `if v == parent: continue`:** Because every undirected edge `(u, v)` is stored in both `adj[u]` and `adj[v]`, stepping from `u` to `v` always sees `u` immediately in `adj[v]`. Ignoring `parent` avoids mistaking the edge we just traversed for a cycle.
+      2. **Why `len(visited) == n`:** Detecting zero cycles from node `0` only proves node `0`'s component is a tree—it says nothing about disconnected components (e.g., `n = 4, [[0, 1], [2, 3]]`). Checking `len(visited) == n` proves all $n$ nodes form a single connected component.
+
+  - id: approach-dfs-parent-complexity
+    type: cloze
+    text: |
+      Undirected DFS with a `parent` parameter (without checking `len(edges) == n - 1` first) runs in {{c1::$O(V + E)$ time}} and {{c2::$O(V + E)$ space}}, whereas adding `if len(edges) != n - 1: return False` bounds $E = n - 1$ and reduces both to {{c3::$O(n)$}}.
+
+  - id: approach-shortcut-dfs-intuition
+    type: basic
+    front: |
+      Once you verify `len(edges) == n - 1`, why does **Connectivity DFS/BFS** no longer need a `parent` parameter or explicit cycle check?
+    back: |
+      **Pigeonhole / Tree Theorem:** A connected graph on $n$ vertices requires at least $n - 1$ edges (spanning tree). If it has **exactly $n - 1$ edges** and all $n$ vertices are reachable from node `0` (`len(visited) == n`), there are **zero spare edges** left to form a cycle!
+
+      Conversely, if the graph has a cycle while having only $n - 1$ edges, removing one cycle edge leaves $n - 2$ edges—too few to connect $n$ vertices—so `len(visited) < n` automatically catches it!
+
+  - id: approach-shortcut-dfs-complexity
+    type: cloze
+    text: |
+      Checking `if len(edges) != n - 1: return False` followed by iterative DFS/BFS from node `0` checking `len(visited) == n` runs in {{c1::$O(n)$ time}} and {{c2::$O(n)$ auxiliary space}} (adjacency list + `visited` set + stack/queue).
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      How does **Union-Find (DSU) + `len(edges) == n - 1`** solve **Graph Valid Tree** (LeetCode #261) without building an adjacency list?
+    back: |
+      **Mechanism:**
+      1. If `len(edges) != n - 1`, return `False` immediately.
+      2. Start with $n$ singleton components (`parent = list(range(n))`).
+      3. For each edge `[u, v]`: if `find(u) == find(v)`, `u` and `v` are already connected, so `[u, v]` closes a **cycle** -> return `False`. Otherwise merge their components (`components` drops by `1`).
+      4. If all $n - 1$ unions succeed without a cycle, components dropped from $n$ to $n - (n - 1) = 1$ (fully connected AND acyclic) -> return `True`!
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove the **Tree Characterization Theorem** for undirected graphs: why do `len(edges) == n - 1` and **zero cycle-creating unions** guarantee the graph is connected?
+    back: |
+      **Component-counting proof:** Start with $n$ isolated vertices ($C_0 = n$ connected components).
+      - Adding an edge `[u, v]` between two **different** components merges them, reducing the component count by **exactly 1** ($C_{k} = C_{k-1} - 1$).
+      - Adding an edge within the **same** component creates a cycle and leaves the component count unchanged.
+      - Therefore, if all $n - 1$ edges merge distinct components (zero cycles), the final component count is $C_{n-1} = n - (n - 1) = 1$, proving the graph is **both acyclic and connected** (a valid tree)!
+      - **Complexity:** With path compression + union by rank, $n - 1$ unions take **$O(n \cdot \alpha(n))$** amortized time (effectively $O(n)$, since $\alpha(n) \le 4$) and **$O(n)$** auxiliary space.
+
+  - id: invariant-tree-theorem
+    type: cloze
+    text: |
+      For an undirected graph with $n$ vertices, any **two** of these three properties imply the third (making it a valid tree):
+      1. {{c1::`len(edges) == n - 1`}}
+      2. {{c2::Connected (all $n$ nodes in 1 component)}}
+      3. {{c3::Acyclic (no cycles)}}
+
+  - id: invariant-dsu-optimizations
+    type: cloze
+    text: |
+      In **Disjoint Set Union (Union-Find)**, combining {{c1::path compression (or path halving)}} in `find()` with {{c2::union by rank / size}} in `union()` yields {{c3::$O(\alpha(n))$ amortized time per operation}} (where $\alpha$ is the inverse Ackermann function, $\le 4$ for all practical $n$).
+    extra: |
+      Either optimization alone gives $O(\log n)$; both together are required for $O(\alpha(n))$.
+
+  - id: code-optimal-dsu
+    type: cloze
+    text: |
+      Complete the core of **Union-Find** for **Graph Valid Tree** (LeetCode #261):
+
+      ```python
+      def valid_tree(n: int, edges: list[list[int]]) -> bool:
+          if {{c1::len(edges) != n - 1}}:
+              return False
+          parent = list(range(n))
+          rank = [0] * n
+
+          def find(x: int) -> int:
+              while parent[x] != x:
+                  parent[x] = parent[parent[x]]
+                  x = parent[x]
+              return x
+
+          def union(a: int, b: int) -> bool:
+              ra, rb = find(a), find(b)
+              if {{c2::ra == rb}}:
+                  return False
+              if rank[ra] < rank[rb]:
+                  ra, rb = rb, ra
+              {{c3::parent[rb] = ra}}
+              if rank[ra] == rank[rb]:
+                  rank[ra] += 1
+              return True
+
+          return all(union(u, v) for u, v in edges)
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace Union-Find on `n = 5, edges = [[0, 1], [0, 2], [0, 3], [1, 4]]`, printing each edge's `(u, v, merged)` result and final boolean. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_valid_tree(n: int, edges: list[list[int]]) -> bool:
+            if len(edges) != n - 1:
+                print("EARLY_FALSE")
+                return False
+            parent = list(range(n))
+            rank = [0] * n
+
+            def find(x: int) -> int:
+                while parent[x] != x:
+                    parent[x] = parent[parent[x]]
+                    x = parent[x]
+                return x
+
+            def union(a: int, b: int) -> bool:
+                ra, rb = find(a), find(b)
+                if ra == rb:
+                    return False
+                if rank[ra] < rank[rb]:
+                    ra, rb = rb, ra
+                parent[rb] = ra
+                if rank[ra] == rank[rb]:
+                    rank[ra] += 1
+                return True
+
+            steps = [(u, v, union(u, v)) for u, v in edges]
+            ans = all(ok for _, _, ok in steps)
+            print("STEPS:", steps, "ANS:", ans)
+            return ans
+
+
+        trace_valid_tree(5, [[0, 1], [0, 2], [0, 3], [1, 4]])
+    output: "STEPS: [(0, 1, True), (0, 2, True), (0, 3, True), (1, 4, True)] ANS: True"
+    explanation: |
+      - `len(edges) == 4 == 5 - 1` passes.
+      - `(0, 1)`: merges `{0}` and `{1}` (`components = 4`).
+      - `(0, 2)`: merges `{0, 1}` and `{2}` (`components = 3`).
+      - `(0, 3)`: merges `{0, 1, 2}` and `{3}` (`components = 2`).
+      - `(1, 4)`: `find(1) = 0 != find(4) = 4` -> merges (`components = 1`) -> `True`.
+    gotcha: |
+      Four cycle-free merges on 5 nodes deterministically reduce 5 components to 1 connected tree.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run Union-Find `valid_tree` on `(1, [])` (single node), `(4, [[0, 1], [1, 2], [2, 0]])` (`n - 1` edges with cycle + isolated node), and `(4, [[0, 1], [2, 3]])` (disconnected forest). What does it print?
+    code:
+      lang: python
+      code: |
+        def valid_tree(n: int, edges: list[list[int]]) -> bool:
+            if len(edges) != n - 1:
+                return False
+            parent = list(range(n))
+            rank = [0] * n
+
+            def find(x: int) -> int:
+                while parent[x] != x:
+                    parent[x] = parent[parent[x]]
+                    x = parent[x]
+                return x
+
+            def union(a: int, b: int) -> bool:
+                ra, rb = find(a), find(b)
+                if ra == rb:
+                    return False
+                if rank[ra] < rank[rb]:
+                    ra, rb = rb, ra
+                parent[rb] = ra
+                if rank[ra] == rank[rb]:
+                    rank[ra] += 1
+                return True
+
+            return all(union(u, v) for u, v in edges)
+
+
+        print(
+            valid_tree(1, []),
+            valid_tree(4, [[0, 1], [1, 2], [2, 0]]),
+            valid_tree(4, [[0, 1], [2, 3]]),
+        )
+    output: "True False False"
+    explanation: |
+      1. `(1, [])`: `len(edges) == 0 == 1 - 1`, `all([])` is `True` -> `True`.
+      2. `(4, [[0, 1], [1, 2], [2, 0]])`: `3 == 4 - 1` passes, `(0, 1)` merges, `(1, 2)` merges, `(2, 0)` sees `find(2) == find(0)` -> `False`!
+      3. `(4, [[0, 1], [2, 3]])`: `2 != 4 - 1` -> early-exits `False` in $O(1)$.
+    gotcha: |
+      Case 2 proves why `len(edges) == n - 1` alone is NOT enough—you must still check acyclicity or connectivity!
+
+  - id: bug-missing-parent-check
+    type: bug-hunt
+    prompt: |
+      This undirected DFS omits the `v == parent` check and wrongly returns `False` on the valid 2-node tree `n = 2, edges = [[0, 1]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def valid_tree(n: int, edges: list[list[int]]) -> bool:
+            adj: list[list[int]] = [[] for _ in range(n)]
+            for u, v in edges:
+                adj[u].append(v)
+                adj[v].append(u)
+            visited: set[int] = set()
+
+            def has_cycle(u: int) -> bool:
+                visited.add(u)
+                for v in adj[u]:
+                    if v in visited or has_cycle(v):
+                        return True
+                return False
+
+            return not has_cycle(0) and len(visited) == n
+    good_code:
+      lang: python
+      code: |
+        def valid_tree(n: int, edges: list[list[int]]) -> bool:
+            adj: list[list[int]] = [[] for _ in range(n)]
+            for u, v in edges:
+                adj[u].append(v)
+                adj[v].append(u)
+            visited: set[int] = set()
+
+            def has_cycle(u: int, parent: int) -> bool:
+                visited.add(u)
+                for v in adj[u]:
+                    if v == parent:
+                        continue
+                    if v in visited or has_cycle(v, u):
+                        return True
+                return False
+
+            return not has_cycle(0, -1) and len(visited) == n
+    bug: |
+      Without `if v == parent: continue`, traversing `0 -> 1` immediately sees `0` in `adj[1]` (`0 in visited`) and falsely flags the single undirected edge `0 - 1` as a cycle!
+    explanation: |
+      In undirected DFS cycle detection, always pass `parent` and skip `v == parent` so you do not walk backward along the edge you just came from.
+
+  - id: bug-missing-connectivity-check
+    type: bug-hunt
+    prompt: |
+      This DFS checks for cycles properly, yet wrongly returns `True` on the disconnected forest `n = 4, edges = [[0, 1], [2, 3]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def valid_tree(n: int, edges: list[list[int]]) -> bool:
+            adj: list[list[int]] = [[] for _ in range(n)]
+            for u, v in edges:
+                adj[u].append(v)
+                adj[v].append(u)
+            visited: set[int] = set()
+
+            def has_cycle(u: int, parent: int) -> bool:
+                visited.add(u)
+                for v in adj[u]:
+                    if v == parent:
+                        continue
+                    if v in visited or has_cycle(v, u):
+                        return True
+                return False
+
+            return not has_cycle(0, -1)
+    good_code:
+      lang: python
+      code: |
+        def valid_tree(n: int, edges: list[list[int]]) -> bool:
+            adj: list[list[int]] = [[] for _ in range(n)]
+            for u, v in edges:
+                adj[u].append(v)
+                adj[v].append(u)
+            visited: set[int] = set()
+
+            def has_cycle(u: int, parent: int) -> bool:
+                visited.add(u)
+                for v in adj[u]:
+                    if v == parent:
+                        continue
+                    if v in visited or has_cycle(v, u):
+                        return True
+                return False
+
+            return not has_cycle(0, -1) and len(visited) == n
+    bug: |
+      Omitting `and len(visited) == n` only verifies that node `0`'s component is acyclic, ignoring unreachable components (`{2, 3}` on `n = 4, [[0, 1], [2, 3]]`).
+    explanation: |
+      A valid tree must be both **acyclic** AND **connected** (`len(visited) == n`).
+
+  - id: bug-dsu-missing-root-assign
+    type: bug-hunt
+    prompt: |
+      This Union-Find assigns `parent[v] = u` instead of linking roots `parent[rv] = ru`. It wrongly returns `True` on `n = 4, edges = [[0, 1], [2, 1], [2, 0]]` (cycle!). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def valid_tree(n: int, edges: list[list[int]]) -> bool:
+            if len(edges) != n - 1:
+                return False
+            parent = list(range(n))
+
+            def find(x: int) -> int:
+                while parent[x] != x:
+                    x = parent[x]
+                return x
+
+            for u, v in edges:
+                if find(u) == find(v):
+                    return False
+                parent[v] = u
+            return True
+    good_code:
+      lang: python
+      code: |
+        def valid_tree(n: int, edges: list[list[int]]) -> bool:
+            if len(edges) != n - 1:
+                return False
+            parent = list(range(n))
+
+            def find(x: int) -> int:
+                while parent[x] != x:
+                    parent[x] = parent[parent[x]]
+                    x = parent[x]
+                return x
+
+            for u, v in edges:
+                ru, rv = find(u), find(v)
+                if ru == rv:
+                    return False
+                parent[rv] = ru
+            return True
+    bug: |
+      Writing `parent[v] = u` detaches `v` from its existing root! On `n = 4, [[0, 1], [2, 1], [2, 0]]`: `(0, 1)` sets `parent[1] = 0`, then `(2, 1)` overwrites `parent[1] = 2` (splitting `0` and `2` into separate trees!), so `(2, 0)` sees `find(2) = 2 != find(0) = 0` and misses the cycle!
+    explanation: |
+      In Union-Find, **always** link the roots (`parent[find(v)] = find(u)`), never the raw nodes `u` and `v`.
+
+  - id: api-dsu-path-compression
+    type: api
+    symbol: "Iterative DSU find() with Path Halving"
+    signature: "while parent[x] != x: parent[x] = parent[parent[x]]; x = parent[x]"
+    summary: Compact iterative path-halving implementation of Union-Find `find()` that achieves $O(\alpha(n))$ amortized complexity alongside union by rank with zero recursion stack.
+    when_to_use:
+      - Undirected cycle detection (`#261`, `#684`), connected components (`#323`), and Kruskal's MST (`#1584`).
+      - Avoiding recursion depth issues in Python on deep DSU chains.
+    code_examples:
+      - lang: python
+        title: Iterative Path Halving
+        code: |
+          parent = [0, 0, 1, 2]
+          x = 3
+          while parent[x] != x:
+              parent[x] = parent[parent[x]]
+              x = parent[x]
+          print("root:", x, "parent:", parent)
+    alternatives:
+      - name: "Recursive path compression (`parent[x] = find(parent[x])`)"
+        difference: Flattens every node on the path directly to the root in one call, at the cost of recursion stack frames.
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Graph Valid Tree (LeetCode #261).'
+    items:
+      - DFS with Parent Check
+      - E == n - 1 + Connectivity DFS
+      - E == n - 1 + Union-Find (DSU)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(V + E)$'
+          - '$O(n)$'
+          - '$O(n \cdot \alpha(n))$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(V + E)$ (adj list + stack)'
+          - '$O(n)$ (adj list + stack)'
+          - '$O(n)$ (2 arrays, no adj list)'
+      - aspect: Early Exit When E != n - 1?
+        values:
+          - "No"
+          - "Yes ($O(1)$)"
+          - "Yes ($O(1)$)"
+      - aspect: Interview Pick
+        values:
+          - Good baseline from definition
+          - Cleanest graph-traversal answer
+          - Leanest optimal answer (no adj list)
+    explanation: |
+      Adding `if len(edges) != n - 1: return False` turns both **Connectivity DFS** and **Union-Find** into $O(n)$-space solutions, with **Union-Find** avoiding adjacency-list allocation altogether.
+
+  - id: trap-edges-equals-n-minus-1-alone
+    type: mcq
+    prompt: |
+      Is checking `len(edges) == n - 1` **by itself** sufficient to determine if an undirected simple graph is a valid tree (LeetCode #261)?
+    options:
+      - text: No — a graph with `n - 1` edges can still be disconnected with a cycle (e.g., `n = 4, edges = [[0, 1], [1, 2], [2, 0]]` has 3 edges, a cycle, and isolated node `3`).
+        correct: true
+        why: You need `len(edges) == n - 1` PLUS at least one of connectivity or acyclicity; `len(edges) == n - 1` alone cannot distinguish a tree from a disconnected graph containing a cycle.
+      - text: Yes — any undirected graph with `n - 1` edges and no duplicate edges is guaranteed to be a tree.
+        correct: false
+        why: Counterexample `n = 4, [[0, 1], [1, 2], [2, 0]]` has `n - 1 = 3` distinct edges and is not a tree.
+      - text: Yes — as long as `n >= 2`.
+        correct: false
+        why: The `n = 4` counterexample above has `n >= 2` and still fails.
+      - text: No — because a valid tree on `n` nodes must have `n` edges.
+        correct: false
+        why: A valid tree on `n` nodes always has exactly `n - 1` edges (`n` edges forces at least one cycle).
+    explanation: |
+      Always remember the 2-of-3 Tree Theorem: `E == n - 1` is **necessary** but never **sufficient** on its own.
+
+  - id: trap-dsu-alpha-complexity
+    type: mcq
+    prompt: |
+      Which combination of Union-Find optimizations is required to achieve **$O(\alpha(n))$** amortized time per operation?
+    options:
+      - text: Both **path compression** (in `find`) AND **union by rank/size** (in `union`).
+        correct: true
+        why: Path compression alone gives $O(\log n)$ amortized; union by rank alone gives $O(\log n)$ worst case; combining both achieves $O(\alpha(n))$ amortized.
+      - text: Path compression alone (union by rank has no asymptotic effect).
+        correct: false
+        why: Without union by rank/size, path compression alone is $\Theta(\log n)$ amortized in the worst case.
+      - text: Union by rank alone (path compression is only a constant-factor tweak).
+        correct: false
+        why: Union by rank alone keeps tree height $O(\log n)$, giving $O(\log n)$ per `find` rather than $O(\alpha(n))$.
+      - text: Neither optimization is needed; naive `parent[find(v)] = find(u)` is already $O(\alpha(n))$.
+        correct: false
+        why: Naive Union-Find can form a linked list of height $n$, degrading `find` to $O(n)$ per operation ($O(n^2)$ total).
+    explanation: |
+      Always implement both path compression (or path halving) and union by rank/size when claiming $O(\alpha(n))$ amortized DSU complexity.
+
+  - id: edge-cases-valid-tree
+    type: basic
+    front: |
+      List the 5 must-test edge cases for **Graph Valid Tree** (LeetCode #261).
+    back: |
+      1. **Single node (`n = 1, edges = []`):** Expected `True` (`0 == 1 - 1`).
+      2. **Two nodes, one edge (`n = 2, [[0, 1]]`):** Expected `True` (catches missing `v == parent` check in DFS).
+      3. **`n - 1` edges with cycle + isolated node (`n = 4, [[0, 1], [1, 2], [2, 0]]`):** Expected `False` (catches checking `len(edges) == n - 1` alone).
+      4. **Disconnected acyclic forest (`n = 4, [[0, 1], [2, 3]]`):** Expected `False` (catches checking acyclicity alone).
+      5. **Too many edges (`n = 5, 5 edges`):** Early-exits `False` in $O(1)$.
+
+  - id: followup-valid-tree
+    type: basic
+    front: |
+      How does **Graph Valid Tree** (LeetCode #261) extend to **Number of Connected Components (#323)**, **Redundant Connection (#684)**, and **Directed Valid Tree (#1361)**?
+    back: |
+      1. **Number of Connected Components (#323):** Run the exact same Union-Find starting at `components = n`, decrementing `components -= 1` on every successful `union(u, v)`, and return `components`.
+      2. **Redundant Connection (#684):** Given a tree plus 1 extra edge (`len(edges) == n`), run Union-Find and return the **first** edge `[u, v]` where `union(u, v)` returns `False`.
+      3. **Directed Valid Tree (Validate Binary Tree Nodes #1361):** Check that every node has `indegree <= 1`, exactly one root has `indegree == 0`, and BFS/DFS from that root visits all `n` nodes with no cycle.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a 45-second **interview narration script** for **Graph Valid Tree** (LeetCode #261): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Edges are undirected with no self-loops or duplicates, and `n >= 1` (so `n = 1, edges = []` is a valid tree), right?"*
+      2. **Baseline:** *"By definition, we can build an adjacency list and run DFS with a `parent` parameter to verify zero cycles AND `len(visited) == n` in $O(V + E)$ time and space."*
+      3. **Optimize:** *"By the tree characterization theorem, an undirected graph on $n$ nodes is a tree iff `len(edges) == n - 1` AND it is acyclic (or connected). Checking `len(edges) != n - 1` first rejects invalid edge counts in $O(1)$, and then Union-Find (with path halving + union by rank) verifies zero cycles in $O(n \cdot \alpha(n))$ time and $O(n)$ space without even building an adjacency list."*
+      4. **Verify:** *"I'll dry-run `(1, [])` (`True`), `(4, [[0, 1], [1, 2], [2, 0]])` (`False` — `n - 1` edges with cycle), and `(4, [[0, 1], [2, 3]])` (`False` — early-exit)."*

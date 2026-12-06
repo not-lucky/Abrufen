@@ -1,0 +1,1261 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Full Stack Open — Part 4a: Structure of backend application, introduction to testing.
+# Covers modular Express backend layout (app.js, index.js, controllers, models, utils),
+# Express Router, CommonJS export patterns, Node.js built-in node:test and node:assert,
+# and Blog List Exercises 4.1–4.7.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: fso.04.structure-of-backend-application-introduction-to-testing
+  name: "4a. Structure of backend application, introduction to testing"
+  summary: Express backend modularization, app.js vs. index.js separation, Express Router, CommonJS export patterns, Node.js built-in unit testing with node:test and node:assert, and Blog List Exercises 4.1–4.7 from Full Stack Open Part 4a.
+  tags:
+    - subpart::4a
+    - architecture
+    - unit-testing
+    - node-test
+  sources:
+    - https://fullstackopen.com/en/part4
+    - https://fullstackopen.com/en/part4/structure_of_backend_application_introduction_to_testing
+  related:
+    - fso.03.validation-and-es-lint
+cards:
+  # ---------------------------------------------------------------------------
+  # Project Architecture & Module Responsibilities (11 cards)
+  # ---------------------------------------------------------------------------
+  - id: node-min-version-part4
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::project-structure
+    front: |
+      What minimum Node.js version does Full Stack Open Part 4a explicitly require, and how do you verify your local version?
+    back: |
+      Node.js **v22.3.0** or newer, checked with `node -v`. Recent Node versions ship the stable built-in `node:test` runner and `--watch` mode used throughout Part 4.
+
+  - id: express-vs-rails-directory-convention
+    type: comparison
+    difficulty: easy
+    tags:
+      - topic::project-structure
+    prompt: Compare how **Express** and **Ruby on Rails** approach backend directory structure.
+    items:
+      - Express
+      - Ruby on Rails
+    criteria:
+      - aspect: Enforced folder layout
+        values:
+          - None; developer chooses module structure
+          - Strict convention-over-configuration layout
+      - aspect: Routing & MVC organization
+        values:
+          - Manually organized into `controllers/`, `models/`, `utils/`
+          - Predefined `app/controllers`, `app/models`, `config/routes.rb`
+      - aspect: Flexibility for small services
+        values:
+          - High; can start as a single `index.js` and refactor incrementally
+          - Lower; requires framework scaffolding from the start
+    explanation: |
+      Because Express imposes no directory structure, Part 4a adopts a clear Node.js convention (`controllers/`, `models/`, `utils/`, `tests/`, `app.js`, `index.js`) to keep growing backends maintainable.
+
+  - id: app-vs-index-separation-why
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::project-structure
+      - topic::testing-architecture
+    front: |
+      Why does Part 4a split the Express setup into `app.js` and `index.js` instead of calling `app.listen(...)` in `app.js`?
+    back: |
+      `app.js` constructs and exports the Express application (connecting to MongoDB and registering middleware and routers) without binding to a network port, while `index.js` only imports `app` and calls `app.listen(config.PORT, ...)`. This lets automated tests import `app.js` directly and exercise HTTP routes without manually starting `index.js` on a fixed port.
+
+  - id: index-js-entry-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::project-structure
+    text: |
+      In Part 4a's minimal `index.js`, the server binds to the configured port using `{{c1::app.listen::starts HTTP server}}({{c2::config.PORT::port from utils/config.js}}, () => { logger.info(...) })`.
+
+  - id: utils-logger-purpose
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::project-structure
+      - topic::logging
+    front: |
+      Why does Part 4a extract all `console.log` and `console.error` calls into `utils/logger.js`?
+    back: |
+      Centralizing logging in one module means later switching output to files, silencing logs during test runs, or forwarding logs to external services like **Graylog** or **Papertrail** requires editing only `utils/logger.js` instead of hunting across every file.
+
+  - id: utils-logger-rest-params-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::logging
+    text: |
+      In `utils/logger.js`, define `info` and `error` to accept any number of arguments using rest syntax: `const info = ({{c1::...params}}) => { console.log({{c2::...params}}) }`.
+
+  - id: utils-config-responsibility
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::project-structure
+      - topic::configuration
+    front: |
+      Which module in Part 4a's backend structure calls `require('dotenv').config()` and exports `PORT` and `MONGODB_URI`?
+    back: |
+      `utils/config.js` — centralizes environment variable loading so other modules import `config.PORT` and `config.MONGODB_URI` without touching `process.env` directly.
+
+  - id: models-note-responsibility-change
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::project-structure
+      - topic::mongoose
+    front: |
+      How does the responsibility of `models/note.js` change when refactoring from Part 3 to Part 4a?
+    back: |
+      `models/note.js` defines and exports **only** the Mongoose schema and `Note` model (including its `toJSON` transform). The `mongoose.connect(...)` call moves to `app.js` so database connection lifecycle is decoupled from individual model definitions.
+
+  - id: backend-directory-roles-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::project-structure
+    prompt: Compare the responsibilities of the four core directories/files in Part 4a's backend layout.
+    items:
+      - "`controllers/`"
+      - "`models/`"
+      - "`utils/`"
+      - "`app.js`"
+    criteria:
+      - aspect: Primary responsibility
+        values:
+          - Express `Router` route handlers per resource
+          - Mongoose schemas and models
+          - Shared helpers (`config`, `logger`, `middleware`)
+          - Wires DB connection, middleware, and routers
+      - aspect: CommonJS export style
+        values:
+          - Single Express `Router`
+          - Single Mongoose `Model`
+          - Object of helper functions/constants
+          - "Single Express `app` (unbound; `index.js` listens)"
+      - aspect: Example file
+        values:
+          - "`controllers/notes.js`"
+          - "`models/note.js`"
+          - "`utils/middleware.js`"
+          - "`app.js`"
+    explanation: |
+      Separating concerns by directory keeps each module small, testable, and focused on a single responsibility.
+
+  - id: bug-dotenv-loaded-too-late
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::configuration
+    prompt: |
+      In `utils/config.js`, `config.PORT` and `config.MONGODB_URI` are always `undefined` when loaded from `.env`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const PORT = process.env.PORT
+        const MONGODB_URI = process.env.MONGODB_URI
+
+        require('dotenv').config()
+
+        module.exports = { MONGODB_URI, PORT }
+    good_code:
+      lang: javascript
+      code: |
+        require('dotenv').config()
+
+        const PORT = process.env.PORT
+        const MONGODB_URI = process.env.MONGODB_URI
+
+        module.exports = { MONGODB_URI, PORT }
+    bug: |
+      `process.env.PORT` and `process.env.MONGODB_URI` are read before `require('dotenv').config()` populates `process.env` from `.env`.
+    explanation: |
+      `dotenv.config()` must run before accessing any environment variables that live in `.env`, otherwise the constants capture `undefined`.
+
+  - id: refactoring-baby-steps-principle
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::refactoring
+    front: |
+      Why does Part 4a warn against "big-bang" refactoring (invoking Murphy's Law) when reorganizing a single-file Express app into modules?
+    back: |
+      Moving everything at once makes it hard to isolate which edit broke the server. Refactoring in **baby steps**—extracting one module, verifying all endpoints still work, and committing each working state to Git—keeps regressions tiny and immediately reversible.
+
+  # ---------------------------------------------------------------------------
+  # Express Router, Controllers & HTTP Conventions (9 cards)
+  # ---------------------------------------------------------------------------
+  - id: api-express-router
+    type: api
+    difficulty: easy
+    tags:
+      - topic::express-router
+    symbol: express.Router()
+    signature: const router = require('express').Router()
+    summary: |
+      Creates an isolated mini-application capable of performing middleware and routing functions, which is itself a middleware mounted onto `app` at a base path.
+    when_to_use:
+      - Splitting resource endpoints (e.g., `/api/notes`, `/api/blogs`) into dedicated controller files under `controllers/`.
+      - Defining relative paths (`'/'`, `'/:id'`) once and mounting them under a shared URL prefix in `app.js`.
+    code_examples:
+      - lang: javascript
+        title: Defining and mounting notesRouter
+        code: |
+          // controllers/notes.js
+          const notesRouter = require('express').Router()
+          notesRouter.get('/', (request, response) => { /* ... */ })
+          module.exports = notesRouter
+
+          // app.js
+          app.use('/api/notes', notesRouter)
+    alternatives:
+      - name: Direct `app.get(...)` / `app.post(...)` calls
+        difference: Couples every route directly to `app.js` and requires repeating the `/api/notes` prefix on every handler.
+    bidirectional: true
+
+  - id: router-mounting-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::express-router
+    text: |
+      In `app.js`, mount `notesRouter` so its relative `'/'` and `'/:id'` routes serve `/api/notes` and `/api/notes/:id` with `app.use('{{c1::/api/notes::base mount path}}', {{c2::notesRouter::router middleware}})`.
+
+  - id: bug-router-path-doubling
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::express-router
+    prompt: |
+      `app.js` mounts `app.use('/api/notes', notesRouter)`, but `GET /api/notes/123` returns `404 { error: 'unknown endpoint' }`. Find and fix the bug in `controllers/notes.js`.
+    bad_code:
+      lang: javascript
+      code: |
+        notesRouter.get('/api/notes/:id', (request, response, next) => {
+          Note.findById(request.params.id)
+            .then(note => {
+              if (note) {
+                response.json(note)
+              } else {
+                response.status(404).end()
+              }
+            })
+            .catch(error => next(error))
+        })
+    good_code:
+      lang: javascript
+      code: |
+        notesRouter.get('/:id', (request, response, next) => {
+          Note.findById(request.params.id)
+            .then(note => {
+              if (note) {
+                response.json(note)
+              } else {
+                response.status(404).end()
+              }
+            })
+            .catch(error => next(error))
+        })
+    bug: |
+      Repeating `/api/notes` inside `notesRouter` when `app.js` already mounts the router at `/api/notes` registers the route at `/api/notes/api/notes/:id`.
+    explanation: |
+      Express strips the mount prefix (`/api/notes`) before passing the remaining path to the router, so controller handlers must declare only relative paths (`'/'`, `'/:id'`).
+
+  - id: bug-put-missing-return-404
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::express-router
+      - topic::promises
+    prompt: |
+      In `PUT /:id`, sending a valid ObjectId that does not exist in MongoDB crashes with `TypeError: Cannot set properties of null (setting 'content')` even though a `404` branch exists. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        notesRouter.put('/:id', (request, response, next) => {
+          const { content, important } = request.body
+
+          Note.findById(request.params.id)
+            .then(note => {
+              if (!note) {
+                response.status(404).end()
+              }
+
+              note.content = content
+              note.important = important
+
+              return note.save().then(updatedNote => {
+                response.json(updatedNote)
+              })
+            })
+            .catch(error => next(error))
+        })
+    good_code:
+      lang: javascript
+      code: |
+        notesRouter.put('/:id', (request, response, next) => {
+          const { content, important } = request.body
+
+          Note.findById(request.params.id)
+            .then(note => {
+              if (!note) {
+                return response.status(404).end()
+              }
+
+              note.content = content
+              note.important = important
+
+              return note.save().then(updatedNote => {
+                response.json(updatedNote)
+              })
+            })
+            .catch(error => next(error))
+        })
+    bug: |
+      Omitting `return` before `response.status(404).end()` allows execution to continue when `note` is `null`, immediately throwing a `TypeError` on `note.content = content`.
+    explanation: |
+      `response.status(404).end()` sends the HTTP response but does not exit the JavaScript callback. Always `return` early inside guard branches.
+
+  - id: bug-put-detached-save-promise
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::promises
+      - topic::error-handling
+    prompt: |
+      In `PUT /:id`, updating a note with a 2-character `content` (violating `minlength: 5`) causes an unhandled promise rejection instead of invoking the Express `errorHandler` with `400 Bad Request`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        notesRouter.put('/:id', (request, response, next) => {
+          const { content, important } = request.body
+
+          Note.findById(request.params.id)
+            .then(note => {
+              if (!note) {
+                return response.status(404).end()
+              }
+
+              note.content = content
+              note.important = important
+
+              note.save().then(updatedNote => {
+                response.json(updatedNote)
+              })
+            })
+            .catch(error => next(error))
+        })
+    good_code:
+      lang: javascript
+      code: |
+        notesRouter.put('/:id', (request, response, next) => {
+          const { content, important } = request.body
+
+          Note.findById(request.params.id)
+            .then(note => {
+              if (!note) {
+                return response.status(404).end()
+              }
+
+              note.content = content
+              note.important = important
+
+              return note.save().then(updatedNote => {
+                response.json(updatedNote)
+              })
+            })
+            .catch(error => next(error))
+        })
+    bug: |
+      Omitting `return` before `note.save().then(...)` detaches the inner save promise from the outer `.catch(error => next(error))` chain.
+    explanation: |
+      A `.then()` callback must return any nested promise so its rejections propagate down to the outer `.catch(...)`. Without `return`, `ValidationError` becomes an unhandled rejection.
+
+  - id: http-status-codes-part4a-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::http
+      - topic::express-router
+    prompt: Compare the HTTP status codes used by Part 4a's Notes and Blog List REST endpoints.
+    items:
+      - "`200 OK`"
+      - "`201 Created`"
+      - "`204 No Content`"
+      - "`400 Bad Request`"
+      - "`404 Not Found`"
+    criteria:
+      - aspect: Typical route / trigger
+        values:
+          - "`GET` collection/item, `PUT` update"
+          - "`POST /api/blogs` creating a new blog"
+          - "`DELETE /:id` removing a resource"
+          - "`CastError` or `ValidationError`"
+          - Unknown route or valid ID absent from DB
+      - aspect: Response body
+        values:
+          - JSON resource(s)
+          - Created JSON resource
+          - Empty (`.end()`)
+          - "`{ error: '...' }`"
+          - "Empty or `{ error: 'unknown endpoint' }`"
+    explanation: |
+      Note that Exercise 4.1's `POST /api/blogs` returns `201 Created`, whereas Part 4a's initial `POST /api/notes` still returns `200` (updated to `201` in Part 4b).
+
+  - id: router-is-middleware-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::express-router
+    prompt: How does Express classify an `express.Router()` instance when you pass it to `app.use('/api/notes', notesRouter)`?
+    options:
+      - text: A standalone middleware and mini-application that handles routes relative to its mount path
+        correct: true
+        why: Express documentation explicitly defines a Router as an isolated instance of middleware and routes—effectively a mini-application that is itself a middleware.
+      - text: A separate HTTP server listening on an internal Unix socket
+        correct: false
+        why: Routers share the parent Express `app` and never open sockets or listen on ports.
+      - text: A Mongoose plugin that binds schema hooks to HTTP verbs
+        correct: false
+        why: Express Router has no dependency on Mongoose; controllers merely import Mongoose models to query MongoDB.
+      - text: A static build step compiled by Node before startup
+        correct: false
+        why: Routers are ordinary runtime JavaScript middleware functions registered dynamically with `app.use()`.
+
+  - id: note-schema-tojson-transform-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::mongoose
+    text: |
+      In `models/note.js`, `noteSchema.set('toJSON', { transform })` normalizes MongoDB documents for API responses by setting `returnedObject.id = returnedObject._id.{{c1::toString()::converts ObjectId to string}}` and deleting `returnedObject.{{c2::_id}}` and `returnedObject.{{c3::__v}}`.
+
+  - id: bug-tojson-missing-tostring
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::mongoose
+    prompt: |
+      In `models/note.js`, unit or integration tests comparing `returnedObject.id` to a string ID fail with a type mismatch even though `id` exists. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        noteSchema.set('toJSON', {
+          transform: (document, returnedObject) => {
+            returnedObject.id = returnedObject._id
+            delete returnedObject._id
+            delete returnedObject.__v
+          }
+        })
+    good_code:
+      lang: javascript
+      code: |
+        noteSchema.set('toJSON', {
+          transform: (document, returnedObject) => {
+            returnedObject.id = returnedObject._id.toString()
+            delete returnedObject._id
+            delete returnedObject.__v
+          }
+        })
+    bug: |
+      Assigning `returnedObject._id` directly copies a Mongoose `ObjectId` instance rather than a plain string.
+    explanation: |
+      Calling `.toString()` converts the `ObjectId` object into a hex string so JSON serialization and in-memory `toJSON()` checks in tests always yield a string `id`.
+
+  # ---------------------------------------------------------------------------
+  # Middleware Pipeline & Mongoose Configuration (9 cards)
+  # ---------------------------------------------------------------------------
+  - id: app-middleware-order-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::middleware
+    text: |
+      In `app.js`, Express middleware and routes must be registered in strict order: `express.static('dist')` → `{{c1::express.json()::parses JSON request bodies}}` → `middleware.requestLogger` → `app.use('/api/notes', notesRouter)` → `{{c2::middleware.unknownEndpoint::catches unmatched routes with 404}}` → `{{c3::middleware.errorHandler::4-argument error handler, must be last}}`.
+
+  - id: bug-unknown-endpoint-before-router
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::middleware
+    prompt: |
+      Every request to `GET /api/notes` and `POST /api/notes` immediately returns `404 { error: 'unknown endpoint' }`. Find and fix the bug in `app.js`.
+    bad_code:
+      lang: javascript
+      code: |
+        app.use(express.static('dist'))
+        app.use(express.json())
+        app.use(middleware.requestLogger)
+        app.use(middleware.unknownEndpoint)
+
+        app.use('/api/notes', notesRouter)
+
+        app.use(middleware.errorHandler)
+    good_code:
+      lang: javascript
+      code: |
+        app.use(express.static('dist'))
+        app.use(express.json())
+        app.use(middleware.requestLogger)
+
+        app.use('/api/notes', notesRouter)
+
+        app.use(middleware.unknownEndpoint)
+        app.use(middleware.errorHandler)
+    bug: |
+      `middleware.unknownEndpoint` is registered before `notesRouter`, so it intercepts and terminates every unmatched request before `notesRouter` ever sees it.
+    explanation: |
+      Express executes middleware in registration order. `unknownEndpoint` does not call `next()`, so it must come after all route handlers and immediately before `errorHandler`.
+
+  - id: bug-missing-express-json
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::middleware
+    prompt: |
+      After refactoring the Blog List app in Exercise 4.2, `POST /api/blogs` receives `request.body` as `undefined` even though the client sends valid JSON with `Content-Type: application/json`. Find and fix the bug in `app.js`.
+    bad_code:
+      lang: javascript
+      code: |
+        const app = express()
+        app.use(middleware.requestLogger)
+        app.use('/api/blogs', blogsRouter)
+        app.use(express.json())
+        app.use(middleware.unknownEndpoint)
+        app.use(middleware.errorHandler)
+    good_code:
+      lang: javascript
+      code: |
+        const app = express()
+        app.use(express.json())
+        app.use(middleware.requestLogger)
+        app.use('/api/blogs', blogsRouter)
+        app.use(middleware.unknownEndpoint)
+        app.use(middleware.errorHandler)
+    bug: |
+      `app.use(express.json())` is registered after `requestLogger` and `blogsRouter`, so incoming JSON bodies are not parsed before the logger and route handlers read `request.body`.
+    explanation: |
+      `express.json()` must be registered near the top of `app.js`—before any middleware or router that inspects `request.body`.
+
+  - id: bug-request-logger-missing-next
+    type: bug-hunt
+    difficulty: easy
+    tags:
+      - topic::middleware
+    prompt: |
+      After extracting `requestLogger` to `utils/middleware.js`, every HTTP request logs its method, path, and body to the console and then hangs indefinitely without sending a response. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const requestLogger = (request, response, next) => {
+          logger.info('Method:', request.method)
+          logger.info('Path:  ', request.path)
+          logger.info('Body:  ', request.body)
+          logger.info('---')
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const requestLogger = (request, response, next) => {
+          logger.info('Method:', request.method)
+          logger.info('Path:  ', request.path)
+          logger.info('Body:  ', request.body)
+          logger.info('---')
+          next()
+        }
+    bug: |
+      `requestLogger` never calls `next()`, halting the Express middleware pipeline before any route handler can run.
+    explanation: |
+      Every non-terminal Express middleware must either end the request-response cycle or call `next()` to pass control to the next middleware or route.
+
+  - id: bug-error-handler-missing-next-error
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::middleware
+      - topic::error-handling
+    prompt: |
+      In `utils/middleware.js`, `CastError` and `ValidationError` return `400`, but any other unexpected error passed to `next(error)` causes the client request to hang until timeout. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const errorHandler = (error, request, response, next) => {
+          logger.error(error.message)
+
+          if (error.name === 'CastError') {
+            return response.status(400).send({ error: 'malformatted id' })
+          } else if (error.name === 'ValidationError') {
+            return response.status(400).json({ error: error.message })
+          }
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const errorHandler = (error, request, response, next) => {
+          logger.error(error.message)
+
+          if (error.name === 'CastError') {
+            return response.status(400).send({ error: 'malformatted id' })
+          } else if (error.name === 'ValidationError') {
+            return response.status(400).json({ error: error.message })
+          }
+
+          next(error)
+        }
+    bug: |
+      Unhandled errors fall off the end of `errorHandler` without calling `next(error)` or sending a response, leaving the HTTP connection open.
+    explanation: |
+      Forwarding unrecognized errors via `next(error)` hands them off to Express's built-in default error handler, which responds with `500 Internal Server Error`.
+
+  - id: express-error-middleware-signature
+    type: basic-reversed
+    difficulty: medium
+    tags:
+      - topic::middleware
+      - topic::error-handling
+    front: |
+      How does Express identify a function registered with `app.use(...)` as an **error-handling middleware** rather than a regular middleware?
+    back: |
+      By its **4-parameter function signature**: `(error, request, response, next)`. Express inspects `fn.length === 4`, so even if `next` is unused, all four parameters must be declared.
+
+  - id: mongoose-connect-family-4-why
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::mongoose
+      - topic::networking
+    front: |
+      Why does Part 4a pass `{ family: 4 }` to `mongoose.connect(config.MONGODB_URI, { family: 4 })`?
+    back: |
+      `{ family: 4 }` forces Node.js DNS resolution and socket connections to use **IPv4**, preventing connection timeouts or DNS lookup failures against MongoDB Atlas on networks with broken or incomplete IPv6 routing.
+
+  - id: error-handler-branches-mcq
+    type: mcq
+    difficulty: easy
+    tags:
+      - topic::error-handling
+    prompt: In Part 4a's `utils/middleware.js`, which two Mongoose error names does `errorHandler` explicitly map to HTTP `400 Bad Request`?
+    options:
+      - text: "`CastError` (malformatted ID) and `ValidationError` (schema violation)"
+        correct: true
+        why: "`CastError` returns `{ error: 'malformatted id' }` and `ValidationError` returns `{ error: error.message }`, both with status `400`."
+      - text: "`SyntaxError` and `ReferenceError`"
+        correct: false
+        why: Those are native JavaScript errors, not the Mongoose errors explicitly handled in Part 4a's `errorHandler`.
+      - text: "`MongoNetworkError` and `TimeoutError`"
+        correct: false
+        why: Connection errors are logged in `app.js`'s `mongoose.connect(...).catch(...)` rather than mapped to `400` in `errorHandler`.
+      - text: "`JsonWebTokenError` and `TokenExpiredError`"
+        correct: false
+        why: JWT error branches are not introduced until Part 4d (Token authentication).
+
+  - id: mongoose-strict-query-and-connect-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::mongoose
+    text: |
+      In `app.js`, connect to MongoDB using the centralized config module and IPv4 forcing with `mongoose.connect({{c1::config.MONGODB_URI}}, { {{c2::family: 4::force IPv4}} })`.
+
+  # ---------------------------------------------------------------------------
+  # CommonJS Exports, Imports & Tooling (7 cards)
+  # ---------------------------------------------------------------------------
+  - id: commonjs-object-vs-single-export-comparison
+    type: comparison
+    difficulty: easy
+    tags:
+      - topic::commonjs
+    prompt: Compare Part 4a's **object export** (`utils/logger.js`) vs. **single-value export** (`controllers/notes.js`).
+    items:
+      - Object export (`utils/logger.js`)
+      - Single-value export (`controllers/notes.js`)
+    criteria:
+      - aspect: Export syntax
+        values:
+          - "`module.exports = { info, error }`"
+          - "`module.exports = notesRouter`"
+      - aspect: Typical import style
+        values:
+          - "`const logger = require('./utils/logger')` or `const { info, error } = require(...)`"
+          - "`const notesRouter = require('./controllers/notes')`"
+      - aspect: When preferred
+        values:
+          - Module exposes multiple related helper functions or constants
+          - Module represents one primary entity (router, model, or Express `app`)
+    explanation: |
+      Destructuring an object export is convenient when a file only needs a subset of helpers, whereas single-value exports are imported directly without braces.
+
+  - id: bug-destructuring-single-export
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::commonjs
+    prompt: |
+      `app.js` crashes on startup with `TypeError: app.use() requires a middleware function` when mounting `notesRouter`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        // controllers/notes.js
+        const notesRouter = require('express').Router()
+        module.exports = notesRouter
+
+        // app.js
+        const { notesRouter } = require('./controllers/notes')
+        app.use('/api/notes', notesRouter)
+    good_code:
+      lang: javascript
+      code: |
+        // controllers/notes.js
+        const notesRouter = require('express').Router()
+        module.exports = notesRouter
+
+        // app.js
+        const notesRouter = require('./controllers/notes')
+        app.use('/api/notes', notesRouter)
+    bug: |
+      `controllers/notes.js` exports `notesRouter` directly (not wrapped in `{ notesRouter }`), so destructuring `{ notesRouter }` in `app.js` evaluates to `undefined`.
+    explanation: |
+      Only destructure `require(...)` when the target module exports an object with matching property names (e.g., `module.exports = { info, error }`).
+
+  - id: vscode-find-all-references-exports
+    type: basic
+    difficulty: hard
+    tags:
+      - topic::commonjs
+      - topic::tooling
+    front: |
+      Why does Part 4a note that VS Code's **"Find All References"** fails on `module.exports = { info, error }` and `const { info } = require('./utils/logger')`, and how can you make it work?
+    back: |
+      VS Code's static analyzer cannot trace references across inline object-literal exports or inline destructured `require(...)` calls. To make "Find All References" work, assign the exported object to a named variable before `module.exports = logger`, and import the whole module object (`const logger = require('./utils/logger')`) before calling `logger.info(...)` (or destructuring on a separate line).
+
+  - id: package-json-scripts-part4a-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::tooling
+    text: |
+      In Part 4a's `package.json`, the four standard scripts are `"start": "node index.js"`, `"dev": "{{c1::node --watch index.js::auto-restarts on file changes}}"`, `"test": "{{c2::node --test::built-in Node test runner}}"`, and `"lint": "{{c3::eslint .::static analysis}}"`.
+
+  - id: node-watch-vs-nodemon
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::tooling
+    front: |
+      What built-in Node.js flag does Part 4a use in `"dev"` (`package.json`) so the backend automatically restarts on file edits without installing `nodemon`?
+    back: |
+      `node --watch index.js` — Node's native watch mode restarts the process whenever an imported file changes, removing the need for a third-party `nodemon` dependency.
+
+  - id: destructured-require-when-preferred
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::commonjs
+    front: |
+      When does Part 4a recommend destructuring a CommonJS import (e.g., `const { info, error } = require('./utils/logger')`) over importing the whole object (`const logger = require(...)`)?
+    back: |
+      Destructuring is handy when a file only uses a small subset of the functions exported by a module, avoiding repeated `logger.` prefixes at every call site.
+
+  - id: commonjs-module-exports-trace
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::commonjs
+    prompt: What does this snippet simulating CommonJS object vs. single-value exports print?
+    code:
+      lang: javascript
+      code: |
+        const exportedSingle = () => 'router'
+        const exportedObj = { info: (x) => `INFO:${x}` }
+
+        const { info } = exportedObj
+        const { exportedSingle: wrong } = exportedSingle
+
+        console.log(info('ok'))
+        console.log(typeof wrong)
+    output: |
+      INFO:ok
+      undefined
+    explanation: |
+      Destructuring `{ info }` from an exported object retrieves the `info` function, whereas destructuring `{ exportedSingle }` from a directly exported function yields `undefined` because the function has no own property with that name.
+
+  # ---------------------------------------------------------------------------
+  # Unit Testing with node:test & node:assert (11 cards)
+  # ---------------------------------------------------------------------------
+  - id: api-node-test
+    type: api
+    difficulty: easy
+    tags:
+      - topic::node-test
+      - topic::unit-testing
+    symbol: node:test (`test`, `describe`)
+    signature: const { test, describe } = require('node:test')
+    summary: |
+      Node.js's built-in test runner module for defining individual unit tests (`test`) and grouping related tests (`describe`), executed via `node --test`.
+    when_to_use:
+      - Writing zero-dependency unit tests for backend helper functions (such as `utils/for_testing.js` and `utils/list_helper.js`).
+      - Grouping related test cases with `describe` for readable output and shared setup/teardown hooks.
+    code_examples:
+      - lang: javascript
+        title: Grouped unit test with node:test and node:assert
+        code: |
+          const { test, describe } = require('node:test')
+          const assert = require('node:assert')
+          const { average } = require('../utils/for_testing')
+
+          describe('average', () => {
+            test('of one value is the value itself', () => {
+              assert.strictEqual(average([1]), 1)
+            })
+          })
+    alternatives:
+      - name: Jest / Vitest / Mocha
+        difference: Third-party test runners with richer ecosystems (Part 5c uses Vitest for React), whereas `node:test` requires zero extra packages for Node backends.
+    bidirectional: true
+
+  - id: api-node-assert
+    type: api
+    difficulty: easy
+    tags:
+      - topic::node-assert
+      - topic::unit-testing
+    symbol: node:assert (`strictEqual`, `deepStrictEqual`)
+    signature: assert.strictEqual(actual, expected) / assert.deepStrictEqual(actual, expected)
+    summary: |
+      Node.js's built-in assertion library used with `node:test`. `strictEqual` checks primitive/reference identity (`Object.is`), while `deepStrictEqual` recursively compares object and array structure and values.
+    when_to_use:
+      - Use `assert.strictEqual` for primitives (numbers, strings, booleans).
+      - Use `assert.deepStrictEqual` when asserting returned objects or arrays (such as `favoriteBlog`, `mostBlogs`, and `mostLikes` in Exercises 4.5*–4.7*).
+    code_examples:
+      - lang: javascript
+        title: Comparing primitives vs. objects
+        code: |
+          const assert = require('node:assert')
+          assert.strictEqual('tcaer', 'react'.split('').reverse().join(''))
+          assert.deepStrictEqual({ author: 'Dijkstra', likes: 17 }, { author: 'Dijkstra', likes: 17 })
+    alternatives:
+      - name: Vitest / Jest `expect(...).toBe()` / `.toEqual()`
+        difference: Fluent assertion API used in Vitest (Part 5c) and Jest; `node:assert` ships natively with Node.js.
+    bidirectional: true
+
+  - id: node-test-file-discovery
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::node-test
+    front: |
+      What filename suffix does `node --test` automatically discover and execute under `tests/` in Part 4a?
+    back: |
+      `*.test.js` (for example, `tests/reverse.test.js` and `tests/average.test.js`).
+
+  - id: node-prefix-builtin-modules-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::node-test
+    text: |
+      Import Node's built-in test runner and assertion library using the explicit `node:` scheme: `const { test, describe } = require('{{c1::node:test}}')` and `const assert = require('{{c2::node:assert}}')`.
+
+  - id: strict-equal-vs-deep-strict-equal-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::node-assert
+    prompt: Compare `assert.strictEqual` and `assert.deepStrictEqual` in `node:assert`.
+    items:
+      - "`assert.strictEqual(a, b)`"
+      - "`assert.deepStrictEqual(a, b)`"
+    criteria:
+      - aspect: Comparison semantics
+        values:
+          - Primitive value or exact object reference (`Object.is`)
+          - Recursive structural equality of properties and values
+      - aspect: "`({ a: 1 }, { a: 1 })`"
+        values:
+          - "Fails (`AssertionError`: distinct references)"
+          - Passes (same keys and strictly equal values)
+      - aspect: Best suited for
+        values:
+          - Numbers, strings, booleans (`reverse`, `totalLikes`, `dummy`)
+          - Objects and arrays (`favoriteBlog`, `mostBlogs`, `mostLikes`)
+    explanation: |
+      Part 4a Exercise 4.5* specifically highlights `assert.deepStrictEqual` because comparing two distinct blog objects with `assert.strictEqual` fails even when every property matches.
+
+  - id: bug-strict-equal-on-objects
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::node-assert
+      - topic::exercises
+    prompt: |
+      This unit test for `mostBlogs(blogs)` fails with `Values have same structure but are not reference-equal` even though `mostBlogs` returns `{ author: 'Robert C. Martin', blogs: 3 }`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        test('returns author with most blogs', () => {
+          const result = listHelper.mostBlogs(blogs)
+          assert.strictEqual(result, {
+            author: 'Robert C. Martin',
+            blogs: 3
+          })
+        })
+    good_code:
+      lang: javascript
+      code: |
+        test('returns author with most blogs', () => {
+          const result = listHelper.mostBlogs(blogs)
+          assert.deepStrictEqual(result, {
+            author: 'Robert C. Martin',
+            blogs: 3
+          })
+        })
+    bug: |
+      `assert.strictEqual` checks reference identity (`Object.is`), so two newly created objects with identical properties are never equal.
+    explanation: |
+      Replace `assert.strictEqual` with `assert.deepStrictEqual` whenever asserting equality of plain objects or arrays.
+
+  - id: bug-average-empty-array-nan
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::unit-testing
+      - topic::javascript
+    prompt: |
+      The `average([])` test expects `0`, but this implementation returns `NaN`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const average = (array) => {
+          const reducer = (sum, item) => {
+            return sum + item
+          }
+
+          return array.reduce(reducer, 0) / array.length
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const average = (array) => {
+          const reducer = (sum, item) => {
+            return sum + item
+          }
+
+          return array.length === 0
+            ? 0
+            : array.reduce(reducer, 0) / array.length
+        }
+    bug: |
+      For an empty array, `array.reduce(reducer, 0)` is `0` and `array.length` is `0`, and `0 / 0` evaluates to `NaN` in JavaScript.
+    explanation: |
+      Guard `array.length === 0` explicitly and return `0` before dividing by `array.length`.
+
+  - id: trace-average-and-reverse
+    type: code-output
+    difficulty: easy
+    tags:
+      - topic::unit-testing
+    prompt: What does this snippet from Part 4a's `utils/for_testing.js` print?
+    code:
+      lang: javascript
+      code: |
+        const reverse = (string) => string.split('').reverse().join('')
+        const average = (array) => {
+          const reducer = (sum, item) => sum + item
+          return array.length === 0 ? 0 : array.reduce(reducer, 0) / array.length
+        }
+
+        console.log(reverse('saippuakauppias'))
+        console.log(average([1, 2, 3, 4, 5, 6]))
+        console.log(average([]))
+    output: |
+      saippuakauppias
+      3.5
+      0
+    explanation: |
+      `'saippuakauppias'` is a palindrome, `(1+2+3+4+5+6)/6 = 3.5`, and the `array.length === 0` guard returns `0` instead of `NaN`.
+
+  - id: describe-block-two-purposes
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::node-test
+    front: |
+      What are the two main reasons Part 4a wraps related tests in a `describe('...', () => { ... })` block?
+    back: |
+      1. **Logical grouping:** Organizes related test cases (e.g., all tests for `average` or `totalLikes`) cleanly in the test runner output.
+      2. **Shared lifecycle hooks:** Allows scoping shared setup and teardown operations (like `beforeEach` in Part 4b) to that specific group of tests.
+
+  - id: test-runners-landscape-mcq
+    type: mcq
+    difficulty: easy
+    tags:
+      - topic::unit-testing
+    prompt: Which statement accurately describes the JavaScript test-runner ecosystem summarized in Part 4a?
+    options:
+      - text: Part 4a uses Node's built-in `node:test` runner, while noting Mocha (older standard), Jest (its successor), and Vitest (newer generation) as major alternatives
+        correct: true
+        why: Part 4a explicitly introduces `node:test` as the zero-dependency built-in runner while contextualizing Mocha, Jest, and Vitest.
+      - text: Part 4a requires installing Jest and Babel to run backend unit tests
+        correct: false
+        why: Part 4a switched to Node's built-in `node:test` and `node:assert` modules with no external test-runner install.
+      - text: "`node:test` disables `console.log`, so failing tests can only be debugged with a separate debugger"
+        correct: false
+        why: Part 4a explicitly notes that `console.log` works normally during test execution and is useful for debugging failures.
+      - text: "`node:test` only supports integration tests and cannot run unit tests"
+        correct: false
+        why: Part 4a specifically uses `node:test` for pure unit tests (`reverse`, `average`, `list_helper`).
+
+  - id: trace-assert-deep-vs-strict
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::node-assert
+    prompt: What does this Node.js script print when comparing two identical objects with `strictEqual` vs. `deepStrictEqual`?
+    code:
+      lang: javascript
+      code: |
+        const assert = require('node:assert')
+        const a = { title: 'Clean Code', likes: 5 }
+        const b = { title: 'Clean Code', likes: 5 }
+
+        try {
+          assert.strictEqual(a, b)
+          console.log('strict:pass')
+        } catch {
+          console.log('strict:fail')
+        }
+
+        assert.deepStrictEqual(a, b)
+        console.log('deep:pass')
+    output: |
+      strict:fail
+      deep:pass
+    explanation: |
+      `a` and `b` are distinct object references, so `assert.strictEqual(a, b)` throws an `AssertionError`, whereas `assert.deepStrictEqual(a, b)` succeeds because their keys and values match.
+
+  # ---------------------------------------------------------------------------
+  # Exercises 4.1–4.7 Specs, Edge Cases & Bug Hunts (11 cards)
+  # ---------------------------------------------------------------------------
+  - id: ex4-1-blog-schema-and-status
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::blog-list
+    text: |
+      In Exercise 4.1's Blog List backend, `blogSchema` defines four fields (`title`, `author`, `url`, `likes`), listens by default on port `{{c1::3003}}`, and `POST /api/blogs` responds with HTTP status `{{c2::201::Created}}` and the saved JSON blog.
+
+  - id: ex4-3-dummy-helper
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::unit-testing
+    front: |
+      What is the purpose of `dummy(blogs)` in Exercise 4.3 (`utils/list_helper.js`)?
+    back: |
+      `dummy(blogs)` receives an array of blog posts and always returns `1`. Its sole purpose is to verify that the `node --test` configuration, file discovery (`tests/*.test.js`), and module imports work before implementing real helper logic.
+
+  - id: bug-ex4-4-total-likes-no-initial-value
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::javascript
+    prompt: |
+      In Exercise 4.4, `totalLikes(blogs)` throws `TypeError: Reduce of empty array with no initial value` on `[]`, returns a blog object on a 1-element list, and returns `"[object Object]..."` on multi-blog lists. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const totalLikes = (blogs) => {
+          return blogs.reduce((sum, blog) => sum + blog.likes)
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const totalLikes = (blogs) => {
+          return blogs.reduce((sum, blog) => sum + blog.likes, 0)
+        }
+    bug: |
+      Calling `.reduce(...)` without the initial value `0` throws a `TypeError` on an empty array AND on a 1-element array returns the blog object itself instead of `blog.likes`!
+    explanation: |
+      Passing `0` as the second argument to `reduce` ensures `[]` returns `0`, a single blog returns `0 + blog.likes` (a number, not the blog object), and multi-blog lists sum all `likes`.
+
+  - id: trace-reduce-missing-init-single-blog
+    type: code-output
+    difficulty: hard
+    tags:
+      - topic::exercises
+      - topic::javascript
+    prompt: What does `totalLikes` without an initial value print when given a 1-element blog array (Exercise 4.4)?
+    code:
+      lang: javascript
+      code: |
+        const badTotalLikes = (blogs) => blogs.reduce((sum, blog) => sum + blog.likes)
+        const oneBlog = [{ title: 'Go To Statement Considered Harmful', likes: 5 }]
+        console.log(typeof badTotalLikes(oneBlog))
+        console.log(badTotalLikes(oneBlog).likes)
+    output: |
+      object
+      5
+    explanation: |
+      When `reduce` has no initial value and the array has length `1`, the callback is never invoked and `reduce` returns the lone element (the blog object) directly—not the number `5`!
+
+  - id: bug-ex4-5-favorite-blog-zero-likes
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::exercises
+      - topic::edge-cases
+    prompt: |
+      In Exercise 4.5*, `favoriteBlog(blogs)` should return the blog object with the most likes. When every blog in a non-empty list has `0` likes, this implementation returns a fake `{ likes: 0 }` object instead of an actual blog. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const favoriteBlog = (blogs) => {
+          if (blogs.length === 0) return null
+          return blogs.reduce(
+            (best, blog) => (blog.likes > best.likes ? blog : best),
+            { likes: 0 }
+          )
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const favoriteBlog = (blogs) => {
+          if (blogs.length === 0) return null
+          return blogs.reduce(
+            (best, blog) => (blog.likes > best.likes ? blog : best),
+            blogs[0]
+          )
+        }
+    bug: |
+      Initializing the accumulator to a synthetic `{ likes: 0 }` with strict `>` means a real blog with `0` likes never beats the dummy accumulator.
+    explanation: |
+      Seeding `reduce` with `blogs[0]` (after guarding `blogs.length === 0`) guarantees the returned value is always a real blog object from the input list, even when all blogs have `0` likes.
+
+  - id: ex4-6-most-blogs-shape
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::exercises
+    text: |
+      In Exercise 4.6*, `mostBlogs(blogs)` returns an object with the exact keys `{{c1::author}}` and `{{c2::blogs}}` (for example, `{ author: 'Robert C. Martin', blogs: 3 }`), counting the **number of posts** per author regardless of likes.
+
+  - id: ex4-7-most-likes-shape
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::exercises
+    text: |
+      In Exercise 4.7*, `mostLikes(blogs)` returns an object with the exact keys `{{c1::author}}` and `{{c2::likes}}` (for example, `{ author: 'Edsger W. Dijkstra', likes: 17 }`), summing **cumulative likes across all posts** by each author.
+
+  - id: ex4-5-to-4-7-helpers-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::exercises
+    prompt: Compare the return values and aggregation logic of `favoriteBlog` (4.5*), `mostBlogs` (4.6*), and `mostLikes` (4.7*) in `utils/list_helper.js`.
+    items:
+      - "`favoriteBlog(blogs)`"
+      - "`mostBlogs(blogs)`"
+      - "`mostLikes(blogs)`"
+    criteria:
+      - aspect: Aggregation unit
+        values:
+          - Single blog post with highest `likes`
+          - Author with highest count of blog posts
+          - Author with highest sum of `likes` across all posts
+      - aspect: Return shape
+        values:
+          - Full blog object
+          - "`{ author, blogs }`"
+          - "`{ author, likes }`"
+      - aspect: Grouping / state needed
+        values:
+          - Single max-tracking pass over `blogs`
+          - Author-to-post-count frequency map
+          - Author-to-cumulative-likes sum map
+      - aspect: Winner on 6-blog course fixture
+        values:
+          - "`Canonical string reduction` (12 likes)"
+          - "`{ author: 'Robert C. Martin', blogs: 3 }`"
+          - "`{ author: 'Edsger W. Dijkstra', likes: 17 }`"
+    explanation: |
+      All three return objects (requiring `assert.deepStrictEqual`), and any tied winner is acceptable. In the 6-blog fixture, Robert C. Martin wins `mostBlogs` (3 posts, 12 likes) while Edsger W. Dijkstra wins `mostLikes` (2 posts, 17 likes).
+
+  - id: ex4-6-4-7-lodash-hint
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::exercises
+      - topic::tooling
+    front: |
+      Which optional utility library does Part 4a suggest as a convenient alternative to hand-rolling grouping/counting in Exercises 4.6* (`mostBlogs`) and 4.7* (`mostLikes`)?
+    back: |
+      **Lodash** (`lodash`), which provides helpers such as `_.countBy`, `_.groupBy`, and `_.maxBy` (though plain JavaScript `reduce`/`Object.entries` works equally well with zero extra dependencies).
+
+  - id: trace-most-likes-vs-most-blogs
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::exercises
+    prompt: What does this plain-JS `mostLikes` implementation print for the sample blogs below?
+    code:
+      lang: javascript
+      code: |
+        const mostLikes = (blogs) => {
+          if (blogs.length === 0) return null
+          const totals = blogs.reduce((acc, b) => {
+            acc[b.author] = (acc[b.author] || 0) + b.likes
+            return acc
+          }, {})
+          const [author, likes] = Object.entries(totals).reduce((best, cur) =>
+            cur[1] > best[1] ? cur : best
+          )
+          return { author, likes }
+        }
+
+        const blogs = [
+          { author: 'Martin', likes: 10 },
+          { author: 'Martin', likes: 0 },
+          { author: 'Martin', likes: 2 },
+          { author: 'Dijkstra', likes: 5 },
+          { author: 'Dijkstra', likes: 12 },
+        ]
+        console.log(JSON.stringify(mostLikes(blogs)))
+    output: |
+      {"author":"Dijkstra","likes":17}
+    explanation: |
+      Although Martin wrote 3 posts (totaling 12 likes), Dijkstra's 2 posts accumulate `5 + 12 = 17` likes, so `mostLikes` returns `{"author":"Dijkstra","likes":17}`.
+
+  - id: ex4-4-to-4-7-empty-list-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::edge-cases
+    prompt: Which return behavior is most appropriate across `list_helper.js` when `blogs` is an empty array `[]`?
+    options:
+      - text: "`dummy([])` returns `1`, `totalLikes([])` returns `0`, and `favoriteBlog`/`mostBlogs`/`mostLikes` guard empty input and return `null` (or `undefined`) without throwing"
+        correct: true
+        why: "`dummy` always returns `1`, the additive identity for `totalLikes` is `0`, and max-element helpers have no winner on an empty list so they must guard against `reduce` throwing on `[]`."
+      - text: Every helper function should return `0` when passed `[]`
+        correct: false
+        why: "`dummy` is specified to always return `1`, and returning `0` from `favoriteBlog` breaks the object-or-null return contract."
+      - text: "`totalLikes([])` should throw a `TypeError` to signal invalid input"
+        correct: false
+        why: Exercise 4.4 explicitly tests an empty list and expects `0` total likes.
+      - text: Empty-array tests are unnecessary because MongoDB never returns `[]`
+        correct: false
+        why: "`Blog.find({})` returns `[]` whenever the collection is empty, and unit tests specifically verify empty-list edge cases."

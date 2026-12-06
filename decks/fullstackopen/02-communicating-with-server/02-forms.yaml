@@ -1,0 +1,1167 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Full Stack Open — Part 2b: Forms.
+# Covers component state initialization, HTML form submission, event.preventDefault, controlled inputs, immutable array updates with concat, derived filtered lists, strict equality, and Phonebook refactoring pitfalls.
+schema_version: 1
+defaults:
+  difficulty: easy
+topic:
+  id: fso.02.forms
+  name: "2b. Forms"
+  summary: Component state initialization, React forms with onSubmit and event.preventDefault, controlled input components, immutable state updates via concat, derived filtered lists with ternary operators, and Phonebook patterns from Full Stack Open Part 2b.
+  tags:
+    - subpart::2b
+    - forms
+    - controlled-components
+    - filtering
+  sources:
+    - https://fullstackopen.com/en/part2
+    - https://fullstackopen.com/en/part2/forms
+  related:
+    - fso.02.rendering-a-collection-modules
+cards:
+  # ---------------------------------------------------------------------------
+  # Component State (useState) & React DevTools Debugging (7 cards)
+  # ---------------------------------------------------------------------------
+  - id: init-state-from-props-vs-empty-array
+    type: basic
+    tags:
+      - topic::state
+    front: |
+      In Part 2b, what is the difference between `useState(props.notes)` and `useState([])` inside `App`?
+    back: |
+      `useState(props.notes)` seeds the component's state with an initial array passed down from `main.jsx`, whereas `useState([])` starts with an **empty list** so `App` does not need a `props` parameter at all.
+
+  - id: usestate-empty-array-omit-props
+    type: cloze
+    tags:
+      - topic::state
+    text: |
+      To start a React component with an empty notes list instead of reading from `props`, initialize state with `const [notes, setNotes] = {{c1::useState([])::empty array initial state}}`, which allows omitting `{{c2::props::unused parameter}}` from `const App = () => { ... }`.
+
+  - id: compare-initial-state-props-vs-empty
+    type: comparison
+    tags:
+      - topic::state
+    prompt: Compare initializing `notes` state with `props.notes` versus an empty array `[]`.
+    items:
+      - '`useState(props.notes)`'
+      - '`useState([])`'
+    criteria:
+      - aspect: Initial UI on First Render
+        values:
+          - Displays preloaded notes passed from parent
+          - Displays an empty list until user adds items (or server fetch completes)
+      - aspect: Requires `props` Parameter
+        values:
+          - "Yes"
+          - "No"
+      - aspect: Typical Use Case
+        values:
+          - Seeding hardcoded test data during local development
+          - Starting clean before user input or backend loading
+    explanation: |
+      Both patterns store `notes` inside React state so calling `setNotes(...)` updates the UI dynamically.
+
+  - id: react-devtools-inspect-live-state
+    type: basic-reversed
+    tags:
+      - topic::debugging
+      - topic::state
+    front: |
+      Which browser extension lets you inspect a React component's live `useState` hook values directly in DevTools without adding `console.log`?
+    back: |
+      **React Developer Tools** (the **Components** tab displays every component's props and live hook state values).
+
+  - id: temporary-debug-div-state-trick
+    type: basic
+    tags:
+      - topic::debugging
+      - topic::state
+    front: |
+      In Exercise 2.6, what quick JSX trick does Full Stack Open suggest for watching a controlled input's state (`newName`) update in real time on the page?
+    back: |
+      Render a temporary debug element directly inside the component's JSX, such as `<div>debug: {newName}</div>`, so every keystroke immediately reflects the current state value on screen.
+
+  - id: mcq-why-store-notes-in-state
+    type: mcq
+    tags:
+      - topic::state
+    prompt: Why does Part 2b move `notes` from a plain prop into `useState` inside `App`?
+    options:
+      - text: So the app can add new notes dynamically and trigger React to re-render the list when `setNotes` is called.
+        correct: true
+        why: Props are read-only from the component's perspective; `useState` lets the component update its data and re-render.
+      - text: Because `Array.prototype.map` only works on arrays stored in `useState`.
+        correct: false
+        why: '`map` works on any JavaScript array, including plain props.'
+      - text: Because `useState` automatically saves all notes to the browser's `localStorage`.
+        correct: false
+        why: '`useState` keeps state only in memory; reloading the page resets it.'
+      - text: Because JSX `<form>` elements throw an error unless the component calls `useState`.
+        correct: false
+        why: Forms are standard JSX elements and do not syntactically require `useState`.
+
+  - id: multiple-usestate-hooks-in-component
+    type: basic
+    tags:
+      - topic::state
+    front: |
+      In the Part 2b `App` component, what three independent pieces of state are managed via separate `useState` calls?
+    back: |
+      1. `notes` (`useState(props.notes)`) — the list of note objects.
+      2. `newNote` (`useState('a new note...')` or `''`) — the current text in the controlled input.
+      3. `showAll` (`useState(true)`) — boolean flag controlling whether all notes or only important notes are displayed.
+
+  # ---------------------------------------------------------------------------
+  # HTML Forms, onSubmit, event.preventDefault() & event.target (9 cards)
+  # ---------------------------------------------------------------------------
+  - id: api-event-prevent-default
+    type: api
+    tags:
+      - topic::forms
+      - topic::events
+    symbol: event.preventDefault()
+    signature: 'event.preventDefault()'
+    summary: |
+      DOM Event method that cancels the browser's built-in default action for an event—most commonly preventing a `<form>` submission from triggering a full page reload in a React SPA.
+    when_to_use:
+      - At the start of a React `<form onSubmit={...}>` handler so JavaScript can handle the submission without reloading the page.
+    code_examples:
+      - lang: javascript
+        title: Preventing page reload on form submit
+        code: |
+          const addNote = (event) => {
+            event.preventDefault()
+            console.log('button clicked', event.target)
+          }
+    alternatives:
+      - name: Omitting `event.preventDefault()`
+        difference: Allows the browser to perform a traditional HTTP form submission, reloading the page and wiping React's in-memory state.
+    bidirectional: true
+
+  - id: form-onsubmit-and-button-type-submit
+    type: cloze
+    tags:
+      - topic::forms
+    text: |
+      To handle HTML form submission in React, attach the handler to the form's `{{c1::onSubmit::form event prop}}` attribute (`<form onSubmit={addNote}>`) and include a button with `type="{{c2::submit::button type}}"`.
+
+  - id: onsubmit-event-target-is-form
+    type: basic-reversed
+    tags:
+      - topic::forms
+      - topic::events
+    front: |
+      Inside a `<form onSubmit={addNote}>` handler, which DOM element does `event.target` refer to?
+    back: |
+      The **`<form>` element** itself (not the `<button>` or `<input>`).
+
+  - id: bug-missing-prevent-default-onsubmit
+    type: bug-hunt
+    tags:
+      - topic::forms
+      - topic::events
+    prompt: |
+      Clicking the "save" button briefly flashes a console log and then reloads the entire page, wiping out all newly added notes. Fix the handler.
+    bad_code:
+      lang: javascript
+      code: |
+        const addNote = (event) => {
+          const noteObject = {
+            content: newNote,
+            important: Math.random() < 0.5,
+            id: String(notes.length + 1),
+          }
+          setNotes(notes.concat(noteObject))
+          setNewNote('')
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const addNote = (event) => {
+          event.preventDefault()
+          const noteObject = {
+            content: newNote,
+            important: Math.random() < 0.5,
+            id: String(notes.length + 1),
+          }
+          setNotes(notes.concat(noteObject))
+          setNewNote('')
+        }
+    bug: |
+      `addNote` forgets to call `event.preventDefault()`, so the browser executes its default HTML form submission and reloads the page.
+    explanation: |
+      Calling `event.preventDefault()` suppresses the browser's default reload so React can update state cleanly in place.
+
+  - id: mcq-what-happens-without-prevent-default
+    type: mcq
+    tags:
+      - topic::forms
+    prompt: What happens when a user submits a React `<form onSubmit={addNote}>` if `addNote` does not call `event.preventDefault()`?
+    options:
+      - text: The browser performs a default form submission, reloading the page and resetting React's in-memory state.
+        correct: true
+        why: Native HTML forms submit via a full page navigation unless `event.preventDefault()` cancels it.
+      - text: React blocks the submission and throws a `ReferenceError`.
+        correct: false
+        why: React does not block native form submission or throw an error; the browser simply reloads.
+      - text: The `onSubmit` handler never executes.
+        correct: false
+        why: The handler runs first, and then the browser performs the default reload right after.
+      - text: The `<input>` becomes read-only and refuses keyboard input.
+        correct: false
+        why: A read-only input is caused by setting `value` without an `onChange` handler, not by omitting `preventDefault`.
+
+  - id: compare-onsubmit-vs-onchange-events
+    type: comparison
+    tags:
+      - topic::forms
+      - topic::events
+    prompt: Compare `<form onSubmit={...}>` and `<input onChange={...}>` in React forms.
+    items:
+      - '`onSubmit` on `<form>`'
+      - '`onChange` on `<input>`'
+    criteria:
+      - aspect: When It Fires
+        values:
+          - Clicking submit button or pressing Enter in an input
+          - Every single keystroke or value edit
+      - aspect: '`event.target`'
+        values:
+          - The `<form>` DOM element
+          - The `<input>` DOM element
+      - aspect: Needs `event.preventDefault()`
+        values:
+          - Yes — prevents page reload
+          - No — no default navigation action
+    explanation: |
+      `onChange` keeps React state synchronized with each keystroke, while `onSubmit` commits the completed form entry.
+
+  - id: why-onchange-needs-no-prevent-default
+    type: basic
+    tags:
+      - topic::forms
+      - topic::events
+    front: |
+      Why is `event.preventDefault()` **not** needed inside an input's `onChange` handler (`handleNoteChange`)?
+    back: |
+      Unlike form submission (which reloads the page by default), an input `change` event has **no default browser navigation action** that needs to be cancelled.
+
+  - id: form-submission-via-enter-key
+    type: basic
+    tags:
+      - topic::forms
+    front: |
+      What UX advantage do you get by using `<form onSubmit={addNote}>` with `<button type="submit">` instead of attaching `onClick={addNote}` to a standalone button?
+    back: |
+      Users can submit the form either by clicking the submit button **or by pressing the `Enter` key** while focused inside an input field—and accessibility tools recognize it as a semantic form.
+
+  - id: bug-calling-onsubmit-handler-immediately
+    type: bug-hunt
+    tags:
+      - topic::forms
+      - topic::events
+    prompt: |
+      This `<form>` calls `addNote` immediately during render (crashing because `event` is `undefined`) instead of waiting for submission. Fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        <form onSubmit={addNote()}>
+          <input value={newNote} onChange={handleNoteChange} />
+          <button type="submit">save</button>
+        </form>
+    good_code:
+      lang: javascript
+      code: |
+        <form onSubmit={addNote}>
+          <input value={newNote} onChange={handleNoteChange} />
+          <button type="submit">save</button>
+        </form>
+    bug: |
+      `onSubmit={addNote()}` invokes `addNote` immediately during render instead of passing the function reference `addNote`.
+    explanation: |
+      Pass the function reference `onSubmit={addNote}` so React calls it with the synthetic `event` object when the form is submitted.
+
+  # ---------------------------------------------------------------------------
+  # Controlled Components (value, onChange, Resetting Inputs) (10 cards)
+  # ---------------------------------------------------------------------------
+  - id: controlled-component-definition
+    type: basic-reversed
+    tags:
+      - topic::controlled-components
+    front: |
+      What is a **controlled component** in React?
+    back: |
+      A form element (like `<input>`) whose displayed value is **driven by React state** (`value={state}`) and updated on every user edit through an `onChange` handler that calls the state setter (`setState(event.target.value)`).
+
+  - id: controlled-input-two-props-cloze
+    type: cloze
+    tags:
+      - topic::controlled-components
+    text: |
+      A controlled `<input>` requires two synchronized props: `{{c1::value={newNote}::binds input to state}}` and `{{c2::onChange={handleNoteChange}::updates state on edits}}`, where `handleNoteChange` calls `setNewNote({{c3::event.target.value::current input text}})`.
+
+  - id: onchange-event-target-value
+    type: basic
+    tags:
+      - topic::controlled-components
+      - topic::events
+    front: |
+      Inside `const handleNoteChange = (event) => { setNewNote(event.target.value) }`, what are `event.target` and `event.target.value`?
+    back: |
+      `event.target` is the **`<input>` DOM element** that triggered the event, and `event.target.value` is the **current string** typed inside that input.
+
+  - id: bug-controlled-input-missing-onchange
+    type: bug-hunt
+    tags:
+      - topic::controlled-components
+    prompt: |
+      Users cannot type anything into this `<input>`, and React logs a warning about providing a `value` prop without an `onChange` handler. Fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        <form onSubmit={addNote}>
+          <input value={newNote} />
+          <button type="submit">save</button>
+        </form>
+    good_code:
+      lang: javascript
+      code: |
+        <form onSubmit={addNote}>
+          <input
+            value={newNote}
+            onChange={handleNoteChange}
+          />
+          <button type="submit">save</button>
+        </form>
+    bug: |
+      Binding `value={newNote}` without an `onChange` handler hands full control of the input to `App`'s state, locking the field to the unchanging value of `newNote`.
+    explanation: |
+      Adding `onChange={handleNoteChange}` updates `newNote` on every keystroke so React re-renders the input with the user's new text.
+
+  - id: mcq-input-value-without-onchange
+    type: mcq
+    tags:
+      - topic::controlled-components
+    prompt: What happens when you render `<input value={newNote} />` without an `onChange` handler or `readOnly` attribute?
+    options:
+      - text: The input becomes read-only (typing has no effect) and React prints a console warning.
+        correct: true
+        why: React forces the DOM input to match `newNote`, and without `onChange` `newNote` never updates.
+      - text: React automatically generates a default `onChange` handler using `setNewNote`.
+        correct: false
+        why: React has no way of knowing which setter function corresponds to `newNote`.
+      - text: The input works normally until the user submits the form.
+        correct: false
+        why: Every keystroke is immediately overridden by the unchanged `value={newNote}` prop.
+      - text: The browser ignores `value` and treats the input as uncontrolled.
+        correct: false
+        why: Passing a defined `value` prop explicitly puts the input into controlled mode.
+
+  - id: resetting-controlled-input-after-submit
+    type: cloze
+    tags:
+      - topic::controlled-components
+    text: |
+      Because a controlled `<input>` derives its displayed text from React state, clearing the input field after submitting a note requires only calling `{{c1::setNewNote('')::reset state to empty string}}`.
+
+  - id: controlled-input-single-source-of-truth
+    type: basic
+    tags:
+      - topic::controlled-components
+    front: |
+      Why does Full Stack Open recommend controlled components for form inputs?
+    back: |
+      React state acts as the **single source of truth** for the input's value, making it trivial to inspect, validate, transform, filter, or reset (`setNewNote('')`) the input programmatically from JavaScript.
+
+  - id: multi-field-controlled-form-pattern
+    type: basic
+    tags:
+      - topic::controlled-components
+    front: |
+      In Exercise 2.8 (adding both `name` and `number` to the Phonebook), how do you manage a multi-field controlled form?
+    back: |
+      Create a dedicated state variable and change handler for each input (`newName`/`setNewName` and `newNumber`/`setNewNumber`), bind each `<input>` to its own `value` and `onChange`, and reset both to `''` after `onSubmit`.
+
+  - id: bug-wrong-event-property-in-onchange
+    type: bug-hunt
+    tags:
+      - topic::controlled-components
+      - topic::events
+    prompt: |
+      Typing into the controlled input sets `newNote` to `undefined` instead of the typed characters. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const handleNoteChange = (event) => {
+          setNewNote(event.value)
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const handleNoteChange = (event) => {
+          setNewNote(event.target.value)
+        }
+    bug: |
+      `event.value` does not exist on the DOM/React event object; the input's text lives on `event.target.value`.
+    explanation: |
+      `event.target` points to the `<input>` element, and `.value` reads its current string content.
+
+  - id: compare-controlled-vs-uncontrolled-input
+    type: comparison
+    tags:
+      - topic::controlled-components
+    prompt: Compare **controlled** versus **uncontrolled** `<input>` elements in React.
+    items:
+      - Controlled Input
+      - Uncontrolled Input
+    criteria:
+      - aspect: Source of Truth for Current Value
+        values:
+          - React component state (`useState`)
+          - The browser DOM element itself
+      - aspect: Required Props
+        values:
+          - '`value={state}` and `onChange={handler}`'
+          - Neither `value` nor `onChange` required
+      - aspect: Clearing Input After Submit
+        values:
+          - '`setNewNote('''')`'
+          - Manual DOM manipulation or `form.reset()`
+    explanation: |
+      Controlled components are the idiomatic React pattern taught throughout Full Stack Open for live validation, filtering, and resetting fields.
+
+  # ---------------------------------------------------------------------------
+  # Immutable Array Updates (concat), ID Generation & Math.random() (7 cards)
+  # ---------------------------------------------------------------------------
+  - id: api-array-concat
+    type: api
+    tags:
+      - topic::immutability
+      - topic::state
+    symbol: Array.prototype.concat
+    signature: 'const nextArray = array.concat(newItem)'
+    summary: |
+      Non-mutating array method that returns a **new array copy** containing all elements of the original array followed by the appended item(s), leaving the original array unchanged.
+    when_to_use:
+      - Appending a newly created item to a React state array (`setNotes(notes.concat(noteObject))`) without mutating state in place.
+    code_examples:
+      - lang: javascript
+        title: Immutably appending a note to React state
+        code: |
+          const noteObject = {
+            content: newNote,
+            important: Math.random() < 0.5,
+            id: String(notes.length + 1),
+          }
+          setNotes(notes.concat(noteObject))
+    alternatives:
+      - name: Spread syntax (`[...notes, noteObject]`)
+        difference: Also non-mutating and widely used in modern JS/React; produces an equivalent new array.
+      - name: '`notes.push(noteObject)`'
+        difference: Mutates the original state array in place—**forbidden** in React state updates.
+    bidirectional: true
+
+  - id: add-note-object-and-concat-cloze
+    type: cloze
+    tags:
+      - topic::immutability
+      - topic::state
+    text: |
+      In `addNote`, create `noteObject` and update state immutably with `setNotes({{c1::notes.concat(noteObject)::non-mutating append}})`, then clear the input with `{{c2::setNewNote('')::reset input}}`.
+
+  - id: bug-mutating-state-with-push
+    type: bug-hunt
+    tags:
+      - topic::immutability
+      - topic::state
+    prompt: |
+      This `addNote` handler mutates React state directly and fails to trigger a re-render with the new note. Fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const addNote = (event) => {
+          event.preventDefault()
+          const noteObject = {
+            content: newNote,
+            important: Math.random() < 0.5,
+            id: String(notes.length + 1),
+          }
+          notes.push(noteObject)
+          setNotes(notes)
+          setNewNote('')
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const addNote = (event) => {
+          event.preventDefault()
+          const noteObject = {
+            content: newNote,
+            important: Math.random() < 0.5,
+            id: String(notes.length + 1),
+          }
+          setNotes(notes.concat(noteObject))
+          setNewNote('')
+        }
+    bug: |
+      `notes.push(noteObject)` mutates the existing state array in place, so `setNotes(notes)` receives the **same array reference** and React may skip re-rendering.
+    explanation: |
+      Never mutate React state directly. Use `notes.concat(noteObject)` (or `[...notes, noteObject]`) to pass a brand-new array reference to `setNotes`.
+
+  - id: trace-concat-vs-push-immutability
+    type: code-output
+    tags:
+      - topic::immutability
+    prompt: What does this immutability check print?
+    code:
+      lang: javascript
+      code: |
+        const notes = ['a', 'b']
+        const updated = notes.concat('c')
+        console.log(notes.length, updated.length, notes === updated)
+    output: |
+      2 3 false
+    explanation: |
+      `concat` leaves `notes` untouched (length `2`) and returns a brand-new array `updated` (length `3`), so strict reference comparison `notes === updated` is `false`.
+
+  - id: math-random-boolean-importance
+    type: basic
+    tags:
+      - topic::forms
+    front: |
+      How does `important: Math.random() < 0.5` work when creating a new note in Part 2b?
+    back: |
+      `Math.random()` returns a floating-point number in `[0, 1)`, so `< 0.5` evaluates to `true` or `false` with an equal **50% probability**.
+
+  - id: string-id-generation-notes-length
+    type: basic
+    tags:
+      - topic::forms
+    front: |
+      In Part 2b's client-only app, why is `id: String(notes.length + 1)` acceptable temporarily, and when would it break?
+    back: |
+      It works only while notes are never deleted and live purely in client memory. Once deletion is supported, `notes.length + 1` can **collide with existing IDs**—which is why Part 2d delegates ID generation to the server.
+
+  - id: mcq-why-never-mutate-react-state
+    type: mcq
+    tags:
+      - topic::immutability
+      - topic::state
+    prompt: Why must you never mutate a React state array directly with `notes.push(noteObject)`?
+    options:
+      - text: React detects state changes by comparing object/array references; mutating in place preserves the old reference and can cause missed re-renders and subtle bugs.
+        correct: true
+        why: Passing a new array via `concat` changes the reference so React reliably schedules a re-render.
+      - text: '`Array.prototype.push` is removed in React 18 strict mode.'
+        correct: false
+        why: '`push` is a standard JavaScript method that still executes—it just violates React''s immutability rule.'
+      - text: '`push` returns a string instead of an array, causing a `SyntaxError`.'
+        correct: false
+        why: '`push` returns the new array length (a number), not a string, and does not cause a syntax error.'
+      - text: '`push` inserts elements at the beginning of the array instead of the end.'
+        correct: false
+        why: '`push` appends to the end (`unshift` prepends); the issue is in-place mutation.'
+
+  # ---------------------------------------------------------------------------
+  # Derived Filtered Lists (filter, Ternary ? :, === vs ==, Toggles) (9 cards)
+  # ---------------------------------------------------------------------------
+  - id: api-array-filter
+    type: api
+    tags:
+      - topic::filtering
+      - topic::arrays
+    symbol: Array.prototype.filter
+    signature: 'const filtered = array.filter(element => booleanCondition)'
+    summary: |
+      Higher-order array method that returns a **new array** containing only the elements for which the predicate callback returns a truthy value, without mutating the original array.
+    when_to_use:
+      - Deriving a filtered view of state for rendering (e.g., `notes.filter(note => note.important)` or case-insensitive search filtering).
+    code_examples:
+      - lang: javascript
+        title: Filtering only important notes
+        code: |
+          const notesToShow = showAll
+            ? notes
+            : notes.filter(note => note.important)
+    alternatives:
+      - name: '`Array.prototype.find`'
+        difference: Returns only the **first** matching element (not an array of all matches).
+    bidirectional: true
+
+  - id: notes-to-show-ternary-cloze
+    type: cloze
+    tags:
+      - topic::filtering
+    text: |
+      To compute the list to display using a conditional (ternary) operator:
+      `const notesToShow = {{c1::showAll::boolean condition}} ? {{c2::notes::value when true}} : {{c3::notes.filter(note => note.important)::value when false}}`
+
+  - id: trace-ternary-filter-notes-to-show
+    type: code-output
+    tags:
+      - topic::filtering
+    prompt: What does this filtering snippet print when `showAll` is `false`?
+    code:
+      lang: javascript
+      code: |
+        const notes = [
+          { id: '1', content: 'HTML', important: true },
+          { id: '2', content: 'CSS', important: false },
+          { id: '3', content: 'JS', important: true },
+        ]
+        const showAll = false
+        const notesToShow = showAll ? notes : notes.filter(n => n.important)
+        console.log(notesToShow.map(n => n.content))
+    output: |
+      [ 'HTML', 'JS' ]
+    explanation: |
+      Since `showAll` is `false`, the ternary evaluates the `: ` branch, keeping only notes where `n.important` is `true`.
+
+  - id: strict-vs-loose-equality-js
+    type: basic-reversed
+    tags:
+      - topic::javascript
+      - topic::filtering
+    front: |
+      In JavaScript, why should you always prefer `===` (strict equality) over `==` (loose equality)?
+    back: |
+      `===` checks both **value and type** without coercion, whereas `==` performs implicit type coercion that produces surprising results (such as `0 == ''` or `'1' == true` evaluating to `true`).
+
+  - id: trace-loose-vs-strict-equality
+    type: code-output
+    tags:
+      - topic::javascript
+    prompt: What does this comparison between `==` and `===` print?
+    code:
+      lang: javascript
+      code: |
+        console.log(1 == '1', 1 === '1', 0 == false, 0 === false)
+    output: |
+      true false true false
+    explanation: |
+      Loose equality (`==`) coerces `'1'` to `1` and `false` to `0`, returning `true`. Strict equality (`===`) rejects mismatched types and returns `false`.
+
+  - id: compare-strict-vs-loose-equality
+    type: comparison
+    tags:
+      - topic::javascript
+    prompt: Compare JavaScript's strict equality (`===`) and loose equality (`==`) operators.
+    items:
+      - Strict Equality (`===`)
+      - Loose Equality (`==`)
+    criteria:
+      - aspect: Performs Type Coercion
+        values:
+          - "No"
+          - "Yes"
+      - aspect: '`1` compared to `''1''`'
+        values:
+          - "false"
+          - "true"
+      - aspect: Recommended in Full Stack Open
+        values:
+          - Yes — always use `===` and `!==`
+          - No — avoid due to coercion traps
+    explanation: |
+      Consistent use of `===` and `!==` eliminates a whole class of silent type-coercion bugs.
+
+  - id: filter-boolean-shorthand-predicate
+    type: basic
+    tags:
+      - topic::filtering
+    front: |
+      Why can `notes.filter(note => note.important === true)` be simplified to `notes.filter(note => note.important)`?
+    back: |
+      Because `note.important` is already a boolean (`true` or `false`), comparing `true === true` or `false === true` is redundant—returning `note.important` directly gives the exact same result.
+
+  - id: toggle-show-all-button-pattern
+    type: cloze
+    tags:
+      - topic::filtering
+      - topic::events
+    text: |
+      To toggle `showAll` and dynamically update the button label:
+      `<button onClick={() => {{c1::setShowAll(!showAll)::flip boolean state}} }>show { {{c2::showAll ? 'important' : 'all'::dynamic button label}} }</button>`
+
+  - id: mcq-derived-state-vs-separate-state
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::filtering
+      - topic::state
+    prompt: Why is `notesToShow` computed as a regular `const` variable during render instead of being stored in its own `useState`?
+    options:
+      - text: It can be derived directly from `notes` and `showAll`, avoiding duplicated state that could fall out of sync.
+        correct: true
+        why: Derived values automatically stay consistent whenever either `notes` or `showAll` changes.
+      - text: React only allows two `useState` calls per component.
+        correct: false
+        why: A component can call `useState` as many times as needed.
+      - text: '`Array.prototype.filter` cannot be passed into `useState`.'
+        correct: false
+        why: '`useState` accepts any JavaScript value, including filtered arrays.'
+      - text: Storing an array in `useState` prevents it from being mapped in JSX.
+        correct: false
+        why: '`notes` itself is an array in `useState` and is mapped in JSX.'
+
+  # ---------------------------------------------------------------------------
+  # Phonebook Exercises (2.6-2.10): Duplicates, Object Equality & Refactoring (8 cards)
+  # ---------------------------------------------------------------------------
+  - id: js-object-reference-equality-pitfall
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::javascript
+      - topic::phonebook
+    front: |
+      In Exercise 2.7 (preventing duplicate Phonebook names), why does `persons.includes({ name: newName })` fail even when a person with that exact name is already in `persons`?
+    back: |
+      In JavaScript, objects are compared by **reference (memory identity)**, not by structural value. A newly created literal `{ name: newName }` is a distinct object in memory, so `===` (and `.includes()`) always returns `false`.
+
+  - id: trace-object-equality-and-includes
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::javascript
+      - topic::phonebook
+    prompt: What does this JavaScript object equality snippet print?
+    code:
+      lang: javascript
+      code: |
+        const persons = [{ name: 'Arto Hellas' }]
+        console.log(persons.includes({ name: 'Arto Hellas' }))
+        console.log(persons.some(p => p.name === 'Arto Hellas'))
+    output: |
+      false
+      true
+    explanation: |
+      `includes` checks reference equality against a brand-new object literal (`false`), whereas `some` compares the primitive string property `p.name === 'Arto Hellas'` (`true`).
+
+  - id: bug-duplicate-check-with-includes-object
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::phonebook
+      - topic::javascript
+    prompt: |
+      In Exercise 2.7, this duplicate check never triggers the alert even when the user enters a name already in `persons`. Fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        if (persons.includes({ name: newName })) {
+          alert(`${newName} is already added to phonebook`)
+          return
+        }
+    good_code:
+      lang: javascript
+      code: |
+        if (persons.some(person => person.name === newName)) {
+          alert(`${newName} is already added to phonebook`)
+          return
+        }
+    bug: |
+      `persons.includes({ name: newName })` compares a brand-new object reference against existing objects in `persons`, which is always `false`.
+    explanation: |
+      Use `.some(person => person.name === newName)` (or `.find(...)`) to compare the string `name` property directly.
+
+  - id: template-literal-alert-syntax
+    type: cloze
+    tags:
+      - topic::phonebook
+      - topic::javascript
+    text: |
+      Instead of string concatenation with `+`, idiomatic JavaScript uses a **template literal** enclosed in {{c1::backticks (`` ` ``)::string delimiter}} with `{{c2::${newName}::expression interpolation}}`: ``alert(`${newName} is already added to phonebook`)``.
+
+  - id: case-insensitive-search-filter-pattern
+    type: basic
+    tags:
+      - topic::filtering
+      - topic::phonebook
+    front: |
+      In Exercise 2.9, how do you implement a **case-insensitive** substring search filter over `persons` using a `filter` state string?
+    back: |
+      Normalize both strings to lowercase before calling `.includes()`:
+      ```js
+      const personsToShow = persons.filter(person =>
+        person.name.toLowerCase().includes(filter.toLowerCase())
+      )
+      ```
+
+  - id: bug-case-sensitive-phonebook-filter
+    type: bug-hunt
+    tags:
+      - topic::filtering
+      - topic::phonebook
+    prompt: |
+      Searching `"arto"` fails to match `"Arto Hellas"` in the Phonebook filter. Fix the filter expression.
+    bad_code:
+      lang: javascript
+      code: |
+        const personsToShow = persons.filter(person =>
+          person.name.includes(filter)
+        )
+    good_code:
+      lang: javascript
+      code: |
+        const personsToShow = persons.filter(person =>
+          person.name.toLowerCase().includes(filter.toLowerCase())
+        )
+    bug: |
+      `String.prototype.includes` is **case-sensitive**, so `"Arto Hellas".includes("arto")` returns `false`.
+    explanation: |
+      Converting both `person.name` and `filter` with `.toLowerCase()` makes the substring match case-insensitive.
+
+  - id: bug-defining-component-inside-component
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::phonebook
+      - topic::controlled-components
+    prompt: |
+      After refactoring in Exercise 2.10, typing a single character into the `<input>` immediately makes the input **lose focus**. Find and fix the architectural bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const App = () => {
+          const [newName, setNewName] = useState('')
+
+          const PersonForm = () => (
+            <input
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+            />
+          )
+
+          return <PersonForm />
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const PersonForm = ({ newName, handleNameChange }) => (
+          <input
+            value={newName}
+            onChange={handleNameChange}
+          />
+        )
+
+        const App = () => {
+          const [newName, setNewName] = useState('')
+          return (
+            <PersonForm
+              newName={newName}
+              handleNameChange={(e) => setNewName(e.target.value)}
+            />
+          )
+        }
+    bug: |
+      `PersonForm` is defined **inside** `App`. On every render (every keystroke), React sees a brand-new component function type, unmounts the old `<input>`, and mounts a fresh one—destroying input focus.
+    explanation: |
+      Always declare child components at the top level (or in separate module files) and pass state and handlers down via props.
+
+  - id: mcq-phonebook-state-location-refactoring
+    type: mcq
+    tags:
+      - topic::phonebook
+      - topic::state
+    prompt: In Exercise 2.10, when you extract `Filter`, `PersonForm`, and `Persons` into separate components, where should the state (`persons`, `newName`, `newNumber`, `filter`) and event handlers remain?
+    options:
+      - text: In the root `App` component, passing the needed data and handler functions down to each child via props.
+        correct: true
+        why: Keeping shared state in the common ancestor `App` lets `Filter` and `PersonForm` update data that `Persons` displays.
+      - text: Inside `Persons`, because it is the component that renders the list.
+        correct: false
+        why: Sibling components like `PersonForm` and `Filter` cannot read or update state owned by `Persons`.
+      - text: Split randomly across global `window` variables so no props are needed.
+        correct: false
+        why: Mutating global variables bypasses React's state lifecycle and does not trigger re-renders.
+      - text: Duplicated independently inside all three child components.
+        correct: false
+        why: Duplicating state across components causes them to diverge out of sync.
+  # ---------------------------------------------------------------------------
+  # Section 7: Additional Form Pitfalls, Phonebook Bugs & Array/String APIs
+  # ---------------------------------------------------------------------------
+  - id: trace-async-setstate-stale-log
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::state
+      - topic::debugging
+    prompt: Assuming `notes` currently contains 2 items, what does `console.log(notes.length)` print when `addNote` runs?
+    code:
+      lang: javascript
+      code: |
+        const addNote = (event) => {
+          event.preventDefault()
+          const noteObject = { content: newNote, important: false, id: String(notes.length + 1) }
+          setNotes(notes.concat(noteObject))
+          console.log(notes.length)
+        }
+    output: |
+      2
+    explanation: |
+      React state updates are asynchronous and take effect on the **next** render. Inside the currently executing event handler, `notes` still references the old 2-element array snapshot.
+    gotcha: |
+      To inspect the updated value immediately, log the newly computed array (`const nextNotes = notes.concat(noteObject); setNotes(nextNotes); console.log(nextNotes.length)`) instead of reading `notes`.
+
+  - id: bug-controlled-input-undefined-initial-state
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::controlled-components
+      - topic::forms
+    prompt: Find the bug that triggers React's `"A component is changing an uncontrolled input to be controlled"` warning as soon as the user types.
+    bad_code:
+      lang: javascript
+      code: |
+        const [newNote, setNewNote] = useState()
+
+        return (
+          <input value={newNote} onChange={handleNoteChange} />
+        )
+    good_code:
+      lang: javascript
+      code: |
+        const [newNote, setNewNote] = useState('')
+
+        return (
+          <input value={newNote} onChange={handleNoteChange} />
+        )
+    bug: |
+      Calling `useState()` (or `useState(null)`) initializes `newNote` to `undefined`/`null`, so React treats the `<input>` as uncontrolled on the first render and warns once `onChange` sets a string value.
+    explanation: |
+      Always initialize state bound to a controlled `<input value={...}>` with an empty string `''` (or another defined string).
+
+  - id: bug-button-default-submit-inside-form
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::forms
+      - topic::events
+    prompt: Find the bug that causes clicking the "clear" button to accidentally submit the form and add a note.
+    bad_code:
+      lang: javascript
+      code: |
+        <form onSubmit={addNote}>
+          <input value={newNote} onChange={handleNoteChange} />
+          <button onClick={() => setNewNote('')}>clear</button>
+          <button type="submit">save</button>
+        </form>
+    good_code:
+      lang: javascript
+      code: |
+        <form onSubmit={addNote}>
+          <input value={newNote} onChange={handleNoteChange} />
+          <button type="button" onClick={() => setNewNote('')}>clear</button>
+          <button type="submit">save</button>
+        </form>
+    bug: |
+      Inside a `<form>`, any `<button>` without an explicit `type` attribute defaults to `type="submit"`, so clicking "clear" fires `addNote` in addition to its own `onClick`.
+    explanation: |
+      Always set `type="button"` on auxiliary buttons inside a `<form>` that should not trigger form submission.
+
+  - id: mcq-default-button-type-in-form
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::forms
+      - topic::events
+    prompt: Inside a `<form onSubmit={handleSubmit}>`, what is the default `type` of a `<button>` element that omits the `type` attribute?
+    options:
+      - text: '`type="submit"` — clicking it triggers the form''s `onSubmit` handler unless you explicitly set `type="button"`.'
+        correct: true
+        why: Per the HTML specification, `<button>` inside a `<form>` defaults to `submit`, so non-submitting buttons must specify `type="button"`.
+      - text: '`type="button"` — buttons never submit a form unless `type="submit"` is written.'
+        correct: false
+        why: That is a common misconception; omitting `type` makes `<button>` a submit button inside a `<form>`.
+      - text: '`type="reset"` — clicking it clears every `<input>` in the form automatically.'
+        correct: false
+        why: Reset behavior requires explicitly setting `type="reset"`.
+      - text: No default type — React throws a runtime error if `type` is omitted on `<button>`.
+        correct: false
+        why: React renders `<button>` without throwing, and the browser applies the standard HTML `submit` default.
+
+  - id: bug-phonebook-missing-return-after-alert
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::phonebook
+      - topic::forms
+    prompt: Find the Exercise 2.7 bug that shows the duplicate warning `alert` yet still adds the duplicate contact to `persons`.
+    bad_code:
+      lang: javascript
+      code: |
+        const addPerson = (event) => {
+          event.preventDefault()
+          if (persons.some(p => p.name === newName)) {
+            alert(`${newName} is already added to phonebook`)
+          }
+          setPersons(persons.concat({ name: newName, number: newNumber }))
+          setNewName('')
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const addPerson = (event) => {
+          event.preventDefault()
+          if (persons.some(p => p.name === newName)) {
+            alert(`${newName} is already added to phonebook`)
+            return
+          }
+          setPersons(persons.concat({ name: newName, number: newNumber }))
+          setNewName('')
+        }
+    bug: |
+      Without `return` inside the `if` branch, execution falls straight through after the user dismisses the `alert` dialog and calls `setPersons(...)` anyway.
+    explanation: |
+      Add an early `return` (or put the `setPersons` update in an `else` block) so duplicate submissions abort cleanly.
+
+  - id: bug-phonebook-forgetting-reset-second-field
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::phonebook
+      - topic::controlled-components
+    prompt: Find the Exercise 2.8 multi-field form bug that leaves the previous phone number stuck in the number input after adding a contact.
+    bad_code:
+      lang: javascript
+      code: |
+        const addPerson = (event) => {
+          event.preventDefault()
+          setPersons(persons.concat({ name: newName, number: newNumber }))
+          setNewName('')
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const addPerson = (event) => {
+          event.preventDefault()
+          setPersons(persons.concat({ name: newName, number: newNumber }))
+          setNewName('')
+          setNewNumber('')
+        }
+    bug: |
+      `addPerson` resets `newName` to `''` but forgets to call `setNewNumber('')`, leaving the controlled number `<input>` displaying the old value.
+    explanation: |
+      Every controlled field in a multi-field form must have its own state reset after a successful submission.
+
+  - id: bug-phonebook-shared-onchange-handler
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::phonebook
+      - topic::controlled-components
+    prompt: Find the Exercise 2.8 bug where typing in the `number` input overwrites the `name` input instead and leaves `number` blank.
+    bad_code:
+      lang: javascript
+      code: |
+        <form onSubmit={addPerson}>
+          <div>name: <input value={newName} onChange={handleNameChange} /></div>
+          <div>number: <input value={newNumber} onChange={handleNameChange} /></div>
+          <button type="submit">add</button>
+        </form>
+    good_code:
+      lang: javascript
+      code: |
+        <form onSubmit={addPerson}>
+          <div>name: <input value={newName} onChange={handleNameChange} /></div>
+          <div>number: <input value={newNumber} onChange={handleNumberChange} /></div>
+          <button type="submit">add</button>
+        </form>
+    bug: |
+      Both controlled inputs share `handleNameChange` (which calls `setNewName`), so typing into the number field updates `newName` while `newNumber` stays empty.
+    explanation: |
+      Wire each controlled `<input>` to its own handler (`setNewName(e.target.value)` vs. `setNewNumber(e.target.value)`).
+
+  - id: phonebook-filter-input-outside-form
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::phonebook
+      - topic::filtering
+    front: In Exercise 2.9* (Phonebook step 4), why should the search filter `<input>` be placed outside the add-contact `<form>`?
+    back: |
+      The filter `<input>` updates the displayed list live on every keystroke (`onChange`) and does not submit data. Placing it inside the add-contact `<form>` would cause pressing **Enter** while typing a search query to accidentally submit the form and create a contact.
+
+  - id: phonebook-hardcoded-dummy-state-dev
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::phonebook
+      - topic::state
+    front: Why does Exercise 2.9* recommend hardcoding several dummy contacts directly inside `useState([...])` during development?
+    back: |
+      Pre-populating `persons` with realistic sample entries lets you test filtering, rendering, and duplicate validation immediately on every browser reload without manually re-entering contacts until a backend server is introduced in Part 2c.
+
+  - id: api-array-some
+    type: api
+    difficulty: medium
+    tags:
+      - topic::phonebook
+      - topic::filtering
+    symbol: Array.prototype.some
+    signature: array.some(callbackFn)
+    summary: Tests whether at least one element in the array satisfies the provided predicate, returning `true` or `false` and short-circuiting on the first match.
+    when_to_use:
+      - Checking for duplicate names in the Phonebook (`persons.some(p => p.name === newName)`) without building a temporary array.
+      - Checking membership by object property value where `Array.prototype.includes` would fail due to reference equality.
+    code_examples:
+      - lang: javascript
+        code: |
+          const exists = persons.some(person => person.name === newName)
+          if (exists) {
+            alert(`${newName} is already added to phonebook`)
+            return
+          }
+    alternatives:
+      - '`Array.prototype.find` when you need the matching object itself (e.g., to read `existing.id` for a `PUT` update).'
+
+  - id: api-string-tolowercase-includes
+    type: api
+    difficulty: easy
+    tags:
+      - topic::filtering
+      - topic::phonebook
+    symbol: String.prototype.toLowerCase / String.prototype.includes
+    signature: str.toLowerCase().includes(searchString.toLowerCase())
+    summary: Normalizes both the target string and search query to lowercase before testing whether the substring appears anywhere inside the target string.
+    when_to_use:
+      - Implementing case-insensitive live search filters in React (e.g., matching `"Arto Hellas"` when the user types `"arto"` or `"HELL"`).
+    code_examples:
+      - lang: javascript
+        code: |
+          const filtered = persons.filter(person =>
+            person.name.toLowerCase().includes(filter.toLowerCase())
+          )
+    alternatives:
+      - Regular expressions with the `/i` flag (`new RegExp(..., 'i')`), though `.toLowerCase().includes(...)` avoids needing to escape regex metacharacters.
+
+  - id: compare-spread-vs-concat-immutable-append
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::state
+      - topic::immutability
+    prompt: Compare `[...notes, noteObject]` (array spread) vs. `notes.concat(noteObject)` for immutably appending an item to React state.
+    items:
+      - 'Spread (`[...notes, noteObject]`)'
+      - 'Concat (`notes.concat(noteObject)`)'
+    criteria:
+      - aspect: Mutates Original `notes` Array?
+        values:
+          - "No"
+          - "No"
+      - aspect: Appending a Single Object
+        values:
+          - Returns a new array with `noteObject` at the end
+          - Returns a new array with `noteObject` at the end
+      - aspect: Behavior If Argument Is an Array
+        values:
+          - Nests the array as one element unless spread (`...otherArr`)
+          - Flattens one level and merges elements into the new array
+      - aspect: Prepending / Inserting Flexibility
+        values:
+          - Easy to prepend (`[noteObject, ...notes]`) or combine multiple items
+          - Always appends to the end of the receiver array
+    explanation: |
+      Both `concat` (used throughout Full Stack Open Part 2) and array spread `[...notes, noteObject]` produce a fresh array without mutating React state.

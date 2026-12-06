@@ -1,0 +1,869 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #76: Minimum Window Substring (Sliding Window #05).
+# Covers variable-size shortest-valid sliding window, O(1) have/need frequency matching, and sparse-input filtering.
+schema_version: 1
+defaults:
+  difficulty: hard
+topic:
+  id: lc.0076
+  name: "05. Minimum Window Substring"
+  summary: Find the shortest substring of s containing every character of t (with multiplicities) in O(m + n) time using a variable-size sliding window with have/need counters.
+  problem:
+    number: 76
+    title: Minimum Window Substring
+    difficulty: hard
+    platform: leetcode
+    url: https://leetcode.com/problems/minimum-window-substring/
+    statement: >-
+      Given two strings s and t of lengths m and n respectively, return the minimum window
+      substring of s such that every character in t (including duplicates) is included in the
+      window. If there is no such substring, return the empty string "". The testcases are
+      generated such that the answer is unique.
+      Constraints: m == len(s), n == len(t), 1 <= m, n <= 10^5, s and t consist of uppercase
+      and lowercase English letters. Follow-up: find an algorithm that runs in O(m + n) time.
+    io_examples:
+      - input: 's = "ADOBECODEBANC", t = "ABC"'
+        output: '"BANC"'
+        explanation: The minimum window substring "BANC" includes 'A', 'B', and 'C' from t.
+      - input: 's = "a", t = "a"'
+        output: '"a"'
+        explanation: The entire string s is the minimum valid window.
+      - input: 's = "a", t = "aa"'
+        output: '""'
+        explanation: Both 'a's from t must be included, so no valid window exists in s.
+  tags:
+    - sliding-window
+    - variable-window
+    - hash-map
+    - frequency-counter
+  sources:
+    - https://leetcode.com/problems/minimum-window-substring/
+  related:
+    - lc.sliding-window.overview
+    - lc.0003
+    - lc.0424
+    - lc.0567
+    - lc.0239
+    - lc.0242
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - sliding-window
+      - variable-window
+      - hash-map
+      - frequency-counter
+    hint: Expand `r` until `have == need` (distinct required characters satisfied), then **record the best window inside the `while have == need:` loop** before shrinking `l`.
+    intuition: |
+      We want the **shortest contiguous substring** `s[l..r]` whose character multiset covers `Counter(t)`. Because adding characters can only preserve validity and removing characters can only break it, the validity predicate is **monotonic**—unlocking a variable-size sliding window.
+
+      **Constraints:** $1 \le m, n \le 10^5$, uppercase and lowercase English letters ($|\Sigma| \le 52$), unique optimal answer, follow-up target $O(m + n)$ time.
+
+      **Core invariant:** Track `need = Counter(t)` (with `required = len(need)` distinct characters) and `have`, the count of distinct characters in `need` whose window frequency currently satisfies `window[ch] >= need[ch]`. Expand `r` to satisfy `have == required`, then **while `have == required`**, update the shortest `(length, l, r)` *before* shrinking `l` until validity breaks.
+    approaches:
+      - name: Brute Force Substring Scan
+        time: O(m^2 * |Sigma|)
+        space: O(|Sigma|)
+        notes: Enumerates every start index l, extends r while updating window counts, and checks all distinct required chars in O(|Sigma|); auxiliary space is O(|Sigma|) where |Sigma| <= 52.
+        implementations:
+          - lang: python
+            title: All-Pairs Substring Frequency Check
+            code: |
+              from collections import Counter, defaultdict
+
+
+              def min_window(s: str, t: str) -> str:
+                  if not s or not t or len(s) < len(t):
+                      return ""
+                  need = Counter(t)
+                  best_len = float("inf")
+                  best_l = 0
+                  for l in range(len(s)):
+                      window: defaultdict[str, int] = defaultdict(int)
+                      for r in range(l, len(s)):
+                          window[s[r]] += 1
+                          if r - l + 1 >= best_len:
+                              break
+                          if all(window[ch] >= cnt for ch, cnt in need.items()):
+                              best_len = r - l + 1
+                              best_l = l
+                              break
+                  return "" if best_len == float("inf") else s[best_l : best_l + int(best_len)]
+            notes: Early breaks once a valid r is found for fixed l, yet still takes quadratic time when valid windows are long or absent.
+      - name: Binary Search on Window Length + Fixed Sliding Window
+        time: O(n + m log m)
+        space: O(|Sigma|)
+        notes: Exploits monotonicity of window length—if a valid window of length L exists, every length > L is also feasible. Uses O(m) fixed-window feasibility check per binary search step.
+        implementations:
+          - lang: python
+            title: Length Binary Search with Fixed Window
+            code: |
+              from collections import Counter, defaultdict
+
+
+              def min_window(s: str, t: str) -> str:
+                  m, n = len(s), len(t)
+                  if n == 0 or m < n:
+                      return ""
+                  need = Counter(t)
+                  required = len(need)
+
+                  def find_valid(length: int) -> int:
+                      window: defaultdict[str, int] = defaultdict(int)
+                      have = 0
+                      for r, ch in enumerate(s):
+                          if ch in need:
+                              window[ch] += 1
+                              if window[ch] == need[ch]:
+                                  have += 1
+                          if r >= length:
+                              left_ch = s[r - length]
+                              if left_ch in need:
+                                  if window[left_ch] == need[left_ch]:
+                                      have -= 1
+                                  window[left_ch] -= 1
+                          if r >= length - 1 and have == required:
+                              return r - length + 1
+                      return -1
+
+                  lo, hi = n, m
+                  best_start, best_len = -1, m + 1
+                  while lo <= hi:
+                      mid = (lo + hi) // 2
+                      start = find_valid(mid)
+                      if start != -1:
+                          best_start, best_len = start, mid
+                          hi = mid - 1
+                      else:
+                          lo = mid + 1
+                  return "" if best_start == -1 else s[best_start : best_start + best_len]
+            notes: Clean O(n + m log m) intermediate step; motivates dropping the binary search entirely via two-pointer shrinking.
+      - name: Variable Sliding Window with have/need Counter (Optimal)
+        time: O(m + n)
+        space: O(|Sigma|)
+        notes: Amortized O(m + n) time since l and r each traverse s at most once; O(|Sigma|) auxiliary space (<= 52 keys for ASCII letters), O(m) output slice.
+        implementations:
+          - lang: python
+            title: Optimal Variable Sliding Window
+            code: |
+              from collections import Counter, defaultdict
+
+
+              def min_window(s: str, t: str) -> str:
+                  if not s or not t or len(s) < len(t):
+                      return ""
+                  need = Counter(t)
+                  required = len(need)
+                  window: defaultdict[str, int] = defaultdict(int)
+                  have = 0
+                  best_len = float("inf")
+                  best_l = 0
+                  l = 0
+
+                  for r, ch in enumerate(s):
+                      if ch in need:
+                          window[ch] += 1
+                          if window[ch] == need[ch]:
+                              have += 1
+
+                      while have == required:
+                          if r - l + 1 < best_len:
+                              best_len = r - l + 1
+                              best_l = l
+                          left_ch = s[l]
+                          if left_ch in need:
+                              window[left_ch] -= 1
+                              if window[left_ch] < need[left_ch]:
+                                  have -= 1
+                          l += 1
+
+                  return "" if best_len == float("inf") else s[best_l : best_l + int(best_len)]
+            notes: Records best window inside the while loop while the window is still valid, then shrinks l to seek a shorter valid window.
+      - name: Filtered-s Variable Sliding Window (Sparse Optimization)
+        time: O(m + n)
+        space: O(m + |Sigma|)
+        notes: Pre-filters s to [(idx, ch) for idx, ch in enumerate(s) if ch in need]; runs in O(n + m + |filtered_s|) time, faster in practice when |filtered_s| << m at the cost of O(m) auxiliary space.
+        implementations:
+          - lang: python
+            title: Filtered Relevant Characters Window
+            code: |
+              from collections import Counter, defaultdict
+
+
+              def min_window(s: str, t: str) -> str:
+                  if not s or not t or len(s) < len(t):
+                      return ""
+                  need = Counter(t)
+                  required = len(need)
+                  filtered = [(i, ch) for i, ch in enumerate(s) if ch in need]
+
+                  window: defaultdict[str, int] = defaultdict(int)
+                  have = 0
+                  best_len = float("inf")
+                  best_l = 0
+                  l = 0
+
+                  for r, (r_idx, ch) in enumerate(filtered):
+                      window[ch] += 1
+                      if window[ch] == need[ch]:
+                          have += 1
+
+                      while have == required:
+                          l_idx, left_ch = filtered[l]
+                          if r_idx - l_idx + 1 < best_len:
+                              best_len = r_idx - l_idx + 1
+                              best_l = l_idx
+                          window[left_ch] -= 1
+                          if window[left_ch] < need[left_ch]:
+                              have -= 1
+                          l += 1
+
+                  return "" if best_len == float("inf") else s[best_l : best_l + int(best_len)]
+            notes: Skips irrelevant characters during both expansion and contraction; ideal when s is long and t uses rare characters.
+    edge_cases:
+      - 'len(s) < len(t) (e.g., s = "a", t = "aa"): immediately return "".'
+      - 'Duplicate characters in t (e.g., s = "AA", t = "AA" or s = "bba", t = "ab"): window must meet exact multiplicities, not just character presence.'
+      - 'Case sensitivity (e.g., s = "aA", t = "A"): uppercase and lowercase letters are distinct keys.'
+      - 'No valid window exists despite len(s) >= len(t) (e.g., s = "abc", t = "abd"): best_len stays inf and returns "".'
+      - 'Entire string s is the unique minimum window (e.g., s = "a", t = "a" or s = "ab", t = "ba").'
+      - 'Single-character t appearing multiple times in s: returns the first 1-char match in O(m) time.'
+    pitfalls:
+      - Updating best_len after the while have == required loop exits (by then the window is already invalid!).
+      - Incrementing have whenever window[ch] >= need[ch] instead of == need[ch], which double-counts extra occurrences of a single character.
+      - Initializing required = len(t) instead of len(Counter(t)), which fails whenever t contains duplicate characters.
+      - "Slicing s[l : r + 1] inside the while loop on every valid window, degrading time to O(m^2) instead of storing only (best_len, best_l) and slicing once at the end."
+    follow_ups:
+      - "Sparse matches (|filtered_s| << m): pre-filter s into (index, char) pairs for chars in need to skip irrelevant characters in both pointers."
+      - "Unbounded / Unicode alphabet: hash map space grows to O(min(m, |Sigma_t|)) since we only insert chars that appear in need."
+      - "Minimum Window Subsequence (LeetCode #727): order matters, so frequency sliding window no longer applies—use 2D DP or two-pass forward-scan + backward-shrink in O(m * n)."
+      - "Fixed-length anagram/permutation window (LeetCode #567, #438): same have/need invariant, but window length is fixed at len(t) so l advances by 1 each step."
+    extra: |
+      **Key distinction:** Always store `(best_len, best_l)` as integers and slice `s[best_l : best_l + best_len]` **once** after the loop. Calling `best = s[l : r + 1]` inside the inner loop turns an $O(m + n)$ algorithm into $O(m^2)$!
+
+  - id: constraints-and-signals
+    type: basic
+    front: |
+      For **Minimum Window Substring** (LeetCode #76), what do the constraints ($m, n \le 10^5$, uppercase/lowercase English letters, follow-up $O(m + n)$) tell you about feasible vs. ruled-out algorithms?
+    back: |
+      **Constraints:** $1 \le m, n \le 10^5$, alphabet $|\Sigma| \le 52$ (uppercase + lowercase English letters), unique minimum window guaranteed.
+
+      - **Ruled out:** $O(m^2)$ substring enumeration (up to $\approx 5 \times 10^9$ substrings for $m = 10^5$).
+      - **Borderline / suboptimal:** $O(m \cdot |\Sigma|)$ per-step map scans ($\approx 5.2 \times 10^6$ ops — passes for 52 letters, but fails the $O(m + n)$ follow-up and breaks on large Unicode alphabets) and $O(n + m \log m)$ binary search on window length.
+      - **Target:** **$O(m + n)$ time** and **$O(|\Sigma|)$ auxiliary space** via a variable-size sliding window with an $O(1)$ `have == required` counter.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      Explain the brute-force approach for **Minimum Window Substring** (LeetCode #76), its exact number of candidate substrings, and the exact redundant work that motivates the sliding window.
+    back: |
+      **Approach:** Fix every start index `l` from `0` to `m - 1`, extend `r` rightward while accumulating `window[s[r]]`, and stop at the first `r` where `window[ch] >= need[ch]` for every `ch in need`.
+
+      - **Candidate count:** Up to $\frac{m(m + 1)}{2} = \Theta(m^2)$ substrings `(l, r)`.
+      - **Two redundancies eliminated by the optimal algorithm:**
+        1. **Resetting `r` back to `l`:** If `s[l..r]` is the *shortest* valid window starting at `l`, then the shortest valid window starting at `l + 1` can **never** end before `r` (otherwise `s[l..r-1]` would already have been valid). So `r` never needs to move backward.
+        2. **Re-scanning `need` on every step:** Checking all $|\Sigma|$ entries of `need` costs $O(|\Sigma|)$ per step instead of $O(1)$ with a `have == required` counter.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      In brute-force **Minimum Window Substring**, testing all substrings `(l, r)` with an incremental frequency map checks up to {{c1::$\frac{m(m + 1)}{2}$}} windows and verifies `need` in {{c2::$O(|\Sigma|)$}} per step, giving {{c3::$O(m^2 \cdot |\Sigma|)$}} time and {{c4::$O(|\Sigma|)$}} auxiliary space.
+    extra: |
+      Even if you replace the per-step `all(...)` check with a `have == required` counter inside the brute-force loops, resetting `r` for each `l` still leaves the runtime at $O(m^2)$.
+
+  - id: approach-bsearch-intuition
+    type: basic
+    front: |
+      How does **Binary Search on Window Length + Fixed Sliding Window** solve **Minimum Window Substring** (LeetCode #76), why is it valid, and what is its complexity?
+    back: |
+      **Monotonicity property:** If `s` contains a valid window of length $L$, then any length $L' > L$ (up to $m$) also has a valid window (just extend the length-$L$ window). Thus feasibility is monotonic on $L \in [n, m]$.
+
+      **Algorithm:** Binary search on `mid = (lo + hi) // 2`. For each `mid`, run a fixed-size sliding window of length `mid` with `have == required` in $O(m)$ time:
+      - If a valid window is found, record `(start, mid)` and search smaller lengths (`hi = mid - 1`).
+      - Otherwise, search larger lengths (`lo = mid + 1`).
+
+      **Complexity:** $O(n + m \log m)$ time ($\lfloor \log_2(m - n + 1) \rfloor + 1 \le \lfloor \log_2 m \rfloor + 1$ linear passes) and $O(|\Sigma|)$ auxiliary space. Useful intermediate step, though dominated by the single-pass $O(m + n)$ variable window.
+
+  - id: approach-filtered-intuition
+    type: basic
+    front: |
+      How does the **Filtered-`s` Sliding Window** optimization work for **Minimum Window Substring** (LeetCode #76), and what is its time/space trade-off vs. the standard optimal window?
+    back: |
+      **Mechanism:** Pre-filter `s` into `filtered = [(i, ch) for i, ch in enumerate(s) if ch in need]`, then run the exact same variable sliding window over `filtered` using the original indices `r_idx - l_idx + 1` to measure substring length.
+
+      - **Time complexity:** $O(n + m + |\text{filtered}|)$ — still $O(m + n)$ worst case, but when `s` is huge and most characters do not appear in `t` ($|\text{filtered}| \ll m$), the two-pointer pass touches only relevant characters instead of scanning all $2m$ positions.
+      - **Space trade-off:** Increases auxiliary space from **$O(|\Sigma|)$** to **$O(m + |\Sigma|)$** because `filtered` can hold up to $m$ tuples.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the **shortest-valid variable sliding window** and the **`have == required` counter trick** in the optimal $O(m + n)$ solution to **Minimum Window Substring** (LeetCode #76).
+    back: |
+      **Shortest-valid window rhythm:**
+      1. **Expand `r`:** Include `s[r]`. If `s[r] in need`, increment `window[s[r]]`; if `window[s[r]] == need[s[r]]`, increment `have`.
+      2. **Contract `l` while valid:** While `have == required`, the current window `s[l..r]` is **valid**—so update `(best_len, best_l)` *inside* the loop, then evict `s[l]`. If `s[l] in need`, decrement `window[s[l]]`; if `window[s[l]] < need[s[l]]`, decrement `have`. Advance `l += 1`.
+
+      **Why `have == required` is $O(1)$:** Instead of comparing two frequency maps in $O(|\Sigma|)$ time on every step, `have` counts how many **distinct keys** in `need` have met or exceeded their required multiplicity. It changes only when a key crosses its exact threshold (`==` on expand, `<` on shrink).
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove both the **correctness** and the **amortized $O(m + n)$ time / $O(|\Sigma|)$ space** bounds of the optimal variable sliding window for **Minimum Window Substring** (LeetCode #76).
+    back: |
+      **Correctness (no optimal window skipped):**
+      - Let `[l*, r*]` be the true minimum valid window. Since `r` visits every index `0..m - 1`, it eventually reaches `r = r*`.
+      - Could `l` have already moved strictly past `l*` before `r` reaches `r*`? No: `l` only advances from `l*` to `l* + 1` when `s[l*..r']` is **already valid** for some `r' < r*`, which would produce a strictly shorter valid window than `[l*, r*]`, a contradiction.
+      - Thus when `r == r*`, `l <= l*` and `s[l..r*]` is valid, so the inner `while` loop shrinks `l` right up to `l*` and records `[l*, r*]`.
+
+      **Complexity proof:**
+      - **Time:** Building `Counter(t)` takes $O(n)$. Both `l` and `r` start at `0` and move strictly rightward to at most `m`, doing $O(1)$ work per move -> $\le 2m$ pointer steps -> **$O(m + n)$ total**.
+      - **Space:** `need` and `window` store only keys present in `t` -> **$O(|\Sigma_t|) \le O(52) = O(1)$** auxiliary space for ASCII letters (or $O(\min(n, |\Sigma|))$ generally), plus $O(m)$ for the returned substring slice.
+
+  - id: invariant-have-need
+    type: cloze
+    text: |
+      In **Minimum Window Substring**, `required` equals {{c1::`len(need)` (the number of distinct characters in `t`)}}. On expansion, increment `have` only when {{c2::`window[ch] == need[ch]`}} (never `>=`, which would double-count surplus occurrences); on contraction, decrement `have` only when {{c3::`window[left_ch] < need[left_ch]`}} (after decrementing `window[left_ch]`).
+    extra: |
+      Alternatively, you can check `if window[left_ch] == need[left_ch]: have -= 1` *before* decrementing `window[left_ch] -= 1` — both fire on the exact threshold crossing from `need[c]` to `need[c] - 1`.
+
+  - id: formula-shortest-window
+    type: cloze
+    text: |
+      In the **shortest-valid** sliding window template (e.g., Minimum Window Substring #76):
+      - The inner `while` loop runs while the window is {{c1::valid (`have == required`)}}.
+      - You update `best` {{c2::inside the `while` loop, before shrinking `l`}}.
+      - By contrast, in the **longest-valid** template (e.g., #3, #424), the inner `while` runs while the window is {{c3::invalid}}, and you update `best` {{c4::after the `while` loop}}.
+    extra: |
+      Memorizing this polarity flip prevents the #1 bug in LeetCode #76: updating `best` after the `while` loop when the window has just become invalid.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      For **Minimum Window Substring** (LeetCode #76, $|s| = m, |t| = n$, alphabet $\Sigma$):
+      - **Brute Force:** {{c1::$O(m^2 \cdot |\Sigma|)$ time, $O(|\Sigma|)$ aux space}}
+      - **Binary Search + Fixed Window:** {{c2::$O(n + m \log m)$ time, $O(|\Sigma|)$ aux space}}
+      - **Variable Window (`have/need`):** {{c3::$O(m + n)$ time, $O(|\Sigma|)$ aux space}}
+      - **Filtered-`s` Variable Window:** {{c4::$O(m + n)$ time, $O(m + |\Sigma|)$ aux space}}
+    extra: |
+      Because `s` and `t` use English letters, $|\Sigma| \le 52$, so $O(|\Sigma|)$ auxiliary space is $O(1)$ constant space in practice (excluding the $O(m)$ output slice).
+
+  - id: code-optimal-core
+    type: cloze
+    text: |
+      Complete the load-bearing expansion and contraction lines of optimal **Minimum Window Substring**:
+
+      ```python
+      for r, ch in enumerate(s):
+          if ch in need:
+              window[ch] += 1
+              if {{c1::window[ch] == need[ch]}}:
+                  have += 1
+
+          while {{c2::have == required}}:
+              if r - l + 1 < best_len:
+                  best_len, best_l = r - l + 1, l
+              left_ch = s[l]
+              if left_ch in need:
+                  window[left_ch] -= 1
+                  if {{c3::window[left_ch] < need[left_ch]}}:
+                      have -= 1
+              {{c4::l += 1}}
+      ```
+    extra: |
+      Storing only `(best_len, best_l)` and slicing `s[best_l : best_l + best_len]` once at the end guarantees strict $O(m + n)$ time.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace optimal `min_window` on `s = "ADOBECODEBANC", t = "ABC"`, logging every time a new shortest valid window is recorded. What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import Counter, defaultdict
+
+
+        def trace_min_window(s: str, t: str) -> str:
+            need = Counter(t)
+            required = len(need)
+            window: defaultdict[str, int] = defaultdict(int)
+            have = 0
+            best_len = float("inf")
+            best_l = 0
+            l = 0
+            updates: list[str] = []
+
+            for r, ch in enumerate(s):
+                if ch in need:
+                    window[ch] += 1
+                    if window[ch] == need[ch]:
+                        have += 1
+                while have == required:
+                    if r - l + 1 < best_len:
+                        best_len = r - l + 1
+                        best_l = l
+                        updates.append(s[l : r + 1])
+                    left_ch = s[l]
+                    if left_ch in need:
+                        window[left_ch] -= 1
+                        if window[left_ch] < need[left_ch]:
+                            have -= 1
+                    l += 1
+
+            ans = "" if best_len == float("inf") else s[best_l : best_l + int(best_len)]
+            print("UPDATES:", updates, "ANS:", ans)
+            return ans
+
+
+        trace_min_window("ADOBECODEBANC", "ABC")
+    output: "UPDATES: ['ADOBEC', 'EBANC', 'BANC'] ANS: BANC"
+    explanation: |
+      - `r = 5 ('C')`: `window = {A:1, B:1, C:1}`, `have = 3 == required`. Records `'ADOBEC'` (len 6). Evicts `s[0] = 'A'` -> `have = 2`, `l = 1`.
+      - `r = 10 ('A')`: `window = {A:1, B:2, C:1}`, `have = 3`. Shrinks `l` past `D, O, B, E` (`B` drops 2->1, still valid) to `l = 5`: `s[5:11] = 'CODEBA'` has length `6 == best_len`, so strict `<` does not replace `'ADOBEC'`. Evicting `s[5] = 'C'` drops `have` to `2`, `l = 6`.
+      - `r = 12 ('C')`: `have = 3`. Shrinks `l` past `6:O` (len 7) and `7:D` (len 6) to `8:E` -> `s[8:13] = 'EBANC'` (len 5 `< 6`, recorded), then to `9:B` -> `s[9:13] = 'BANC'` (len 4 `< 5`, recorded). Evicting `s[9] = 'B'` drops `have` to `2`, `l = 10`.
+    gotcha: |
+      Strict `<` (`r - l + 1 < best_len`) skips `'CODEBA'` (ties len 6), then records **both** `'EBANC'` (len 5) and `'BANC'` (len 4) during the single `while` shrink pass at `r = 12`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace optimal `min_window` on three tricky edge cases: duplicate characters in `t` (`"bba", "ab"`), exact duplicate match (`"AA", "AA"`), and impossible multiplicity (`"a", "aa"`). What does it print?
+    code:
+      lang: python
+      code: |
+        from collections import Counter, defaultdict
+
+
+        def min_window(s: str, t: str) -> str:
+            if not s or not t or len(s) < len(t):
+                return ""
+            need = Counter(t)
+            required = len(need)
+            window: defaultdict[str, int] = defaultdict(int)
+            have = 0
+            best_len = float("inf")
+            best_l = 0
+            l = 0
+            for r, ch in enumerate(s):
+                if ch in need:
+                    window[ch] += 1
+                    if window[ch] == need[ch]:
+                        have += 1
+                while have == required:
+                    if r - l + 1 < best_len:
+                        best_len = r - l + 1
+                        best_l = l
+                    left_ch = s[l]
+                    if left_ch in need:
+                        window[left_ch] -= 1
+                        if window[left_ch] < need[left_ch]:
+                            have -= 1
+                    l += 1
+            return "" if best_len == float("inf") else s[best_l : best_l + int(best_len)]
+
+
+        print([min_window("bba", "ab"), min_window("AA", "AA"), min_window("a", "aa")])
+    output: "['ba', 'AA', '']"
+    explanation: |
+      1. `("bba", "ab")`: `r = 2 ('a')` gives `window = {b:2, a:1}`, `have = 2`. Records `'bba'` (len 3), evicts `s[0] = 'b'` (`window['b']` drops 2->1, still `>= 1` so `have` stays 2!), records `'ba'` (len 2), evicts `s[1] = 'b'` -> `have = 1`. Returns `'ba'`.
+      2. `("AA", "AA")`: `need = {'A': 2}`, `required = 1`. At `r = 0`, `window['A'] = 1 < 2`; at `r = 1`, `window['A'] = 2 == 2` -> `have = 1 == required`. Records `'AA'`.
+      3. `("a", "aa")`: `len(s) < len(t)` triggers early return `""`.
+    gotcha: |
+      In `("bba", "ab")`, shrinking past a surplus `'b'` keeps `window['b'] >= need['b']` and `have == required`, allowing the inner `while` loop to tighten `"bba"` down to `"ba"`.
+
+  - id: bug-update-outside-while
+    type: bug-hunt
+    prompt: |
+      This `min_window` implementation tries to follow the sliding-window pattern from Longest Substring Without Repeating Characters, but returns `"BANC"`'s wrong neighbor `"ANC"` on `s = "ADOBECODEBANC", t = "ABC"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import Counter, defaultdict
+
+
+        def min_window(s: str, t: str) -> str:
+            if not s or not t or len(s) < len(t):
+                return ""
+            need = Counter(t)
+            required = len(need)
+            window: defaultdict[str, int] = defaultdict(int)
+            have = 0
+            best_len = float("inf")
+            best_l = 0
+            l = 0
+
+            for r, ch in enumerate(s):
+                if ch in need:
+                    window[ch] += 1
+                    if window[ch] == need[ch]:
+                        have += 1
+                if have == required:
+                    while have == required:
+                        left_ch = s[l]
+                        if left_ch in need:
+                            window[left_ch] -= 1
+                            if window[left_ch] < need[left_ch]:
+                                have -= 1
+                        l += 1
+                    if r - l + 1 < best_len:
+                        best_len = r - l + 1
+                        best_l = l
+
+            return "" if best_len == float("inf") else s[best_l : best_l + int(best_len)]
+    good_code:
+      lang: python
+      code: |
+        from collections import Counter, defaultdict
+
+
+        def min_window(s: str, t: str) -> str:
+            if not s or not t or len(s) < len(t):
+                return ""
+            need = Counter(t)
+            required = len(need)
+            window: defaultdict[str, int] = defaultdict(int)
+            have = 0
+            best_len = float("inf")
+            best_l = 0
+            l = 0
+
+            for r, ch in enumerate(s):
+                if ch in need:
+                    window[ch] += 1
+                    if window[ch] == need[ch]:
+                        have += 1
+                while have == required:
+                    if r - l + 1 < best_len:
+                        best_len = r - l + 1
+                        best_l = l
+                    left_ch = s[l]
+                    if left_ch in need:
+                        window[left_ch] -= 1
+                        if window[left_ch] < need[left_ch]:
+                            have -= 1
+                    l += 1
+
+            return "" if best_len == float("inf") else s[best_l : best_l + int(best_len)]
+    bug: |
+      Recording `best_len` and `best_l` **after** the `while have == required:` loop exits uses `l` *after* the last required character was evicted—so `s[l : r + 1]` is missing a required character (`"ANC"` instead of `"BANC"` on `"ADOBECODEBANC", "ABC"`).
+    explanation: |
+      In the **shortest-valid** sliding window template, the window is valid *during* each iteration of `while have == required:` and becomes invalid the instant the loop terminates. Always record `(best_len, best_l)` inside the `while` loop before advancing `l`.
+
+  - id: bug-have-gte-double-count
+    type: bug-hunt
+    prompt: |
+      This `min_window` uses `>=` instead of `==` when updating `have`, and returns `"A"` instead of `"AB"` on `s = "AAAB", t = "AB"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import Counter, defaultdict
+
+
+        def min_window(s: str, t: str) -> str:
+            if not s or not t or len(s) < len(t):
+                return ""
+            need = Counter(t)
+            required = len(need)
+            window: defaultdict[str, int] = defaultdict(int)
+            have = 0
+            best_len = float("inf")
+            best_l = 0
+            l = 0
+
+            for r, ch in enumerate(s):
+                if ch in need:
+                    window[ch] += 1
+                    if window[ch] >= need[ch]:
+                        have += 1
+                while have == required:
+                    if r - l + 1 < best_len:
+                        best_len = r - l + 1
+                        best_l = l
+                    left_ch = s[l]
+                    if left_ch in need:
+                        window[left_ch] -= 1
+                        if window[left_ch] < need[left_ch]:
+                            have -= 1
+                    l += 1
+
+            return "" if best_len == float("inf") else s[best_l : best_l + int(best_len)]
+    good_code:
+      lang: python
+      code: |
+        from collections import Counter, defaultdict
+
+
+        def min_window(s: str, t: str) -> str:
+            if not s or not t or len(s) < len(t):
+                return ""
+            need = Counter(t)
+            required = len(need)
+            window: defaultdict[str, int] = defaultdict(int)
+            have = 0
+            best_len = float("inf")
+            best_l = 0
+            l = 0
+
+            for r, ch in enumerate(s):
+                if ch in need:
+                    window[ch] += 1
+                    if window[ch] == need[ch]:
+                        have += 1
+                while have == required:
+                    if r - l + 1 < best_len:
+                        best_len = r - l + 1
+                        best_l = l
+                    left_ch = s[l]
+                    if left_ch in need:
+                        window[left_ch] -= 1
+                        if window[left_ch] < need[left_ch]:
+                            have -= 1
+                    l += 1
+
+            return "" if best_len == float("inf") else s[best_l : best_l + int(best_len)]
+    bug: |
+      Using `window[ch] >= need[ch]` increments `have` on **every** surplus occurrence of `'A'`. On `s = "AAAB", t = "AB"` (`required = 2`), the first two `'A'`s push `have` to `2` without ever seeing `'B'`, and shrinking past the first `'A'` keeps `window['A'] == 1 >= 1`, falsely returning `"A"`.
+    explanation: |
+      `have` tracks the number of **distinct** characters in `need` that have reached their target frequency. It must increment only at the exact crossing `window[ch] == need[ch]`.
+
+  - id: bug-required-len-t
+    type: bug-hunt
+    prompt: |
+      This `min_window` passes all tests where `t` has distinct characters (like `"ADOBECODEBANC", "ABC"`), but returns `""` on `s = "AA", t = "AA"`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import Counter, defaultdict
+
+
+        def min_window(s: str, t: str) -> str:
+            if not s or not t or len(s) < len(t):
+                return ""
+            need = Counter(t)
+            required = len(t)
+            window: defaultdict[str, int] = defaultdict(int)
+            have = 0
+            best_len = float("inf")
+            best_l = 0
+            l = 0
+
+            for r, ch in enumerate(s):
+                if ch in need:
+                    window[ch] += 1
+                    if window[ch] == need[ch]:
+                        have += 1
+                while have == required:
+                    if r - l + 1 < best_len:
+                        best_len = r - l + 1
+                        best_l = l
+                    left_ch = s[l]
+                    if left_ch in need:
+                        window[left_ch] -= 1
+                        if window[left_ch] < need[left_ch]:
+                            have -= 1
+                    l += 1
+
+            return "" if best_len == float("inf") else s[best_l : best_l + int(best_len)]
+    good_code:
+      lang: python
+      code: |
+        from collections import Counter, defaultdict
+
+
+        def min_window(s: str, t: str) -> str:
+            if not s or not t or len(s) < len(t):
+                return ""
+            need = Counter(t)
+            required = len(need)
+            window: defaultdict[str, int] = defaultdict(int)
+            have = 0
+            best_len = float("inf")
+            best_l = 0
+            l = 0
+
+            for r, ch in enumerate(s):
+                if ch in need:
+                    window[ch] += 1
+                    if window[ch] == need[ch]:
+                        have += 1
+                while have == required:
+                    if r - l + 1 < best_len:
+                        best_len = r - l + 1
+                        best_l = l
+                    left_ch = s[l]
+                    if left_ch in need:
+                        window[left_ch] -= 1
+                        if window[left_ch] < need[left_ch]:
+                            have -= 1
+                    l += 1
+
+            return "" if best_len == float("inf") else s[best_l : best_l + int(best_len)]
+    bug: |
+      Setting `required = len(t)` instead of `len(need)` expects `have` to reach total character count (`2` for `"AA"`), but `have` only increments once per **distinct** character (`1` when `window['A'] == 2`), so `have == required` is never reached.
+    explanation: |
+      `len(need)` is the number of **unique** characters in `t`, matching the granularity of `have`. (Alternatively, you can track `missing = len(t)` and decrement `missing` whenever `window[ch] <= need[ch]`.)
+
+  - id: api-counter
+    type: api
+    symbol: "collections.Counter"
+    signature: "Counter(iterable) -> Counter[T]; len(counter) -> int (distinct keys); counter[k] -> int (0 if absent)"
+    summary: Builds a frequency map in $O(n)$ time where `len(c)` returns the number of **distinct** keys and missing keys return `0` without inserting them.
+    when_to_use:
+      - Building the target frequency map `need = Counter(t)` in sliding-window and anagram problems.
+      - Checking distinct required character count via `required = len(need)`.
+    code_examples:
+      - lang: python
+        title: Target Multiset Setup
+        code: |
+          from collections import Counter
+
+          need = Counter("AABC")
+          print(len(need), need["A"], need["Z"])  # 3 2 0
+    alternatives:
+      - name: "defaultdict(int)"
+        difference: "Accessing a missing key `d['Z']` on `defaultdict(int)` **inserts** `'Z': 0` into the dict, mutating `len(d)` and `key in d`! `Counter['Z']` returns `0` without inserting."
+      - name: "[0] * 128 ASCII array"
+        difference: Faster constant factor for ASCII-only inputs, but does not generalize to Unicode and requires manual distinct-key counting.
+    bidirectional: true
+    extra: |
+      Never confuse `len(Counter(t))` (distinct characters) with `Counter(t).total()` or `len(t)` (total characters including duplicates).
+
+  - id: api-defaultdict-int
+    type: api
+    symbol: "collections.defaultdict(int)"
+    signature: "defaultdict(int) -> defaultdict[K, int]"
+    summary: Dictionary subclass that initializes missing keys to `0` on access, streamlining `window[ch] += 1` without `KeyError` checks.
+    when_to_use:
+      - Incrementing and decrementing live window character frequencies in sliding-window loops.
+      - Avoiding verbose `window[ch] = window.get(ch, 0) + 1` boilerplate.
+    code_examples:
+      - lang: python
+        title: Window Frequency Update
+        code: |
+          from collections import defaultdict
+
+          window: defaultdict[str, int] = defaultdict(int)
+          window["a"] += 1
+          window["a"] -= 1
+          print(window["a"], "b" in window)  # 0 False
+    alternatives:
+      - name: "plain dict with .get(ch, 0)"
+        difference: Slightly more verbose on writes, but reading `d.get(ch, 0)` never accidentally inserts zero-valued keys.
+    bidirectional: true
+    extra: |
+      **Pitfall:** Guard membership with `if ch in need:` before reading `window[ch]`—evaluating `window[missing_key]` on a `defaultdict(int)` silently creates a `0` entry.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the four approaches for Minimum Window Substring (LeetCode #76).'
+    items:
+      - Brute Force
+      - Binary Search + Fixed Window
+      - Variable Window (have/need)
+      - Filtered-s Variable Window
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(m^2 \cdot |\Sigma|)$'
+          - '$O(n + m \log m)$'
+          - '$O(m + n)$'
+          - '$O(m + n)$ ($O(n + m + |\text{filtered}|)$)'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(|\Sigma|)$'
+          - '$O(|\Sigma|)$'
+          - '$O(|\Sigma|)$'
+          - '$O(m + |\Sigma|)$'
+      - aspect: Key Mechanism
+        values:
+          - Enumerate `(l, r)` and scan `need`
+          - Binary search length `L` + fixed window
+          - Expand `r`, shrink `l` while `have == required`
+          - Pre-filter `s` to chars in `need`, then slide
+      - aspect: When to Pick
+        values:
+          - Baseline only; TLE on $m = 10^5$
+          - Teaching monotonicity of window length
+          - Default optimal interview solution
+          - When `s` is huge and `t` chars are very sparse
+    explanation: |
+      The **variable sliding window with `have == required`** hits both the $O(m + n)$ time follow-up and $O(|\Sigma|)$ auxiliary space. Mention **Filtered-`s`** as a practical sparse-input optimization during follow-up discussion.
+
+  - id: trap-have-vs-total-chars
+    type: mcq
+    prompt: |
+      In the optimal `have == required` sliding window for **Minimum Window Substring** (LeetCode #76), why must `have` be incremented on `window[ch] == need[ch]` rather than `window[ch] >= need[ch]`?
+    options:
+      - text: Because `have` counts distinct satisfied characters; using `>=` would increment `have` again on surplus copies of one character and falsely trigger `have == required` before other required characters appear.
+        correct: true
+        why: 'On `s = "AAAB", t = "AB"`, two `''A''`s would make `have == 2 == required` even though `''B''` has count 0, falsely returning `"A"`.'
+      - text: Because Python raises a `KeyError` when comparing `window[ch] >= need[ch]` on a `defaultdict(int)`.
+        correct: false
+        why: '`defaultdict(int)` returns `0` for missing keys and never raises `KeyError` on comparison.'
+      - text: Because `window[ch]` can never exceed `need[ch]` inside a valid sliding window.
+        correct: false
+        why: Valid windows routinely contain surplus copies of required characters (e.g., `"bba"` for `t = "ab"` has two `'b'`s).
+      - text: Because using `>=` degrades the time complexity from $O(m + n)$ to $O(m \cdot |\Sigma|)$.
+        correct: false
+        why: The comparison `>=` vs `==` is still $O(1)$; the failure is a **correctness** bug, not a complexity regression.
+    explanation: |
+      Each distinct key in `need` must contribute at most `+1` to `have`, which happens iff you trigger on the exact threshold crossing `window[ch] == need[ch]` (on expand) and `window[left_ch] < need[left_ch]` (on shrink).
+
+  - id: trap-shortest-vs-longest-template
+    type: mcq
+    prompt: |
+      Which statement accurately contrasts the **shortest-valid** sliding window (Minimum Window Substring #76) with the **longest-valid** sliding window (Longest Substring Without Repeating Characters #3)?
+    options:
+      - text: Shortest-valid shrinks `l` while the window is **valid** and updates `best` **inside** the `while` loop; longest-valid shrinks `l` while the window is **invalid** and updates `best` **after** the `while` loop.
+        correct: true
+        why: For shortest-valid, you want to tighten every valid window until it breaks (recording each valid length along the way); for longest-valid, you repair an invalid window until it becomes valid again, then measure it.
+      - text: Both templates update `best` after the `while` loop exits because the window is always valid at the end of every iteration of `r`.
+        correct: false
+        why: In Minimum Window Substring, the `while have == required:` loop exits precisely when the window becomes **invalid**, so updating `best` afterward records an invalid substring.
+      - text: Shortest-valid requires `r` to reset to `l` after every match, giving $O(m^2)$ worst-case time.
+        correct: false
+        why: Both `l` and `r` move monotonically rightward in both templates, guaranteeing $O(m)$ pointer moves.
+      - text: Longest-valid requires a `Counter` of size $|\Sigma|$, whereas shortest-valid works in $O(1)$ space even for unbounded Unicode alphabets.
+        correct: false
+        why: Both store character frequencies/indices up to $O(|\Sigma|)$ space; neither is $O(1)$ for an unbounded alphabet.
+    explanation: |
+      Always ask *"am I minimizing a valid window or maximizing a valid window?"* — that single question determines both the `while` predicate and whether `best` updates inside or after the `while` loop.
+
+  - id: cue-min-window
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #76):** Given strings `s` and `t` ($m, n \le 10^5$), find the **shortest contiguous substring** of `s` containing every character of `t` with at least its required multiplicity in $O(m + n)$ time. What is the optimal pattern and invariant?
+    back: |
+      **Pattern:** **Shortest-Valid Variable Sliding Window + `have == required` Counter**.
+
+      **Invariant:** Expand `r` incrementing `have` only when `window[ch] == need[ch]`; **while `have == required`**, record `(r - l + 1, l)` *inside* the loop, then evict `s[l]` and decrement `have` if `window[left_ch] < need[left_ch]`. Runs in **$O(m + n)$ time** and **$O(|\Sigma|)$ auxiliary space**.
+    hint: Shortest contiguous substring covering a character multiset -> variable sliding window + O(1) have/need counter.
+
+  - id: edge-cases-min-window
+    type: basic
+    front: |
+      List the 6 critical **edge cases** to verify before finishing **Minimum Window Substring** (LeetCode #76).
+    back: |
+      1. **`len(s) < len(t)` (e.g., `s = "a", t = "aa"`):** Guard upfront and return `""`.
+      2. **Duplicate characters in `t` (e.g., `s = "AA", t = "AA"`):** `required` must be `len(need)` (`1`), not `len(t)` (`2`).
+      3. **Surplus required characters in `s` (e.g., `s = "bba", t = "ab"`):** Shrinking past the first `'b'` must keep `have == required` so `"ba"` is recorded.
+      4. **No valid window exists (e.g., `s = "abc", t = "abd"`):** `best_len` stays `inf`; return `""` instead of slicing `s[0 : inf]`.
+      5. **Case sensitivity (e.g., `s = "aA", t = "A"`):** `'a'` and `'A'` are distinct characters; do not lowercase.
+      6. **Entire string is the answer (e.g., `s = "a", t = "a"`):** `best_len` must initialize to `inf` (or `len(s) + 1`), never `len(s)`, so a full-length match still triggers `< best_len`.
+
+  - id: followup-min-window
+    type: basic
+    front: |
+      How do you adapt **Minimum Window Substring** (LeetCode #76) for: (1) **sparse matches** (`t` chars rare in huge `s`), (2) **order-preserving subsequence** (LeetCode #727), and (3) **exact permutation / anagram** (LeetCode #567)?
+    back: |
+      1. **Sparse matches (`|filtered| << m`):** Pre-filter `s` to `[(i, ch) for i, ch in enumerate(s) if ch in need]` and run the same sliding window on `filtered` using original indices `r_idx - l_idx + 1` -> $O(n + m + |\text{filtered}|)$ time, $O(m + |\Sigma|)$ space.
+      2. **Minimum Window Subsequence (LeetCode #727):** Characters of `t` must appear **in order**, so frequency multisets no longer suffice. Use forward two-pointer scan to find an end index `r`, then backward scan to tighten `l` (or 2D DP) in $O(m \cdot n)$ time.
+      3. **Permutation in String / Find All Anagrams (LeetCode #567, #438):** Window length is **fixed** at `len(t)`, so replace the `while` shrink loop with a single eviction of `s[r - len(t)]` once `r >= len(t)`, checking `have == required` at each step in $O(m + n)$ time.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Minimum Window Substring** (LeetCode #76): Clarify -> Baseline -> Optimize -> Verify.
+    back: |
+      1. **Clarify:** *"Are uppercase and lowercase letters distinct? Can `t` contain duplicates? What should I return if no valid window exists, and is the minimum window guaranteed unique?"* (Case-sensitive, duplicates allowed, return `""`, unique answer.)
+      2. **Baseline:** *"Enumerating all `(l, r)` substrings and comparing frequency maps takes $O(m^2 \cdot |\Sigma|)$ time. The bottlenecks are resetting `r` for every `l` and re-scanning `need` on every step."*
+      3. **Optimize:** *"Because validity is monotonic under expansion/contraction, I'll use a variable sliding window with `need = Counter(t)`, `required = len(need)`, and an $O(1)$ `have` counter incremented only at `window[ch] == need[ch]`. Whenever `have == required`, I record `(r - l + 1, l)` inside the `while` loop, then shrink `l`. Both pointers traverse `s` at most once -> $O(m + n)$ time, $O(|\Sigma|)$ auxiliary space; slice `s` only once at the end."*
+      4. **Verify:** *"I'll dry-run `s = "bba", t = "ab"` (surplus required char during shrink) and `s = "AA", t = "AA"` (duplicate char in `t`, confirming `required = len(need) = 1`)."*

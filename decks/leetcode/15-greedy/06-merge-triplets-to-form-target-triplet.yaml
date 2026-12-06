@@ -1,0 +1,547 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #1899: Merge Triplets to Form Target Triplet (Greedy #06).
+# Covers subset-merge baseline, filtered componentwise max, and optimal O(n)/O(1) single-pass greedy filtering.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.1899
+  name: "06. Merge Triplets to Form Target Triplet"
+  summary: Determine if target triplet [x, y, z] can be formed via componentwise max merges in O(n) time and O(1) space by skipping oversized triplets and checking all three target coordinates.
+  problem:
+    number: 1899
+    title: Merge Triplets to Form Target Triplet
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/merge-triplets-to-form-target-triplet/
+    statement: >-
+      A triplet is an array of three integers. You are given a 2D integer array triplets, where
+      triplets[i] = [a_i, b_i, c_i], and an integer array target = [x, y, z]. You may perform any
+      number of merge operations choosing two distinct indices i != j and replacing triplets[j]
+      with [max(a_i, a_j), max(b_i, b_j), max(c_i, c_j)]. Return true if it is possible to obtain
+      target as an element of triplets, or false otherwise.
+      Constraints: 1 <= triplets.length <= 10^5, triplets[i].length == target.length == 3,
+      1 <= a_i, b_i, c_i, x, y, z <= 1000.
+    io_examples:
+      - input: "triplets = [[2,5,3],[1,8,4],[1,7,5]], target = [2,7,5]"
+        output: "True"
+        explanation: Skip [1,8,4] because 8 > 7; merging [2,5,3] and [1,7,5] yields [max(2,1), max(5,7), max(3,5)] = [2,7,5].
+      - input: "triplets = [[3,4,5],[4,5,6]], target = [3,2,5]"
+        output: "False"
+        explanation: Every triplet has second coordinate > 2, so no valid triplet can ever be merged without exceeding target.
+      - input: "triplets = [[2,5,3],[2,3,4],[1,2,5],[5,2,3]], target = [5,5,5]"
+        output: "True"
+        explanation: Merging [2,5,3], [1,2,5], and [5,2,3] hits 5 in all three coordinates without exceeding 5 in any.
+  tags:
+    - greedy
+    - array
+    - filtering
+  sources:
+    - https://leetcode.com/problems/merge-triplets-to-form-target-triplet/
+  related:
+    - lc.greedy.overview
+    - lc.0055
+    - lc.0763
+    - lc.0678
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - greedy
+      - filtering
+    hint: Any triplet with `a > x or b > y or c > z` is **poisoned** and can never be used; among all remaining safe triplets, merging them all succeeds iff every coordinate `0, 1, 2` hits its exact target value at least once.
+    intuition: |
+      Componentwise `max` is **monotonically non-decreasing**—once any coordinate exceeds `target`, no future merge can ever bring it back down!
+
+      **Constraints:** $1 \le n \le 10^5$, all values in $[1, 1000]$. Because $n \le 10^5$, we need an $O(n)$ single-pass solution.
+
+      **Core invariant (greedy filter + union):**
+      1. **Discard poisoned triplets:** Any triplet `[a, b, c]` with `a > tx or b > ty or c > tz` can NEVER participate in a valid merge sequence.
+      2. **Merge all safe triplets:** Merging *every* remaining safe triplet (`a <= tx and b <= ty and c <= tz`) can never overshoot `target` and achieves the maximum possible value in all 3 coordinates simultaneously—so `target` is formable iff `found_a and found_b and found_c` (each target coordinate is matched by at least one safe triplet).
+    approaches:
+      - name: Brute Force Subset Merge Enumeration
+        time: O(2^n)
+        space: O(n)
+        notes: Explores all 2^n subsets of triplets maintaining running componentwise max; exponential time TLEs even at n = 25.
+        implementations:
+          - lang: python
+            title: Exponential Subset Search
+            code: |
+              def merge_triplets(triplets: list[list[int]], target: list[int]) -> bool:
+                  tx, ty, tz = target
+                  n = len(triplets)
+
+                  def dfs(i: int, a: int, b: int, c: int) -> bool:
+                      if a == tx and b == ty and c == tz:
+                          return True
+                      if i == n or a > tx or b > ty or c > tz:
+                          return False
+                      x, y, z = triplets[i]
+                      return dfs(i + 1, max(a, x), max(b, y), max(c, z)) or dfs(i + 1, a, b, c)
+
+                  return dfs(0, 0, 0, 0)
+            notes: Establishes exact subset-merge semantics; motivates recognizing that taking ALL safe triplets dominates any smaller safe subset.
+      - name: Filter Safe Triplets + Componentwise Max Merge
+        time: O(n)
+        space: O(n)
+        notes: Collects all safe triplets (<= target in every coordinate), merges them into [mx, my, mz], and compares against target.
+        implementations:
+          - lang: python
+            title: Two-Pass Filter and Merge
+            code: |
+              def merge_triplets(triplets: list[list[int]], target: list[int]) -> bool:
+                  tx, ty, tz = target
+                  safe = [t for t in triplets if t[0] <= tx and t[1] <= ty and t[2] <= tz]
+                  if not safe:
+                      return False
+                  mx = max(t[0] for t in safe)
+                  my = max(t[1] for t in safe)
+                  mz = max(t[2] for t in safe)
+                  return [mx, my, mz] == target
+            notes: Very readable, but allocates an O(n) filtered list unnecessarily.
+      - name: Single-Pass Greedy Coordinate Tracking (Optimal)
+        time: O(n)
+        space: O(1)
+        notes: Skips any triplet exceeding target in any coordinate and tracks three booleans (found_x, found_y, found_z) with early exit; O(n) time, O(1) space.
+        implementations:
+          - lang: python
+            title: O(1)-Space Single-Pass Greedy
+            code: |
+              def merge_triplets(triplets: list[list[int]], target: list[int]) -> bool:
+                  tx, ty, tz = target
+                  fx = fy = fz = False
+                  for a, b, c in triplets:
+                      if a > tx or b > ty or c > tz:
+                          continue
+                      if a == tx:
+                          fx = True
+                      if b == ty:
+                          fy = True
+                      if c == tz:
+                          fz = True
+                      if fx and fy and fz:
+                          return True
+                  return False
+            notes: Optimal single pass with immediate early exit once all three coordinates are matched.
+    edge_cases:
+      - Single triplet equal to target ([[2, 7, 5]], target = [2, 7, 5]) -> True.
+      - Every triplet exceeds target in at least one coordinate ([[3, 4, 5]], target = [3, 2, 5]) -> False.
+      - Poisoned triplet holds the ONLY match for one coordinate ([[2, 8, 3], [1, 7, 5]], target = [2, 7, 5]) -> False!
+      - Target formed by 3 completely separate triplets ([[5, 1, 1], [1, 5, 1], [1, 1, 5]], target = [5, 5, 5]) -> True.
+      - Duplicate safe triplets ([[2, 5, 3], [2, 5, 3]], target = [2, 5, 3]) -> True.
+    pitfalls:
+      - Checking `a == tx / b == ty / c == tz` WITHOUT first skipping triplets where `a > tx or b > ty or c > tz` accepts poisoned triplets.
+      - 'Writing `if a > tx and b > ty and c > tz: continue` instead of `or` only filters triplets exceeding ALL three coordinates.'
+      - Requiring a single triplet to equal `target` (`t == target`) misses valid multi-triplet merges.
+      - Tracking `len(good_triplets) >= 3` instead of tracking which specific coordinates `{0, 1, 2}` matched fails when 1 or 2 triplets cover all 3 coordinates.
+    follow_ups:
+      - "Generalize to k-tuples instead of triplets: check `any(val > target[i] for i, val in enumerate(tup))` and track `matched` indices in a `set[int]` of size at most k -> O(nk) time, O(k) space."
+      - "Minimum number of triplets needed to form target: each safe triplet covers a 3-bit mask of matched coordinates (at most 3 triplets ever needed; check 1-, 2-, or 3-triplet covers over the <= 8 distinct masks in O(n) time!)."
+    extra: |
+      **Key greedy insight:** Because `max` is associative, commutative, idempotent, and monotone, you never need to choose *which* safe triplets to merge—merging **all** safe triplets is always optimal!
+
+  - id: pattern-cue-reversed
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #1899):** Given $n \le 10^5$ triplets and a `target = [x, y, z]`, decide whether componentwise `max` merges of some subset can equal `target`. What is the optimal greedy pattern and complexity?
+    back: |
+      **Pattern:** **Single-Pass Monotone-Filter Greedy** — discard any triplet with `a > x or b > y or c > z`, and check whether the remaining safe triplets hit `a == x`, `b == y`, and `c == z` (at least once each).
+
+      **Complexity:** $O(n)$ time (with early exit), $O(1)$ auxiliary space.
+    hint: Componentwise max can never decrease -> discard oversized triplets, check if remaining safe triplets cover all 3 target coordinates.
+
+  - id: constraints-deduction
+    type: basic
+    front: |
+      For **Merge Triplets to Form Target Triplet** (LeetCode #1899), what do `1 <= n <= 10^5` and `1 <= val <= 1000` imply?
+    back: |
+      **Constraints:** $1 \le n \le 10^5$, fixed dimension `3`, values in $[1, 1000]$.
+
+      - **Target complexity:** $n = 10^5$ rules out $O(2^n)$ subset search and $O(n^2)$ pairwise merges, demanding **$O(n)$ time** and **$O(1)$ auxiliary space**.
+      - **Fixed tuple length 3:** Tracking three booleans (`fx, fy, fz`) or a set of at most 3 indices `{0, 1, 2}` uses strictly $O(1)$ space.
+      - **Positive values $\ge 1$:** No negative/zero edge cases, though filtering strictly compares against `tx, ty, tz`.
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      Why does brute-force subset enumeration fail on **Merge Triplets** (#1899), and what algebraic property of `max` eliminates subset selection completely?
+    back: |
+      Testing subsets of triplets takes $O(2^n)$ time because each triplet could be included or excluded.
+
+      - **Monotonicity of `max`:** Including an extra **safe** triplet (`a <= tx, b <= ty, c <= tz`) can NEVER worsen (overshoot) any coordinate, and can only help raise a coordinate toward `target`. Conversely, including ANY **poisoned** triplet (`a > tx or b > ty or c > tz`) permanently ruins the merge.
+      - Therefore, the greedy choice is unique: **exclude all poisoned triplets, include all safe triplets**.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Brute-force subset merging explores {{c1::$O(2^n)$::time}} subsets in $O(n)$ recursion space, whereas discarding poisoned triplets and tracking the 3 target coordinates runs in {{c2::$O(n)$::optimal time}} time and {{c3::$O(1)$::optimal space}} auxiliary space.
+    extra: |
+      Whenever an operation is monotone (`max`, `min`, bitwise `OR`, bitwise `AND`), check if taking the maximal safe subset eliminates exponential search!
+
+  - id: approach-filter-merge-intuition
+    type: basic
+    front: |
+      How does the **Two-Pass Filter + Componentwise Max** approach work for **Merge Triplets** (#1899), and how do we eliminate its $O(n)$ space?
+    back: |
+      - **Two-pass:** Build `safe = [t for t in triplets if t[0] <= tx and t[1] <= ty and t[2] <= tz]`, then check if `[max(t[0]), max(t[1]), max(t[2])] == target` ($O(n)$ time, $O(n)$ space).
+      - **Space collapse to $O(1)$:** Since every safe triplet already satisfies `t[i] <= target[i]`, the componentwise maximum equals `target[i]` **if and only if** at least one safe triplet has `t[i] == target[i]`. Tracking three booleans `fx, fy, fz` achieves $O(1)$ space AND allows early exit!
+
+  - id: approach-filter-merge-complexity
+    type: cloze
+    text: |
+      Filtering safe triplets into a list and taking componentwise `max` runs in {{c1::$O(n)$::time}} time and {{c2::$O(n)$::space}} space; replacing the filtered list with three booleans (`fx, fy, fz`) drops auxiliary space to {{c3::$O(1)$::optimal space}}.
+    extra: |
+      Tracking `fx, fy, fz` also exits immediately on the first triplet that completes all three coordinates!
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the **poisoned vs. safe triplet** mental model for **Merge Triplets to Form Target Triplet** (LeetCode #1899).
+    back: |
+      Every triplet falls into one of two disjoint categories:
+      - **Poisoned (`a > tx or b > ty or c > tz`):** Merging it permanently pushes at least one coordinate strictly above `target`. Since `max` can never shrink a number, poisoned triplets are completely unusable.
+      - **Safe (`a <= tx and b <= ty and c <= tz`):** Merging any number of safe triplets always stays $\le$ `target` in every coordinate.
+
+      Thus `target` is reachable iff among the safe triplets, at least one has `a == tx`, at least one has `b == ty`, and at least one has `c == tz`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove **iff correctness** (necessity and sufficiency) of the greedy filter-and-check algorithm for **Merge Triplets** (#1899).
+    back: |
+      - **Necessity ($\implies$):** Suppose a non-empty subset $S$ of triplets merges to `[tx, ty, tz]`. For every `[a, b, c]` in $S$, we must have `a <= max_S(a) = tx`, `b <= ty`, and `c <= tz` (so every triplet in $S$ is **safe**). Moreover, the maximum of each coordinate must be attained by at least one element of $S$, so `fx = fy = fz = True`.
+      - **Sufficiency ($\Longleftarrow$):** Suppose safe triplets $t_1, t_2, t_3$ (not necessarily distinct) satisfy `t_1[0] == tx`, `t_2[1] == ty`, and `t_3[2] == tz`. Merging $\{t_1, t_2, t_3\}$ produces `max >= target` (from the matching triplets) and `max <= target` (because all three are safe), hence **exact equality** `[tx, ty, tz]`!
+      - **Complexity:** Single pass of $\le n$ triplets, 3 booleans -> **$O(n)$ time, $O(1)$ auxiliary space**.
+
+  - id: invariant-poisoned-filter
+    type: cloze
+    text: |
+      In **Merge Triplets to Form Target Triplet** (#1899):
+      - Skip any triplet `[a, b, c]` satisfying {{c1::`a > tx or b > ty or c > tz`::poison guard}} (using **`or`**, never `and`!).
+      - For every surviving safe triplet, mark `fx |= (a == tx)`, `fy |= (b == ty)`, `fz |= (c == tz)` and return `True` as soon as {{c2::`fx and fy and fz`::early exit}}.
+    extra: |
+      Any single coordinate exceeding `target` poisons the entire triplet—which is why the filter MUST use `or`.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexities across the three approaches to **Merge Triplets** (#1899):
+
+      - **Brute Force Subset Search:** {{c1::$O(2^n)$ time, $O(n)$ space}}
+      - **Filter List + Componentwise Max:** {{c2::$O(n)$ time, $O(n)$ space}}
+      - **Single-Pass Greedy Coordinate Booleans (Optimal):** {{c3::$O(n)$ time (with early exit), $O(1)$ space}}
+    extra: |
+      For $k$-tuples instead of 3-tuples, the optimal single-pass greedy generalizes cleanly to $O(nk)$ time and $O(k)$ space.
+
+  - id: cloze-code-optimal
+    type: cloze
+    text: |
+      Complete the optimal $O(n)$ / $O(1)$ solution for **Merge Triplets**:
+
+      ```python
+      def merge_triplets(triplets: list[list[int]], target: list[int]) -> bool:
+          tx, ty, tz = target
+          fx = fy = fz = False
+          for a, b, c in triplets:
+              if {{c1::a > tx or b > ty or c > tz}}:
+                  continue
+              fx = fx or (a == tx)
+              fy = fy or (b == ty)
+              fz = fz or (c == tz)
+              if {{c2::fx and fy and fz}}:
+                  return True
+          return {{c3::False}}
+      ```
+    extra: |
+      Returning `False` at the end covers the case where `triplets` has no safe triplets or misses at least one target coordinate.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace optimal `merge_triplets([[2, 5, 3], [1, 8, 4], [1, 7, 5]], [2, 7, 5])`, logging whether each triplet is `"SKIP"` or `"USE"` and the final boolean. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_merge(triplets: list[list[int]], target: list[int]) -> bool:
+            tx, ty, tz = target
+            fx = fy = fz = False
+            log = []
+            for a, b, c in triplets:
+                if a > tx or b > ty or c > tz:
+                    log.append(("SKIP", [a, b, c]))
+                    continue
+                fx = fx or (a == tx)
+                fy = fy or (b == ty)
+                fz = fz or (c == tz)
+                log.append(("USE", [a, b, c], (fx, fy, fz)))
+                if fx and fy and fz:
+                    print(log, True)
+                    return True
+            print(log, False)
+            return False
+
+        trace_merge([[2, 5, 3], [1, 8, 4], [1, 7, 5]], [2, 7, 5])
+    output: "[('USE', [2, 5, 3], (True, False, False)), ('SKIP', [1, 8, 4]), ('USE', [1, 7, 5], (True, True, True))] True"
+    explanation: |
+      - `[2, 5, 3]`: all $\le [2, 7, 5]$ -> safe; matches `x = 2` -> `(True, False, False)`.
+      - `[1, 8, 4]`: `8 > 7` -> poisoned -> `"SKIP"`.
+      - `[1, 7, 5]`: all $\le [2, 7, 5]$ -> safe; matches `y = 7` and `z = 5` -> `(True, True, True)` -> early exit `True`.
+    gotcha: |
+      `[1, 7, 5]` matches **two** coordinates at once, so only 2 safe triplets are needed!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run optimal `merge_triplets` on three edge cases: poisoned sole match `([[2, 8, 3], [1, 7, 5]], [2, 7, 5])`, single exact match `([[2, 7, 5]], [2, 7, 5])`, and 3-way split `([[5, 1, 1], [1, 5, 1], [1, 1, 5]], [5, 5, 5])`. What does it print?
+    code:
+      lang: python
+      code: |
+        def merge_triplets(triplets: list[list[int]], target: list[int]) -> bool:
+            tx, ty, tz = target
+            fx = fy = fz = False
+            for a, b, c in triplets:
+                if a > tx or b > ty or c > tz:
+                    continue
+                fx = fx or (a == tx)
+                fy = fy or (b == ty)
+                fz = fz or (c == tz)
+                if fx and fy and fz:
+                    return True
+            return False
+
+        print(
+            merge_triplets([[2, 8, 3], [1, 7, 5]], [2, 7, 5]),
+            merge_triplets([[2, 7, 5]], [2, 7, 5]),
+            merge_triplets([[5, 1, 1], [1, 5, 1], [1, 1, 5]], [5, 5, 5]),
+        )
+    output: "False True True"
+    explanation: |
+      - `[[2, 8, 3], [1, 7, 5]]`: `[2, 8, 3]` is skipped (`8 > 7`), so `x = 2` is never matched -> `False`.
+      - `[[2, 7, 5]]`: single triplet sets all three flags -> `True`.
+      - `[[5, 1, 1], [1, 5, 1], [1, 1, 5]]`: each triplet contributes one `5` without exceeding `5` -> `True`.
+    gotcha: |
+      Notice that at most 3 safe triplets are ever needed to form `target` (one per coordinate).
+
+  - id: bug-not-filtering-oversized
+    type: bug-hunt
+    prompt: |
+      This `merge_triplets` checks for coordinate matches without filtering out oversized triplets, wrongly returning `True` on `[[2, 8, 3], [1, 7, 5]], target = [2, 7, 5]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def merge_triplets(triplets: list[list[int]], target: list[int]) -> bool:
+            tx, ty, tz = target
+            fx = fy = fz = False
+            for a, b, c in triplets:
+                fx = fx or (a == tx)
+                fy = fy or (b == ty)
+                fz = fz or (c == tz)
+            return fx and fy and fz
+    good_code:
+      lang: python
+      code: |
+        def merge_triplets(triplets: list[list[int]], target: list[int]) -> bool:
+            tx, ty, tz = target
+            fx = fy = fz = False
+            for a, b, c in triplets:
+                if a > tx or b > ty or c > tz:
+                    continue
+                fx = fx or (a == tx)
+                fy = fy or (b == ty)
+                fz = fz or (c == tz)
+            return fx and fy and fz
+    bug: |
+      Without skipping triplets where `a > tx or b > ty or c > tz`, `[2, 8, 3]` sets `fx = True` even though merging it would force the second coordinate to `8 > 7`, wrongly returning `True` instead of `False`.
+    explanation: |
+      A triplet can only contribute a coordinate match if **all three** of its coordinates are $\le$ `target`.
+
+  - id: bug-using-and-instead-of-or-in-filter
+    type: bug-hunt
+    prompt: |
+      This `merge_triplets` filters with `and` instead of `or` (`if a > tx and b > ty and c > tz: continue`), wrongly returning `True` on `[[2, 8, 3], [1, 7, 5]], target = [2, 7, 5]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def merge_triplets(triplets: list[list[int]], target: list[int]) -> bool:
+            tx, ty, tz = target
+            fx = fy = fz = False
+            for a, b, c in triplets:
+                if a > tx and b > ty and c > tz:
+                    continue
+                fx = fx or (a == tx)
+                fy = fy or (b == ty)
+                fz = fz or (c == tz)
+            return fx and fy and fz
+    good_code:
+      lang: python
+      code: |
+        def merge_triplets(triplets: list[list[int]], target: list[int]) -> bool:
+            tx, ty, tz = target
+            fx = fy = fz = False
+            for a, b, c in triplets:
+                if a > tx or b > ty or c > tz:
+                    continue
+                fx = fx or (a == tx)
+                fy = fy or (b == ty)
+                fz = fz or (c == tz)
+            return fx and fy and fz
+    bug: |
+      By De Morgan's Law, the negation of `a <= tx and b <= ty and c <= tz` is `a > tx or b > ty or c > tz`, NOT `and`. Using `and` lets `[2, 8, 3]` pass because only `8 > 7` exceeds `target`!
+    explanation: |
+      Exceeding `target` in **any single** coordinate poisons the triplet, so the skip guard must use **`or`**.
+
+  - id: bug-requiring-single-exact-match
+    type: bug-hunt
+    prompt: |
+      This `merge_triplets` checks whether any single triplet already equals `target`, wrongly returning `False` on `[[2, 5, 3], [1, 7, 5]], target = [2, 7, 5]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def merge_triplets(triplets: list[list[int]], target: list[int]) -> bool:
+            for t in triplets:
+                if t == target:
+                    return True
+            return False
+    good_code:
+      lang: python
+      code: |
+        def merge_triplets(triplets: list[list[int]], target: list[int]) -> bool:
+            tx, ty, tz = target
+            fx = fy = fz = False
+            for a, b, c in triplets:
+                if a > tx or b > ty or c > tz:
+                    continue
+                fx = fx or (a == tx)
+                fy = fy or (b == ty)
+                fz = fz or (c == tz)
+                if fx and fy and fz:
+                    return True
+            return False
+    bug: |
+      Checking `t == target` ignores that distinct safe triplets can be merged together (`max([2, 5, 3], [1, 7, 5]) == [2, 7, 5]`), returning `False` instead of `True`.
+    explanation: |
+      Target coordinates do not need to come from the same triplet—each coordinate can be supplied by a different safe triplet.
+
+  - id: api-tuple-unpacking-and-any
+    type: api
+    symbol: "Tuple Unpacking `for a, b, c in triplets:`"
+    signature: "for a, b, c in triplets: if a > tx or b > ty or c > tz: continue"
+    summary: Unpacks fixed-length 3-tuples directly in the loop header for clean, fast, zero-indexing coordinate checks in Python.
+    when_to_use:
+      - Fixed-arity tuples like triplets (`#1899`), intervals (`for start, end in intervals:`), or weighted graph edges (`for u, v, w in edges:`).
+    code_examples:
+      - lang: python
+        title: Clean Fixed-Arity Unpacking
+        code: |
+          triplets, target = [[2, 5, 3], [1, 8, 4], [1, 7, 5]], [2, 7, 5]
+          tx, ty, tz = target
+          good = set()
+          for a, b, c in triplets:
+              if a > tx or b > ty or c > tz:
+                  continue
+              for i, (v, tv) in enumerate(((a, tx), (b, ty), (c, tz))):
+                  if v == tv:
+                      good.add(i)
+          print(len(good) == 3)
+    alternatives:
+      - name: General `k`-tuple `any(v > tv for v, tv in zip(t, target))`
+        difference: Slightly slower for fixed `k = 3`, but generalizes effortlessly to arbitrary dimension `k`.
+    bidirectional: true
+    extra: |
+      Direct unpacking `for a, b, c in triplets:` avoids repeated list indexing (`t[0], t[1], t[2]`) and reads almost like mathematical notation.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches to Merge Triplets to Form Target Triplet (LeetCode #1899).'
+    items:
+      - Subset Enumeration
+      - Filter List + Max
+      - Single-Pass Booleans
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(2^n)$'
+          - '$O(n)$ (2 passes)'
+          - '$O(n)$ (1 pass + early exit)'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n)$'
+          - '$O(n)$'
+          - '$O(1)$'
+      - aspect: Passes $n = 10^5$?
+        values:
+          - "No (TLE)"
+          - "Yes"
+          - "Yes"
+      - aspect: When to Pick
+        values:
+          - Baseline intuition only
+          - Quick prototype
+          - Optimal interview solution
+    explanation: |
+      **Single-Pass Coordinate Booleans** achieves optimal $O(n)$ time with early exit and $O(1)$ auxiliary space.
+
+  - id: trap-why-merging-all-safe-is-optimal
+    type: mcq
+    prompt: |
+      In **Merge Triplets (`#1899`)**, why do we NEVER need to worry about choosing a smaller subset of safe triplets instead of merging **every** safe triplet (`a <= tx and b <= ty and c <= tz`)?
+    options:
+      - text: 'Because componentwise `max` is monotonically non-decreasing: adding more safe triplets can never push any coordinate above `target`, and can only help raise coordinates up to `target`.'
+        correct: true
+        why: 'Every safe triplet satisfies `t[i] <= target[i]`, so the merge of ALL safe triplets dominates every smaller safe subset while still remaining `<= target` in all 3 coordinates.'
+      - text: 'Because you are required by the problem to merge every triplet in the input array.'
+        correct: false
+        why: 'You may choose any subset of triplets (and must exclude poisoned triplets that exceed `target`).'
+      - text: 'Because at least `n - 1` triplets in the input are guaranteed to be safe.'
+        correct: false
+        why: 'All `n` triplets can be poisoned (e.g., Example 2 returns `False`).'
+      - text: 'Because `max` is invertible, so overshooting can be undone later.'
+        correct: false
+        why: '`max` is NOT invertible—which is precisely why poisoned triplets must be discarded upfront!'
+    explanation: |
+      Monotonicity (`max` never shrinks) is the single algebraic property powering the entire $O(n)$ greedy solution.
+
+  - id: trap-min-triplets-followup
+    type: mcq
+    prompt: |
+      **Follow-Up:** What is the **maximum** number of safe triplets you ever need to merge in order to form `target = [x, y, z]` (if `target` is formable)?
+    options:
+      - text: '**3** triplets (at most one safe triplet per coordinate `x`, `y`, `z`).'
+        correct: true
+        why: 'Even if 100,000 safe triplets exist, picking just one safe triplet matching `x`, one matching `y`, and one matching `z` already merges to `[x, y, z]`!'
+      - text: '$n$ triplets (you might need every safe triplet in the array).'
+        correct: false
+        why: 'Because `max` of a set of numbers is attained by a single element, 3 coordinates require at most 3 witnessing triplets.'
+      - text: '**2** triplets.'
+        correct: false
+        why: 'On `[[5, 1, 1], [1, 5, 1], [1, 1, 5]], target = [5, 5, 5]`, no 2 triplets suffice—all 3 are required.'
+      - text: '$\log_2 n$ triplets.'
+        correct: false
+        why: 'The cap depends only on the tuple dimension (`3`), not on `n`.'
+    explanation: |
+      For $k$-tuples, if `target` is formable, it can always be formed by merging at most $k$ safe tuples!
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      Summarize the key **edge cases** and **follow-ups** for **Merge Triplets to Form Target Triplet** (LeetCode #1899).
+    back: |
+      **Edge cases:**
+      - Single triplet matching `target` (`[[2, 7, 5]] -> True`).
+      - All triplets poisoned (`[[3, 4, 5]], [3, 2, 5] -> False`).
+      - Poisoned triplet holds the only match for one coordinate (`[[2, 8, 3], [1, 7, 5]], [2, 7, 5] -> False`).
+      - 3 separate triplets each matching one coordinate (`[[5, 1, 1], [1, 5, 1], [1, 1, 5]] -> True`).
+
+      **Follow-ups:**
+      1. **$k$-tuples:** Filter with `any(v > tv for v, tv in zip(t, target))` and track matched indices in a `set` -> $O(nk)$ time, $O(k)$ space.
+      2. **Minimum number of merges:** Map each safe triplet to its 3-bit match mask (`0..7`); find the minimum number of present masks whose bitwise OR equals `7` (`0b111`) in $O(n)$ time and $O(1)$ space!
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Merge Triplets to Form Target Triplet** (LeetCode #1899): clarify -> baseline -> optimize -> verify.
+    back: |
+      1. **Clarify:** *"Can we merge any subset of triplets in any order? Are all values positive, and is each tuple always length 3?"* (Yes, length 3, $1 \le n \le 10^5$.)
+      2. **Baseline:** *"Trying subsets of triplets is $O(2^n)$—way too slow for $n = 10^5$."*
+      3. **Optimize:** *"Because componentwise `max` can never decrease, any triplet with `a > tx or b > ty or c > tz` is poisoned and unusable. Merging ALL remaining safe triplets can never overshoot `target`, so `target` is formable iff the safe triplets cover `a == tx`, `b == ty`, and `c == tz`. Track 3 booleans in one pass with early exit -> $O(n)$ time, $O(1)$ space."*
+      4. **Verify:** *"Dry-run `[[2, 5, 3], [1, 8, 4], [1, 7, 5]], [2, 7, 5] -> True` (skips `[1, 8, 4]`) and `[[2, 8, 3], [1, 7, 5]], [2, 7, 5] -> False` (poisoned sole match for `2`)."*

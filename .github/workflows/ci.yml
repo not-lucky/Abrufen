@@ -1,0 +1,51 @@
+name: CI
+
+"on":
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install Python QA tools and pinned Anki backend
+        run: pip install --no-cache-dir "anki==25.2.4" yamllint check-jsonschema
+
+      - name: Validate JSON Schema and YAML formatting
+        run: |
+          check-jsonschema --check-metaschema schemas/abrufen.schema.json
+          git ls-files -z '*.yaml' '*.yml' | xargs -0 yamllint --strict -c .yamllint.yml
+
+      - name: Check Rust formatting, clippy, docs, and tests
+        env:
+          RUSTDOCFLAGS: "--deny warnings"
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+          cargo doc --workspace --no-deps --locked
+          cargo test --workspace --locked
+
+      - name: Lint, test, and build repository decks
+        run: |
+          cargo run --locked --bin abrufen -- lint --strict --deny-warnings decks/
+          cargo run --locked --bin abrufen -- test decks/ --runner python3
+          cargo run --locked --bin abrufen -- build decks/ -o dist/all-decks.apkg
+
+      - name: Verify real Anki import via official anki package
+        run: python3 scripts/test_anki_import.py --apkg dist/all-decks.apkg --min-notes 1 --min-decks 2

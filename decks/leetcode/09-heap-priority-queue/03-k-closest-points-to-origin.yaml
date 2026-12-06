@@ -1,0 +1,557 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #973: K Closest Points to Origin (Heap / Priority Queue #03).
+# Covers full sort, size-k max-heap (O(n log k)), Quickselect (O(n) avg), and squared Euclidean distance.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0973
+  name: "03. K Closest Points to Origin"
+  summary: Return the k closest points to (0, 0) in O(n log k) time using a size-k max-heap of negated squared distances (or O(n) average Quickselect).
+  problem:
+    number: 973
+    title: K Closest Points to Origin
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/k-closest-points-to-origin/
+    statement: >-
+      Given an array of points where points[i] = [xi, yi] represents a point on the X-Y plane and
+      an integer k, return the k closest points to the origin (0, 0). The distance between two points
+      on the X-Y plane is the Euclidean distance sqrt((x1 - x2)^2 + (y1 - y2)^2). You may return
+      the answer in any order. The answer is guaranteed to be unique (except for the order that it
+      is in).
+      Constraints: 1 <= k <= points.length <= 10^4, -10^4 <= xi, yi <= 10^4.
+    io_examples:
+      - input: "points = [[1, 3], [-2, 2]], k = 1"
+        output: "[[-2, 2]]"
+        explanation: "Squared distances: 1^2 + 3^2 = 10, (-2)^2 + 2^2 = 8 -> [-2, 2] is closer."
+      - input: "points = [[3, 3], [5, -1], [-2, 4]], k = 2"
+        output: "[[3, 3], [-2, 4]]"
+        explanation: "Squared distances: 18, 26, 20 -> closest 2 are [3, 3] and [-2, 4] in any order."
+  tags:
+    - heap
+    - priority-queue
+    - quickselect
+    - top-k
+  sources:
+    - https://leetcode.com/problems/k-closest-points-to-origin/
+  related:
+    - lc.heap-priority-queue.overview
+    - lc.0703
+    - lc.0215
+    - lc.1046
+    - lc.0347
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - max-heap
+      - top-k
+      - quickselect
+    hint: Compare exact integer **squared distance** `x * x + y * y` (skip `sqrt`), and maintain a **size-`k` max-heap** (negated distance) to evict the farthest candidate in $O(n \log k)$—or use randomized **Quickselect** for $O(n)$ average time.
+    intuition: |
+      Because $\sqrt{d}$ is strictly increasing for $d \ge 0$, ordering points by Euclidean distance $\sqrt{x^2 + y^2}$ is identical to ordering by exact integer **squared distance** `d = x * x + y * y` (avoiding floating-point `sqrt` overhead and precision issues).
+
+      **Constraints:** $1 \le k \le n \le 10^4$, $-10^4 \le x_i, y_i \le 10^4$ (so $x^2 + y^2 \le 2 \times 10^8$, safe in 32-bit int), unique answer set in any order.
+
+      **Core invariant:**
+      - **Size-$k$ Max-Heap ($O(n \log k)$ time, $O(k)$ space):** Store `(-d, x, y)` in Python's min-heap. Whenever `len(heap) > k`, pop `heap[0]`—which is the **most negative** `-d`, i.e., the **farthest** point among the $k + 1$ candidates—leaving the $k$ closest points.
+      - **Quickselect ($O(n)$ average, $O(1)$ space):** Partition `points` in place around a random pivot's squared distance until the pivot lands at index `k`, then return `points[:k]`.
+    approaches:
+      - name: Full Sort by Squared Distance
+        time: O(n log n)
+        space: O(n) (Timsort buffer)
+        notes: Sorts all n points by x^2 + y^2 and slices [:k]; trivial 2-liner, but sorts all n - k discarded points unnecessarily.
+        implementations:
+          - lang: python
+            title: Full Sort Slice
+            code: |
+              def k_closest(points: list[list[int]], k: int) -> list[list[int]]:
+                  return sorted(points, key=lambda p: p[0] * p[0] + p[1] * p[1])[:k]
+            notes: Great quick baseline; fails to exploit k << n or streaming constraints.
+      - name: Size-k Max-Heap (Optimal Streaming & Worst-Case)
+        time: O(n log k)
+        space: O(k)
+        notes: Maintains a max-heap of size k via negated squared distance; never mutates input and works online on streams.
+        implementations:
+          - lang: python
+            title: Size-k Max-Heap via Negated Distance
+            code: |
+              import heapq
+
+
+              def k_closest(points: list[list[int]], k: int) -> list[list[int]]:
+                  heap: list[tuple[int, int, int]] = []
+                  for x, y in points:
+                      neg_dist = -(x * x + y * y)
+                      if len(heap) < k:
+                          heapq.heappush(heap, (neg_dist, x, y))
+                      elif neg_dist > heap[0][0]:
+                          heapq.heapreplace(heap, (neg_dist, x, y))
+                  return [[x, y] for _, x, y in heap]
+            notes: Checking neg_dist > heap[0][0] (meaning dist < farthest_in_heap) skips sifting in O(1) for far points.
+      - name: Randomized Quickselect (Optimal Average Time)
+        time: O(n) average (O(n^2) worst-case)
+        space: O(1) auxiliary (in-place)
+        notes: Partitions points around random pivots until the k closest points sit in points[:k] in any order.
+        implementations:
+          - lang: python
+            title: Iterative Randomized Quickselect
+            code: |
+              import random
+
+
+              def k_closest(points: list[list[int]], k: int) -> list[list[int]]:
+                  def dist(p: list[int]) -> int:
+                      return p[0] * p[0] + p[1] * p[1]
+
+                  left, right = 0, len(points) - 1
+                  while left < right:
+                      pivot_idx = random.randint(left, right)
+                      pivot_dist = dist(points[pivot_idx])
+                      points[pivot_idx], points[right] = points[right], points[pivot_idx]
+                      store = left
+                      for i in range(left, right):
+                          if dist(points[i]) <= pivot_dist:
+                              points[store], points[i] = points[i], points[store]
+                              store += 1
+                      points[store], points[right] = points[right], points[store]
+                      if store == k:
+                          break
+                      if store < k:
+                          left = store + 1
+                      else:
+                          right = store - 1
+                  return points[:k]
+            notes: Partitions points directly in place for true O(1) auxiliary space (copy points first only if the caller requires input immutability).
+    edge_cases:
+      - k == len(points) must return all points (Quickselect loop exits cleanly and returns points[:k]).
+      - Points at the origin [0, 0] have squared distance 0.
+      - Negative coordinates such as [-2, 2] vs [1, 3] (squaring makes distances non-negative).
+      - Tied distances among non-boundary points such as [[1, 0], [-1, 0], [0, 1]], k = 3 (tuple (neg_dist, x, y) compares ints cleanly with no TypeError).
+      - Euclidean vs Manhattan trap such as [[2, 2], [0, 3]], k = 1 (Euclidean 8 < 9 picks [2, 2]; Manhattan 4 > 3 wrongly picks [0, 3]).
+    pitfalls:
+      - Using a size-k min-heap instead of a size-k max-heap evicts the closest points and returns the k farthest points!
+      - Calling heapq.heappushpop when len(heap) < k immediately pops every pushed point and returns [].
+      - Using Manhattan distance abs(x) + abs(y) instead of x * x + y * y fails on [[2, 2], [0, 3]], k = 1.
+      - Taking math.sqrt(x * x + y * y) wastes floating-point work unnecessarily when comparing distances.
+    follow_ups:
+      - "Streaming points (online): Quickselect cannot run online; size-k max-heap processes each point in O(log k) time and O(k) space."
+      - "Points relative to an arbitrary query point (qx, qy): replace x*x + y*y with (x - qx)**2 + (y - qy)**2."
+      - "Repeated k-nearest-neighbor queries on static points: build a k-d tree or ball tree for O(log n) average query time."
+      - 'Kth Largest Element in an Array (LeetCode 215): identical heap ($O(n \log k)$) vs Quickselect ($O(n)$ avg) trade-off, with opposite heap polarity (min-heap).'
+    extra: |
+      **Constraints to remember:** $1 \le k \le n \le 10^4$, $-10^4 \le x_i, y_i \le 10^4$, max squared distance $2 \times 10^8$ (fits 32-bit signed int).
+
+      **Why `(-d, x, y)` never raises `TypeError` on tied distances:** All three elements of the tuple are `int`, which are always comparable in Python (unlike `ListNode` or `dict`).
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **K Closest Points to Origin** (LeetCode #973), what do the constraints ($1 \le k \le n \le 10^4$, $|x_i|, |y_i| \le 10^4$) imply about integer overflow, `sqrt`, and target complexity?
+    back: |
+      - **No `sqrt` needed:** Since $\sqrt{d}$ is strictly monotonic for $d \ge 0$, comparing exact integer `x * x + y * y` produces the exact same ordering without floating-point overhead.
+      - **Overflow check:** Max squared distance is $(-10^4)^2 + (-10^4)^2 = 2 \times 10^8 < 2^{31} - 1$, fitting cleanly in a 32-bit signed integer.
+      - **Complexity targets:** Full sort is $O(n \log n)$; **size-$k$ max-heap** improves this to **$O(n \log k)$** time and **$O(k)$** space (best when $k \ll n$ or streaming); **Quickselect** achieves **$O(n)$ average** time and **$O(1)$** in-place space.
+
+  - id: approach-sort-intuition
+    type: basic
+    front: |
+      How does **Full Sort** solve **K Closest Points to Origin** (LeetCode #973), and what redundant work makes it suboptimal when $k \ll n$?
+    back: |
+      **Approach:** `sorted(points, key=lambda p: p[0] * p[0] + p[1] * p[1])[:k]`.
+
+      - **Redundant work:** The prompt explicitly says *"return the answer in any order."* Full sorting establishes a complete total order across all $n$ points—including both the $k$ winners and the $n - k$ discarded points—paying $O(n \log n)$ time and $O(n)$ space when only the unordered top-$k$ set is needed.
+
+  - id: approach-sort-complexity
+    type: cloze
+    text: |
+      Full sorting for **K Closest Points to Origin** takes {{c1::$O(n \log n)$}} time and {{c2::$O(n)$}} space. Switching to a **size-$k$ max-heap** reduces time to {{c3::$O(n \log k)$}} and space to {{c4::$O(k)$}} without sorting the output.
+    extra: |
+      Note that building a min-heap of all $n$ points via `heapify` and popping $k$ times takes $O(n + k \log n)$ time and $O(n)$ space—another valid option when $k$ is tiny, though it uses $O(n)$ space instead of $O(k)$.
+
+  - id: approach-heap-intuition
+    type: basic
+    front: |
+      Why does **K Closest Points to Origin** (LeetCode #973) use a **size-$k$ max-heap** (negated squared distances) rather than a size-$k$ min-heap?
+    back: |
+      We want to **keep** the $k$ **smallest** distances and **evict** any point farther than our $k$-th closest candidate.
+      - A **max-heap** of size $k$ puts the **largest** (farthest) distance among our current $k$ candidates at `heap[0]` (as the most negative `-(x^2 + y^2)`).
+      - When a new point arrives with `neg_dist > heap[0][0]` (equivalently `dist < farthest_dist`), `heapq.heapreplace(heap, (neg_dist, x, y))` evicts the farthest point in $O(\log k)$ and keeps the closer one!
+
+  - id: approach-heap-complexity
+    type: cloze
+    text: |
+      The **size-$k$ max-heap** solution to **K Closest Points to Origin** runs in {{c1::$O(n \log k)$}} worst-case time (at most $n$ heap ops of height $\log k$) and {{c2::$O(k)$}} auxiliary space, while supporting **online streaming** without mutating `points`.
+    extra: |
+      Checking `elif neg_dist > heap[0][0]:` before `heapreplace` skips sifting in $O(1)$ whenever a new point is farther than the current $k$-th closest!
+
+  - id: approach-quickselect-intuition
+    type: basic
+    front: |
+      How does **Randomized Quickselect** solve **K Closest Points to Origin** (LeetCode #973) in **$O(n)$ average time**, and why does it work even though the output need not be sorted?
+    back: |
+      **Idea:** Like Quicksort's Lomuto/Hoare partition, pick a random pivot point and partition `points[left..right]` so all points with `dist <= pivot_dist` move to `[left..store - 1]` and all points with `dist > pivot_dist` move to `[store + 1..right]`, with the pivot at `store`:
+      - If `store == k`: the first `k` elements `points[:k]` are guaranteed to be the `k` closest points (unordered!) -> stop immediately!
+      - If `store < k`: recurse/iterate only on the **right** half `left = store + 1`.
+      - If `store > k`: recurse/iterate only on the **left** half `right = store - 1`.
+
+      Because we recurse on **only one side** instead of both, expected work is $n + \frac{n}{2} + \frac{n}{4} + \dots = 2n = O(n)$.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove the **invariant** of the size-$k$ max-heap and compare its **worst-case** guarantee against **Quickselect** for **K Closest Points to Origin** (LeetCode #973).
+    back: |
+      **Size-$k$ max-heap invariant:** After processing the first $i$ points, `heap` holds the $\min(i, k)$ points with the **smallest** squared distances among `points[0..i - 1]`, with the largest of those distances at `heap[0]`.
+      - For any new point $p$: if `len(heap) < k`, insert $p$; else if `dist(p) < -heap[0][0]`, replacing `heap[0]` with $p$ discards the strictly farthest of the $k + 1$ points, preserving the $k$ closest.
+      - **Worst-case comparison:**
+        - **Size-$k$ max-heap:** Deterministic **$O(n \log k)$ worst-case time**, **$O(k)$ space**, works on streams, zero input mutation.
+        - **Randomized Quickselect:** **$O(n)$ expected time**, **$O(1)$ in-place space**, but **$O(n^2)$ worst-case** (mitigated by random pivot + 3-way partition for heavy duplicate distances) and requires static random access.
+
+  - id: invariant-squared-distance
+    type: cloze
+    text: |
+      In **K Closest Points to Origin**, compare exact integer squared distance {{c1::`x * x + y * y`}} instead of `math.sqrt(x * x + y * y)` because $\sqrt{\cdot}$ is strictly {{c2::monotonically increasing}} on $[0, \infty)$. In Python's size-$k$ max-heap, store `({{c3::-(x * x + y * y)}}, x, y)` and replace `heap[0]` whenever `len(heap) == k` and {{c4::`neg_dist > heap[0][0]`}}.
+    extra: |
+      Double-check the inequality direction with negated numbers: closer point -> smaller `dist` -> **larger** (less negative) `neg_dist` -> `neg_dist > heap[0][0]`!
+
+  - id: formula-complexity-973
+    type: cloze
+    text: |
+      Complexity summary for **K Closest Points to Origin** (LeetCode #973):
+      - **Full Sort:** {{c1::$O(n \log n)$ time, $O(n)$ space}}
+      - **Size-$k$ Max-Heap:** {{c2::$O(n \log k)$ worst-case time, $O(k)$ space}}
+      - **Randomized Quickselect:** {{c3::$O(n)$ average ($O(n^2)$ worst-case) time, $O(1)$ in-place space}}
+    extra: |
+      A fourth option—`heapify` all $n$ points into a min-heap and pop $k$ times—runs in $O(n + k \log n)$ time and $O(n)$ space.
+
+  - id: code-optimal-heap-973
+    type: cloze
+    text: |
+      Complete the size-$k$ max-heap solution to **K Closest Points to Origin**:
+
+      ```python
+      import heapq
+
+      def k_closest(points: list[list[int]], k: int) -> list[list[int]]:
+          heap: list[tuple[int, int, int]] = []
+          for x, y in points:
+              neg_dist = {{c1::-(x * x + y * y)}}
+              if len(heap) < k:
+                  heapq.heappush(heap, (neg_dist, x, y))
+              elif {{c2::neg_dist > heap[0][0]}}:
+                  {{c3::heapq.heapreplace(heap, (neg_dist, x, y))}}
+          return [[x, y] for _, x, y in heap]
+      ```
+    extra: |
+      Never call `heapreplace` or `heappushpop` before `len(heap) == k`!
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace the size-$k$ max-heap on `points = [[3, 3], [5, -1], [-2, 4]], k = 2`, sorting the returned points for deterministic printing. What does it print?
+    code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def k_closest(points: list[list[int]], k: int) -> list[list[int]]:
+            heap: list[tuple[int, int, int]] = []
+            for x, y in points:
+                neg_dist = -(x * x + y * y)
+                if len(heap) < k:
+                    heapq.heappush(heap, (neg_dist, x, y))
+                elif neg_dist > heap[0][0]:
+                    heapq.heapreplace(heap, (neg_dist, x, y))
+            return sorted([x, y] for _, x, y in heap)
+
+
+        print(k_closest([[3, 3], [5, -1], [-2, 4]], 2))
+    output: "[[-2, 4], [3, 3]]"
+    explanation: |
+      - `[3, 3]`: `d = 18 -> (-18, 3, 3)`, `len < 2` -> push -> `[(-18, 3, 3)]`.
+      - `[5, -1]`: `d = 26 -> (-26, 5, -1)`, `len < 2` -> push -> `[(-26, 5, -1), (-18, 3, 3)]` (`heap[0]` is `-26`).
+      - `[-2, 4]`: `d = 20 -> (-20, -2, 4)`, `-20 > -26` -> `heapreplace` evicts `[5, -1]`, leaving `[(-20, -2, 4), (-18, 3, 3)]`.
+    gotcha: |
+      Notice `-20 > -26` because distance `20 < 26`—the more negative number sits at `heap[0]` and gets evicted!
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace `k_closest` on the Euclidean-vs-Manhattan trap `[[2, 2], [0, 3]], k = 1` and origin point `[[0, 0], [1, 1]], k = 1`. What does it print?
+    code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def k_closest(points: list[list[int]], k: int) -> list[list[int]]:
+            heap: list[tuple[int, int, int]] = []
+            for x, y in points:
+                neg_dist = -(x * x + y * y)
+                if len(heap) < k:
+                    heapq.heappush(heap, (neg_dist, x, y))
+                elif neg_dist > heap[0][0]:
+                    heapq.heapreplace(heap, (neg_dist, x, y))
+            return [[x, y] for _, x, y in heap]
+
+
+        print(k_closest([[2, 2], [0, 3]], 1), k_closest([[0, 0], [1, 1]], 1))
+    output: "[[2, 2]] [[0, 0]]"
+    explanation: |
+      1. `[[2, 2], [0, 3]], k = 1`: `2^2 + 2^2 = 8 < 0^2 + 3^2 = 9`, so `-9` is NOT `> -8` -> keeps `[2, 2]`.
+      2. `[[0, 0], [1, 1]], k = 1`: `0 < 2`, so `-2` is NOT `> 0` -> keeps `[0, 0]`.
+    gotcha: |
+      Manhattan distance would score `[2, 2]` as `4` and `[0, 3]` as `3`, picking the wrong point!
+
+  - id: bug-min-heap-of-size-k
+    type: bug-hunt
+    prompt: |
+      This `k_closest` pushes positive squared distances into a size-`k` **min-heap**, thinking "closest -> min-heap". It fails on `[[1, 3], [-2, 2]], k = 1`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def k_closest(points: list[list[int]], k: int) -> list[list[int]]:
+            heap: list[tuple[int, int, int]] = []
+            for x, y in points:
+                dist = x * x + y * y
+                heapq.heappush(heap, (dist, x, y))
+                if len(heap) > k:
+                    heapq.heappop(heap)
+            return [[x, y] for _, x, y in heap]
+    good_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def k_closest(points: list[list[int]], k: int) -> list[list[int]]:
+            heap: list[tuple[int, int, int]] = []
+            for x, y in points:
+                neg_dist = -(x * x + y * y)
+                heapq.heappush(heap, (neg_dist, x, y))
+                if len(heap) > k:
+                    heapq.heappop(heap)
+            return [[x, y] for _, x, y in heap]
+    bug: |
+      A size-`k` **min-heap** evicts the **closest** point whenever `len(heap) > k`! On `[[1, 3], [-2, 2]], k = 1`, it pops `(8, -2, 2)` and wrongly returns the *farthest* point `[[1, 3]]` instead of `[[-2, 2]]`.
+    explanation: |
+      Keeping the $k$ smallest distances requires evicting the largest distance on overflow -> **max-heap** of size $k$ (negated distance).
+
+  - id: bug-manhattan-not-euclidean
+    type: bug-hunt
+    prompt: |
+      This `k_closest` avoids squaring by using Manhattan distance `abs(x) + abs(y)`. It fails on `[[2, 2], [0, 3]], k = 1`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def k_closest(points: list[list[int]], k: int) -> list[list[int]]:
+            heap: list[tuple[int, int, int]] = []
+            for x, y in points:
+                neg_dist = -(abs(x) + abs(y))
+                if len(heap) < k:
+                    heapq.heappush(heap, (neg_dist, x, y))
+                elif neg_dist > heap[0][0]:
+                    heapq.heapreplace(heap, (neg_dist, x, y))
+            return [[x, y] for _, x, y in heap]
+    good_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def k_closest(points: list[list[int]], k: int) -> list[list[int]]:
+            heap: list[tuple[int, int, int]] = []
+            for x, y in points:
+                neg_dist = -(x * x + y * y)
+                if len(heap) < k:
+                    heapq.heappush(heap, (neg_dist, x, y))
+                elif neg_dist > heap[0][0]:
+                    heapq.heapreplace(heap, (neg_dist, x, y))
+            return [[x, y] for _, x, y in heap]
+    bug: |
+      Manhattan distance (`L1`) is NOT order-equivalent to Euclidean distance (`L2`). On `[[2, 2], [0, 3]], k = 1`, Euclidean squared distances are `8 < 9` (`[2, 2]` wins), but Manhattan distances are `4 > 3`, wrongly returning `[[0, 3]]`!
+    explanation: |
+      You may omit `sqrt` (monotonic), but you must still compute squared Euclidean distance `x * x + y * y`.
+
+  - id: bug-heappushpop-under-k
+    type: bug-hunt
+    prompt: |
+      This `k_closest` tries to simplify the `if/elif` by calling `heapq.heappushpop` on every point. It returns `[]` on every input (including `[[1, 3], [-2, 2]], k = 1`). Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def k_closest(points: list[list[int]], k: int) -> list[list[int]]:
+            heap: list[tuple[int, int, int]] = []
+            for x, y in points:
+                neg_dist = -(x * x + y * y)
+                heapq.heappushpop(heap, (neg_dist, x, y))
+            return [[x, y] for _, x, y in heap]
+    good_code:
+      lang: python
+      code: |
+        import heapq
+
+
+        def k_closest(points: list[list[int]], k: int) -> list[list[int]]:
+            heap: list[tuple[int, int, int]] = []
+            for x, y in points:
+                neg_dist = -(x * x + y * y)
+                if len(heap) < k:
+                    heapq.heappush(heap, (neg_dist, x, y))
+                else:
+                    heapq.heappushpop(heap, (neg_dist, x, y))
+            return [[x, y] for _, x, y in heap]
+    bug: |
+      `heappushpop` keeps `len(heap)` constant! Starting from `heap = []`, every call pushes 1 item and pops 1 item, so `heap` stays empty forever and returns `[]`.
+    explanation: |
+      Only call `heappushpop` (or `heapreplace`) **after** `len(heap)` has grown to `k` via `heappush`.
+
+  - id: api-heapq-nsmallest
+    type: api
+    symbol: "heapq.nsmallest(n, iterable, key=None)"
+    signature: "heapq.nsmallest(n: int, iterable: Iterable[T], key: Callable[[T], Any] | None = None) -> list[T]"
+    summary: Stdlib one-liner returning the `n` smallest elements in sorted order using an internal size-`n` max-heap in $O(N \log n)$ time (or full sort when `n` approaches `N`).
+    when_to_use:
+      - 'Production Python code needing a concise, C-optimized `k`-smallest selection (`heapq.nsmallest(k, points, key=lambda p: p[0]**2 + p[1]**2)`).'
+      - Understanding what CPython does under the hood (it literally maintains a size-`k` max-heap!).
+    code_examples:
+      - lang: python
+        title: Concise Stdlib K-Closest
+        code: |
+          import heapq
+
+          points = [[3, 3], [5, -1], [-2, 4]]
+          print(heapq.nsmallest(2, points, key=lambda p: p[0] * p[0] + p[1] * p[1]))
+    alternatives:
+      - name: "Manual size-k max-heap"
+        difference: Preferred in coding interviews to demonstrate explicit $O(n \log k)$ heap mechanics rather than hiding the algorithm behind a helper.
+    bidirectional: true
+    extra: |
+      If `k == 1`, `heapq.nsmallest` internally dispatches to `min()` in $O(n)$ time; if `k >= len(points)`, it dispatches to `sorted()`.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the four approaches for K Closest Points to Origin (LeetCode #973).'
+    items:
+      - Full Sort
+      - Min-Heap All n + k Pops
+      - Size-k Max-Heap
+      - Randomized Quickselect
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n \log n)$'
+          - '$O(n + k \log n)$'
+          - '$O(n \log k)$'
+          - '$O(n)$ avg ($O(n^2)$ worst)'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(n)$'
+          - '$O(n)$'
+          - '$O(k)$'
+          - '$O(1)$ in-place'
+      - aspect: Streaming / Online?
+        values:
+          - "No"
+          - "No"
+          - "Yes"
+          - "No"
+      - aspect: When to Pick
+        values:
+          - Quick baseline
+          - 'Static array with tiny $k$ (e.g., $k \ll \log n$)'
+          - Best default interview & streaming answer
+          - Optimal static average time ($O(n)$)
+    explanation: |
+      Lead with the **size-$k$ max-heap** ($O(n \log k)$ worst-case, $O(k)$ space, online-safe), and offer **Randomized Quickselect** ($O(n)$ average, $O(1)$ space) as the static-array follow-up.
+
+  - id: trap-skip-sqrt
+    type: mcq
+    prompt: |
+      Why is it provably valid to drop `math.sqrt` and compare `x * x + y * y` directly in **K Closest Points to Origin** (LeetCode #973)?
+    options:
+      - text: 'Because $f(d) = \sqrt{d}$ is strictly increasing on $d \ge 0$, so $d_1 < d_2 \iff \sqrt{d_1} < \sqrt{d_2}$, and exact integer arithmetic avoids float rounding.'
+        correct: true
+        why: 'Squared distances are non-negative integers $\le 2 \times 10^8$, preserving exact relative order with zero floating-point inaccuracy.'
+      - text: 'Because `x * x + y * y` equals the exact Euclidean distance for all integer coordinates.'
+        correct: false
+        why: '`x * x + y * y` is the *squared* distance (e.g., `10` vs $\sqrt{10} \approx 3.16$), which differs in value even though it preserves ordering.'
+      - text: 'Because `math.sqrt` runs in $O(n)$ time.'
+        correct: false
+        why: '`math.sqrt` is $O(1)$, just slower and subject to float precision limits compared to integer multiplication.'
+      - text: 'Because Euclidean distance and Manhattan distance always agree on integer grids.'
+        correct: false
+        why: 'They disagree—e.g., `[2, 2]` vs `[0, 3]` has Euclidean `8 < 9` but Manhattan `4 > 3`.'
+    explanation: |
+      Whenever a problem only **compares** Euclidean distances (never returning the distance itself), always compare squared distances `dx * dx + dy * dy` using exact integers!
+
+  - id: trap-heap-vs-minheap-n
+    type: mcq
+    prompt: |
+      Compare building a **min-heap of all $n$ points** (`heapify` + `k` pops) vs. maintaining a **max-heap of size $k$** on $n = 10^6$ points when $k = 10$:
+    options:
+      - text: 'Min-heap of all $n$ points runs in $O(n + k \log n)$ time with $O(n)$ space, whereas size-$k$ max-heap runs in $O(n \log k)$ time with $O(k)$ space (far less memory and works on streams).'
+        correct: true
+        why: 'At $n = 10^6, k = 10$, size-$k$ max-heap holds only 10 tuples in memory (vs. $10^6$ tuples) and never needs all points in RAM at once.'
+      - text: 'Size-$k$ max-heap uses $O(n)$ space while min-heap of all $n$ points uses $O(k)$ space.'
+        correct: false
+        why: 'It is the exact opposite: storing all $n$ points takes $O(n)$ space, whereas capping the max-heap at $k$ takes $O(k)$ space.'
+      - text: 'Both approaches require sorting all $n$ points first in $O(n \log n)$.'
+        correct: false
+        why: 'Neither approach performs a full $O(n \log n)$ sort.'
+      - text: 'Min-heap of all $n$ points cannot handle negative coordinates.'
+        correct: false
+        why: 'Squared distances `x * x + y * y` are always non-negative regardless of coordinate signs.'
+    explanation: |
+      Know both heap strategies: **size-$k$ max-heap** wins on space ($O(k)$) and streaming; **all-$n$ `heapify` + $k$ pops** ($O(n + k \log n)$) is a great alternative when $n$ fits in memory and $k$ is tiny.
+
+  - id: cue-k-closest-points
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #973):** Given $n \le 10^4$ 2D points, return the **$k$ closest** to `(0, 0)` in any order. What are the two optimal patterns and their complexities?
+    back: |
+      - **Streaming / Guaranteed Worst-Case:** **Size-$k$ Max-Heap** of `(-(x^2 + y^2), x, y)` -> **$O(n \log k)$ time, $O(k)$ space**.
+      - **Static Optimal Average:** **Randomized Quickselect** partitioning on `x^2 + y^2` -> **$O(n)$ average time, $O(1)$ in-place space**.
+    hint: Unordered k smallest distances -> size-k max-heap O(n log k) or Quickselect O(n) avg.
+
+  - id: edge-cases-973
+    type: basic
+    front: |
+      List the **5 key edge cases** to verify for **K Closest Points to Origin** (LeetCode #973).
+    back: |
+      1. **`[[2, 2], [0, 3]], k = 1`:** Catches Manhattan distance (`4 > 3`) vs. Euclidean (`8 < 9`) -> `[[2, 2]]`.
+      2. **`[[1, 3], [-2, 2]], k = 1`:** Catches wrong heap polarity (min-heap returns `[[1, 3]]`) -> `[[-2, 2]]`.
+      3. **`k == len(points)`:** Returns all points without crashing in Quickselect or heap.
+      4. **Origin point `[[0, 0], [1, 1]], k = 1`:** Squared distance `0` handled cleanly -> `[[0, 0]]`.
+      5. **Tied distances (e.g., `[[1, 0], [-1, 0], [0, 2]], k = 2`):** Tuple `(-d, x, y)` compares ints safely with no `TypeError`.
+
+  - id: followup-knn-and-streaming
+    type: basic
+    front: |
+      How do you adapt **K Closest Points to Origin** (LeetCode #973) for an **arbitrary query point `(qx, qy)`**, **live streaming points**, or **millions of repeated KNN queries** on static points?
+    back: |
+      1. **Arbitrary query `(qx, qy)`:** Replace `x * x + y * y` with `(x - qx) ** 2 + (y - qy) ** 2`—all complexities remain identical.
+      2. **Live streaming points:** Quickselect cannot run online; keep the **size-$k$ max-heap** ($O(\log k)$ per incoming point, $O(k)$ memory).
+      3. **Repeated KNN queries on a static point cloud:** Preprocess the points into a **2D k-d tree** (or ball tree) in $O(n \log n)$, then answer each $k$-nearest-neighbor query in $O(k \log n)$ average time by pruning bounding boxes farther than the current $k$-th best distance!
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **K Closest Points to Origin** (LeetCode #973).
+    back: |
+      1. **Clarify:** *"Can I return the `k` points in any order? Can coordinates be negative, and can I mutate the input list?"* (Any order, negatives allowed; non-mutating preferred unless Quickselect requested.)
+      2. **Baseline:** *"Sorting by squared distance `x * x + y * y` (skipping `sqrt` since it's monotonic) takes $O(n \log n)$ time and $O(n)$ space, doing unnecessary work on the `n - k` discarded points."*
+      3. **Optimize:** *"Maintain a **size-`k` max-heap** storing `(-(x*x + y*y), x, y)` so the farthest candidate sits at `heap[0]`. Push while `len(heap) < k`, else if `neg_dist > heap[0][0]` call `heapreplace`. That runs in **$O(n \log k)$ worst-case time** and **$O(k)$ space** and works online. If we want **$O(n)$ average time** on a static array, we can partition in place with **Randomized Quickselect**."*
+      4. **Verify:** *"I'll dry-run `[[1, 3], [-2, 2]], k = 1` (confirms max-heap evicts `10` and keeps `8`) and `[[2, 2], [0, 3]], k = 1` (confirms Euclidean `8 < 9` beats Manhattan)."*

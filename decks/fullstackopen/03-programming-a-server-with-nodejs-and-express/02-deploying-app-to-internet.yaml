@@ -1,0 +1,1031 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Full Stack Open — Part 3b: Deploying app to internet.
+# Covers Same-Origin Policy, CORS, PaaS deployment (Fly.io & Render), Vite production builds, express.static, streamlined deploy scripts, and Vite dev proxy.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: fso.03.deploying-app-to-internet
+  name: "3b. Deploying app to internet"
+  summary: Same-Origin Policy and CORS, PaaS hosting with Fly.io and Render, dynamic PORT binding, Vite production builds, serving static files with express.static, streamlined deployment scripts, and Vite development proxy from Full Stack Open Part 3b.
+  tags:
+    - subpart::3b
+    - cors
+    - deployment
+    - vite-proxy
+    - static-files
+  sources:
+    - https://fullstackopen.com/en/part3
+    - https://fullstackopen.com/en/part3/deploying_app_to_internet
+  related:
+    - fso.03.node-js-and-express
+cards:
+  # ---------------------------------------------------------------------------
+  # Same-Origin Policy (SOP) & CORS (10 cards)
+  # ---------------------------------------------------------------------------
+  - id: origin-three-components
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::same-origin-policy
+    text: |
+      In browser security, a URL's **origin** is defined by the combination of three components: {{c1::protocol (scheme)::e.g., http/https}}, {{c2::hostname (host)::e.g., example.com}}, and {{c3::port::e.g., 80 or 3001}}.
+
+  - id: sop-purpose-session-hijacking
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::same-origin-policy
+    front: |
+      What is the **Same-Origin Policy (SOP)**, and what security threat does it help prevent?
+    back: |
+      The **Same-Origin Policy** is a universal browser security mechanism (not React- or Node-specific) that restricts JavaScript running in a web page from making Ajax/XHR/fetch requests to a different origin than the one that served the page.
+
+      Its primary goal is preventing vulnerabilities such as **session hijacking**, where a malicious script on one site reads or acts on authenticated data from another origin.
+
+  - id: trace-same-origin-url-checks
+    type: code-output
+    tags:
+      - topic::same-origin-policy
+    prompt: What does this script print when comparing candidate URLs against the base origin `http://example.com:80`?
+    code:
+      lang: javascript
+      code: |
+        const base = new URL('http://example.com:80').origin
+        const urls = [
+          'http://example.com:80/news/index.html',
+          'http://example.com:81/index.html',
+          'https://example.com/index.html',
+          'http://news.example.com/index.html',
+        ]
+        for (const u of urls) {
+          console.log(new URL(u).origin === base, u)
+        }
+    output: |
+      true http://example.com:80/news/index.html
+      false http://example.com:81/index.html
+      false https://example.com/index.html
+      false http://news.example.com/index.html
+    explanation: |
+      Only the first URL shares the same protocol (`http`), host (`example.com`), and port (`80`); changing the path (`/news/index.html`) does not change the origin. Changing the port (`81`), protocol (`https`), or subdomain (`news.example.com`) creates a different origin.
+    gotcha: |
+      Even on the same machine (`localhost`), two different ports (such as `5173` and `3001`) are strictly **different origins**.
+
+  - id: dev-ports-cross-origin-mcq
+    type: mcq
+    difficulty: easy
+    tags:
+      - topic::same-origin-policy
+      - topic::cors
+    prompt: |
+      Why does connecting the Part 2 Vite frontend (`http://localhost:5173`) directly to the Part 3a Express backend (`http://localhost:3001`) fail in the browser by default?
+    options:
+      - text: The two servers run on different ports (`5173` vs. `3001`), so the browser treats them as different origins and blocks the Ajax request under the Same-Origin Policy.
+        correct: true
+        why: Port is one of the three components of an origin; a different port means a cross-origin request requiring CORS opt-in.
+      - text: Express blocks all requests from `localhost` until a production build is created.
+        correct: false
+        why: Express accepts requests from `localhost` freely (as seen with Postman and REST Client); the browser enforces SOP.
+      - text: Axios refuses to send HTTP requests to port `3001` unless HTTPS is enabled.
+        correct: false
+        why: Axios works over plain HTTP on `localhost`; the restriction comes from browser SOP, not Axios.
+      - text: Vite strips the `Content-Type` header from outgoing requests to other local servers.
+        correct: false
+        why: Vite does not strip request headers from browser Axios calls; the failure is a cross-origin block.
+
+  - id: sop-allowed-embeds-vs-ajax
+    type: comparison
+    tags:
+      - topic::same-origin-policy
+    prompt: Compare how the browser's Same-Origin Policy treats cross-origin embedded resources vs. cross-origin Ajax/fetch requests.
+    items:
+      - Cross-Origin Embedded Resources
+      - Cross-Origin Ajax / XHR / Fetch Requests
+    criteria:
+      - aspect: Examples
+        values:
+          - Images (`<img>`), stylesheets (`<link>`), scripts (`<script>`), iframes, videos
+          - "`axios.get(...)`, `fetch(...)`, `XMLHttpRequest` calls to an API"
+      - aspect: Allowed by Default
+        values:
+          - "Yes — freely embedded across origins"
+          - "No — blocked unless the target server opts in via CORS headers"
+      - aspect: Server Header Required
+        values:
+          - None required for standard embedding
+          - "`Access-Control-Allow-Origin` response header"
+    explanation: |
+      SOP does not stop a page from loading external images or stylesheets, but it blocks JavaScript from reading cross-origin Ajax responses by default.
+
+  - id: cors-access-control-header
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::cors
+    front: |
+      `Access-Control-Allow-Origin`
+    back: |
+      The HTTP response header defined by **CORS (Cross-Origin Resource Sharing)** that lets a server opt in to cross-origin browser requests—either from any origin (`*`) or from a specific allowed origin URL.
+
+  - id: express-cors-middleware-api
+    type: api
+    tags:
+      - topic::cors
+    symbol: cors
+    signature: 'app.use(cors(options?))'
+    summary: |
+      Express middleware (from the `cors` npm package) that attaches CORS headers such as `Access-Control-Allow-Origin` to HTTP responses, allowing cross-origin browser requests from other hosts or ports.
+    when_to_use:
+      - Temporarily allowing a separate frontend origin (such as Vite on `localhost:5173`) to call an Express API on `localhost:3001`.
+      - Exposing a public or intentionally cross-origin API (configured with a specific `origin` option in production).
+    code_examples:
+      - lang: javascript
+        title: Enabling cors middleware in Express
+        code: |
+          const express = require('express')
+          const cors = require('cors')
+
+          const app = express()
+          app.use(cors())
+          app.use(express.json())
+    alternatives:
+      - name: Vite dev proxy + `express.static('dist')`
+        difference: Keeps frontend and backend on a single origin in both development and production, removing the need for `cors` entirely.
+      - name: "Origin-restricted `cors({ origin: 'https://app.example.com' })`"
+        difference: Restricts cross-origin access to a trusted frontend origin instead of opening the API to every origin (`*`).
+    bidirectional: true
+
+  - id: bug-cors-registered-after-routes
+    type: bug-hunt
+    tags:
+      - topic::cors
+    prompt: |
+      The `cors` package is installed and registered in `index.js`, yet browser requests from `http://localhost:5173` to `GET /api/notes` still fail with a missing `Access-Control-Allow-Origin` CORS error. Find the bug and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const express = require('express')
+        const cors = require('cors')
+        const app = express()
+
+        app.get('/api/notes', (request, response) => {
+          response.json(notes)
+        })
+
+        app.use(cors())
+    good_code:
+      lang: javascript
+      code: |
+        const express = require('express')
+        const cors = require('cors')
+        const app = express()
+
+        app.use(cors())
+
+        app.get('/api/notes', (request, response) => {
+          response.json(notes)
+        })
+    bug: |
+      `app.use(cors())` is registered **after** the route handler. Express executes middleware in registration order, so `GET /api/notes` sends its response before `cors()` ever runs to add the `Access-Control-Allow-Origin` header.
+    explanation: |
+      Always register `app.use(cors())` **before** any route handlers that need CORS headers.
+
+  - id: cors-production-origin-restriction
+    type: basic
+    tags:
+      - topic::cors
+    front: |
+      Why is calling `app.use(cors())` with default settings (`Access-Control-Allow-Origin: *`) discouraged for non-public production APIs, and how should it be tightened if cross-origin access is needed?
+    back: |
+      Default `app.use(cors())` allows **any** origin on the internet to make cross-origin browser requests to your backend. For a non-public production API that must accept cross-origin requests, restrict the middleware to specific trusted frontend origins (e.g., `cors({ origin: 'https://your-frontend.example' })`) instead of `*`.
+
+  - id: cors-removal-when-same-origin
+    type: cloze
+    tags:
+      - topic::cors
+      - topic::vite-proxy
+    text: |
+      Once the backend serves the frontend production build via `{{c1::express.static('dist')::static middleware}}` (same origin in production) and Vite's dev proxy forwards `/api` requests (same origin `localhost:5173` in development), the `cors` middleware is no longer needed and can be uninstalled with `{{c2::npm remove cors::uninstall command}}`.
+
+  # ---------------------------------------------------------------------------
+  # PaaS, process.env.PORT & Fly.io Deployment (10 cards)
+  # ---------------------------------------------------------------------------
+  - id: paas-definition-and-examples
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::paas
+    front: |
+      **PaaS** (Platform as a Service)
+    back: |
+      A cloud hosting model that provisions the application runtime (such as Node.js) and optionally managed databases so developers can deploy apps without managing raw servers.
+
+      Full Stack Open Part 3b covers **Fly.io** and **Render** (replacing Heroku after it ended its free tier on November 27, 2022) and also mentions Replit, Railway, and CodeSandbox.
+
+  - id: process-env-port-fallback-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::paas
+      - topic::environment
+    text: |
+      To support hosting platforms that assign ports dynamically while keeping local development working, bind the Express server port with `const PORT = {{c1::process.env.PORT::environment variable}} || {{c2::3001::local fallback port}}`.
+
+  - id: trace-port-env-fallback
+    type: code-output
+    difficulty: easy
+    tags:
+      - topic::environment
+    prompt: What does this port-resolution helper print for Render's environment variable, an unset local variable, and an empty string?
+    code:
+      lang: javascript
+      code: |
+        const resolvePort = (envPort) => envPort || 3001
+
+        console.log('render:', resolvePort('10000'))
+        console.log('local:', resolvePort(undefined))
+        console.log('empty:', resolvePort(''))
+    output: |
+      render: 10000
+      local: 3001
+      empty: 3001
+    explanation: |
+      The `||` operator returns the left operand when truthy (`'10000'`) and falls back to `3001` when the environment variable is falsy (`undefined` or `''`).
+    gotcha: |
+      `process.env` values are always strings when set, which `app.listen(PORT)` accepts directly.
+
+  - id: fly-launch-no-deploy-cloze
+    type: cloze
+    tags:
+      - topic::fly-io
+    text: |
+      When setting up a new Fly.io app from the CLI, log in with `{{c1::fly auth login::authenticate CLI}}`, initialize `fly.toml` without deploying yet using `{{c2::fly launch --no-deploy::generate config only}}`, adjust port settings, and then publish with `{{c3::fly deploy::build and deploy}}`.
+
+  - id: fly-toml-port-config
+    type: cloze
+    tags:
+      - topic::fly-io
+    text: |
+      In `fly.toml`, define `PORT = "3001"` under the `{{c1::[env]::environment table}}` section and ensure `{{c2::internal_port = 3001::service port setting}}` under `[http_service]` uses the exact same port number.
+
+  - id: bug-fly-toml-port-mismatch
+    type: bug-hunt
+    tags:
+      - topic::fly-io
+    prompt: |
+      This `fly.toml` deploys without build errors, but Fly.io's HTTP proxy cannot reach the Express app (`const PORT = process.env.PORT || 3001`). Find the mismatch and fix it.
+    bad_code:
+      lang: txt
+      code: |
+        [env]
+          PORT = "3001"
+
+        [http_service]
+          internal_port = 8080
+          force_https = true
+          auto_stop_machines = true
+          auto_start_machines = true
+          min_machines_running = 0
+    good_code:
+      lang: txt
+      code: |
+        [env]
+          PORT = "3001"
+
+        [http_service]
+          internal_port = 3001
+          force_https = true
+          auto_stop_machines = true
+          auto_start_machines = true
+          min_machines_running = 0
+    bug: |
+      `[http_service].internal_port` is `8080`, while `[env].PORT` instructs Express to listen on `3001`. Fly.io forwards incoming HTTP traffic to port `8080`, where nothing is listening.
+    explanation: |
+      `[env].PORT` and `[http_service].internal_port` must match so Fly's router forwards traffic to the exact port Express binds via `process.env.PORT`.
+
+  - id: fly-cli-commands-open-logs
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::fly-io
+    front: |
+      Which Fly.io CLI commands open your deployed app in the browser and stream live production server logs?
+    back: |
+      - `fly apps open` — opens the deployed application URL in your default browser.
+      - `fly logs` — streams live server logs (including `console.log` output and runtime errors) from the running Fly.io machine.
+
+  - id: fly-two-machines-split-state-mcq
+    type: mcq
+    tags:
+      - topic::fly-io
+    prompt: |
+      After deploying the Part 3b in-memory notes backend to Fly.io, a newly `POST`ed note appears on one refresh, vanishes on the next, and reappears on a third. What is the most likely cause?
+    options:
+      - text: Fly.io provisioned 2 machines by default, so requests are load-balanced across two separate in-memory arrays.
+        correct: true
+        why: Each machine holds its own process memory; a POST to Machine A is invisible to a subsequent GET served by Machine B.
+      - text: "`express.json()` randomly drops POST bodies on HTTPS connections."
+        correct: false
+        why: "`express.json()` parses valid JSON deterministically over both HTTP and HTTPS."
+      - text: Fly.io caches `GET /api/notes` responses in `.dockerignore`.
+        correct: false
+        why: "`.dockerignore` only controls which local files are excluded from the Docker build context, not HTTP caching."
+      - text: "`force_https = true` in `fly.toml` converts POST requests into GET requests."
+        correct: false
+        why: "`force_https` redirects HTTP to HTTPS; it does not cause alternating in-memory state across refreshes."
+
+  - id: fly-scale-single-machine-cloze
+    type: cloze
+    tags:
+      - topic::fly-io
+    text: |
+      To inspect how many Fly.io machines are running and prevent split in-memory state by enforcing a single instance, run `{{c1::fly scale show::check machine count}}` followed by `{{c2::fly scale count 1::set single machine}}`.
+
+  - id: flyctl-ping-wsl-diagnostics
+    type: basic
+    tags:
+      - topic::fly-io
+    front: |
+      Which command does Full Stack Open recommend for diagnosing Fly.io or WSL networking/connectivity issues?
+    back: |
+      `flyctl ping -o personal` — tests WireGuard/network connectivity between your local machine (or WSL environment) and your personal Fly.io organization.
+
+  # ---------------------------------------------------------------------------
+  # Render Deployment & Hosting Gotchas (8 cards)
+  # ---------------------------------------------------------------------------
+  - id: fly-io-vs-render-comparison
+    type: comparison
+    tags:
+      - topic::paas
+      - topic::render
+    prompt: Compare Fly.io vs. Render as hosting platforms in Full Stack Open Part 3b.
+    items:
+      - Fly.io
+      - Render
+    criteria:
+      - aspect: Deployment Workflow
+        values:
+          - Local CLI (`fly deploy`) uploading directly from your machine
+          - GitHub-connected Web Service deploying on `git push` (or Manual Deploy)
+      - aspect: Local CLI Required
+        values:
+          - "Yes (`fly` / `flyctl`)"
+          - "No — configured via web dashboard and GitHub"
+      - aspect: Free Tier & Billing
+        values:
+          - More flexible, requires payment card / paid plans
+          - Free-tier compute available for student/hobby apps
+      - aspect: Port Configuration
+        values:
+          - Explicit `[env] PORT` and `internal_port` in `fly.toml`
+          - Automatically injected via `process.env.PORT` (defaults to `10000`)
+    explanation: |
+      Both platforms host Node/Express apps cleanly as long as `index.js` respects `process.env.PORT`; Render trades CLI control for zero-CLI GitHub integration and a free tier.
+
+  - id: render-web-service-github-setup
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::render
+    text: |
+      On Render, deploy a Node/Express backend by creating a new `{{c1::Web Service::Render service type}}` linked to a `{{c2::public GitHub repository::repository visibility requirement}}`—no local CLI installation is required.
+
+  - id: render-default-port-10000
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::render
+      - topic::environment
+    front: |
+      What port does Render inject by default via `process.env.PORT`, and what happens if your backend hardcodes `const PORT = 3001`?
+    back: |
+      Render sets `process.env.PORT` to **`10000`** by default. If `index.js` hardcodes `3001` instead of reading `process.env.PORT || 3001`, Render's router cannot detect an open port on `10000` and the deployment fails or times out.
+
+  - id: render-monorepo-package-json-error-mcq
+    type: mcq
+    tags:
+      - topic::render
+    prompt: |
+      Deploying a backend to Render fails with `"ERR path ....package.json"`. What causes this error and how should you resolve it?
+    options:
+      - text: The backend sits inside a nested folder of a monorepo; place the backend in its own GitHub repository or set Render's `Root directory` setting to that folder.
+        correct: true
+        why: Render looks for `package.json` at the configured root directory; if the backend lives in a subfolder without `Root directory` set, npm cannot find `package.json`.
+      - text: "`package.json` is missing a `cors` dependency."
+        correct: false
+        why: Missing a dependency causes a runtime `MODULE_NOT_FOUND` error, not a missing `package.json` path error.
+      - text: Render requires `package.json` to be renamed to `render.json`.
+        correct: false
+        why: Node services on Render always use standard `package.json`.
+      - text: The repository has a `.gitignore` file containing `node_modules`.
+        correct: false
+        why: Ignoring `node_modules` is standard and expected; Render installs dependencies fresh from `package.json`.
+
+  - id: render-manual-deploy-fallback
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::render
+    front: |
+      What should you do if pushing new commits to GitHub does not automatically trigger a redeploy on Render?
+    back: |
+      Open your service in the Render dashboard and click **Manual Deploy** (e.g., *Deploy latest commit*), then watch the **Logs** view to confirm the build and server startup succeed.
+
+  - id: bug-hardcoded-port-breaks-paas
+    type: bug-hunt
+    difficulty: easy
+    tags:
+      - topic::environment
+      - topic::render
+    prompt: |
+      This Express server runs fine locally, but fails health checks when deployed to Render. Find the bug and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        const PORT = 3001
+        app.listen(PORT, () => {
+          console.log(`Server running on port ${PORT}`)
+        })
+    good_code:
+      lang: javascript
+      code: |
+        const PORT = process.env.PORT || 3001
+        app.listen(PORT, () => {
+          console.log(`Server running on port ${PORT}`)
+        })
+    bug: |
+      `PORT` is hardcoded to `3001`, ignoring the dynamic port assigned by the PaaS host via `process.env.PORT` (e.g., `10000` on Render).
+    explanation: |
+      Using `process.env.PORT || 3001` lets the server bind to the hosting platform's assigned port in production while falling back to `3001` locally.
+
+  - id: ephemeral-in-memory-state-restart
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::paas
+    front: |
+      Why do newly added notes disappear whenever a deployed Part 3b backend crashes, restarts, or wakes from auto-stop?
+    back: |
+      Because the notes are stored only in an **in-memory JavaScript array** inside the Node process. Process memory is ephemeral and resets to the hardcoded initial array on every restart—which motivates adding a persistent database (MongoDB) in Part 3c.
+
+  - id: render-logs-monitoring
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::render
+    front: |
+      Where do you inspect `console.log` output and runtime errors on Render, and what debugging habit does Full Stack Open emphasize during deployment?
+    back: |
+      Inspect them in the **Logs** tab of your Web Service in the Render dashboard. Full Stack Open emphasizes keeping production logs open **at all times** while deploying and testing so startup errors, missing files, or crashed routes are spotted immediately.
+
+  # ---------------------------------------------------------------------------
+  # Vite Production Build & express.static (10 cards)
+  # ---------------------------------------------------------------------------
+  - id: vite-dev-vs-production-build
+    type: comparison
+    tags:
+      - topic::vite-build
+    prompt: Compare Vite development mode (`npm run dev`) vs. Vite production build (`npm run build`).
+    items:
+      - Development Mode (`npm run dev`)
+      - Production Build (`npm run build`)
+    criteria:
+      - aspect: Primary Optimization
+        values:
+          - Fast Hot Module Replacement (HMR) and clear developer error messages
+          - Minimal bundle size and fast load times for end users
+      - aspect: Output Artifacts
+        values:
+          - Served dynamically in memory by Vite dev server on `:5173`
+          - Static `dist/` folder with `index.html` and minified single-file JS/CSS in `assets/`
+      - aspect: Where Used
+        values:
+          - Local development only
+          - Copied into the backend (or static host) for production deployment
+    explanation: |
+      React apps are never deployed in Vite dev mode; `npm run build` compiles and minifies app code plus all dependencies into static files under `dist/`.
+
+  - id: vite-npm-run-build-dist-contents
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::vite-build
+    text: |
+      Running `{{c1::npm run build::Vite build command}}` creates a `{{c2::dist/::build output folder}}` directory containing a single `index.html` and an `{{c3::assets/::bundles subfolder}}` folder holding the minified single-file JavaScript bundle (app code + dependencies) and CSS.
+
+  - id: express-static-api
+    type: api
+    tags:
+      - topic::static-files
+    symbol: express.static
+    signature: "app.use(express.static('dist'))"
+    summary: |
+      Built-in Express middleware that serves static frontend assets (such as `index.html`, JS bundles, and CSS) from a specified local directory before falling through to API routes.
+    when_to_use:
+      - Serving a compiled Vite production build (`dist/`) directly from the Express backend so frontend and API share one origin.
+    code_examples:
+      - lang: javascript
+        title: Serving Vite dist/ from Express
+        code: |
+          const express = require('express')
+          const app = express()
+
+          app.use(express.static('dist'))
+          app.use(express.json())
+    alternatives:
+      - name: Separate static frontend host (e.g., Netlify, Vercel, Render Static Site)
+        difference: Decouples frontend and backend deployments for independent CI/CD pipelines, but requires cross-origin configuration (CORS or reverse proxy).
+    bidirectional: true
+
+  - id: express-static-get-lookup-order
+    type: basic
+    tags:
+      - topic::static-files
+    front: |
+      When `app.use(express.static('dist'))` is registered before routes, how does Express handle HTTP `GET` requests to `/`, `/assets/index-xyz.js`, and `/api/notes`?
+    back: |
+      On every HTTP `GET`, Express first checks whether `dist/` contains a file matching the request path:
+      - `GET /` matches `dist/index.html` and serves the React SPA shell.
+      - `GET /assets/index-xyz.js` matches the minified bundle in `dist/assets/` and serves it.
+      - `GET /api/notes` has no matching file in `dist/`, so Express passes the request onward to the `/api/notes` route handler.
+
+  - id: frontend-relative-baseurl-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::static-files
+    text: |
+      Because the frontend and backend now share the exact same origin when served from Express, replace the hardcoded `http://localhost:3001/api/notes` in `src/services/notes.js` with the relative URL `const baseUrl = '{{c1::/api/notes::relative API path}}'`.
+
+  - id: spa-single-server-architecture
+    type: basic
+    tags:
+      - topic::static-files
+    front: |
+      Trace the end-to-end request sequence when a user visits the deployed Part 3b Single Page Application (e.g., `https://notes-app.onrender.com/`).
+    back: |
+      1. The browser sends `GET /` to the Express server, which responds with `dist/index.html` via `express.static('dist')`.
+      2. The browser parses `index.html` and fetches the minified JS and CSS files from `/assets/...` (also served by `express.static('dist')`).
+      3. The React app boots in the browser and executes `axios.get('/api/notes')`, resolving relative to the current origin.
+      4. Express finds no static file at `dist/api/notes`, routes the request to `app.get('/api/notes', ...)`, and returns the JSON array.
+
+  - id: bug-hardcoded-localhost-baseurl-in-prod
+    type: bug-hunt
+    tags:
+      - topic::static-files
+    prompt: |
+      The deployed frontend loads on Render, but the browser console shows `ERR_CONNECTION_REFUSED` trying to reach `localhost:3001`. Find the bug in `src/services/notes.js` and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        import axios from 'axios'
+        const baseUrl = 'http://localhost:3001/api/notes'
+
+        const getAll = () => {
+          const request = axios.get(baseUrl)
+          return request.then(response => response.data)
+        }
+    good_code:
+      lang: javascript
+      code: |
+        import axios from 'axios'
+        const baseUrl = '/api/notes'
+
+        const getAll = () => {
+          const request = axios.get(baseUrl)
+          return request.then(response => response.data)
+        }
+    bug: |
+      `baseUrl` is hardcoded to `http://localhost:3001/api/notes`, so every visitor's browser tries to call port `3001` on the visitor's own machine instead of the deployed server.
+    explanation: |
+      A relative URL (`'/api/notes'`) automatically targets whichever host and protocol served the page—working identically on `localhost:3001`, Fly.io, and Render.
+
+  - id: dockerignore-excludes-dist-fly
+    type: mcq
+    tags:
+      - topic::static-files
+      - topic::fly-io
+    prompt: |
+      You copied `dist/` into your backend and verified `http://localhost:3001` serves the React UI locally, but after `fly deploy`, visiting `/` returns `404`. Which Fly.io-specific trap commonly causes this?
+    options:
+      - text: The auto-generated `.dockerignore` file lists `dist`, excluding the frontend build from the Docker image sent to Fly.io.
+        correct: true
+        why: Fly.io builds a container using `.dockerignore`; if `dist` is listed there, the deployed container has no `dist/` folder for `express.static('dist')` to serve.
+      - text: Fly.io automatically deletes `index.html` unless `force_https` is set to `false`.
+        correct: false
+        why: "`force_https` only redirects HTTP to HTTPS and never deletes static files."
+      - text: "`express.static` only works on port `3001` and disables itself in Linux containers."
+        correct: false
+        why: "`express.static` is platform- and port-agnostic."
+      - text: Fly.io requires Vite bundles to be placed in `node_modules/dist`.
+        correct: false
+        why: Static assets should live in `dist/` (or whatever folder is passed to `express.static`), never inside `node_modules/`.
+
+  - id: gitignore-excludes-dist-render
+    type: mcq
+    tags:
+      - topic::static-files
+      - topic::render
+    prompt: |
+      Your backend serves `dist/` locally on `http://localhost:3001`, but after committing and pushing to GitHub, Render fails to serve the frontend at `/`. What is the most likely cause?
+    options:
+      - text: "`dist` is listed in the backend repository's `.gitignore`, so Git never committed or pushed `dist/` to GitHub for Render to deploy."
+        correct: true
+        why: Render builds and deploys directly from GitHub; any directory excluded by `.gitignore` is absent on Render.
+      - text: Render blocks serving HTML files from `express.static`.
+        correct: false
+        why: Render serves whatever HTTP responses Express sends, including static HTML/JS/CSS.
+      - text: "`npm run build` deletes `index.js` when run inside a Git repository."
+        correct: false
+        why: "`npm run build` only writes into the frontend's `dist/` folder."
+      - text: GitHub automatically strips `.js` files from any folder named `assets/`.
+        correct: false
+        why: GitHub stores tracked `.js` files in `dist/assets/` normally once `dist` is not gitignored.
+
+  - id: ignore-files-fly-vs-render
+    type: comparison
+    tags:
+      - topic::static-files
+      - topic::fly-io
+    prompt: Compare the ignore-file trap for `dist/` when deploying the full-stack backend to Fly.io vs. Render.
+    items:
+      - Fly.io
+      - Render
+    criteria:
+      - aspect: Deployment Source
+        values:
+          - Local working directory packaged into a Docker image via `fly deploy`
+          - GitHub repository fetched on push or Manual Deploy
+      - aspect: Ignore File That Can Drop `dist/`
+        values:
+          - "`.dockerignore`"
+          - "`.gitignore`"
+      - aspect: Fix
+        values:
+          - Remove `dist` from `.dockerignore` so the image includes `dist/`
+          - Remove `dist` from the backend's `.gitignore`, commit `dist/`, and push to GitHub
+    explanation: |
+      Because Fly.io uploads from disk via Docker while Render pulls from GitHub, each platform has its own ignore file that can silently omit `dist/`.
+
+  # ---------------------------------------------------------------------------
+  # Streamlining Deploys, Vite Dev Proxy & Exercises 3.9–3.11 (12 cards)
+  # ---------------------------------------------------------------------------
+  - id: build-ui-npm-script-cloze
+    type: cloze
+    tags:
+      - topic::deploy-scripts
+    text: |
+      To automate rebuilding and copying the Vite frontend into the backend on macOS/Linux, add `"build:ui"` to the backend's `package.json`: `"{{c1::rm -rf dist::delete stale build}} && cd ../frontend && {{c2::npm run build::build frontend}} && {{c3::cp -r dist ../backend::copy fresh dist}}"`.
+
+  - id: fly-vs-render-deploy-scripts
+    type: comparison
+    tags:
+      - topic::deploy-scripts
+    prompt: Compare the streamlined `package.json` deployment scripts for Fly.io vs. Render in Part 3b.
+    items:
+      - Fly.io Scripts
+      - Render Scripts
+    criteria:
+      - aspect: "`deploy:full`"
+        values:
+          - "`npm run build:ui && npm run deploy` (where `deploy` runs `fly deploy`)"
+          - "`npm run build:ui && git add . && git commit -m uibuild && git push`"
+      - aspect: Log Streaming Script
+        values:
+          - "`\"logs:prod\": \"fly logs\"`"
+          - None needed in `package.json` (logs are viewed in the Render web dashboard)
+      - aspect: Commits `dist/` to Git
+        values:
+          - Not required for deploy (uploaded from local disk)
+          - Required so GitHub has the updated `dist/` for Render
+    explanation: |
+      Both workflows share `build:ui` to refresh `dist/`, then diverge into `fly deploy` vs. a Git commit-and-push for Render.
+
+  - id: windows-cmd-build-ui-fix-mcq
+    type: mcq
+    tags:
+      - topic::deploy-scripts
+    prompt: |
+      Why do `rm -rf dist` and `cp -r dist ../backend` inside `npm run build:ui` fail on Windows by default, and what is a valid fix?
+    options:
+      - text: Windows npm defaults to `cmd.exe`, which lacks Unix `rm`/`cp`; use PowerShell (`@powershell Remove-Item`/`Copy-Item`), configure npm's `script-shell` to Git Bash, or use the cross-platform `shx` package.
+        correct: true
+        why: "`cmd.exe` does not implement POSIX shell commands; switching to PowerShell syntax, Git Bash, or `shx` resolves the shell incompatibility."
+      - text: Node.js on Windows cannot execute `&&` inside `package.json` scripts.
+        correct: false
+        why: "`cmd.exe` supports `&&`; the failure is specifically the Unix `rm` and `cp` commands."
+      - text: Windows blocks Vite from creating a directory named `dist`.
+        correct: false
+        why: Vite creates `dist/` normally on Windows.
+      - text: "`npm run` ignores any script whose name contains a colon (`:`)."
+        correct: false
+        why: Colons like `build:ui` and `deploy:full` are a standard npm script naming convention on all OSes.
+
+  - id: npm-config-script-shell-git-bash
+    type: cloze
+    tags:
+      - topic::deploy-scripts
+    text: |
+      On Windows, you can make Unix-style npm scripts (`rm -rf`, `cp -r`) work by pointing npm to Git Bash with `npm config set {{c1::script-shell::npm config key}} "{{c2::C:\\Program Files\\git\\bin\\bash.exe::Git Bash executable path}}"`.
+
+  - id: relative-baseurl-breaks-vite-dev
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::vite-proxy
+    front: |
+      Why does switching `baseUrl` to `'/api/notes'` break the frontend when running `npm run dev`?
+    back: |
+      In development mode, the Vite dev server serves the frontend at `http://localhost:5173`. A relative request to `'/api/notes'` resolves to `http://localhost:5173/api/notes` instead of the Express backend on port `3001`, returning **`404 Not Found`** until a Vite proxy is configured.
+
+  - id: vite-server-proxy-api
+    type: api
+    tags:
+      - topic::vite-proxy
+    symbol: server.proxy
+    signature: "server: { proxy: { '/api': { target: 'http://localhost:3001', changeOrigin: true } } }"
+    summary: |
+      Vite development-server configuration option in `vite.config.js` that forwards matching request paths (such as `/api/*`) to a local backend server so relative API URLs work seamlessly in dev mode without CORS.
+    when_to_use:
+      - Developing a React frontend on `localhost:5173` that uses relative API paths (`'/api/notes'`) against an Express backend on `localhost:3001`.
+    code_examples:
+      - lang: javascript
+        title: Forwarding /api requests in vite.config.js
+        code: |
+          import { defineConfig } from 'vite'
+          import react from '@vitejs/plugin-react'
+
+          export default defineConfig({
+            plugins: [react()],
+            server: {
+              proxy: {
+                '/api': {
+                  target: 'http://localhost:3001',
+                  changeOrigin: true,
+                },
+              },
+            },
+          })
+    alternatives:
+      - name: Absolute dev URL + `cors` middleware
+        difference: Calls `http://localhost:3001/api/notes` directly across origins, requiring `cors()` on the backend and different URLs between dev and prod.
+    bidirectional: true
+
+  - id: vite-proxy-config-cloze
+    type: cloze
+    tags:
+      - topic::vite-proxy
+    text: |
+      In `vite.config.js`, forward API calls during `npm run dev` by adding `server: { proxy: { '{{c1::/api::path prefix}}': { target: '{{c2::http://localhost:3001::Express backend URL}}', {{c3::changeOrigin: true::rewrite Host header}} } } }`.
+
+  - id: bug-vite-proxy-wrong-prefix
+    type: bug-hunt
+    tags:
+      - topic::vite-proxy
+    prompt: |
+      The frontend calls `axios.get('/api/notes')`, and `vite.config.js` has a proxy configured, yet `npm run dev` still returns `404` for `/api/notes`. Find the bug and fix it.
+    bad_code:
+      lang: javascript
+      code: |
+        export default defineConfig({
+          plugins: [react()],
+          server: {
+            proxy: {
+              '/notes': {
+                target: 'http://localhost:3001',
+                changeOrigin: true,
+              },
+            },
+          },
+        })
+    good_code:
+      lang: javascript
+      code: |
+        export default defineConfig({
+          plugins: [react()],
+          server: {
+            proxy: {
+              '/api': {
+                target: 'http://localhost:3001',
+                changeOrigin: true,
+              },
+            },
+          },
+        })
+    bug: |
+      The proxy key is `'/notes'`, which does not match request paths starting with `'/api'` (like `'/api/notes'`), so Vite handles the request itself and returns `404`.
+    explanation: |
+      Match the proxy prefix (`'/api'`) to the actual URL prefix used by the frontend's relative `baseUrl`.
+
+  - id: vite-proxy-same-origin-browser-view
+    type: basic
+    tags:
+      - topic::vite-proxy
+      - topic::cors
+    front: |
+      From the browser's perspective, why does Vite's `server.proxy` eliminate the need for CORS headers during local development?
+    back: |
+      The browser sends every request (HTML, JS, and `/api/*`) to a single origin: `http://localhost:5173`. Vite's Node dev server forwards `/api` requests server-to-server to `http://localhost:3001`, where the browser's Same-Origin Policy does not apply.
+
+  - id: vite-proxy-restart-gotcha
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::vite-proxy
+    front: |
+      You just added `server.proxy` to `vite.config.js`, but requests to `/api/notes` in development mode still return `404`. What quick step is commonly missed?
+    back: |
+      **Restart the Vite dev server** (`Ctrl+C` and run `npm run dev` again) so Vite reloads the updated `vite.config.js` proxy configuration.
+
+  - id: deployment-pipeline-preview
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::deployment
+    front: |
+      Although Part 3 serves the frontend `dist/` bundle from the backend repository, why do many real-world teams deploy the frontend and backend separately?
+    back: |
+      Keeping frontend and backend in separate repositories makes it easier to automate an independent **deployment pipeline** (CI/CD, covered in Part 11) so UI and API changes can be tested and released independently.
+
+  - id: phonebook-exercises-3-9-to-3-11-rules
+    type: mcq
+    difficulty: easy
+    tags:
+      - topic::deployment
+      - topic::static-files
+    prompt: |
+      Which deployment setup is required for Full Stack Open Exercise 3.11 (Full Stack Phonebook)?
+    options:
+      - text: Build the frontend with `npm run build`, serve `dist/` statically from the backend via `express.static('dist')`, deploy only the backend repository, and include the live URL in `README.md`.
+        correct: true
+        why: Part 3 explicitly forbids deploying the frontend separately—only the backend repo serving `dist/` is deployed, with the live link documented in the root `README.md`.
+      - text: Deploy the frontend and backend as two separate Render services connected via `app.use(cors())`.
+        correct: false
+        why: Exercise 3.11 explicitly instructs not to deploy the frontend separately in Part 3.
+      - text: Run `npm run dev` on Fly.io so Vite's dev proxy handles production traffic.
+        correct: false
+        why: Vite dev mode and `server.proxy` are strictly for local development, never production.
+      - text: Commit `node_modules/` instead of `dist/` so Render can skip `npm install`.
+        correct: false
+        why: "`node_modules/` should stay in `.gitignore`, while `dist/` must be tracked for Render (or un-ignored in `.dockerignore` for Fly.io)."
+  - id: bug-root-route-shadows-express-static
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::static-files
+      - topic::debugging
+    prompt: |
+      After copying the Vite production build into `dist/`, visiting `/` still shows `<h1>Hello World!</h1>` instead of the React app in `dist/index.html`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        app.get('/', (request, response) => {
+          response.send('<h1>Hello World!</h1>')
+        })
+
+        app.use(express.static('dist'))
+    good_code:
+      lang: javascript
+      code: |
+        app.use(express.static('dist'))
+
+        // Remove the old app.get('/') placeholder route so dist/index.html is served
+    bug: |
+      `app.get('/', ...)` is registered before `app.use(express.static('dist'))`, so Express matches the `/` route first and sends `'<h1>Hello World!</h1>'` before `express.static` ever checks `dist/index.html`.
+    explanation: |
+      Register `app.use(express.static('dist'))` near the top of `index.js` and remove any conflicting `app.get('/')` placeholder route so `/` serves `dist/index.html`.
+
+  - id: bug-express-static-after-unknown-endpoint
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::static-files
+      - topic::debugging
+    prompt: |
+      Visiting `/` or `/assets/index.js` in production returns `404` with `{ "error": "unknown endpoint" }` even though `dist/` exists on the server. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        app.use(express.json())
+        app.get('/api/notes', (req, res) => res.json(notes))
+
+        app.use(unknownEndpoint)
+        app.use(express.static('dist'))
+    good_code:
+      lang: javascript
+      code: |
+        app.use(express.static('dist'))
+        app.use(express.json())
+        app.get('/api/notes', (req, res) => res.json(notes))
+
+        app.use(unknownEndpoint)
+    bug: |
+      `express.static('dist')` is registered **after** `unknownEndpoint`, so `unknownEndpoint` intercepts every non-API `GET` request and returns `404` before `express.static` can serve files from `dist/`.
+    explanation: |
+      Always register `app.use(express.static('dist'))` before route handlers and well before `unknownEndpoint`, which must remain at the end of the route chain.
+
+  - id: sop-cors-browser-only-enforcement
+    type: basic
+    tags:
+      - topic::same-origin-policy
+      - topic::cors
+    front: |
+      Why do `curl`, Postman, and VS Code REST Client succeed when calling an Express API that has **no** CORS headers, while a browser frontend on another port gets blocked?
+    back: |
+      The **Same-Origin Policy (SOP)** and **CORS** are enforced strictly by **web browsers**, not by the server or HTTP protocol. Non-browser clients like `curl`, Postman, and REST Client ignore CORS headers completely, which also means CORS is **not** a substitute for server-side authentication or authorization.
+
+  - id: cors-preflight-options-request-mcq
+    type: mcq
+    difficulty: hard
+    tags:
+      - topic::cors
+      - topic::same-origin-policy
+    prompt: |
+      A React app on `http://localhost:5173` sends a cross-origin `PUT /api/notes/1` request with `Content-Type: application/json` to `http://localhost:3001`. What does the browser send **before** the `PUT` request?
+    options:
+      - text: A CORS preflight `OPTIONS` request asking the server whether the origin, `PUT` method, and `Content-Type` header are allowed.
+        correct: true
+        why: "Non-simple cross-origin requests (including `PUT`, `DELETE`, or requests with `Content-Type: application/json`) trigger an automatic browser `OPTIONS` preflight check before the real request is sent."
+      - text: A `HEAD` request to check whether the resource exists on the server.
+        correct: false
+        why: Browsers use `OPTIONS` (not `HEAD`) for CORS preflight negotiation.
+      - text: Nothing—the browser sends the `PUT` immediately and discards the response only if CORS headers are missing.
+        correct: false
+        why: That describes simple `GET` requests; `PUT` with JSON triggers a preflight `OPTIONS` request so the server's state isn't mutated without prior permission.
+      - text: A `GET /cors` request to download a policy file from the backend.
+        correct: false
+        why: CORS uses HTTP `OPTIONS` preflight requests and `Access-Control-Allow-*` response headers, not a `/cors` endpoint.
+
+  - id: fly-toml-http-service-fields-cloze
+    type: cloze
+    tags:
+      - topic::fly-io
+    text: |
+      In `fly.toml`'s `[http_service]` section, `{{c1::force_https = true::redirect HTTP to HTTPS}}` redirects plain HTTP traffic to HTTPS, `{{c2::auto_stop_machines::stop idle instances}}` and `{{c3::auto_start_machines::wake on incoming request}}` scale idle instances down and back up automatically, and `{{c4::min_machines_running = 0::allow scale-to-zero}}` allows the app to scale to zero machines when idle.
+
+  - id: fly-auto-stop-cold-start-state-impact
+    type: basic
+    tags:
+      - topic::fly-io
+      - topic::paas
+    front: |
+      How do `auto_stop_machines` and `min_machines_running = 0` in `fly.toml` affect latency and in-memory data?
+    back: |
+      When the app receives no traffic, Fly.io stops the machine to save compute resources. The next request incurs a brief **cold-start delay** while the machine boots (`auto_start_machines = true`), and restarting the Node process **wipes any in-memory array state**, resetting the data back to its hardcoded initial values until a database is added.
+
+  - id: windows-powershell-build-ui-vs-shx-comparison
+    type: comparison
+    tags:
+      - topic::deploy-scripts
+    prompt: Compare **Windows PowerShell `build:ui` commands** vs. using **`shx`** in `package.json` scripts.
+    items:
+      - Windows PowerShell (`@powershell ...`)
+      - Cross-Platform `shx` (`npx shx ...` / `shx`)
+    criteria:
+      - aspect: Remove & Copy Syntax
+        values:
+          - '`@powershell Remove-Item -Recurse -Force dist` and `Copy-Item -Recurse ...`'
+          - '`shx rm -rf dist` and `shx cp -r ../frontend/dist dist`'
+      - aspect: Extra Dev Dependency Required?
+        values:
+          - "No (uses built-in Windows PowerShell)"
+          - "Yes (`npm install --save-dev shx`)"
+      - aspect: Works Across Windows, macOS & Linux?
+        values:
+          - "No (Windows-only script)"
+          - "Yes (portable Unix-like commands on every OS)"
+    explanation: |
+      PowerShell commands fix `rm -rf` / `cp -r` failures on Windows `cmd.exe`, whereas `shx` provides a single cross-platform `build:ui` script that works identically on Windows, macOS, and Linux.
+
+  - id: stale-ui-build-pitfall-mcq
+    type: mcq
+    tags:
+      - topic::vite-build
+      - topic::debugging
+    prompt: |
+      You fix a bug in the React frontend (`src/App.jsx`), restart the Express backend, and reload `http://localhost:3001`, but the browser still runs the **old** React code. What did you most likely forget?
+    options:
+      - text: Re-running `npm run build` (or `npm run build:ui`) to regenerate and copy the updated `dist/` bundle into the backend.
+        correct: true
+        why: Express serves the compiled static files inside `dist/`, not the live React `src/` files; changes to `src/` never appear on port `3001` (or in production) until you rebuild and recopy `dist/`.
+      - text: Adding `app.use(cors())` to the backend.
+        correct: false
+        why: Serving the frontend from Express on port `3001` is same-origin, so CORS is unrelated to stale UI code.
+      - text: Running `npm install` inside the backend directory.
+        correct: false
+        why: Reinstalling backend dependencies does not recompile the frontend Vite bundle.
+      - text: Changing `process.env.PORT` to `5173`.
+        correct: false
+        why: Port `5173` is the Vite dev server; running Express on `5173` would still serve the stale `dist/` folder.
+
+  - id: phonebook-ex-3-9-integration-debugging
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::deployment
+      - topic::debugging
+    front: |
+      When integrating the Phonebook frontend with the Part 3 backend in Exercise 3.9, which feature is intentionally deferred, and what two places should you inspect when debugging?
+    back: |
+      - **Deferred feature:** Updating an existing person's phone number via `PUT` is deferred until **Exercise 3.17** (after MongoDB is added in Part 3c).
+      - **Debugging workflow:** Always inspect **both** the browser's **Network** (and Console) tab and the **backend terminal console** to see whether an error originated in the request, CORS/URL, or Express route handler.

@@ -1,0 +1,545 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #739: Daily Temperatures (Stack #04).
+# Covers monotonic decreasing stack of indices, amortized O(n) proof, and O(1)-space jump-pointer DP.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0739
+  name: "04. Daily Temperatures"
+  summary: Compute days until a warmer temperature for every day in O(n) time using a monotonic non-increasing stack of indices.
+  problem:
+    number: 739
+    title: Daily Temperatures
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/daily-temperatures/
+    statement: >-
+      Given an array of integers temperatures represents the daily temperatures, return an array
+      answer such that answer[i] is the number of days you have to wait after the i-th day to get
+      a warmer temperature. If there is no future day for which this is possible, keep answer[i] == 0
+      instead.
+      Constraints: 1 <= len(temperatures) <= 10^5, 30 <= temperatures[i] <= 100.
+    io_examples:
+      - input: "temperatures = [73, 74, 75, 71, 69, 72, 76, 73]"
+        output: "[1, 1, 4, 2, 1, 1, 0, 0]"
+        explanation: Day 0 waits 1 day (74), day 2 (75) waits 4 days (76 at index 6), and days 6-7 have no warmer future day.
+      - input: "temperatures = [30, 40, 50, 60]"
+        output: "[1, 1, 1, 0]"
+        explanation: Strictly increasing temperatures mean every day except the last waits 1 day.
+      - input: "temperatures = [30, 60, 90]"
+        output: "[1, 1, 0]"
+        explanation: Each day is immediately followed by a warmer day until the last day.
+  tags:
+    - monotonic-stack
+    - stack
+    - next-greater-element
+  sources:
+    - https://leetcode.com/problems/daily-temperatures/
+  related:
+    - lc.stack.overview
+    - lc.0853
+    - lc.0084
+    - lc.0239
+    - lc.0042
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - monotonic-stack
+      - next-greater-element
+    hint: Keep a monotonic **non-increasing** stack of unresolved day **indices**; whenever `temperatures[i] > temperatures[stack[-1]]`, pop `prev` and set `ans[prev] = i - prev`.
+    intuition: |
+      For each day `i`, we need the distance `j - i` to the **first future day `j > i` with strictly higher temperature** (`temperatures[j] > temperatures[i]`), or `0` if none exists.
+
+      **Constraints:** $1 \le n \le 10^5$, $30 \le \text{temperatures}[i] \le 100$. Because $n \le 10^5$, $O(n^2)$ nested scanning times out and we need $O(n)$ time.
+
+      **Core invariant:** Maintain a stack of indices whose temperatures are **monotonically non-increasing** from bottom to top (`temperatures[stack[0]] >= ... >= temperatures[stack[-1]]`), representing days still waiting for a warmer future day. When day `i` is strictly warmer than `stack[-1]`, pop `prev = stack.pop()` and immediately resolve `ans[prev] = i - prev` in a `while` loop until the invariant is restored, then push `i`.
+    approaches:
+      - name: Brute Force Forward Scan
+        time: O(n^2)
+        space: O(1) auxiliary (O(n) output)
+        notes: For each day i, scans forward until finding temperatures[j] > temperatures[i]; times out on decreasing inputs of size 10^5.
+        implementations:
+          - lang: python
+            title: Pairwise Forward Search
+            code: |
+              def daily_temperatures(temperatures: list[int]) -> list[int]:
+                  n = len(temperatures)
+                  ans = [0] * n
+                  for i in range(n):
+                      for j in range(i + 1, n):
+                          if temperatures[j] > temperatures[i]:
+                              ans[i] = j - i
+                              break
+                  return ans
+            notes: Establishes exact semantics and motivates avoiding repeated scans over cooler valleys.
+      - name: Monotonic Decreasing Stack of Indices (Canonical Optimal)
+        time: O(n) amortized
+        space: O(n) auxiliary
+        notes: Each index is pushed once and popped at most once; clean single-pass O(n) solution that generalizes to all Next Greater Element problems.
+        implementations:
+          - lang: python
+            title: Monotonic Non-Increasing Stack
+            code: |
+              def daily_temperatures(temperatures: list[int]) -> list[int]:
+                  n = len(temperatures)
+                  ans = [0] * n
+                  stack: list[int] = []
+                  for i, temp in enumerate(temperatures):
+                      while stack and temp > temperatures[stack[-1]]:
+                          prev = stack.pop()
+                          ans[prev] = i - prev
+                      stack.append(i)
+                  return ans
+            notes: Pre-initializing ans = [0] * n automatically sets unresolved days remaining on the stack to 0.
+      - name: Right-to-Left Jump-Pointer DP (O(1) Auxiliary Space)
+        time: O(n) amortized
+        space: O(1) auxiliary (O(n) output)
+        notes: Scans right to left, tracks hottest seen so far, and jumps forward using already-computed ans[i + days] offsets without a stack.
+        implementations:
+          - lang: python
+            title: Backward Jump-Pointer Scan
+            code: |
+              def daily_temperatures(temperatures: list[int]) -> list[int]:
+                  n = len(temperatures)
+                  ans = [0] * n
+                  hottest = 0
+                  for i in range(n - 1, -1, -1):
+                      curr = temperatures[i]
+                      if curr >= hottest:
+                          hottest = curr
+                          continue
+                      days = 1
+                      while temperatures[i + days] <= curr:
+                          days += ans[i + days]
+                      ans[i] = days
+                  return ans
+            notes: Optimal auxiliary space O(1) beyond the required output array; slightly trickier to derive than the monotonic stack.
+    edge_cases:
+      - Single-day input such as [50] must return [0].
+      - Strictly decreasing temperatures such as [90, 80, 70] leave every index on the stack and return [0, 0, 0].
+      - All identical temperatures such as [70, 70, 70] must return [0, 0, 0] (strictly warmer required).
+      - Equal temperatures followed by a warmer day such as [70, 70, 71] must return [2, 1, 0].
+      - Strictly increasing temperatures such as [30, 40, 50] pop immediately on every step and return [1, 1, 0].
+      - Valley shape such as [75, 71, 69, 72, 76] resolves multiple waiting indices in one while-loop burst.
+    pitfalls:
+      - Using >= instead of > in temp > temperatures[stack[-1]] treats equal temperatures as warmer and fails on [70, 70, 71].
+      - Using if instead of while only pops one cooler day per step, missing deeper waiting days in valleys like [75, 71, 69, 72].
+      - Storing target index i instead of distance i - prev in ans[prev].
+      - Pushing raw temperature values onto the stack instead of indices, losing the ability to compute i - prev.
+    follow_ups:
+      - "O(1) auxiliary space (excluding output): scan right to left with jump pointers using already-computed ans[i + days] and a running hottest tracker."
+      - "Circular array (Next Greater Element II, LeetCode 503): loop i from 0 to 2 * n - 1 using i % n, only pushing indices when i < n."
+      - "Online stream of daily prices (Online Stock Span, LeetCode 901): maintain a monotonic decreasing stack of (price, span) pairs for previous-greater queries in amortized O(1) per day."
+      - "Bounded temperature range [30, 100]: scanning backward while tracking the earliest seen index for each of the 71 possible temperatures also achieves O(71 * n) = O(n) time and O(1) extra space."
+    extra: |
+      **Constraints to remember:** $1 \le n \le 10^5$, $30 \le \text{temperatures}[i] \le 100$, **strictly warmer** (`>`), `0` if none.
+
+      **Amortized $O(n)$ key insight:** Even though there is a `while` loop inside the `for` loop, each index `0..n-1` is pushed onto `stack` **once** and popped **at most once**, bounding total stack operations by $2n$.
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Daily Temperatures** (LeetCode #739), what do the constraints ($n \le 10^5$, $30 \le \text{temperatures}[i] \le 100$) rule out and what two $O(n)$ approaches do they enable?
+    back: |
+      **Constraints:** $1 \le n \le 10^5$, $30 \le \text{temperatures}[i] \le 100$.
+
+      - **Ruled out:** Brute-force **$O(n^2)$** forward scanning ($\approx 5 \times 10^9$ comparisons on a decreasing array of length $10^5$ -> TLE).
+      - **Primary $O(n)$ approach:** **Monotonic non-increasing stack** of indices ($O(n)$ amortized time, $O(n)$ auxiliary space), which works for *any* temperature range.
+      - **Auxiliary-space optimization:** Because `ans` itself stores forward jump distances (or because only $71$ integer temperatures exist in `[30, 100]`), a right-to-left jump-pointer DP achieves **$O(n)$ time and $O(1)$ auxiliary space** (excluding the output array).
+
+  - id: approach-brute-intuition
+    type: basic
+    front: |
+      How does the **Brute Force** approach solve **Daily Temperatures** (LeetCode #739), and what redundant work causes it to bottleneck?
+    back: |
+      **Approach:** For each day `i`, scan `j = i + 1, i + 2, ..., n - 1` until `temperatures[j] > temperatures[i]`, record `ans[i] = j - i`, and `break`.
+
+      - **Why it is correct:** Checks future days in chronological order, so the first `j` satisfying `temperatures[j] > temperatures[i]` is guaranteed to be the earliest warmer day.
+      - **Redundant work:** On a long cooling valley like `[90, 89, 88, ..., 30, 91]`, every day re-scans the exact same cooler suffix even though none of those intermediate days can beat an earlier warmer day.
+
+  - id: approach-brute-complexity
+    type: cloze
+    text: |
+      Brute-force **Daily Temperatures** performs up to {{c1::$\frac{n(n - 1)}{2} = \Theta(n^2)$}} comparisons (worst case on a strictly decreasing array) with {{c2::$O(1)$}} auxiliary space (excluding the $O(n)$ output array). For $n = 10^5$, this is $\approx 5 \times 10^9$ operations (TLE).
+    extra: |
+      A monotonic stack remembers unresolved days in decreasing order so each warmer day resolves all cooler waiting days in one amortized $O(1)$ pop per day.
+
+  - id: approach-stack-intuition
+    type: basic
+    front: |
+      Explain how the **Monotonic Non-Increasing Stack** solves **Daily Temperatures** (LeetCode #739) and why it stores **indices** rather than temperatures.
+    back: |
+      **Idea:** Scan left to right while keeping a stack of **unresolved day indices** whose temperatures are non-increasing (`temperatures[stack[0]] >= ... >= temperatures[stack[-1]]`).
+      - When day `i` arrives with `temp = temperatures[i]`, any waiting index `prev` at the top of the stack with `temperatures[prev] < temp` has just found its **first** strictly warmer day: pop `prev` and set `ans[prev] = i - prev`.
+      - Repeat in a `while` loop until the stack is empty or `temperatures[stack[-1]] >= temp`, then push `i`.
+      - Any indices still on the stack after the loop have no warmer future day and remain `0` in `ans`.
+
+      **Why store indices:** An index `prev` gives **both** the temperature (`temperatures[prev]`) and the exact wait distance (`i - prev`).
+
+  - id: approach-stack-complexity
+    type: cloze
+    text: |
+      The monotonic stack solution to **Daily Temperatures** runs in {{c1::$O(n)$ amortized}} time (at most {{c2::$n$ pushes and $n$ pops}} = $2n$ stack operations) and uses {{c3::$O(n)$}} worst-case auxiliary space (realized on a strictly decreasing array where no index is ever popped).
+    extra: |
+      Despite the nested `while` loop, the stack size can never go negative, so total `pop()` calls across the entire execution cannot exceed total `append()` calls ($n$).
+
+  - id: approach-jump-dp-intuition
+    type: basic
+    front: |
+      How does **Right-to-Left Jump-Pointer DP** solve **Daily Temperatures** (LeetCode #739) in $O(n)$ time and **$O(1)$ auxiliary space** (excluding output)?
+    back: |
+      **Idea:** Iterate `i` from `n - 1` down to `0`, maintaining `hottest` (maximum temperature seen to the right):
+      1. If `temperatures[i] >= hottest`: update `hottest = temperatures[i]` and leave `ans[i] = 0` (no warmer day exists to the right).
+      2. Otherwise, a warmer day is guaranteed to exist. Start `days = 1`. While `temperatures[i + days] <= temperatures[i]`, jump directly over the cooler block via `days += ans[i + days]`.
+      3. Once `temperatures[i + days] > temperatures[i]`, set `ans[i] = days`.
+
+      **Why jumping is safe:** Because `temperatures[i + days] <= temperatures[i]`, every day strictly between `i + days` and `i + days + ans[i + days]` is $\le \text{temperatures}[i + \text{days}] \le \text{temperatures}[i]$, so none of them can be warmer than day `i`.
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Prove both **correctness** and **amortized $O(n)$ time complexity** for the monotonic stack solution to **Daily Temperatures** (LeetCode #739).
+    back: |
+      **Correctness (loop invariant):** Before processing day `i`, `stack` holds exactly the indices `< i` that have **no** strictly warmer day in `[0..i - 1]`, ordered by strictly increasing index and monotonically non-increasing temperature.
+      - Any popped `prev` had no warmer day before `i` and satisfies `temperatures[i] > temperatures[prev]`, so `i` is provably its **first** warmer day (`ans[prev] = i - prev`).
+      - Once the `while` loop stops, `temperatures[stack[-1]] >= temperatures[i]`, so pushing `i` restores the non-increasing temperature invariant.
+
+      **Amortized $O(n)$ proof (accounting method):** Assign 2 credits to each index when pushed—1 pays for `append(i)` and 1 is banked on that element to pay for its future `pop()`. Since each of the $n$ indices is pushed once and popped at most once, total work across all iterations of the `for` and `while` loops is at most $2n = \Theta(n)$.
+
+  - id: invariant-monotonic-stack
+    type: cloze
+    text: |
+      In **Daily Temperatures**, the stack stores unresolved {{c1::day indices}} in monotonically {{c2::non-increasing}} temperature order. On day `i`, pop while `stack and {{c3::temperatures[i] > temperatures[stack[-1]]}}`, recording `ans[prev] = {{c4::i - prev}}`.
+    extra: |
+      Strict inequality `>` is essential: equal temperatures must remain on the stack waiting for a strictly warmer day.
+
+  - id: formula-complexity-739
+    type: cloze
+    text: |
+      For **Daily Temperatures** (LeetCode #739):
+      - **Brute Force:** {{c1::$O(n^2)$ time, $O(1)$ auxiliary space}}
+      - **Monotonic Decreasing Stack:** {{c2::$O(n)$ amortized time, $O(n)$ auxiliary space}}
+      - **Right-to-Left Jump-Pointer DP:** {{c3::$O(n)$ amortized time, $O(1)$ auxiliary space (excluding output)}}
+    extra: |
+      Always distinguish auxiliary space from the required $O(n)$ output list `ans`.
+
+  - id: code-optimal-stack
+    type: cloze
+    text: |
+      Complete the monotonic stack solution to **Daily Temperatures**:
+
+      ```python
+      def daily_temperatures(temperatures: list[int]) -> list[int]:
+          ans = [0] * len(temperatures)
+          stack: list[int] = []
+          for i, temp in enumerate(temperatures):
+              while {{c1::stack and temp > temperatures[stack[-1]]}}:
+                  prev = stack.pop()
+                  {{c2::ans[prev] = i - prev}}
+              {{c3::stack.append(i)}}
+          return ans
+      ```
+    extra: |
+      Always push `i` after the `while` loop so day `i` itself can be resolved by a future warmer day.
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace the monotonic stack `daily_temperatures` on `[73, 74, 75, 71, 69, 72, 76, 73]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def daily_temperatures(temperatures: list[int]) -> list[int]:
+            ans = [0] * len(temperatures)
+            stack: list[int] = []
+            for i, temp in enumerate(temperatures):
+                while stack and temp > temperatures[stack[-1]]:
+                    prev = stack.pop()
+                    ans[prev] = i - prev
+                stack.append(i)
+            return ans
+
+        print(daily_temperatures([73, 74, 75, 71, 69, 72, 76, 73]))
+    output: "[1, 1, 4, 2, 1, 1, 0, 0]"
+    explanation: |
+      - `i=0 (73)`: `stack=[0]`.
+      - `i=1 (74)`: pops `0` (`ans[0]=1`), `stack=[1]`.
+      - `i=2 (75)`: pops `1` (`ans[1]=1`), `stack=[2]`.
+      - `i=3 (71)`: `stack=[2, 3]`.
+      - `i=4 (69)`: `stack=[2, 3, 4]`.
+      - `i=5 (72)`: pops `4` (`ans[4]=1`), pops `3` (`ans[3]=2`), `72 <= 75` stops -> `stack=[2, 5]`.
+      - `i=6 (76)`: pops `5` (`ans[5]=1`), pops `2` (`ans[2]=4`) -> `stack=[6]`.
+      - `i=7 (73)`: `stack=[6, 7]` (both remain `0`).
+    gotcha: |
+      At `i=5 (72)`, both `69` and `71` pop in one burst while `75` stays on the stack until `i=6 (76)`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Trace `daily_temperatures` on an equal-temperature plateau `[70, 70, 71]` and a strictly decreasing array `[90, 80, 70]`. What does it print?
+    code:
+      lang: python
+      code: |
+        def daily_temperatures(temperatures: list[int]) -> list[int]:
+            ans = [0] * len(temperatures)
+            stack: list[int] = []
+            for i, temp in enumerate(temperatures):
+                while stack and temp > temperatures[stack[-1]]:
+                    prev = stack.pop()
+                    ans[prev] = i - prev
+                stack.append(i)
+            return ans
+
+        print(daily_temperatures([70, 70, 71]), daily_temperatures([90, 80, 70]))
+    output: "[2, 1, 0] [0, 0, 0]"
+    explanation: |
+      1. On `[70, 70, 71]`:
+         - `i=0 (70)`: `stack=[0]`.
+         - `i=1 (70)`: `70 > 70` is `False` -> `stack=[0, 1]`.
+         - `i=2 (71)`: pops `1` (`ans[1]=1`) and pops `0` (`ans[0]=2`) -> `[2, 1, 0]`.
+      2. On `[90, 80, 70]`:
+         - No pop ever triggers (`stack=[0, 1, 2]`), so all entries stay `0` -> `[0, 0, 0]`.
+    gotcha: |
+      Equal temperatures stack on top of each other until a strictly warmer day pops the entire plateau at once.
+
+  - id: bug-ge-instead-of-gt
+    type: bug-hunt
+    prompt: |
+      This `daily_temperatures` pops whenever `temp >= temperatures[stack[-1]]`. It fails on `[70, 70, 71]`, returning `[1, 1, 0]` instead of `[2, 1, 0]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def daily_temperatures(temperatures: list[int]) -> list[int]:
+            ans = [0] * len(temperatures)
+            stack: list[int] = []
+            for i, temp in enumerate(temperatures):
+                while stack and temp >= temperatures[stack[-1]]:
+                    prev = stack.pop()
+                    ans[prev] = i - prev
+                stack.append(i)
+            return ans
+    good_code:
+      lang: python
+      code: |
+        def daily_temperatures(temperatures: list[int]) -> list[int]:
+            ans = [0] * len(temperatures)
+            stack: list[int] = []
+            for i, temp in enumerate(temperatures):
+                while stack and temp > temperatures[stack[-1]]:
+                    prev = stack.pop()
+                    ans[prev] = i - prev
+                stack.append(i)
+            return ans
+    bug: |
+      Using `>=` treats an **equal** temperature as warmer, popping day `0` (`70`) at day `1` (`70`) and setting `ans[0] = 1` instead of waiting for day `2` (`71`, `ans[0] = 2`). It also wrongly returns `[1, 0]` on `[70, 70]`.
+    explanation: |
+      The problem requires a **strictly warmer** day (`temp > temperatures[stack[-1]]`), so equal temperatures must stay on the stack (making the stack monotonically **non-increasing**, not strictly decreasing).
+
+  - id: bug-if-instead-of-while
+    type: bug-hunt
+    prompt: |
+      This `daily_temperatures` uses `if` instead of `while` when checking the stack top. It passes `[30, 40, 50, 60]` but fails on `[75, 71, 69, 72]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def daily_temperatures(temperatures: list[int]) -> list[int]:
+            ans = [0] * len(temperatures)
+            stack: list[int] = []
+            for i, temp in enumerate(temperatures):
+                if stack and temp > temperatures[stack[-1]]:
+                    prev = stack.pop()
+                    ans[prev] = i - prev
+                stack.append(i)
+            return ans
+    good_code:
+      lang: python
+      code: |
+        def daily_temperatures(temperatures: list[int]) -> list[int]:
+            ans = [0] * len(temperatures)
+            stack: list[int] = []
+            for i, temp in enumerate(temperatures):
+                while stack and temp > temperatures[stack[-1]]:
+                    prev = stack.pop()
+                    ans[prev] = i - prev
+                stack.append(i)
+            return ans
+    bug: |
+      Using `if` pops at most one waiting index per day. On `[75, 71, 69, 72]`, day `3` (`72`) pops only day `2` (`69`) and leaves day `1` (`71`) unresolved, wrongly returning `[0, 0, 1, 0]` instead of `[0, 2, 1, 0]`.
+    explanation: |
+      A single warmer day can resolve arbitrarily many cooler days accumulated on the stack, so a `while` loop is required to restore the monotonic invariant.
+
+  - id: bug-store-index-not-distance
+    type: bug-hunt
+    prompt: |
+      This `daily_temperatures` records `ans[prev] = i` instead of `i - prev`. It fails on `[73, 74, 75, 71, 69, 72, 76, 73]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def daily_temperatures(temperatures: list[int]) -> list[int]:
+            ans = [0] * len(temperatures)
+            stack: list[int] = []
+            for i, temp in enumerate(temperatures):
+                while stack and temp > temperatures[stack[-1]]:
+                    prev = stack.pop()
+                    ans[prev] = i
+                stack.append(i)
+            return ans
+    good_code:
+      lang: python
+      code: |
+        def daily_temperatures(temperatures: list[int]) -> list[int]:
+            ans = [0] * len(temperatures)
+            stack: list[int] = []
+            for i, temp in enumerate(temperatures):
+                while stack and temp > temperatures[stack[-1]]:
+                    prev = stack.pop()
+                    ans[prev] = i - prev
+                stack.append(i)
+            return ans
+    bug: |
+      Assigning `ans[prev] = i` stores the **index** of the warmer day rather than the **number of days waited** (`i - prev`), wrongly returning `[1, 2, 6, 5, 5, 6, 0, 0]` instead of `[1, 1, 4, 2, 1, 1, 0, 0]`.
+    explanation: |
+      Notice `ans[0]` still happens to equal `1` when `prev = 0`, which can mask the bug on trivial 2-element tests—always verify `i - prev` on indices `prev > 0`.
+
+  - id: api-list-as-stack
+    type: api
+    symbol: "list as LIFO stack (append / pop / [-1])"
+    signature: "stack.append(x) -> None; stack.pop() -> T; stack[-1] -> T"
+    summary: Python's built-in `list` supports $O(1)$ amortized push (`append`), $O(1)$ pop from the right (`pop()`), and $O(1)$ peek (`stack[-1]`), making it the idiomatic stack container.
+    when_to_use:
+      - 'Monotonic stacks (Daily Temperatures #739, Largest Rectangle #84, Car Fleet #853) and DFS traversals.'
+      - Any LIFO workflow where operations occur exclusively at the tail of the list.
+    code_examples:
+      - lang: python
+        title: Idiomatic Monotonic Stack Operations
+        code: |
+          temps = [75, 71, 69, 72]
+          ans = [0] * len(temps)
+          stack: list[int] = []
+          for i, t in enumerate(temps):
+              while stack and t > temps[stack[-1]]:
+                  prev = stack.pop()
+                  ans[prev] = i - prev
+              stack.append(i)
+          print(ans)
+    alternatives:
+      - name: "collections.deque"
+        difference: 'Also $O(1)$ at the right end, plus $O(1)$ `popleft()` for queues/sliding-window monotonic deques (Sliding Window Maximum #239); slightly less compact than `list` for pure LIFO stacks.'
+      - name: "list.pop(0)"
+        difference: Shifts every remaining element in $O(n)$ time—never use `pop(0)` on a Python `list` in a loop.
+    bidirectional: true
+    extra: |
+      Always guard `stack[-1]` with `while stack and ...` (empty list is falsy in Python) to prevent `IndexError`.
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three main approaches for Daily Temperatures (LeetCode #739).'
+    items:
+      - Brute Force Forward Scan
+      - Monotonic Decreasing Stack
+      - Right-to-Left Jump-Pointer DP
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(n^2)$'
+          - '$O(n)$ amortized'
+          - '$O(n)$ amortized'
+      - aspect: Auxiliary Space (excl. output)
+        values:
+          - '$O(1)$'
+          - '$O(n)$'
+          - '$O(1)$'
+      - aspect: Traversal Direction
+        values:
+          - Left to right
+          - Left to right
+          - Right to left
+      - aspect: Interview Recommendation
+        values:
+          - Baseline only (TLEs for $n = 10^5$)
+          - Primary canonical solution
+          - Strong follow-up for $O(1)$ extra space
+    explanation: |
+      Lead with the **monotonic non-increasing stack** ($O(n)$ time, $O(n)$ space) because it is clean, bug-resistant, and directly transfers to Next Greater Element and Histogram problems; mention **Right-to-Left Jump-Pointer DP** if asked to optimize auxiliary space to $O(1)$.
+
+  - id: trap-nested-while-complexity
+    type: mcq
+    prompt: |
+      The monotonic stack solution for **Daily Temperatures** contains a `while` loop nested inside a `for` loop. Why is its time complexity $O(n)$ rather than $O(n^2)$?
+    options:
+      - text: Every index is pushed onto the stack exactly once and popped at most once, so the `while` loop executes at most $n$ pops in total across the entire `for` loop.
+        correct: true
+        why: Total stack operations are $\le n$ pushes + $n$ pops = $2n$, giving $O(n)$ amortized time regardless of how many pops happen in a single burst.
+      - text: Because `30 <= temperatures[i] <= 100` limits the `while` loop to at most 70 iterations per day.
+        correct: false
+        why: Even if all temperatures were equal (`70, 70, ..., 70, 71`), a single day could pop $n - 1$ indices—yet the overall complexity is still $O(n)$ because those popped indices can never be popped again.
+      - text: Because `stack` is cleared on every outer iteration.
+        correct: false
+        why: '`stack` persists across iterations; only elements strictly cooler than `temperatures[i]` are popped.'
+      - text: Because Python's `list.pop()` runs in $O(\log n)$ time.
+        correct: false
+        why: '`list.pop()` (from the tail) runs in $O(1)$ time, not $O(\log n)$.'
+    explanation: |
+      Amortized analysis looks at the **aggregate** number of pops across all $n$ iterations ($\le n$), not the worst-case pops on a single iteration.
+
+  - id: trap-equal-temperatures
+    type: mcq
+    prompt: |
+      On `temperatures = [70, 70, 71]`, what happens to the monotonic stack invariant at `i = 1` (`temperatures[1] = 70`), and what must the output be?
+    options:
+      - text: Index `0` stays on the stack (stack becomes `[0, 1]`, non-increasing), and index `2` (`71`) pops both to produce `[2, 1, 0]`.
+        correct: true
+        why: The problem asks for a **strictly warmer** day (`>`), so day `1` (`70`) does not satisfy day `0` (`70`); both wait for day `2` (`71`).
+      - text: Index `0` is popped at `i = 1` because `70 >= 70`, producing `[1, 1, 0]`.
+        correct: false
+        why: Equal temperature is not warmer—popping on `>=` gives the wrong answer `[1, 1, 0]`.
+      - text: Index `1` is skipped without pushing so the stack stays strictly decreasing, producing `[2, 0, 0]`.
+        correct: false
+        why: Skipping index `1` leaves `ans[1] = 0` even though day `2` (`71`) is 1 day after day `1`.
+      - text: Both indices are popped at `i = 1`, producing `[0, 0, 0]`.
+        correct: false
+        why: Day `2` (`71`) is strictly warmer than both earlier days, so neither should be `0`.
+    explanation: |
+      Because equal temperatures do not resolve each other, the stack is **monotonically non-increasing** (`>=`), never strictly decreasing.
+
+  - id: cue-next-greater-element
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #739):** Array of length $n \le 10^5$; for every index `i`, find the **distance to the next strictly greater element** to its right (or `0` if none). What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Monotonic Non-Increasing Stack of Indices**, popping `prev` whenever `arr[i] > arr[stack[-1]]` and recording `ans[prev] = i - prev`.
+
+      **Complexity:** $O(n)$ amortized time ($\le 2n$ stack ops) and $O(n)$ auxiliary space (or $O(1)$ auxiliary space via right-to-left jump-pointer DP).
+    hint: Next greater element to the right for all indices -> monotonic non-increasing stack of indices.
+
+  - id: edge-cases-739
+    type: basic
+    front: |
+      List the **5 must-test edge cases** for **Daily Temperatures** (LeetCode #739) and the exact bug each one catches.
+    back: |
+      1. **`[50]` (single element):** Verifies loop runs cleanly and returns `[0]`.
+      2. **`[90, 80, 70]` (strictly decreasing):** Worst-case stack size $n$; verifies leftover indices stay `0` -> `[0, 0, 0]`.
+      3. **`[70, 70, 71]` (equal plateau before warmer day):** Catches `>=` instead of `>` -> must return `[2, 1, 0]`.
+      4. **`[75, 71, 69, 72]` (cooling valley resolved by one warmer day):** Catches `if` instead of `while` -> must return `[0, 2, 1, 0]`.
+      5. **`[30, 40, 50, 60]` (strictly increasing):** Verifies immediate pop on every step -> `[1, 1, 1, 0]`.
+
+  - id: followup-variants
+    type: basic
+    front: |
+      How do you adapt **Daily Temperatures** (LeetCode #739) for **$O(1)$ auxiliary space**, **circular arrays** (#503), and **online streaming** (#901)?
+    back: |
+      1. **$O(1)$ auxiliary space (excluding output):** Scan right to left tracking `hottest`; whenever `temperatures[i] < hottest`, jump forward via `days += ans[i + days]` while `temperatures[i + days] <= temperatures[i]`. Still $O(n)$ amortized time.
+      2. **Circular array (Next Greater Element II, LeetCode #503):** Iterate `i` over `range(2 * n)` using `idx = i % n`; pop waiting indices whenever `nums[idx] > nums[stack[-1]]`, and only push `idx` during the first pass (`if i < n: stack.append(idx)`).
+      3. **Online Stock Span (LeetCode #901):** Maintain a monotonic decreasing stack of `(price, span)` pairs; on each `next(price)`, pop while `stack[-1][0] <= price`, accumulating `span += stack.pop()[1]`, push `(price, span)`, and return `span` in $O(1)$ amortized time per call.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 45-second **interview narration script** for **Daily Temperatures** (LeetCode #739): clarify -> baseline -> optimize -> verify.
+    back: |
+      1. **Clarify:** *"Must the future day be **strictly** warmer (`>`), and should days with no warmer future day output `0`?"* (Yes, strictly warmer, `0` if none; $n \le 10^5$.)
+      2. **Baseline:** *"Scanning forward from each day takes $O(n^2)$ time and $O(1)$ extra space, which TLEs for $n = 10^5$ on decreasing arrays because we repeatedly re-scan the same cooler valleys."*
+      3. **Optimize:** *"Keep a monotonic non-increasing stack of unresolved day **indices**. On day `i`, while `stack` is non-empty and `temperatures[i] > temperatures[stack[-1]]`, pop `prev` and set `ans[prev] = i - prev`, then push `i`. Each index is pushed once and popped at most once, so it's $O(n)$ amortized time and $O(n)$ auxiliary space (or $O(1)$ extra space with right-to-left jump-pointer DP)."*
+      4. **Verify:** *"I'll dry-run `[70, 70, 71]` (confirming strict `>` produces `[2, 1, 0]`) and `[75, 71, 69, 72]` (confirming `while` pops multiple days)."*

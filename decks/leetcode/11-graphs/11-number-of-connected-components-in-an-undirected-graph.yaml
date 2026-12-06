@@ -1,0 +1,644 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# LeetCode #323: Number of Connected Components in an Undirected Graph (Graphs #11).
+# Covers adjacency-list BFS/DFS and optimal O(V + E * alpha(V)) Union-Find with path compression and union by rank.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: lc.0323
+  name: "11. Number of Connected Components in an Undirected Graph"
+  summary: Count connected components in an undirected graph in O(V + E * alpha(V)) time and O(V) space using Disjoint Set Union (Union-Find) with path compression and union by rank.
+  problem:
+    number: 323
+    title: Number of Connected Components in an Undirected Graph
+    difficulty: medium
+    platform: leetcode
+    url: https://leetcode.com/problems/number-of-connected-components-in-an-undirected-graph/
+    statement: >-
+      You have a graph of n nodes labeled from 0 to n - 1. You are given an integer n and an array
+      edges where edges[i] = [a_i, b_i] indicates that there is an undirected edge between a_i and
+      b_i in the graph. Return the number of connected components in the graph.
+      Constraints: 1 <= n <= 2000, 0 <= edges.length <= 5000, edges[i].length == 2,
+      0 <= a_i <= b_i < n, a_i != b_i, there are no repeated edges.
+    io_examples:
+      - input: "n = 5, edges = [[0, 1], [1, 2], [3, 4]]"
+        output: "2"
+        explanation: Components are {0, 1, 2} and {3, 4}.
+      - input: "n = 5, edges = [[0, 1], [1, 2], [2, 3], [3, 4]]"
+        output: "1"
+        explanation: All 5 nodes form a single connected chain.
+      - input: "n = 4, edges = []"
+        output: "4"
+        explanation: With 0 edges, every isolated vertex is its own connected component.
+  tags:
+    - graphs
+    - union-find
+    - dfs
+    - bfs
+  sources:
+    - https://leetcode.com/problems/number-of-connected-components-in-an-undirected-graph/
+  related:
+    - lc.graphs.overview
+    - lc.0261
+    - lc.0684
+    - lc.0200
+cards:
+  - id: core
+    type: leetcode
+    patterns:
+      - union-find
+      - dfs
+      - bfs
+    hint: Start with `components = n` singleton sets; for each edge `(u, v)`, decrement `components` by `1` iff `find(u) != find(v)` (merging roots via path compression + union by rank).
+    intuition: |
+      **Problem reframing:** Partition `n` vertices (`0..n - 1`) into maximal equivalence classes under reachability via undirected `edges` and count the number of classes.
+
+      **Constraints:** $1 \le V \le 2000$, $0 \le E \le 5000$, `0`-indexed vertices, isolated vertices allowed (`edges` may be empty), no duplicate edges or self-loops.
+
+      **Core invariant:** With **Union-Find (DSU)**, initialize `components = n` and `parent = list(range(n))`. Processing an edge `(u, v)` merges two distinct components iff `find(u) != find(v)`, reducing `components` by `1`—without ever allocating an $O(V + E)$ adjacency list.
+    approaches:
+      - name: Adjacency-List BFS
+        time: O(V + E)
+        space: O(V + E)
+        notes: Builds an undirected adjacency list and launches a BFS from every unvisited node in 0..n-1, marking visited on enqueue.
+        implementations:
+          - lang: python
+            title: Adjacency-List BFS
+            code: |
+              from collections import deque
+
+
+              def count_components(n: int, edges: list[list[int]]) -> int:
+                  adj: list[list[int]] = [[] for _ in range(n)]
+                  for u, v in edges:
+                      adj[u].append(v)
+                      adj[v].append(u)
+
+                  visited = [False] * n
+                  components = 0
+                  for start in range(n):
+                      if visited[start]:
+                          continue
+                      components += 1
+                      visited[start] = True
+                      q = deque([start])
+                      while q:
+                          node = q.popleft()
+                          for nbr in adj[node]:
+                              if not visited[nbr]:
+                                  visited[nbr] = True
+                                  q.append(nbr)
+                  return components
+            notes: Linear O(V + E) time and O(V + E) space for adjacency list, visited array, and queue.
+      - name: Adjacency-List DFS
+        time: O(V + E)
+        space: O(V + E)
+        notes: Builds an undirected adjacency list and runs iterative DFS from each unvisited vertex 0..n-1.
+        implementations:
+          - lang: python
+            title: Iterative Adjacency-List DFS
+            code: |
+              def count_components(n: int, edges: list[list[int]]) -> int:
+                  adj: list[list[int]] = [[] for _ in range(n)]
+                  for u, v in edges:
+                      adj[u].append(v)
+                      adj[v].append(u)
+
+                  visited = [False] * n
+                  components = 0
+                  for start in range(n):
+                      if visited[start]:
+                          continue
+                      components += 1
+                      visited[start] = True
+                      stack = [start]
+                      while stack:
+                          node = stack.pop()
+                          for nbr in adj[node]:
+                              if not visited[nbr]:
+                                  visited[nbr] = True
+                                  stack.append(nbr)
+                  return components
+            notes: Iterative stack avoids recursion depth limits while keeping O(V + E) time and space.
+      - name: Union-Find (DSU) with Path Compression & Union by Rank (Optimal Space)
+        time: O(V + E * alpha(V))
+        space: O(V)
+        notes: Processes edges directly in a single pass without building an adjacency list, achieving O(V) space and near-linear O(V + E * alpha(V)) time.
+        implementations:
+          - lang: python
+            title: Path-Compressed Union by Rank DSU
+            code: |
+              def count_components(n: int, edges: list[list[int]]) -> int:
+                  parent = list(range(n))
+                  rank = [0] * n
+
+                  def find(x: int) -> int:
+                      while parent[x] != x:
+                          parent[x] = parent[parent[x]]
+                          x = parent[x]
+                      return x
+
+                  def union(a: int, b: int) -> int:
+                      ra, rb = find(a), find(b)
+                      if ra == rb:
+                          return 0
+                      if rank[ra] < rank[rb]:
+                          ra, rb = rb, ra
+                      parent[rb] = ra
+                      if rank[ra] == rank[rb]:
+                          rank[ra] += 1
+                      return 1
+
+                  components = n
+                  for u, v in edges:
+                      components -= union(u, v)
+                  return components
+            notes: Uses iterative path halving + union by rank for O(alpha(V)) amortized per edge and O(V) space.
+    edge_cases:
+      - Empty edge list (edges = []) must return n (all vertices isolated).
+      - Single vertex (n = 1, edges = []) must return 1.
+      - Cyclic redundant edges (e.g., triangle [0, 1], [1, 2], [2, 0]) must not decrement components below the true count.
+      - Disconnected components of mixed sizes including isolated vertices (e.g., n = 5, edges = [[0, 1]] -> 4).
+    pitfalls:
+      - Linking parent[a] = b instead of parent[find(a)] = find(b) detaches a from its existing root and corrupts component counts.
+      - Decrementing components on every edge without checking find(a) != find(b) over-decrements on cyclic edges.
+      - Iterating DFS/BFS only over keys present in edges (instead of range(n)) skips isolated degree-0 vertices.
+      - Marking visited on BFS pop instead of enqueue allows duplicate enqueues on dense graphs.
+    follow_ups:
+      - "Graph Valid Tree (LeetCode #261): an undirected graph on n nodes is a tree iff len(edges) == n - 1 AND count_components(n, edges) == 1."
+      - "Number of Islands II (LeetCode #305): dynamic edge/land arrivals where Union-Find answers online component counts in O(alpha(V)) per update (DFS/BFS would re-scan the whole graph)."
+      - "Track largest component size: replace rank with size = [1] * n and add size[ra] += size[rb] on merge."
+    extra: |
+      **Why Union-Find shines over DFS/BFS here:** Even though DFS/BFS and DSU have nearly identical asymptotic time, DSU skips building the $O(V + E)$ adjacency list (using only **$O(V)$** space) and naturally supports **streaming / online** edge arrivals.
+
+  - id: constraints-complexity
+    type: basic
+    front: |
+      For **Number of Connected Components in an Undirected Graph** (LeetCode #323), what do the constraints ($1 \le V \le 2000$, $0 \le E \le 5000$, `0`-indexed) imply about complexity and edge cases?
+    back: |
+      - **Linear / near-linear target:** $O(V + E)$ (DFS/BFS) or $O(V + E \cdot \alpha(V))$ (Union-Find) runs in microseconds.
+      - **Space advantage of DSU:** When $E \gg V$, DFS/BFS requires $O(V + E)$ memory for the adjacency list, whereas Union-Find stores only `parent` and `rank` arrays of length $V$ (**$O(V)$ space**).
+      - **$E = 0$ allowed:** Vertices `0..n - 1` can have zero incident edges, so every isolated node counts as its own component.
+
+  - id: approach-bfs-intuition
+    type: basic
+    front: |
+      How does **Adjacency-List BFS** count connected components in **LeetCode #323**, and why must `visited[nbr] = True` happen **on enqueue**?
+    back: |
+      **Approach:** Build an undirected adjacency list `adj` of size `n`. Loop `start` from `0` to `n - 1`: if `not visited[start]`, increment `components += 1`, mark `visited[start] = True`, and run BFS to mark every vertex reachable from `start`.
+
+      - **Mark on enqueue, never on pop:** If you wait to mark `visited` until `q.popleft()`, multiple neighbors on the same frontier can enqueue the same vertex repeatedly, causing redundant queue entries and memory spikes on dense subgraphs.
+
+  - id: approach-bfs-complexity
+    type: cloze
+    text: |
+      Adjacency-list BFS for **Number of Connected Components** (`#323`) runs in {{c1::$O(V + E)$::time}} time (every vertex visited once and every undirected edge scanned twice) and {{c2::$O(V + E)$::space}} auxiliary space (adjacency list + `visited` + queue).
+
+  - id: approach-dfs-intuition
+    type: basic
+    front: |
+      How does **Adjacency-List DFS** solve **LeetCode #323**, and when should you prefer an iterative stack over recursion?
+    back: |
+      **Approach:** Build `adj` of size `n`, iterate `start` in `range(n)`, and whenever `not visited[start]`, increment `components` and explore the entire connected component with DFS.
+
+      - **Iterative vs. recursive:** For $V = 2000$, a single chain component (`0-1-2-...-1999`) has recursion depth `2000`, which exceeds Python's default recursion limit of `1000`! Using an explicit `stack` avoids `RecursionError` cleanly.
+
+  - id: approach-dfs-complexity
+    type: cloze
+    text: |
+      Adjacency-list DFS for **LeetCode #323** takes {{c1::$O(V + E)$::time}} time and {{c2::$O(V + E)$::space}} space, and a chain of $2000$ nodes exceeds Python's default recursion limit (`1000`), favoring an {{c3::iterative stack or Union-Find::safe alternative}}.
+
+  - id: approach-optimal-intuition
+    type: basic
+    front: |
+      Explain the **Union-Find (DSU)** mental model for **Number of Connected Components** (LeetCode #323).
+    back: |
+      Start with `n` completely isolated vertices (`components = n`), each in its own singleton set (`parent[i] = i`).
+
+      For each undirected edge `(u, v)`:
+      - Find the canonical roots `ra = find(u)` and `rb = find(v)`.
+      - If `ra == rb`: `u` and `v` are **already** in the same component (the edge closes a cycle) -> do nothing (`components` unchanged).
+      - If `ra != rb`: link the shorter-rank root under the taller-rank root -> two distinct components merge into one (`components -= 1`).
+
+  - id: approach-optimal-proof
+    type: basic
+    front: |
+      Why do **path compression** and **union by rank** need to be used **together** in Union-Find to achieve $O(\alpha(V))$ amortized time, and what is the total complexity for **LeetCode #323**?
+    back: |
+      - **Union by rank alone:** Tree height stays $\le \lfloor \log_2 V \rfloor$ -> **$O(\log V)$ worst-case** per `find`.
+      - **Path compression alone:** Flattens accessed paths -> **$O(\log V)$ amortized** per `find`.
+      - **Both together (Tarjan's theorem):** Amortized cost per `find`/`union` drops to **$O(\alpha(V))$** (inverse Ackermann function, $\alpha(V) \le 4$ for every practical $V < 10^{80}$).
+      - **Total for `#323`:** $O(V)$ initialization + $E$ union calls = **$O(V + E \cdot \alpha(V))$ time** and **$O(V)$ space**.
+
+  - id: invariant-dsu-ops
+    type: cloze
+    text: |
+      In Union-Find (**LeetCode #323**):
+      - `find(x)` compresses paths via `{{c1::parent[x] = find(parent[x]) (or path halving parent[x] = parent[parent[x]])::path compression}}`.
+      - `union(a, b)` links roots `ra, rb = find(a), find(b)` (never raw `a, b`), attaching the smaller-rank root under the larger-rank root, and decrements `components` **only when** `{{c2::ra != rb::distinct roots}}`.
+
+  - id: cloze-complexity
+    type: cloze
+    text: |
+      Complexity comparison for **Number of Connected Components** (LeetCode #323):
+      - **Adjacency-List BFS / DFS:** {{c1::$O(V + E)$ time, $O(V + E)$ space}}
+      - **Union-Find (Path Compression + Union by Rank):** {{c2::$O(V + E \cdot \alpha(V))$ time, $O(V)$ space}}
+
+  - id: cloze-code
+    type: cloze
+    text: |
+      Complete the `union` helper for **LeetCode #323**:
+
+      ```python
+      def union(a: int, b: int) -> int:
+          ra, rb = {{c1::find(a), find(b)}}
+          if ra == rb:
+              return {{c2::0}}
+          if rank[ra] < rank[rb]:
+              ra, rb = rb, ra
+          {{c3::parent[rb] = ra}}
+          if rank[ra] == rank[rb]:
+              rank[ra] += 1
+          return {{c4::1}}
+      ```
+
+  - id: trace-standard
+    type: code-output
+    prompt: |
+      Trace Union-Find on `n = 5, edges = [[0, 1], [1, 2], [3, 4]]`, logging `(u, v, merged, components)` after each edge. What does it print?
+    code:
+      lang: python
+      code: |
+        def trace_components(n: int, edges: list[list[int]]) -> int:
+            parent = list(range(n))
+            rank = [0] * n
+
+            def find(x: int) -> int:
+                while parent[x] != x:
+                    parent[x] = parent[parent[x]]
+                    x = parent[x]
+                return x
+
+            def union(a: int, b: int) -> int:
+                ra, rb = find(a), find(b)
+                if ra == rb:
+                    return 0
+                if rank[ra] < rank[rb]:
+                    ra, rb = rb, ra
+                parent[rb] = ra
+                if rank[ra] == rank[rb]:
+                    rank[ra] += 1
+                return 1
+
+            comps = n
+            log: list[tuple[int, int, int, int]] = []
+            for u, v in edges:
+                m = union(u, v)
+                comps -= m
+                log.append((u, v, m, comps))
+            print(log, "ANS:", comps)
+            return comps
+
+
+        trace_components(5, [[0, 1], [1, 2], [3, 4]])
+    output: "[(0, 1, 1, 4), (1, 2, 1, 3), (3, 4, 1, 2)] ANS: 2"
+    explanation: |
+      - Start: `comps = 5` (`{0}, {1}, {2}, {3}, {4}`).
+      - `(0, 1)` merges `{0}` & `{1}` -> `comps = 4`.
+      - `(1, 2)` merges `{0, 1}` & `{2}` -> `comps = 3`.
+      - `(3, 4)` merges `{3}` & `{4}` -> `comps = 2` (`{0, 1, 2}` and `{3, 4}`).
+    gotcha: |
+      Each successful `union` decreases `comps` by exactly `1`; total merges can never exceed `n - 1`.
+
+  - id: trace-edge
+    type: code-output
+    prompt: |
+      Run Union-Find `count_components` on three edge cases: `(4, [])` (all isolated), `(4, [[0, 1], [1, 2], [2, 0]])` (cycle + 1 isolated), and `(1, [])`. What does it print?
+    code:
+      lang: python
+      code: |
+        def count_components(n: int, edges: list[list[int]]) -> int:
+            parent = list(range(n))
+            rank = [0] * n
+
+            def find(x: int) -> int:
+                while parent[x] != x:
+                    parent[x] = parent[parent[x]]
+                    x = parent[x]
+                return x
+
+            def union(a: int, b: int) -> int:
+                ra, rb = find(a), find(b)
+                if ra == rb:
+                    return 0
+                if rank[ra] < rank[rb]:
+                    ra, rb = rb, ra
+                parent[rb] = ra
+                if rank[ra] == rank[rb]:
+                    rank[ra] += 1
+                return 1
+
+            return n - sum(union(u, v) for u, v in edges)
+
+
+        print(
+            count_components(4, []),
+            count_components(4, [[0, 1], [1, 2], [2, 0]]),
+            count_components(1, []),
+        )
+    output: "4 2 1"
+    explanation: |
+      1. `(4, [])`: 0 merges -> `4 - 0 = 4`.
+      2. `(4, [[0, 1], [1, 2], [2, 0]])`: `(0, 1)` merges (`1`), `(1, 2)` merges (`1`), `(2, 0)` finds same root (`0`) -> `4 - 2 = 2` (`{0, 1, 2}` and `{3}`).
+      3. `(1, [])`: `1 - 0 = 1`.
+    gotcha: |
+      Cyclic edge `(2, 0)` returns `0` because `find(2) == find(0)`, keeping `components` exact.
+
+  - id: bug-dsu-missing-root-assign
+    type: bug-hunt
+    prompt: |
+      This Union-Find assigns `parent[v] = u` directly instead of linking roots `parent[rb] = ra`. It returns `0` instead of `1` on `n = 4, edges = [[0, 1], [2, 3], [1, 3], [0, 2]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def count_components(n: int, edges: list[list[int]]) -> int:
+            parent = list(range(n))
+
+            def find(x: int) -> int:
+                while parent[x] != x:
+                    x = parent[x]
+                return x
+
+            comps = n
+            for u, v in edges:
+                if find(u) != find(v):
+                    parent[v] = u
+                    comps -= 1
+            return comps
+    good_code:
+      lang: python
+      code: |
+        def count_components(n: int, edges: list[list[int]]) -> int:
+            parent = list(range(n))
+
+            def find(x: int) -> int:
+                while parent[x] != x:
+                    parent[x] = parent[parent[x]]
+                    x = parent[x]
+                return x
+
+            comps = n
+            for u, v in edges:
+                ra, rb = find(u), find(v)
+                if ra != rb:
+                    parent[rb] = ra
+                    comps -= 1
+            return comps
+    bug: |
+      Setting `parent[v] = u` detaches `v` from its existing root: on `[[0, 1], [2, 3], [1, 3], [0, 2]]`, `[2, 3]` sets `parent[3] = 2`, then `[1, 3]` overwrites `parent[3] = 1` (orphaning `2`!), so `[0, 2]` sees `find(0) != find(2)` and decrements `comps` to `0` instead of `1`.
+    explanation: |
+      Always link the **canonical roots** `parent[rb] = ra`, never the raw endpoints `u, v`, so the entire subtree of `rb` moves together.
+
+  - id: bug-dsu-always-decrement
+    type: bug-hunt
+    prompt: |
+      This Union-Find decrements `components` on every edge without checking whether `ra != rb`. It fails on `n = 4, edges = [[0, 1], [1, 2], [2, 0]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        def count_components(n: int, edges: list[list[int]]) -> int:
+            parent = list(range(n))
+
+            def find(x: int) -> int:
+                while parent[x] != x:
+                    parent[x] = parent[parent[x]]
+                    x = parent[x]
+                return x
+
+            comps = n
+            for u, v in edges:
+                ra, rb = find(u), find(v)
+                parent[rb] = ra
+                comps -= 1
+            return comps
+    good_code:
+      lang: python
+      code: |
+        def count_components(n: int, edges: list[list[int]]) -> int:
+            parent = list(range(n))
+
+            def find(x: int) -> int:
+                while parent[x] != x:
+                    parent[x] = parent[parent[x]]
+                    x = parent[x]
+                return x
+
+            comps = n
+            for u, v in edges:
+                ra, rb = find(u), find(v)
+                if ra != rb:
+                    parent[rb] = ra
+                    comps -= 1
+            return comps
+    bug: |
+      Edge `[2, 0]` connects two nodes already in the same component (`ra == rb`), yet `comps -= 1` still executes—returning `1` instead of `2` (and even negative counts on dense graphs!).
+    explanation: |
+      An edge reduces the component count if and only if its endpoints belong to **different** components (`ra != rb`).
+
+  - id: bug-dfs-only-edge-nodes
+    type: bug-hunt
+    prompt: |
+      This DFS builds `adj` with `defaultdict(list)` and iterates `for start in list(adj):` instead of `range(n)`. It fails on `n = 5, edges = [[0, 1]]`. Find and fix the bug.
+    bad_code:
+      lang: python
+      code: |
+        from collections import defaultdict
+
+
+        def count_components(n: int, edges: list[list[int]]) -> int:
+            adj: dict[int, list[int]] = defaultdict(list)
+            for u, v in edges:
+                adj[u].append(v)
+                adj[v].append(u)
+
+            visited: set[int] = set()
+            comps = 0
+            for start in list(adj):
+                if start in visited:
+                    continue
+                comps += 1
+                stack = [start]
+                visited.add(start)
+                while stack:
+                    node = stack.pop()
+                    for nbr in adj[node]:
+                        if nbr not in visited:
+                            visited.add(nbr)
+                            stack.append(nbr)
+            return comps
+    good_code:
+      lang: python
+      code: |
+        from collections import defaultdict
+
+
+        def count_components(n: int, edges: list[list[int]]) -> int:
+            adj: dict[int, list[int]] = defaultdict(list)
+            for u, v in edges:
+                adj[u].append(v)
+                adj[v].append(u)
+
+            visited: set[int] = set()
+            comps = 0
+            for start in range(n):
+                if start in visited:
+                    continue
+                comps += 1
+                stack = [start]
+                visited.add(start)
+                while stack:
+                    node = stack.pop()
+                    for nbr in adj[node]:
+                        if nbr not in visited:
+                            visited.add(nbr)
+                            stack.append(nbr)
+            return comps
+    bug: |
+      Isolated vertices (`2, 3, 4`) never appear in `edges`, so they are absent from `adj`—iterating `for start in list(adj):` ignores them and returns `1` instead of `4`!
+    explanation: |
+      Always iterate over all `n` vertices (`for start in range(n):`), not just keys populated from `edges`.
+
+  - id: api-dsu-template
+    type: api
+    symbol: Union-Find (Disjoint Set Union)
+    signature: 'parent = list(range(n)); rank = [0] * n; find(x) -> int; union(a, b) -> bool'
+    summary: Compact $O(V)$-space data structure tracking dynamic connectivity with $O(\alpha(V))$ amortized `find` and `union` via path compression + union by rank.
+    when_to_use:
+      - 'Counting connected components (`#323`), checking tree validity (`#261`), or detecting cycle-closing edges (`#684`).'
+      - 'Streaming/online edge arrivals where rebuilding an adjacency list per update is too slow.'
+    code_examples:
+      - lang: python
+        title: Minimal DSU Connectivity Check
+        code: |
+          parent = list(range(4))
+
+          def find(x: int) -> int:
+              while parent[x] != x:
+                  parent[x] = parent[parent[x]]
+                  x = parent[x]
+              return x
+
+          parent[find(1)] = find(0)
+          parent[find(2)] = find(1)
+          print(find(0) == find(2), find(0) == find(3))
+    alternatives:
+      - name: Adjacency-List DFS / BFS
+        difference: 'Simpler if you also need shortest paths, traversal order, or bipartiteness, but uses $O(V + E)$ space.'
+    bidirectional: true
+
+  - id: tradeoff-approaches
+    type: comparison
+    prompt: 'Compare the three approaches for Number of Connected Components in an Undirected Graph (LeetCode #323).'
+    items:
+      - Adjacency-List BFS
+      - Adjacency-List DFS
+      - Union-Find (DSU)
+    criteria:
+      - aspect: Time Complexity
+        values:
+          - '$O(V + E)$'
+          - '$O(V + E)$'
+          - '$O(V + E \cdot \alpha(V))$'
+      - aspect: Auxiliary Space
+        values:
+          - '$O(V + E)$'
+          - '$O(V + E)$'
+          - '$O(V)$'
+      - aspect: Handles Streaming Edges
+        values:
+          - "No"
+          - "No"
+          - "Yes"
+      - aspect: When to Pick
+        values:
+          - When shortest-path / level info is also needed
+          - Standard static graph traversal
+          - Optimal space & dynamic connectivity
+    explanation: |
+      **Union-Find** avoids allocating an $O(V + E)$ adjacency list and generalizes directly to Graph Valid Tree (`#261`) and Redundant Connection (`#684`).
+
+  - id: trap-dsu-optimizations
+    type: mcq
+    prompt: |
+      In Disjoint Set Union (Union-Find), what is the amortized time complexity per operation when using **both** path compression and union by rank compared to using **only one** of them?
+    options:
+      - text: 'Both together give $O(\alpha(V))$ amortized; either path compression alone or union by rank alone gives $O(\log V)$.'
+        correct: true
+        why: 'Union by rank alone bounds height at $O(\log V)$ worst-case, path compression alone gives $O(\log V)$ amortized, and combining both achieves inverse Ackermann $O(\alpha(V))$.'
+      - text: 'Path compression alone already gives $O(\alpha(V))$ amortized; union by rank has no asymptotic effect.'
+        correct: false
+        why: 'Without union by rank/size, adversarial sequences can force $O(\log V)$ amortized cost per operation.'
+      - text: 'Both together give $O(1)$ strict worst-case time per `find`.'
+        correct: false
+        why: 'The tight bound is $O(\alpha(V))$ amortized (effectively $\le 4$), not strict worst-case $O(1)$.'
+      - text: 'Neither optimization helps on undirected graphs; both remain $O(V)$.'
+        correct: false
+        why: 'Only naive Union-Find with *neither* optimization degrades to $O(V)$ per operation.'
+    explanation: |
+      Always implement **both** path compression (or path halving) and union by rank/size to guarantee $O(\alpha(V))$ amortized complexity.
+
+  - id: trap-isolated-nodes
+    type: mcq
+    prompt: |
+      Why does iterating `for v in adj:` on a `defaultdict(list)` built from `edges` produce the wrong component count in **LeetCode #323**?
+    options:
+      - text: 'Because vertices with degree `0` (isolated nodes) never appear in `edges`, so they are never inserted into `adj` and get omitted from the count.'
+        correct: true
+        why: 'For `n = 5, edges = [[0, 1]]`, `adj` only has keys `{0, 1}`, missing isolated nodes `2, 3, 4`.'
+      - text: 'Because `defaultdict(list)` raises `KeyError` on missing nodes.'
+        correct: false
+        why: '`defaultdict(list)` auto-inserts `[]` on read rather than raising `KeyError`.'
+      - text: 'Because `defaultdict` drops duplicate edges.'
+        correct: false
+        why: 'The constraints guarantee no repeated edges, and `list` does not deduplicate anyway.'
+      - text: 'Because Python forbids iterating over dictionary keys during DFS.'
+        correct: false
+        why: 'Iterating over `adj` while reading missing keys *does* risk `RuntimeError: dictionary changed size during iteration`, and even with `list(adj)` it still misses isolated vertices.'
+    explanation: |
+      Either pre-allocate `adj = [[] for _ in range(n)]` and loop `for v in range(n):`, or use Union-Find initialized with `components = n`.
+
+  - id: cue-connected-components
+    type: basic-reversed
+    front: |
+      **Problem Cue (LeetCode #323):** Undirected graph of `n` nodes (`0..n - 1`) and `edges`; count the number of connected components (isolated nodes included). What is the optimal pattern and complexity?
+    back: |
+      **Pattern:** **Union-Find (DSU)** with path compression + union by rank (`components = n`, decrement on distinct-root `union`), or iterative DFS/BFS over `range(n)`.
+
+      **Complexity:** $O(V + E \cdot \alpha(V))$ time and $O(V)$ space (DSU), or $O(V + E)$ time and $O(V + E)$ space (DFS/BFS).
+    hint: Count undirected components from edge list -> Union-Find starting at n components.
+
+  - id: edge-cases-and-followups
+    type: basic
+    front: |
+      What are the key **edge cases** and **follow-ups** for **Number of Connected Components** (LeetCode #323)?
+    back: |
+      **Edge Cases:**
+      - `edges = []` -> returns `n` (every vertex is its own component).
+      - `n = 1, edges = []` -> returns `1`.
+      - Redundant cyclic edges (`[[0, 1], [1, 2], [2, 0]]`) -> `find(2) == find(0)` skips decrement.
+      - Chain of `2000` nodes -> exceeds Python's default recursion limit of `1000` if using recursive DFS without raising limit.
+
+      **Follow-Ups:**
+      1. **Graph Valid Tree (LeetCode #261):** Valid tree iff `len(edges) == n - 1` AND `count_components == 1` (or zero cycle-closing edges during DSU).
+      2. **Redundant Connection (LeetCode #684):** Return the first edge where `find(u) == find(v)` in 1-indexed DSU.
+      3. **Number of Islands II (LeetCode #305):** Online dynamic component count as land cells are added one by one.
+
+  - id: comm-progression
+    type: basic
+    front: |
+      Give a concise 4-beat **interview narration script** for **Number of Connected Components in an Undirected Graph** (LeetCode #323).
+    back: |
+      1. **Clarify:** *"Are nodes `0`-indexed from `0` to `n - 1`, can `edges` be empty (isolated vertices), and is the graph undirected?"* (Yes to all; $V \le 2000, E \le 5000$.)
+      2. **Baseline:** *"Building an adjacency list and running iterative DFS/BFS from every unvisited node in `0..n - 1` takes $O(V + E)$ time and $O(V + E)$ space."*
+      3. **Optimize:** *"With Union-Find (path compression + union by rank), I start with `components = n` and decrement by `1` whenever `union(u, v)` merges two distinct roots. That drops space to $O(V)$ (no adjacency list) in $O(V + E \cdot \alpha(V))$ time and supports streaming edges."*
+      4. **Verify:** *"I'll dry-run `n = 5, edges = [[0, 1], [1, 2], [3, 4]]` (`2`), empty `edges = []` (`n`), and a cycle `[[0, 1], [1, 2], [2, 0]]` on `n = 4` (`2`)."*

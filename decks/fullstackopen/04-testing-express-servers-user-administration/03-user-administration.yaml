@@ -1,0 +1,1009 @@
+# yaml-language-server: $schema=../../../schemas/abrufen.schema.json
+# Full Stack Open — Part 4c: User administration.
+# Covers relational vs. document DB modeling, bidirectional Mongoose ObjectId references,
+# bcrypt password hashing, hiding passwordHash in toJSON, MongoDB unique indexes and
+# MongoServerError (E11000), TDD for user creation, and Mongoose populate with field projection.
+schema_version: 1
+defaults:
+  difficulty: medium
+topic:
+  id: fso.04.user-administration
+  name: "4c. User administration"
+  summary: One-to-many modeling in MongoDB vs. relational databases, User and Note Mongoose schemas with ObjectId refs, bcrypt password hashing, MongoDB unique index E11000 error handling, TDD for user endpoints, and Mongoose populate() with field projection from Full Stack Open Part 4c.
+  tags:
+    - subpart::4c
+    - user-administration
+    - bcrypt
+    - mongoose-populate
+    - mongodb
+  sources:
+    - https://fullstackopen.com/en/part4
+    - https://fullstackopen.com/en/part4/user_administration
+  related:
+    - fso.04.testing-the-backend
+cards:
+  # ---------------------------------------------------------------------------
+  # Relational vs. Document DB Modeling & Joins (8 cards)
+  # ---------------------------------------------------------------------------
+  - id: relational-vs-document-one-to-many-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::data-modeling
+      - topic::mongodb
+    prompt: Compare how a **relational database** vs. **MongoDB (Part 4c)** models the one-to-many `User` to `Note` relationship.
+    items:
+      - Relational DB (SQL)
+      - MongoDB (Part 4c bidirectional refs)
+      - MongoDB (embedded subdocuments)
+    criteria:
+      - aspect: Where references live
+        values:
+          - Foreign key column on the `notes` table only
+          - "Both `note.user` (`ObjectId`) and `user.notes` (`[ObjectId]`)"
+          - Note objects nested directly inside each `user.notes` array
+      - aspect: Join / read semantics
+        values:
+          - Native transactional SQL `JOIN`
+          - Mongoose `.populate()` (multiple non-transactional queries)
+          - Single document read (no join needed)
+      - aspect: Independent IDs for notes
+        values:
+          - "Yes (primary key per row)"
+          - "Yes (separate `notes` collection with `_id`)"
+          - "No (MongoDB does not generate top-level IDs for nested notes)"
+    explanation: |
+      Part 4c stores references in **both** collections—a pattern that violates relational normalization but aligns with document-database access patterns.
+
+  - id: schemaless-db-design-paradox
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::data-modeling
+    front: |
+      What paradox about **schema-less document databases** does Part 4c highlight when deciding how to model users and notes?
+    back: |
+      Although document databases are called "schema-less," they paradoxically demand **more radical upfront data-organization decisions** than relational databases—you must design document structure around future application use cases before knowing all of them, whereas normalized relational schemas provide a solid general-purpose default.
+
+  - id: mongodb-lookup-vs-mongoose-populate
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::mongodb
+      - topic::mongoose-populate
+    prompt: Compare **SQL `JOIN`**, **MongoDB `$lookup`**, and **Mongoose `.populate()`**.
+    items:
+      - SQL `JOIN`
+      - "MongoDB `$lookup`"
+      - "Mongoose `.populate()`"
+    criteria:
+      - aspect: Where join executes
+        values:
+          - Inside the relational DB engine
+          - Inside MongoDB aggregation pipeline (MongoDB 3.2+)
+          - In Node.js/Mongoose via multiple separate queries
+      - aspect: Transactional snapshot guarantee
+        values:
+          - "Yes (DB state cannot change mid-join)"
+          - Single server-side aggregation stage
+          - "No (collections can mutate between the separate queries)"
+      - aspect: Covered in Part 4c
+        values:
+          - Conceptual contrast only
+          - Mentioned as available since MongoDB 3.2 (not taught)
+          - Primary mechanism taught and used
+    explanation: |
+      Mongoose `.populate()` simulates a join by running one query for the parent collection and a second query for the referenced collection, so it lacks SQL's transactional join guarantee.
+
+  - id: embedded-notes-tradeoff-mcq
+    type: mcq
+    difficulty: easy
+    tags:
+      - topic::data-modeling
+    prompt: In Part 4c's discussion of nesting note objects directly inside each user document (`user.notes = [{ content, important }]`), what limitation does the course highlight?
+    options:
+      - text: Notes become tightly coupled under users and MongoDB does not automatically generate separate top-level IDs for them as independent collection documents
+        correct: true
+        why: Embedding nests notes inside the parent user document, making independent note lookup/updates by top-level ID harder.
+      - text: MongoDB forbids arrays of objects inside a document
+        correct: false
+        why: MongoDB natively supports embedded subdocuments and arrays of objects.
+      - text: Embedded notes require installing a separate Mongoose plugin
+        correct: false
+        why: Mongoose supports nested subdocument arrays out of the box.
+      - text: Embedded notes can only be read using SQL `JOIN` queries
+        correct: false
+        why: Embedded documents are read in a single MongoDB `find` query with no join at all.
+
+  - id: bidirectional-refs-contrast-relational
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::data-modeling
+    front: |
+      In Part 4c's chosen MongoDB design, what does each `User` document store and what does each `Note` document store?
+    back: |
+      Each `User` document stores an array `notes` of `ObjectId` references to its notes, and each `Note` document stores a `user` field holding the `ObjectId` of its creator.
+
+  - id: mongoose-populate-non-transactional-hard
+    type: basic
+    difficulty: hard
+    tags:
+      - topic::mongoose-populate
+      - topic::concurrency
+    front: |
+      Why can Mongoose's `.populate()` return slightly inconsistent results under concurrent writes compared to a relational SQL `JOIN`?
+    back: |
+      Relational joins are **transactional**—the database state cannot change mid-query. Mongoose `.populate()` executes **multiple separate queries** behind the scenes (first fetching users, then fetching referenced notes), so another request can modify or delete referenced documents between those two queries.
+
+  - id: four-mongo-modeling-options-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::data-modeling
+    text: |
+      Part 4c outlines four ways to model `User` → `Note` in MongoDB: (1) reference on child (`note.user`) only, (2) reference on parent (`user.notes`) only, (3) {{c1::bidirectional references on both collections::chosen in Part 4c}}, or (4) {{c2::embedding note objects directly inside the user document}}.
+
+  - id: non-atomic-cross-collection-write
+    type: basic
+    difficulty: hard
+    tags:
+      - topic::data-modeling
+      - topic::concurrency
+    front: |
+      When `POST /api/notes` runs `await note.save()` followed by `await user.save()`, what consistency risk exists if the server crashes or the second write fails?
+    back: |
+      The two `.save()` calls are **not atomic**—if `note.save()` succeeds but `user.save()` fails, MongoDB is left with a dangling one-sided reference where `note.user` points to the user, yet `user.notes` does not contain `savedNote._id`.
+
+  # ---------------------------------------------------------------------------
+  # Mongoose User/Note Schemas, ObjectId, ref & toJSON (9 cards)
+  # ---------------------------------------------------------------------------
+  - id: user-schema-notes-ref-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::mongoose
+      - topic::schemas
+    text: |
+      In `models/user.js`, declare the `notes` array of ObjectId references pointing to the `Note` model as: `notes: [{ type: {{c1::mongoose.Schema.Types.ObjectId}}, {{c2::ref: 'Note'::must match mongoose.model name}} }]`.
+
+  - id: note-schema-user-ref-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::mongoose
+      - topic::schemas
+    text: |
+      In `models/note.js`, add the creator reference to `noteSchema` with `user: { type: {{c1::mongoose.Schema.Types.ObjectId}}, {{c2::ref: 'User'}} }`.
+
+  - id: ref-option-is-mongoose-only
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::mongoose
+      - topic::mongodb
+    front: |
+      Does MongoDB itself enforce or even know about the `ref: 'Note'` and `ref: 'User'` options defined in Mongoose schemas?
+    back: |
+      **No.** `ref` is **purely Mongoose-level syntax** used by `.populate()` to know which model/collection to query. MongoDB itself stores only raw `ObjectId` values and enforces no foreign-key constraints between collections.
+
+  - id: bug-ref-model-name-mismatch
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::mongoose
+      - topic::mongoose-populate
+    prompt: |
+      `GET /api/users` calls `User.find({}).populate('notes')`, but throws `MissingSchemaError: Schema hasn't been registered for model "notes"`. Find and fix the bug in `models/user.js`.
+    bad_code:
+      lang: javascript
+      code: |
+        // models/note.js registers: mongoose.model('Note', noteSchema)
+
+        const userSchema = new mongoose.Schema({
+          username: { type: String, required: true, unique: true },
+          name: String,
+          passwordHash: String,
+          notes: [
+            {
+              type: mongoose.Schema.Types.ObjectId,
+              ref: 'notes'
+            }
+          ]
+        })
+    good_code:
+      lang: javascript
+      code: |
+        // models/note.js registers: mongoose.model('Note', noteSchema)
+
+        const userSchema = new mongoose.Schema({
+          username: { type: String, required: true, unique: true },
+          name: String,
+          passwordHash: String,
+          notes: [
+            {
+              type: mongoose.Schema.Types.ObjectId,
+              ref: 'Note'
+            }
+          ]
+        })
+    bug: |
+      `ref: 'notes'` uses the plural lowercase collection name instead of the exact Mongoose model name `'Note'` registered via `mongoose.model('Note', noteSchema)`.
+    explanation: |
+      Because MongoDB has no native foreign keys, a misspelled `ref` string compiles silently and only fails at runtime when `.populate()` runs. Always match the exact model name string.
+
+  - id: user-tojson-strip-passwordhash-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::security
+      - topic::mongoose
+    text: |
+      In `models/user.js`, `userSchema.set('toJSON', { transform })` sets `returnedObject.id = returnedObject._id.toString()` and deletes `returnedObject._id`, `returnedObject.__v`, and `returnedObject.{{c1::passwordHash::must never be exposed in API responses}}`.
+
+  - id: bug-leaking-passwordhash-in-tojson
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::security
+      - topic::mongoose
+    prompt: |
+      `GET /api/users` and `POST /api/users` expose bcrypt password hashes in the JSON response payload. Find and fix the security bug in `models/user.js`.
+    bad_code:
+      lang: javascript
+      code: |
+        userSchema.set('toJSON', {
+          transform: (document, returnedObject) => {
+            returnedObject.id = returnedObject._id.toString()
+            delete returnedObject._id
+            delete returnedObject.__v
+          }
+        })
+    good_code:
+      lang: javascript
+      code: |
+        userSchema.set('toJSON', {
+          transform: (document, returnedObject) => {
+            returnedObject.id = returnedObject._id.toString()
+            delete returnedObject._id
+            delete returnedObject.__v
+            delete returnedObject.passwordHash
+          }
+        })
+    bug: |
+      `returnedObject.passwordHash` is never deleted in the `toJSON` transform, leaking every user's password hash in API responses and unprojected `populate('user')` calls.
+    explanation: |
+      Stripping `passwordHash` inside `userSchema`'s `toJSON` transform guarantees hashes are omitted automatically wherever a `User` document is serialized to JSON.
+
+  - id: trace-user-tojson-transform
+    type: code-output
+    difficulty: easy
+    tags:
+      - topic::mongoose
+    prompt: What JSON keys does this standalone simulation of `userSchema`'s `toJSON` transform print?
+    code:
+      lang: javascript
+      code: |
+        const transform = (returnedObject) => {
+          returnedObject.id = returnedObject._id.toString()
+          delete returnedObject._id
+          delete returnedObject.__v
+          delete returnedObject.passwordHash
+          return returnedObject
+        }
+
+        const doc = {
+          _id: { toString: () => '65f1a2b3c4d5e6f7a8b9c0d1' },
+          __v: 0,
+          username: 'root',
+          name: 'Superuser',
+          passwordHash: '$2b$10$abcdef',
+          notes: []
+        }
+
+        console.log(Object.keys(transform(doc)).join(','))
+    output: |
+      username,name,notes,id
+    explanation: |
+      `_id`, `__v`, and `passwordHash` are deleted while `id` is added as a string, leaving only safe public fields (`username`, `name`, `notes`, `id`).
+
+  - id: user-schema-username-constraints-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::mongoose
+      - topic::validation
+    text: |
+      In the final Part 4c `userSchema`, `username` is configured as `{ type: String, {{c1::required: true}}, {{c2::unique: true::creates MongoDB unique index}} }`.
+
+  - id: password-not-stored-in-schema
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::security
+    front: |
+      Why does `userSchema` in `models/user.js` define a `passwordHash` field instead of a `password` field?
+    back: |
+      Plaintext passwords must **never** be stored in the database. The server hashes the raw password with `bcrypt.hash(password, saltRounds)` in the controller and stores only the one-way cryptographic hash (`passwordHash`).
+
+  # ---------------------------------------------------------------------------
+  # Password Hashing (bcrypt) & User Routes (8 cards)
+  # ---------------------------------------------------------------------------
+  - id: api-bcrypt-hash
+    type: api
+    difficulty: easy
+    tags:
+      - topic::bcrypt
+      - topic::security
+    symbol: bcrypt.hash(data, saltRounds)
+    signature: const passwordHash = await bcrypt.hash(password, saltRounds)
+    summary: |
+      Asynchronously generates a salted one-way cryptographic hash of a plaintext password using the Blowfish-based bcrypt algorithm.
+    when_to_use:
+      - Hashing user passwords in `POST /api/users` before creating and saving a `User` document.
+      - Seeding initial test users in `beforeEach` so password hashes match production format.
+    code_examples:
+      - lang: javascript
+        title: Hashing password in controllers/users.js
+        code: |
+          const bcrypt = require('bcrypt')
+          const saltRounds = 10
+          const passwordHash = await bcrypt.hash(password, saltRounds)
+    alternatives:
+      - name: "`bcryptjs`"
+        difference: Pure-JS drop-in replacement recommended when native C++ compilation of `bcrypt` fails on Windows.
+    bidirectional: true
+
+  - id: bcrypt-salt-rounds-meaning
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::bcrypt
+      - topic::security
+    front: |
+      What does `const saltRounds = 10` control in `await bcrypt.hash(password, saltRounds)`?
+    back: |
+      It sets the bcrypt **cost factor** ($2^{10} = 1024$ key-expansion iterations) and automatically generates a unique per-password random **salt** embedded in the resulting hash string—slowing down brute-force and rainbow-table attacks.
+
+  - id: post-users-rest-convention-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::express-router
+      - topic::http
+    text: |
+      Following REST conventions, creating a new user sends a `{{c1::POST}}` request to `{{c2::/api/users}}` with `{ username, name, password }` and responds with HTTP status `{{c3::201::Created}}` and the saved user JSON (without `passwordHash`).
+
+  - id: mount-users-router-app-js-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::express-router
+    text: |
+      In `app.js`, register the users controller router at `/api/users` with `const usersRouter = require('./controllers/users')` and `app.use('{{c1::/api/users}}', {{c2::usersRouter}})`.
+
+  - id: bug-missing-await-bcrypt-hash
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::bcrypt
+      - topic::async-await
+    prompt: |
+      `POST /api/users` fails with a Mongoose `ValidationError` / `CastError` for `passwordHash` (cannot cast `{}` / Promise to String). Find and fix the bug in `controllers/users.js`.
+    bad_code:
+      lang: javascript
+      code: |
+        usersRouter.post('/', async (request, response) => {
+          const { username, name, password } = request.body
+
+          const saltRounds = 10
+          const passwordHash = bcrypt.hash(password, saltRounds)
+
+          const user = new User({ username, name, passwordHash })
+          const savedUser = await user.save()
+
+          response.status(201).json(savedUser)
+        })
+    good_code:
+      lang: javascript
+      code: |
+        usersRouter.post('/', async (request, response) => {
+          const { username, name, password } = request.body
+
+          const saltRounds = 10
+          const passwordHash = await bcrypt.hash(password, saltRounds)
+
+          const user = new User({ username, name, passwordHash })
+          const savedUser = await user.save()
+
+          response.status(201).json(savedUser)
+        })
+    bug: |
+      `bcrypt.hash(password, saltRounds)` returns a Promise; omitting `await` passes the pending `Promise` object into `new User({ passwordHash })` instead of the hashed string.
+    explanation: |
+      Always `await bcrypt.hash(password, saltRounds)` so `passwordHash` holds the resolved bcrypt hash string before constructing the Mongoose document.
+
+  - id: bug-validating-passwordhash-minlength-in-schema
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::validation
+      - topic::bcrypt
+    prompt: |
+      A developer tries to enforce a minimum 3-character password by adding `minlength: 3` on `passwordHash` in `userSchema`, yet `POST /api/users` still accepts a 1-character password `"a"`. Find and explain the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        // models/user.js
+        const userSchema = new mongoose.Schema({
+          username: { type: String, required: true, unique: true },
+          name: String,
+          passwordHash: { type: String, required: true, minlength: 3 },
+        })
+    good_code:
+      lang: javascript
+      code: |
+        // models/user.js (remove minlength from passwordHash)
+        passwordHash: String,
+
+        // controllers/users.js (validate raw password BEFORE bcrypt.hash)
+        if (!password || password.length < 3) {
+          return response.status(400).json({
+            error: 'password must be at least 3 characters long'
+          })
+        }
+        const passwordHash = await bcrypt.hash(password, 10)
+    bug: |
+      `bcrypt.hash("a", 10)` always outputs a ~60-character hash string, so a Mongoose `minlength: 3` validator on `passwordHash` always passes—even for empty or 1-character passwords!
+    explanation: |
+      Raw password presence, length, and strength checks must run in `controllers/users.js` **before** calling `bcrypt.hash(password, saltRounds)`.
+
+  - id: bug-users-router-path-doubling
+    type: bug-hunt
+    difficulty: easy
+    tags:
+      - topic::express-router
+    prompt: |
+      `app.js` mounts `app.use('/api/users', usersRouter)`, but `POST /api/users` returns `404 { error: 'unknown endpoint' }`. Find and fix the bug in `controllers/users.js`.
+    bad_code:
+      lang: javascript
+      code: |
+        usersRouter.post('/api/users', async (request, response) => {
+          const { username, name, password } = request.body
+          const passwordHash = await bcrypt.hash(password, 10)
+          const user = new User({ username, name, passwordHash })
+          const savedUser = await user.save()
+          response.status(201).json(savedUser)
+        })
+    good_code:
+      lang: javascript
+      code: |
+        usersRouter.post('/', async (request, response) => {
+          const { username, name, password } = request.body
+          const passwordHash = await bcrypt.hash(password, 10)
+          const user = new User({ username, name, passwordHash })
+          const savedUser = await user.save()
+          response.status(201).json(savedUser)
+        })
+    bug: |
+      Including `/api/users` in `usersRouter.post(...)` when already mounted at `/api/users` registers the route at `/api/users/api/users`.
+    explanation: |
+      Use relative path `'/'` inside `controllers/users.js` because `app.js` already prefixes it with `/api/users`.
+
+  - id: bcrypt-undefined-password-crash
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::bcrypt
+      - topic::edge-cases
+    front: |
+      What happens if `POST /api/users` omits `password` from the request body and calls `await bcrypt.hash(password, 10)` without validating `password` first?
+    back: |
+      `bcrypt.hash(undefined, 10)` rejects with an error (`data and salt arguments required`), causing a `500 Internal Server Error` instead of a clean `400 Bad Request`. Validate `if (!password)` in the controller before hashing.
+
+  # ---------------------------------------------------------------------------
+  # Uniqueness Indexes, MongoServerError (E11000) & Error Handling (9 cards)
+  # ---------------------------------------------------------------------------
+  - id: mongoose-unique-not-a-validator
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::mongodb
+      - topic::validation
+    front: |
+      How does `unique: true` on `username` in `userSchema` actually enforce uniqueness, and why is it different from built-in Mongoose validators like `required` or `minlength`?
+    back: |
+      Mongoose does **not** have a built-in uniqueness validator. `unique: true` instructs Mongoose to create a **MongoDB unique index** on the `username` field, so uniqueness is enforced by MongoDB itself and violations throw `MongoServerError` (`E11000`), not `ValidationError`.
+
+  - id: error-handler-e11000-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::error-handling
+      - topic::mongodb
+    text: |
+      In `utils/middleware.js`, handle duplicate username errors in `errorHandler` with: ``else if (error.name === '{{c1::MongoServerError}}' && error.message.includes('{{c2::E11000 duplicate key error}}')) { return response.status({{c3::400}}).json({ error: 'expected `username` to be unique' }) }``.
+
+  - id: bug-unique-index-silent-failure-dirty-db
+    type: basic
+    difficulty: hard
+    tags:
+      - topic::mongodb
+      - topic::pitfalls
+    front: |
+      You add `unique: true` to `username` in `userSchema`, yet MongoDB still allows creating duplicate usernames! What hidden MongoDB index pitfall causes this, and how do you fix it?
+    back: |
+      If the `users` collection **already contains duplicate usernames** (e.g., from running a duplicate-user test before adding `unique: true`), MongoDB **silently refuses to build the unique index**. Fix it by clearing/dropping the duplicate documents (ensuring the collection is in a healthy state) and restarting so MongoDB can create the unique index.
+
+  - id: bug-checking-validationerror-for-duplicate-username
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::error-handling
+      - topic::mongodb
+    prompt: |
+      Submitting a duplicate `username` to `POST /api/users` returns `500 Internal Server Error` instead of `400 Bad Request` even though `unique: true` is set on `userSchema`. Find and fix the bug in `errorHandler`.
+    bad_code:
+      lang: javascript
+      code: |
+        const errorHandler = (error, request, response, next) => {
+          if (error.name === 'CastError') {
+            return response.status(400).send({ error: 'malformatted id' })
+          } else if (error.name === 'ValidationError') {
+            return response.status(400).json({ error: error.message })
+          }
+
+          next(error)
+        }
+    good_code:
+      lang: javascript
+      code: |
+        const errorHandler = (error, request, response, next) => {
+          if (error.name === 'CastError') {
+            return response.status(400).send({ error: 'malformatted id' })
+          } else if (error.name === 'ValidationError') {
+            return response.status(400).json({ error: error.message })
+          } else if (error.name === 'MongoServerError' && error.message.includes('E11000 duplicate key error')) {
+            return response.status(400).json({ error: 'expected `username` to be unique' })
+          }
+
+          next(error)
+        }
+    bug: |
+      MongoDB unique index violations throw `MongoServerError` containing `'E11000 duplicate key error'`, not Mongoose's `ValidationError`, so the error falls through to `next(error)` (`500`).
+    explanation: |
+      Add a dedicated `MongoServerError` + `E11000 duplicate key error` branch in `errorHandler` returning `400 Bad Request`.
+
+  - id: mongoose-error-types-part4c-comparison
+    type: comparison
+    difficulty: medium
+    tags:
+      - topic::error-handling
+      - topic::mongoose
+    prompt: Compare the three database error types handled by `errorHandler` in Part 4c.
+    items:
+      - "`CastError`"
+      - "`ValidationError`"
+      - "`MongoServerError` (`E11000`)"
+    criteria:
+      - aspect: Typical cause
+        values:
+          - Malformed MongoDB `ObjectId` string in URL/body
+          - "Mongoose schema rule failed (`required`, `minlength`)"
+          - "MongoDB unique index violated (`unique: true`)"
+      - aspect: Origin layer
+        values:
+          - Mongoose type casting
+          - Mongoose schema validation
+          - MongoDB server index enforcement
+      - aspect: Response error payload
+        values:
+          - "`{ error: 'malformatted id' }`"
+          - "`{ error: error.message }`"
+          - "``{ error: 'expected `username` to be unique' }``"
+    explanation: |
+      All three map to HTTP `400 Bad Request`, but distinguishing `ValidationError` (Mongoose) from `MongoServerError` (MongoDB index) is essential because `unique: true` is enforced by MongoDB rather than Mongoose's validator layer.
+
+  - id: e11000-code-meaning-reversed
+    type: basic-reversed
+    difficulty: easy
+    tags:
+      - topic::mongodb
+      - topic::error-handling
+    front: |
+      What MongoDB error code appears in `MongoServerError.message` when inserting a document that violates a `unique: true` index?
+    back: |
+      `E11000`
+    extra: |
+      Full substring checked in `errorHandler`: `error.message.includes('E11000 duplicate key error')`.
+
+  - id: optional-ex1-username-vs-password-validation-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::validation
+      - topic::exercises
+    prompt: In Part 4c's optional validation exercise (validating `username` length/characters and `password` strength), where should each validation live?
+    options:
+      - text: "`username` rules (`required`, `minlength`, `match`/`validate`, `unique`) can live in `userSchema`, while raw `password` rules must run in `controllers/users.js` before `bcrypt.hash()`"
+        correct: true
+        why: "`userSchema` only sees `passwordHash` (~60 chars), never the plaintext password, so password validation must run in the controller prior to hashing."
+      - text: Both `username` and `password` rules should be placed on `userSchema` as `minlength` validators
+        correct: false
+        why: "`userSchema` stores `passwordHash`, not `password`; validating `minlength` on `passwordHash` checks the bcrypt output length."
+      - text: Both validations must be handled only on the React frontend
+        correct: false
+        why: Clients can bypass frontend checks by calling `POST /api/users` directly; the backend must enforce all data-integrity rules.
+      - text: Password strength should be validated inside `userSchema.set('toJSON')`
+        correct: false
+        why: "`toJSON` runs when serializing responses after saving and deletes `passwordHash`; it never validates incoming writes."
+
+  - id: duplicate-username-test-assertions-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::tdd
+      - topic::supertest
+    text: |
+      Part 4c's duplicate-username test verifies three things: HTTP status `{{c1::400}}`, ``result.body.error.includes('{{c2::expected `username` to be unique}}')``, and `assert.strictEqual(usersAtEnd.length, {{c3::usersAtStart.length}})`.
+
+  - id: unique-index-error-handler-specific-message
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::error-handling
+    front: |
+      Why does Part 4c's `errorHandler` check **both** `error.name === 'MongoServerError'` **and** `error.message.includes('E11000 duplicate key error')`?
+    back: |
+      `MongoServerError` covers many unrelated MongoDB server failures (network, permissions, write concern, etc.). Checking for `'E11000 duplicate key error'` ensures only actual duplicate-key violations are mapped to ``400 { error: 'expected `username` to be unique' }``, while other server errors still fall through to `next(error)`.
+
+  # ---------------------------------------------------------------------------
+  # Automated Testing & TDD for Users (6 cards)
+  # ---------------------------------------------------------------------------
+  - id: tdd-workflow-part4c
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::tdd
+    front: |
+      How does Part 4c demonstrate **Test-Driven Development (TDD)** when enforcing unique usernames?
+    back: |
+      1. Write the failing test first (`creation fails with proper statuscode and message if username already taken`) expecting `400` and unchanged DB count.
+      2. Run it and confirm it fails (duplicate user is created with `201`).
+      3. Add `unique: true` to `userSchema` and the `MongoServerError` `E11000` branch to `errorHandler`.
+      4. Re-run the test to confirm it passes.
+
+  - id: test-helper-users-in-db-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::test-helpers
+    text: |
+      In `tests/test_helper.js`, fetch all users formatted via `toJSON` with: `const usersInDb = async () => { const users = await {{c1::User.find({})}}; return users.map(u => {{c2::u.toJSON()}}) }`.
+
+  - id: user-test-beforeeach-seeding-cloze
+    type: cloze
+    difficulty: easy
+    tags:
+      - topic::test-lifecycle
+      - topic::bcrypt
+    text: |
+      In Part 4c's user test `beforeEach`, clear users with `await User.{{c1::deleteMany({})}}`, hash `'sekret'` with `await bcrypt.hash('sekret', {{c2::10}})`, and save a seed `new User({ username: 'root', passwordHash })`.
+
+  - id: user-creation-test-verifies-both-count-and-username
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::supertest
+    front: |
+      After `POST /api/users` succeeds with `201` and JSON `Content-Type`, what two database assertions does Part 4c's `creation succeeds with a fresh username` test perform?
+    back: |
+      It calls `const usersAtEnd = await helper.usersInDb()` and asserts:
+      1. `assert.strictEqual(usersAtEnd.length, usersAtStart.length + 1)`
+      2. `assert(usernames.includes(newUser.username))` (where `usernames = usersAtEnd.map(u => u.username)`).
+
+  - id: optional-ex2-broken-note-tests-why
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::exercises
+      - topic::test-lifecycle
+    front: |
+      Why do the existing Part 4b note-creation tests break in Part 4c (Optional Exercise 2), and what must be updated to fix them?
+    back: |
+      Because `POST /api/notes` now requires a valid `body.userId` (returning `400 { error: 'userId missing or not valid' }` otherwise). Fixing the tests requires seeding a user in `beforeEach` and including that user's `id` as `userId` in `POST /api/notes` payloads (plus accounting for the populated `user` field in `GET /api/notes` assertions).
+
+  - id: user-test-isolation-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::test-lifecycle
+    prompt: |
+      In Part 4c's `describe('when there is initially one user in db', ...)`, why does `beforeEach` create the `'root'` user using `new User({ username: 'root', passwordHash })` directly instead of calling `POST /api/users`?
+    options:
+      - text: Direct Mongoose seeding keeps test setup independent of the `POST /api/users` route being tested and guarantees a known initial state before every test
+        correct: true
+        why: Seeding via the model avoids coupling setup to the endpoint under test and cleanly pairs with `await User.deleteMany({})`.
+      - text: SuperTest cannot make `POST` requests inside `beforeEach`
+        correct: false
+        why: SuperTest can run in `beforeEach` (and does in auth tests), though direct DB seeding is simpler here.
+      - text: "`POST /api/users` does not hash passwords with `bcrypt`"
+        correct: false
+        why: "`POST /api/users` hashes passwords with `bcrypt.hash(password, 10)` just like `beforeEach`."
+      - text: Mongoose forbids `User.deleteMany({})` if SuperTest was called first
+        correct: false
+        why: "`User.deleteMany({})` works regardless of how documents were inserted."
+
+  # ---------------------------------------------------------------------------
+  # Linking Notes to Users & populate() with Projection (10 cards)
+  # ---------------------------------------------------------------------------
+  - id: post-note-bidirectional-update-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::mongoose
+      - topic::data-modeling
+    text: |
+      In Part 4c's `POST /api/notes`, after saving `savedNote` with `user: user._id`, update the user document's `notes` array and persist it: `user.notes = user.notes.{{c1::concat(savedNote._id)}}` followed by `{{c2::await user.save()}}`.
+
+  - id: bug-one-sided-note-user-save
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::data-modeling
+      - topic::mongoose
+    prompt: |
+      After `POST /api/notes` creates a note with a valid `userId`, `GET /api/notes` shows the note's `user`, but `GET /api/users` still shows `notes: []` for that user. Find and fix the bug in `controllers/notes.js`.
+    bad_code:
+      lang: javascript
+      code: |
+        const note = new Note({
+          content: body.content,
+          important: body.important || false,
+          user: user._id
+        })
+
+        const savedNote = await note.save()
+        response.status(201).json(savedNote)
+    good_code:
+      lang: javascript
+      code: |
+        const note = new Note({
+          content: body.content,
+          important: body.important || false,
+          user: user._id
+        })
+
+        const savedNote = await note.save()
+        user.notes = user.notes.concat(savedNote._id)
+        await user.save()
+
+        response.status(201).json(savedNote)
+    bug: |
+      Saving `note` with `user: user._id` does not automatically update `user.notes` in MongoDB; the bidirectional reference on the `User` document must also be updated and saved.
+    explanation: |
+      Concat `savedNote._id` onto `user.notes` and `await user.save()` so `User.find({}).populate('notes')` returns the newly created note.
+
+  - id: bug-missing-user-null-guard-post-note
+    type: bug-hunt
+    difficulty: medium
+    tags:
+      - topic::error-handling
+      - topic::mongoose
+    prompt: |
+      Sending `POST /api/notes` with a missing or nonexistent `userId` crashes with `500 TypeError: Cannot read properties of null (reading '_id')` instead of returning `400`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        notesRouter.post('/', async (request, response) => {
+          const body = request.body
+          const user = await User.findById(body.userId)
+
+          const note = new Note({
+            content: body.content,
+            important: body.important || false,
+            user: user._id
+          })
+          // ...
+        })
+    good_code:
+      lang: javascript
+      code: |
+        notesRouter.post('/', async (request, response) => {
+          const body = request.body
+          const user = await User.findById(body.userId)
+
+          if (!user) {
+            return response.status(400).json({ error: 'userId missing or not valid' })
+          }
+
+          const note = new Note({
+            content: body.content,
+            important: body.important || false,
+            user: user._id
+          })
+          // ...
+        })
+    bug: |
+      When `body.userId` is `undefined` or a valid-format ObjectId not in MongoDB, `User.findById` resolves to `null`, causing `user._id` to throw a `TypeError`.
+    explanation: |
+      Guard `if (!user)` immediately after `User.findById(...)` and `return response.status(400).json({ error: 'userId missing or not valid' })`.
+
+  - id: bug-missing-await-user-save
+    type: bug-hunt
+    difficulty: hard
+    tags:
+      - topic::async-await
+      - topic::race-conditions
+    prompt: |
+      In `POST /api/notes`, the response returns `201`, but an immediate follow-up `GET /api/users` in an integration test sporadically misses the new note in `user.notes`. Find and fix the bug.
+    bad_code:
+      lang: javascript
+      code: |
+        const savedNote = await note.save()
+        user.notes = user.notes.concat(savedNote._id)
+        user.save()
+
+        response.status(201).json(savedNote)
+    good_code:
+      lang: javascript
+      code: |
+        const savedNote = await note.save()
+        user.notes = user.notes.concat(savedNote._id)
+        await user.save()
+
+        response.status(201).json(savedNote)
+    bug: |
+      Omitting `await` on `user.save()` sends the `201` response before MongoDB finishes persisting `user.notes`, creating a race condition with subsequent reads and detaching save errors.
+    explanation: |
+      Always `await user.save()` before calling `response.status(201).json(savedNote)`.
+
+  - id: api-mongoose-populate
+    type: api
+    difficulty: easy
+    tags:
+      - topic::mongoose-populate
+    symbol: Query.prototype.populate(path, select)
+    signature: "await Model.find({}).populate('fieldName', { prop1: 1, prop2: 1 })"
+    summary: |
+      Replaces `ObjectId` references stored in `fieldName` with the actual referenced documents from the collection named by the schema's `ref` option, optionally projecting only selected fields.
+    when_to_use:
+      - "Returning embedded note details inside `GET /api/users` (`populate('notes', { content: 1, important: 1 })`)."
+      - "Returning creator info inside `GET /api/notes` (`populate('user', { username: 1, name: 1 })`)."
+    code_examples:
+      - lang: javascript
+        title: Populating with MongoDB field projection
+        code: |
+          // controllers/users.js
+          const users = await User
+            .find({}).populate('notes', { content: 1, important: 1 })
+
+          // controllers/notes.js
+          const notes = await Note
+            .find({}).populate('user', { username: 1, name: 1 })
+    alternatives:
+      - name: MongoDB `$lookup` aggregation
+        difference: Runs server-side inside MongoDB instead of issuing multiple Mongoose queries from Node.js.
+    bidirectional: true
+
+  - id: populate-users-projection-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::mongoose-populate
+    text: |
+      In `controllers/users.js`, fetch users with each note's `content` and `important` fields (omitting the redundant `user` ID) via `User.find({}).populate('{{c1::notes}}', { {{c2::content: 1, important: 1}} })`.
+
+  - id: populate-notes-projection-cloze
+    type: cloze
+    difficulty: medium
+    tags:
+      - topic::mongoose-populate
+    text: |
+      In `controllers/notes.js`, fetch notes with each creator's `username` and `name` (omitting their `notes` array) via `Note.find({}).populate('{{c1::user}}', { {{c2::username: 1, name: 1}} })`.
+
+  - id: populate-projection-why-needed
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::mongoose-populate
+    front: |
+      Why does Part 4c pass a field-selection object like `{ content: 1, important: 1 }` as the second argument to `.populate('notes', ...)` instead of calling `.populate('notes')` with one argument?
+    back: |
+      Without a projection, `.populate('notes')` returns **every** field of each referenced note—including the note's `user` ID field, which redundantly repeats the parent user's ID (and similarly `.populate('user')` on notes would redundantly return the user's entire `notes` ID array). Passing `{ field: 1 }` selects only the needed fields (`id`/`_id` is included automatically).
+
+  - id: populate-id-auto-included
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::mongoose-populate
+    front: |
+      In `User.find({}).populate('notes', { content: 1, important: 1 })`, why does each populated note still include its `id` property even though `id` is not listed in `{ content: 1, important: 1 }`?
+    back: |
+      MongoDB's projection syntax (`1` = include) always includes `_id` by default unless explicitly excluded (`_id: 0`), and Mongoose's `toJSON` transform then converts `_id` to `id`.
+
+  - id: populate-two-query-mechanism-mcq
+    type: mcq
+    difficulty: medium
+    tags:
+      - topic::mongoose-populate
+    prompt: |
+      What happens under the hood when `await User.find({}).populate('notes', { content: 1, important: 1 })` executes?
+    options:
+      - text: "Mongoose first queries the `users` collection, then issues a second query to the `notes` collection (via `ref: 'Note'`) for the referenced IDs and replaces the IDs in memory"
+        correct: true
+        why: Mongoose simulates joins by executing separate queries per populated path and stitching the documents together in Node.js.
+      - text: Mongoose rewrites the query into a single SQL `INNER JOIN` on MongoDB
+        correct: false
+        why: MongoDB is a document database and does not execute SQL joins.
+      - text: MongoDB automatically copies note bodies into the `users` collection on every write
+        correct: false
+        why: MongoDB stores only `ObjectId` values in `user.notes`; population happens at read time.
+      - text: Mongoose reads only the `notes` collection and infers `users` from `note.user`
+        correct: false
+        why: "`User.find({})` queries the `users` collection first, then resolves `user.notes` references from `notes`."
+
+  # ---------------------------------------------------------------------------
+  # Cross-Collection & Reference Edge Cases (4 cards)
+  # ---------------------------------------------------------------------------
+  - id: user-notes-concat-vs-push-immutability
+    type: basic
+    difficulty: medium
+    tags:
+      - topic::javascript
+      - topic::mongoose
+    front: |
+      In `POST /api/notes`, why does Part 4c write `user.notes = user.notes.concat(savedNote._id)` (creating a new array) before `await user.save()`?
+    back: |
+      Part 4c uses `.concat(savedNote._id)` to follow functional/immutable array style consistent with React (note that Mongoose's `MongooseArray.prototype.push()` also tracks mutations, so `.concat()` is a style/clarity choice rather than a Mongoose requirement).
+
+  - id: trace-populate-projection-shape
+    type: code-output
+    difficulty: medium
+    tags:
+      - topic::mongoose-populate
+    prompt: |
+      What JSON does this standalone simulation of Part 4c's projected `User.find({}).populate('notes', { content: 1, important: 1 })` print?
+    code:
+      lang: javascript
+      code: |
+        const notesCol = [
+          { id: 'n1', content: 'HTML is easy', important: false, user: 'u1' },
+          { id: 'n2', content: 'Async await', important: true, user: 'u1' }
+        ]
+        const user = { id: 'u1', username: 'root', name: 'Superuser', notes: ['n1'] }
+
+        const populated = {
+          ...user,
+          notes: user.notes.map((nid) => {
+            const n = notesCol.find((x) => x.id === nid)
+            return { id: n.id, content: n.content, important: n.important }
+          })
+        }
+        console.log(JSON.stringify(populated))
+    output: |
+      {"id":"u1","username":"root","name":"Superuser","notes":[{"id":"n1","content":"HTML is easy","important":false}]}
+    explanation: |
+      Only the referenced note (`n1`) is embedded, and projection keeps `id`, `content`, and `important` while omitting the redundant `user: 'u1'` back-reference.
+
+  - id: mongoose-unique-index-vs-race-condition
+    type: basic
+    difficulty: hard
+    tags:
+      - topic::mongodb
+      - topic::concurrency
+    front: |
+      Why is a MongoDB unique index (`unique: true` + `E11000` handling) safer for enforcing unique usernames than running `if (await User.findOne({ username })) return 400` in the controller alone?
+    back: |
+      A manual `findOne` check followed by `save` suffers from a **check-then-act race condition**: two concurrent `POST /api/users` requests with the same username can both see `null` from `findOne` and both insert. A MongoDB unique index enforces uniqueness atomically at the database engine level and rejects the second insert with `E11000`.
+
+  - id: part4c-auth-not-yet-enforced
+    type: basic
+    difficulty: easy
+    tags:
+      - topic::security
+      - topic::data-modeling
+    front: |
+      What major security flaw remains at the end of Part 4c's `POST /api/notes` implementation before Part 4d adds token authentication?
+    back: |
+      `POST /api/notes` trusts an arbitrary `userId` sent in the unauthenticated request body, allowing any client to impersonate any user by supplying their `userId`. Part 4d fixes this by deriving the user identity from a cryptographically signed JWT in the `Authorization` header.
